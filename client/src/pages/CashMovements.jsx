@@ -10,6 +10,10 @@ const categories = [
   'Boshqa kunlik xarajat',
 ];
 
+// Vozvrat qilinganda server avtomatik yozadigan kategoriya (server/lib/cashbook.js
+// dagi REFUND_CATEGORY bilan bir xil bo'lishi SHART).
+const REFUND_CATEGORY = 'Mijozga pul qaytarish';
+
 const emptyForm = {
   amount: '',
   category: categories[0],
@@ -49,10 +53,12 @@ export default function CashMovements() {
     loadBreakdown();
   }, []);
 
-  const manualEntries = entries.filter((item) => !item.is_inventory);
-  const inventoryEntries = entries.filter((item) => item.is_inventory);
+  const refundEntries = entries.filter((item) => item.category === REFUND_CATEGORY);
+  const manualEntries = entries.filter((item) => !item.is_inventory && item.category !== REFUND_CATEGORY);
+  const inventoryEntries = entries.filter((item) => item.is_inventory && item.category !== REFUND_CATEGORY);
   const manualTotal = manualEntries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const inventoryTotal = inventoryEntries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const refundTotal = refundEntries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
   function openNew() {
     setEditingId(null);
@@ -211,6 +217,40 @@ export default function CashMovements() {
               </tr>
             ))}
             {manualEntries.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Kunlik xarajat yo'q</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <h3 style={{ margin: 0 }}>↩️ Mijozga qaytarilgan pul (vozvrat)</h3>
+          <div style={{ fontWeight: 700, color: 'var(--red)' }}>Jami: {formatMoney(refundTotal)}</div>
+        </div>
+        <div style={{ color: 'var(--text-dim)', marginBottom: 10 }}>
+          Bu yozuvlar mijozga pul qaytarilganda avtomatik yoziladi. Ularni o'zgartirib yoki o'chirib bo'lmaydi.
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Sana</th>
+              <th>Miqdor</th>
+              <th>To'lov turi</th>
+              <th>Ta'rif</th>
+              <th>Qaydnoma</th>
+            </tr>
+          </thead>
+          <tbody>
+            {refundEntries.map((item) => (
+              <tr key={item.id}>
+                <td>{formatDateTime(item.date_time)}</td>
+                <td style={{ color: 'var(--red)', fontWeight: 700 }}>{formatMoney(item.amount)}</td>
+                <td>{item.payment_method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
+                <td>{item.description || '-'}</td>
+                <td>{item.recorded_by || '-'}</td>
+              </tr>
+            ))}
+            {refundEntries.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--text-dim)' }}>Mijozga qaytarilgan pul yo'q</td></tr>}
           </tbody>
         </table>
       </div>
