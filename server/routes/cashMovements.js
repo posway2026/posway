@@ -1,8 +1,15 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
+import { REFUND_CATEGORY } from '../lib/cashbook.js';
 
 const router = Router();
+
+// Mijozga pul qaytarish yozuvlari vozvrat qilinganda AVTOMATIK yoziladi va
+// kassa hisobining (lib/cashbook.js) bir qismi — ularni qo'lda tahrirlash yoki
+// o'chirish hisobni buzadi, shuning uchun taqiqlanadi.
+const REFUND_LOCKED_ERROR =
+  "Mijozga pul qaytarish yozuvini o'zgartirib yoki o'chirib bo'lmaydi — u vozvrat qilinganda avtomatik yoziladi va kassa hisobining bir qismi.";
 
 function parseDateTime(value) {
   const date = new Date(value || new Date());
@@ -54,6 +61,9 @@ router.put('/:id', authRequired, (req, res) => {
 
   const idx = data.cash_movements.findIndex((item) => item.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Kassa harakati topilmadi' });
+  if (data.cash_movements[idx].category === REFUND_CATEGORY) {
+    return res.status(400).json({ error: REFUND_LOCKED_ERROR });
+  }
 
   const { amount, category, description, recorded_by, date_time, payment_method } = req.body;
   data.cash_movements[idx] = {
@@ -75,6 +85,11 @@ router.delete('/:id', authRequired, (req, res) => {
   const data = readData();
   if (!Array.isArray(data.cash_movements)) {
     data.cash_movements = [];
+  }
+
+  const target = data.cash_movements.find((item) => item.id == req.params.id);
+  if (target && target.category === REFUND_CATEGORY) {
+    return res.status(400).json({ error: REFUND_LOCKED_ERROR });
   }
 
   data.cash_movements = data.cash_movements.filter((item) => item.id != req.params.id);
