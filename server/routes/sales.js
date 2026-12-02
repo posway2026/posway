@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
-import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundCashMovement } from '../lib/returns.js';
+import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost } from '../lib/returns.js';
 
 const router = Router();
 
@@ -133,6 +133,10 @@ router.post('/', authRequired, (req, res) => {
       quantity: it.quantity,
       unit_price: it.unit_price,
       total_price: it.quantity * it.unit_price,
+      // Tan narx SOTUV PAYTIDA shu bandga qulflab qo'yiladi — mahsulotning
+      // keyingi kirim narxi o'zgarsa ham, bu sotuvning tarixiy tan narxi va
+      // foydasi o'zgarmaydi (hisobot va qaytarish shundan foydalanadi).
+      unit_cost: itemUnitCost({}, p),
       // (37) "Kafolat" — savatning shu qatoriga qo'yilgan kafolat kun soni
       // (ixtiyoriy, standart 0 = kafolatsiz). Faqat chekda ko'rsatish uchun —
       // moliyaviy hisob-kitoblarga (foyda, qarz va h.k.) ta'sir qilmaydi.
@@ -158,6 +162,7 @@ router.post('/', authRequired, (req, res) => {
       product_name: it.product_name,
       type: 'sotuv',
       quantity_delta: -Number(it.quantity || 0),
+      unit_cost: itemUnitCost({}, p),
       unit_price: it.unit_price,
       payment_type: resolvedPaymentType,
       customer_name: customerName,
@@ -254,6 +259,7 @@ router.delete('/:id', authRequired, (req, res) => {
   // (readData() jonli obyekt qaytaradi).
   const { returnedSubtotal, returnedCost } = computeItemsValue(data, itemsToReturn);
   const financials = computeReturnFinancials(sale, returnedSubtotal, returnedCost);
+  const paidBefore = snapshotPaid(sale);
 
   const refundInput = (req.body && typeof req.body.refund === 'object' && req.body.refund) || {};
   const refund = { naqd: Math.max(0, Number(refundInput.naqd) || 0), karta: Math.max(0, Number(refundInput.karta) || 0) };
@@ -279,11 +285,12 @@ router.delete('/:id', authRequired, (req, res) => {
   });
 
   const { refundNaqd, refundKarta } = applyReturnToSale(sale, financials, refund);
+  // Sotuv yozuvidan (kirim tomonidan) qancha ayrilganini kassa hisobi uchun saqlaymiz.
+  const removed = computeInflowRemoved(paidBefore, sale, isFullReturn);
 
-  if (refundNaqd > 0 || refundKarta > 0) {
+  if (refundNaqd > 0 || refundKarta > 0 || removed.naqd > 0 || removed.karta > 0) {
     const refundNote = `Chek #${sale.id}${customerName ? ' — ' + customerName : ''} qaytarildi: ${returnedSummary.map((r) => `${r.product_name} x${r.quantity}`).join(', ')}`;
-    if (refundNaqd > 0) logRefundCashMovement(data, { amount: refundNaqd, payment_method: 'naqd', note: refundNote, user: req.user });
-    if (refundKarta > 0) logRefundCashMovement(data, { amount: refundKarta, payment_method: 'karta', note: refundNote, user: req.user });
+    logRefundMovements(data, { refundNaqd, refundKarta, removed, note: refundNote, user: req.user });
   }
 
   if (isFullReturn) {
@@ -292,6 +299,7 @@ router.delete('/:id', authRequired, (req, res) => {
   } else {
     const returnedIds = new Set(itemsToReturn.map((i) => i.id));
     data.sale_items = data.sale_items.filter((item) => !(item.sale_id == req.params.id && returnedIds.has(item.id)));
+    refreshSaleCost(data, sale);
     if (!Array.isArray(sale.return_history)) sale.return_history = [];
     sale.return_history.push({
       at: now,
@@ -350,6 +358,7 @@ router.post('/:id/close-debt', authRequired, (req, res) => {
   // /:id dagi bilan bir xil sabab (yuqoridagi izohga qarang).
   const { returnedSubtotal, returnedCost } = computeItemsValue(data, allItems);
   const financials = computeReturnFinancials(sale, returnedSubtotal, returnedCost);
+  const paidBefore = snapshotPaid(sale);
 
   const refundInput = (req.body && typeof req.body.refund === 'object' && req.body.refund) || {};
   const refund = { naqd: Math.max(0, Number(refundInput.naqd) || 0), karta: Math.max(0, Number(refundInput.karta) || 0) };
@@ -375,13 +384,15 @@ router.post('/:id/close-debt', authRequired, (req, res) => {
   });
 
   const { refundNaqd, refundKarta } = applyReturnToSale(sale, financials, refund);
+  // Sotuv yozuvidan (kirim tomonidan) qancha ayrilganini kassa hisobi uchun saqlaymiz.
+  const removed = computeInflowRemoved(paidBefore, sale, false);
 
   data.sale_items = data.sale_items.filter((item) => item.sale_id != sale.id);
+  refreshSaleCost(data, sale);
 
-  if (refundNaqd > 0 || refundKarta > 0) {
+  if (refundNaqd > 0 || refundKarta > 0 || removed.naqd > 0 || removed.karta > 0) {
     const refundNote = `Chek #${sale.id}${customerName ? ' — ' + customerName : ''} qarzi yopildi, oldindan to'langan qism qaytarildi`;
-    if (refundNaqd > 0) logRefundCashMovement(data, { amount: refundNaqd, payment_method: 'naqd', note: refundNote, user: req.user });
-    if (refundKarta > 0) logRefundCashMovement(data, { amount: refundKarta, payment_method: 'karta', note: refundNote, user: req.user });
+    logRefundMovements(data, { refundNaqd, refundKarta, removed, note: refundNote, user: req.user });
   }
 
   sale.debt_remaining = 0;
