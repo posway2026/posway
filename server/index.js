@@ -13,6 +13,8 @@ import cashCloseRoutes from './routes/cashCloses.js';
 import stockMovementRoutes from './routes/stockMovements.js';
 import aiExtractRoutes from './routes/aiExtract.js';
 import reminderRoutes from './routes/reminders.js';
+import telegramRoutes from './routes/telegram.js';
+import { setupBot } from './lib/telegram.js';
 
 dotenv.config();
 
@@ -34,10 +36,14 @@ app.use('/api/cash-closes', cashCloseRoutes);
 app.use('/api/stock-movements', stockMovementRoutes);
 app.use('/api/ai', aiExtractRoutes);
 app.use('/api/reminders', reminderRoutes);
+app.use('/api/telegram', telegramRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`✅ Posway server ${PORT}-portda ishga tushdi`);
+  // Telegram bot (TELEGRAM_BOT_TOKEN berilgan bo'lsagina) — webhook'ni
+  // o'zi ro'yxatdan o'tkazadi. Xato bo'lsa ham server ishlashda davom etadi.
+  setupBot().catch((err) => console.log(`❌ Telegram bot: ${err.message}`));
 });
