@@ -121,6 +121,11 @@ function DebtView({ d }) {
           </button>
           {open[c.customer_id] && (
             <div className="table-wrap">
+              <div style={{ padding: '4px 14px 12px' }}>
+                <Link to="/mijozlar" className="btn" style={{ display: 'inline-block', textDecoration: 'none', minHeight: 48, lineHeight: '24px' }}>
+                  💵 To'lov qabul qilish (Mijozlar bo'limida)
+                </Link>
+              </div>
               <table>
                 <thead><tr><th>№</th><th>Sana</th><th>Savdo</th><th>Qolgan qarz</th><th>Muddat</th></tr></thead>
                 <tbody>
@@ -183,6 +188,49 @@ function ProductsView({ d }) {
   );
 }
 
+function TopView({ d }) {
+  const [open, setOpen] = useState({});
+  return (
+    <div>
+      <div className="big-total">
+        <div className="big-total__label">{d.rows.length} xil mahsulot sotilgan</div>
+        <div className="big-total__value">{money(d.totalSum)}</div>
+      </div>
+      {d.rows.map((g, idx) => (
+        <div className="card detail-group" key={g.product_id}>
+          <button type="button" className="detail-group__head" onClick={() => setOpen((o) => ({ ...o, [g.product_id]: !o[g.product_id] }))}>
+            <span>
+              <span className="detail-group__label">{idx + 1}. {g.name}</span>
+              <span className="detail-group__count">jami {Number(g.qty.toFixed(2))} dona · {g.sales.length} ta sotuv</span>
+            </span>
+            <span className="detail-group__sum">{money(g.sum)} {open[g.product_id] ? '▲' : '▼'}</span>
+          </button>
+          {open[g.product_id] && (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Chek №</th><th>Sana</th><th>Mijoz</th><th>Soni</th><th>Narxi</th><th>Summa</th></tr></thead>
+                <tbody>
+                  {g.sales.map((s, i) => (
+                    <tr key={i}>
+                      <td>{s.sale_id}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(s.date)}</td>
+                      <td>{s.customer || '—'}</td>
+                      <td>{s.display}</td>
+                      <td>{money(s.unit_price)}</td>
+                      <td>{money(s.sum)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ))}
+      {d.rows.length === 0 && <div className="card">Hali sotuv yo'q</div>}
+    </div>
+  );
+}
+
 export default function DashboardDetail() {
   const { kind } = useParams();
   const [data, setData] = useState(null);
@@ -206,6 +254,7 @@ export default function DashboardDetail() {
       {data?.type === 'sales' && <SalesView d={data} />}
       {data?.type === 'debt' && <DebtView d={data} />}
       {data?.type === 'products' && <ProductsView d={data} />}
+      {data?.type === 'top' && <TopView d={data} />}
     </div>
   );
 }
