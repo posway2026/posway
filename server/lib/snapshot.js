@@ -73,7 +73,10 @@ export function computeShopSnapshot(data) {
   // to'lovlar orqali yangilanib boruvchi qoldiq) yig'indisi.
   const totalDebt = currentSales.reduce((sum, s) => sum + Number(s.debt_remaining ?? s.debt_amount ?? 0), 0);
 
-  const lowStockCount = (data.products || []).filter((p) => Number(p.quantity || 0) <= Number(p.min_quantity || 0)).length;
+  // O'chirilgan (is_deleted) mahsulotlar sanoqqa kirmaydi — aks holda
+  // "Kam qolgan mahsulot" soni ro'yxatdagidan ko'p chiqib qolardi.
+  const activeProducts = (data.products || []).filter((p) => !p.is_deleted);
+  const lowStockCount = activeProducts.filter((p) => Number(p.quantity || 0) <= Number(p.min_quantity || 0)).length;
 
   const validSaleItems = currentSaleItems.filter((it) => currentSaleIds.has(Number(it.sale_id)));
   const productAgg = {};
@@ -108,8 +111,8 @@ export function computeShopSnapshot(data) {
     monthSales: { total: monthSalesArr.reduce((s, x) => s + Number(x.total_amount || 0), 0), count: monthSalesArr.length },
     totalDebt,
     lowStockCount,
-    productTypeCount: (data.products || []).length,
-    productUnitCount: (data.products || []).reduce((sum, p) => sum + (Number(p.quantity) || 0), 0),
+    productTypeCount: activeProducts.length,
+    productUnitCount: activeProducts.reduce((sum, p) => sum + (Number(p.quantity) || 0), 0),
     topProducts,
   };
 }
