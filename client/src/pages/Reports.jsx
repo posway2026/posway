@@ -225,6 +225,30 @@ export default function Reports() {
                 <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>{money(profitData.kutilayotganFoyda)}</div>
               </div>
             </div>
+            {Array.isArray(profitData.lossDebtSales) && profitData.lossDebtSales.length > 0 && (
+              <div className="card" style={{ marginTop: 12, border: '1px solid var(--orange, #f59e0b)' }}>
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>⚠️ Tan narxdan arzon (zarar bilan) sotilgan, qarzi yopilmagan savdolar</div>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>
+                  Kutilayotgan foyda manfiy bo'lishining sababi shu savdolar: ularning tan narxi sotuv summasidan baland. Agar bu xato kiritilgan narx yoki sinov savdosi bo'lsa, shu savdoni tekshiring.
+                </div>
+                <table>
+                  <thead><tr><th>№</th><th>Sana</th><th>Mijoz</th><th>Sotuv</th><th>Tan narx</th><th>Foyda</th><th>Qarz qoldig'i</th></tr></thead>
+                  <tbody>
+                    {profitData.lossDebtSales.map((s) => (
+                      <tr key={s.id}>
+                        <td>{s.id}</td>
+                        <td>{new Date(s.created_at).toLocaleString('uz-UZ')}</td>
+                        <td>{s.customer_name || '—'}</td>
+                        <td>{money(s.total_amount)}</td>
+                        <td>{money(s.cost_amount)}</td>
+                        <td style={{ color: 'var(--red)' }}>{money(s.margin)}</td>
+                        <td>{money(s.debt_remaining)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </div>
