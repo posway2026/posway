@@ -113,6 +113,7 @@ export const api = {
   deleteCashMovement: (id) => request(`/cash-movements/${id}`, { method: 'DELETE' }),
 
   dashboard: () => request('/reports/dashboard'),
+  dashboardDetail: (kind) => request(`/reports/dashboard-detail/${encodeURIComponent(kind)}`),
   dailyReport: () => request('/reports/daily'),
   profitReport: (period = 'daily') => request(`/reports/profit?period=${encodeURIComponent(period)}`),
 
