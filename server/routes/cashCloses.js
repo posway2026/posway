@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
+import { computeCashPosition } from '../lib/cashbook.js';
 
 const router = Router();
 
@@ -13,25 +14,14 @@ const router = Router();
 // qabul qiladi). Bu shu bandning asl talabiga mos: "aniqlash va
 // ko'rsatish", avtomatik tuzatish emas — chunki noto'g'ri avtomatik
 // tuzatish haqiqiy pul yo'qolishini yashirib qo'yishi mumkin.
+// (tuzatish 2026-12-02) "Bo'lishi kerak" summa endi Bosh sahifadagi "Kassada
+// naqt/karta" bilan AYNAN bir xil formuladan olinadi (lib/cashbook.js).
+// Avval bu yerda alohida formula bor edi: u aralash to'lovni (naqd+karta)
+// umuman hisobga olmasdi, qarzga sotuvda oldindan to'langan kartani ham
+// naqd deb olardi va qaytarilgan pulni noto'g'ri hisoblardi — natijada hech
+// narsa yo'qolmagan bo'lsa ham "kassa farqi" chiqib qolishi mumkin edi.
 function computeExpected(data) {
-  const sales = Array.isArray(data.sales) ? data.sales : [];
-  const cashMovements = Array.isArray(data.cash_movements) ? data.cash_movements : [];
-  const debtPayments = Array.isArray(data.debt_payments) ? data.debt_payments : [];
-  const supplierPayments = (Array.isArray(data.supplier_debt_payments) ? data.supplier_debt_payments : []).filter((p) => !p.cancelled);
-
-  const cashIn = sales.filter((s) => s.payment_type === 'naqd').reduce((s, x) => s + Number(x.total_amount || 0), 0)
-    + sales.filter((s) => s.payment_type === 'qarz').reduce((s, x) => s + Number(x.paid_amount || 0), 0)
-    + debtPayments.filter((p) => (p.payment_method || 'naqd') === 'naqd').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const cashOut = cashMovements.filter((m) => (m.payment_method || 'naqd') === 'naqd').reduce((s, m) => s + Number(m.amount || 0), 0)
-    + supplierPayments.filter((p) => (p.payment_method || 'naqd') === 'naqd').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const cashOnHand = cashIn - cashOut;
-
-  const cardIn = sales.filter((s) => s.payment_type === 'karta').reduce((s, x) => s + Number(x.total_amount || 0), 0)
-    + debtPayments.filter((p) => p.payment_method === 'karta').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const cardOut = cashMovements.filter((m) => m.payment_method === 'karta').reduce((s, m) => s + Number(m.amount || 0), 0)
-    + supplierPayments.filter((p) => p.payment_method === 'karta').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const cardOnHand = cardIn - cardOut;
-
+  const { cashOnHand, cardOnHand } = computeCashPosition(data);
   return { cashOnHand, cardOnHand };
 }
 
