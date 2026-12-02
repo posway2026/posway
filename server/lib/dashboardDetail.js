@@ -224,7 +224,46 @@ function productsDetail(data, kind) {
   };
 }
 
-export const DETAIL_KINDS = ['naqd', 'karta', 'bugun', 'oy', 'qarz', 'mahsulotlar', 'kam'];
+
+// "Eng ko'p sotilgan": har bir mahsulot bo'yicha jami sotilgani va har bir
+// sotuv (chek) alohida. Hisob lib/snapshot.js'dagi bilan bir xil: faqat
+// hozir mavjud sotuvlarning bandlari hisoblanadi.
+function topProductsDetail(data) {
+  const names = customerNameMap(data);
+  const salesById = new Map((data.sales || []).map((s) => [Number(s.id), s]));
+  const byProduct = new Map();
+  for (const it of data.sale_items || []) {
+    const sale = salesById.get(Number(it.sale_id));
+    if (!sale) continue;
+    const pid = Number(it.product_id);
+    if (!byProduct.has(pid)) byProduct.set(pid, { product_id: pid, name: it.product_name, qty: 0, sum: 0, sales: [] });
+    const g = byProduct.get(pid);
+    const qty = Number(it.quantity || 0);
+    const sum = Number(it.total_price || 0);
+    g.qty += qty;
+    g.sum += sum;
+    g.sales.push({
+      sale_id: sale.id,
+      date: sale.created_at,
+      customer: sale.customer_id ? (names.get(Number(sale.customer_id)) || 'Mijoz') : '',
+      qty,
+      display: it.display_quantity != null ? `${it.display_quantity} ${it.display_unit || ''}`.trim() : String(qty),
+      unit_price: Number(it.unit_price || 0),
+      sum,
+    });
+  }
+  const rows = [...byProduct.values()].sort((a, b) => b.qty - a.qty);
+  rows.forEach((g) => g.sales.sort(byDateDesc));
+  return {
+    kind: 'top',
+    title: "Eng ko'p sotilgan mahsulotlar",
+    type: 'top',
+    totalSum: rows.reduce((s, g) => s + g.sum, 0),
+    rows,
+  };
+}
+
+export const DETAIL_KINDS = ['naqd', 'karta', 'bugun', 'oy', 'qarz', 'mahsulotlar', 'kam', 'top'];
 
 export function computeDashboardDetail(data, kind) {
   switch (kind) {
@@ -233,6 +272,7 @@ export function computeDashboardDetail(data, kind) {
     case 'bugun':
     case 'oy': return salesList(data, kind);
     case 'qarz': return debtDetail(data);
+    case 'top': return topProductsDetail(data);
     case 'mahsulotlar':
     case 'kam': return productsDetail(data, kind);
     default: return null;
