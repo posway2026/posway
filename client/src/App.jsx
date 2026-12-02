@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './AuthContext.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
+import DashboardDetail from './pages/DashboardDetail.jsx';
 import Products from './pages/Products.jsx';
 import Pos from './pages/Pos.jsx';
 import CashMovements from './pages/CashMovements.jsx';
@@ -40,6 +41,7 @@ export default function App() {
           }
         >
           <Route index element={<Dashboard />} />
+          <Route path="bosh/:kind" element={<DashboardDetail />} />
           <Route path="sotuv" element={<Pos />} />
           <Route path="mahsulotlar" element={<Products />} />
           <Route path="kassa-harakatlari" element={<CashMovements />} />
