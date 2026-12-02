@@ -7,9 +7,13 @@
 // foydalanadi — shunda ilova ekranidagi va botdagi raqamlar hech qachon
 // bir-biridan farq qilib qolmaydi (hisob-kitob aniqligi eng muhim talab).
 //
-// MUHIM: formulalar routes/reports.js'dagi avvalgi /dashboard mantig'idan
-// so'zma-so'z ko'chirilgan, o'zgartirilmagan.
+// Kassadagi naqd/karta hisobi endi lib/cashbook.js'da (Kunlik kassa yopish
+// bilan umumiy) — u yerda qaytarilgan pul ikki marta ayirilmasligi
+// ta'minlangan. Qolgan ko'rsatkichlar avvalgi /dashboard mantig'idan
+// so'zma-so'z ko'chirilgan.
 // ---------------------------------------------------------------------
+
+import { computeCashPosition } from './cashbook.js';
 
 // Do'kon Toshkentda joylashgan (UTC+5, yozgi vaqtga o'tish yo'q).
 // Render kabi hosting serverlari odatda UTC vaqt zonasida ishlaydi, shuning
@@ -93,26 +97,8 @@ export function computeShopSnapshot(data) {
   const todayDebt = todaySalesArr.reduce((s, x) => s + Number(x.debt_amount || 0), 0);
 
   // (17/28) Kassada real qancha naqt/karta pul borligi — barcha davr
-  // bo'yicha: savdodan kelgan pul + qarz to'lovlaridan kelgan pul −
-  // xarajatlar (shu jumladan kirimga ketgan pul) − ta'minotchilarga
-  // to'lovlar (bekor qilinganlari hisobga olinmaydi).
-  const allSales = currentSales;
-  const allCashMovements = Array.isArray(data.cash_movements) ? data.cash_movements : [];
-  const allDebtPayments = Array.isArray(data.debt_payments) ? data.debt_payments : [];
-  const allSupplierPayments = (Array.isArray(data.supplier_debt_payments) ? data.supplier_debt_payments : [])
-    .filter((p) => !p.cancelled);
-
-  const cashIn = allSales.reduce((s, x) => s + Number(x.paid_naqd || 0), 0)
-    + allDebtPayments.filter((p) => (p.payment_method || 'naqd') === 'naqd').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const cashOut = allCashMovements.filter((m) => (m.payment_method || 'naqd') === 'naqd').reduce((s, m) => s + Number(m.amount || 0), 0)
-    + allSupplierPayments.filter((p) => (p.payment_method || 'naqd') === 'naqd').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const cashOnHand = cashIn - cashOut;
-
-  const cardIn = allSales.reduce((s, x) => s + Number(x.paid_karta || 0), 0)
-    + allDebtPayments.filter((p) => p.payment_method === 'karta').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const cardOut = allCashMovements.filter((m) => m.payment_method === 'karta').reduce((s, m) => s + Number(m.amount || 0), 0)
-    + allSupplierPayments.filter((p) => p.payment_method === 'karta').reduce((s, p) => s + Number(p.amount || 0), 0);
-  const cardOnHand = cardIn - cardOut;
+  // bo'yicha. Hisob lib/cashbook.js'da (Kunlik kassa yopish bilan bir xil).
+  const { cashOnHand, cardOnHand } = computeCashPosition(data);
 
   return {
     todaySales: { total: todaySalesArr.reduce((s, x) => s + Number(x.total_amount || 0), 0), count: todaySalesArr.length },
