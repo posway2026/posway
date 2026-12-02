@@ -319,3 +319,61 @@ td { font-weight: 600; }
   }
   .pos-page { padding-bottom: 86px; }
 }
+
+/* ------------------------------------------------------------------
+   (2026-12-03) Sensorli ekran (planshet, monoblok) uchun yirik va qalin
+   Bosh sahifa: kattaroq yozuv, barmoq bilan bosishga qulay kartalar.
+   ------------------------------------------------------------------ */
+.stat-grid--big { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px; }
+.stat-card--link {
+  display: block; text-decoration: none; color: inherit; cursor: pointer;
+  min-height: 130px; padding: 22px; border-width: 2px;
+  transition: transform 0.1s, box-shadow 0.1s, border-color 0.1s;
+  -webkit-tap-highlight-color: transparent;
+}
+.stat-card--link:hover { border-color: var(--accent); box-shadow: 0 4px 14px rgba(0, 51, 160, 0.15); }
+.stat-card--link:active { transform: scale(0.98); border-color: var(--accent); }
+.stat-card--link .label { font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+.stat-card--link .value { font-size: 32px; font-weight: 800; line-height: 1.15; }
+.stat-card--link .sub { font-size: 16px; color: var(--text-dim); margin-top: 4px; }
+.stat-card--link .more { font-size: 15px; color: var(--accent); margin-top: 10px; font-weight: 700; }
+
+.dash-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.dash-panels th, .dash-panels td { font-size: 17px; padding: 14px 12px; }
+.dash-panels h3 { font-size: 22px; }
+@media (max-width: 900px) { .dash-panels { grid-template-columns: 1fr; } }
+
+.back-btn {
+  display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px;
+  border-radius: 12px; border: 2px solid var(--border); background: var(--panel);
+  color: var(--text); text-decoration: none; font-size: 17px; font-weight: 700;
+}
+.back-btn:active { background: var(--panel-light); }
+
+.big-total {
+  background: var(--panel); border: 2px solid var(--border); border-radius: 16px;
+  padding: 22px; margin-bottom: 20px;
+}
+.big-total__label { font-size: 18px; color: var(--text-dim); font-weight: 700; }
+.big-total__value { font-size: 40px; font-weight: 800; line-height: 1.2; margin: 6px 0; }
+.big-total__sub { font-size: 17px; color: var(--text-dim); }
+
+.section-title { font-size: 22px; margin: 22px 0 12px; }
+
+.detail-group { padding: 0; margin-bottom: 12px; overflow: hidden; }
+.detail-group__head {
+  width: 100%; display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; padding: 18px 20px; min-height: 68px; background: transparent;
+  border: none; text-align: left; color: var(--text); font-size: 18px; font-weight: 700;
+}
+.detail-group__head:active { background: var(--panel-light); }
+.detail-group__label { display: block; font-size: 19px; }
+.detail-group__count { display: block; font-size: 15px; color: var(--text-dim); font-weight: 600; }
+.detail-group__sum { font-size: 20px; font-weight: 800; white-space: nowrap; }
+.table-wrap { overflow-x: auto; }
+.table-wrap th, .table-wrap td { font-size: 16px; padding: 12px 14px; }
+
+.warn-box {
+  background: rgba(239, 68, 68, 0.12); color: var(--red); border-radius: 10px;
+  padding: 14px; margin: 12px 0; font-weight: 700; font-size: 16px;
+}
