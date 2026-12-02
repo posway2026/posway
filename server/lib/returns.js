@@ -16,6 +16,15 @@ function round(n) {
 // qo'yilmasa ham keyingi so'rovda qayta ko'rinaveradi. Shuning uchun:
 // avval shu funksiya orqali PUL hisob-kitobini tekshiramiz, faqat
 // tasdiqlangandan keyin processReturnItems() chaqiriladi.
+// Tan narx: sotuv paytida bandga qulflab qo'yilgan `unit_cost` bo'lsa —
+// shu (mahsulotning keyingi narxi o'zgarsa ham tarixiy tan narx o'zgarmasin).
+// Eski (bu maydonsiz) bandlar uchun — mahsulotning hozirgi narxi (eng yaqin
+// taxmin, boshqa ma'lumot yo'q).
+export function itemUnitCost(it, product) {
+  if (it && it.unit_cost !== undefined && it.unit_cost !== null) return Number(it.unit_cost) || 0;
+  return Number(product?.costPrice ?? product?.purchase_price ?? 0) || 0;
+}
+
 export function computeItemsValue(data, saleItems) {
   let returnedSubtotal = 0;
   let returnedCost = 0;
@@ -23,9 +32,9 @@ export function computeItemsValue(data, saleItems) {
     const quantity = Number(it.quantity || 0);
     returnedSubtotal += Number(it.unit_price || 0) * quantity;
     const product = data.products.find((p) => p.id == it.product_id);
-    if (product) {
-      const unitCost = Number(product.costPrice ?? product.purchase_price ?? 0) || 0;
-      returnedCost += unitCost * quantity;
+    const hasLockedCost = it.unit_cost !== undefined && it.unit_cost !== null;
+    if (product || hasLockedCost) {
+      returnedCost += itemUnitCost(it, product) * quantity;
     }
   }
   return { returnedSubtotal, returnedCost };
@@ -69,7 +78,7 @@ export function processReturnItems(data, {
       continue;
     }
 
-    const unitCost = Number(product.costPrice ?? product.purchase_price ?? 0) || 0;
+    const unitCost = itemUnitCost(it, product);
     returnedCost += unitCost * quantity;
 
     product.sold_count = Math.max(0, Number(product.sold_count || 0) - quantity);
@@ -166,6 +175,38 @@ export function applyReturnToSale(sale, financials, refund = { naqd: 0, karta: 0
   return { refundNaqd, refundKarta };
 }
 
+// Qaytarishdan OLDIN sotuvning to'langan qismini eslab qolamiz ...
+export function snapshotPaid(sale) {
+  return { naqd: Number(sale.paid_naqd || 0), karta: Number(sale.paid_karta || 0) };
+}
+
+// ... va qaytarishdan KEYIN kirim tomonidan qancha ayrilganini hisoblaymiz:
+// sotuv butunlay o'chirilgan bo'lsa — uning to'langan qismi to'liq ketgan;
+// aks holda — paid_naqd/paid_karta qanchaga kamaygan bo'lsa shuncha. Bu
+// qiymat lib/cashbook.js'da qaytarilgan pul IKKI MARTA ayirilmasligi uchun
+// kerak.
+export function computeInflowRemoved(before, sale, saleDeleted) {
+  const afterNaqd = saleDeleted ? 0 : Number(sale.paid_naqd || 0);
+  const afterKarta = saleDeleted ? 0 : Number(sale.paid_karta || 0);
+  return {
+    naqd: Math.max(0, round(before.naqd - afterNaqd)),
+    karta: Math.max(0, round(before.karta - afterKarta)),
+  };
+}
+
+// Qaytarishdan keyin sotuvning tan narxini qayta tiklaydi: bandlari qolmagan
+// bo'lsa — nol; qolgan bandlarning hammasida qulflangan unit_cost bo'lsa —
+// aniq yig'indi; aks holda (eski bandlar) avvalgi ayirish natijasi qoladi.
+export function refreshSaleCost(data, sale) {
+  const remaining = (data.sale_items || []).filter((i) => i.sale_id == sale.id);
+  if (remaining.length === 0) {
+    sale.cost_amount = 0;
+  } else if (remaining.every((i) => i.unit_cost !== undefined && i.unit_cost !== null)) {
+    sale.cost_amount = round(remaining.reduce((s, i) => s + (Number(i.unit_cost) || 0) * Number(i.quantity || 0), 0));
+  }
+  sale.margin = round(Number(sale.total_amount || 0) - Number(sale.cost_amount || 0));
+}
+
 // (39) Mijozga jismonan qaytarib berilgan pulni alohida, aniq Kassa
 // harakati sifatida qayd etadi (naqd va karta uchun alohida-alohida, agar
 // ikkalasi ham bo'lsa). `is_inventory: true` bilan belgilanadi — bu pul
@@ -175,7 +216,7 @@ export function applyReturnToSale(sale, financials, refund = { naqd: 0, karta: 0
 // allaqachon sale.total_amount/margin to'g'ridan-to'g'ri kamaytirilishi
 // orqali hisobga olingan — bu yangi xarajat emas, oldingi tushumning
 // bekor qilinishi).
-export function logRefundCashMovement(data, { amount, payment_method, note, user }) {
+export function logRefundCashMovement(data, { amount, payment_method, note, user, inflow_removed_naqd = 0, inflow_removed_karta = 0 }) {
   if (!Array.isArray(data.cash_movements)) data.cash_movements = [];
   const now = new Date().toISOString();
   const id = nextId(data, 'cash_movements');
@@ -190,6 +231,33 @@ export function logRefundCashMovement(data, { amount, payment_method, note, user
     updated_at: now,
     payment_method: payment_method === 'karta' ? 'karta' : 'naqd',
     is_inventory: true,
+    // Kirim tomonidan (sotuv yozuvidan) allaqachon ayrilgan qism — kassa
+    // hisobida qaytarilgan pul ikki marta ayirilmasligi uchun (cashbook.js).
+    inflow_removed_naqd: round(inflow_removed_naqd),
+    inflow_removed_karta: round(inflow_removed_karta),
   });
   return id;
+}
+
+// Bir qaytarish uchun kerakli (naqd va/yoki karta) harakatlarni yozadi.
+// "Kirimdan ayrilgan" summalar faqat BIRINCHI yozilgan harakatda saqlanadi
+// (ikkinchisida 0) — kassa hisobi barcha harakatlar bo'yicha yig'adi.
+export function logRefundMovements(data, { refundNaqd, refundKarta, removed, note, user }) {
+  const parts = [];
+  if (refundNaqd > 0) parts.push({ amount: refundNaqd, payment_method: 'naqd' });
+  if (refundKarta > 0) parts.push({ amount: refundKarta, payment_method: 'karta' });
+  // Pul qaytarilmagan, lekin kirimdan summa ayrilgan (kamdan-kam holat) —
+  // iz yo'qolmasligi uchun 0 so'mlik yozuv.
+  if (parts.length === 0 && (removed.naqd > 0 || removed.karta > 0)) {
+    parts.push({ amount: 0, payment_method: 'naqd' });
+  }
+  parts.forEach((part, index) => {
+    logRefundCashMovement(data, {
+      ...part,
+      note,
+      user,
+      inflow_removed_naqd: index === 0 ? removed.naqd : 0,
+      inflow_removed_karta: index === 0 ? removed.karta : 0,
+    });
+  });
 }
