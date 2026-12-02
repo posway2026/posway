@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { readData } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
 import { computeShopSnapshot, getPeriodRange } from '../lib/snapshot.js';
+import { computeDashboardDetail } from '../lib/dashboardDetail.js';
 
 const router = Router();
 
@@ -9,6 +10,13 @@ const router = Router();
 // bot ham, bu sahifa ham aynan bir xil funksiyadan foydalanadi.
 router.get('/dashboard', authRequired, (req, res) => {
   res.json(computeShopSnapshot(readData()));
+});
+
+// Bosh sahifa kartalari bosilganda — raqam nimadan tashkil topgani.
+router.get('/dashboard-detail/:kind', authRequired, (req, res) => {
+  const detail = computeDashboardDetail(readData(), req.params.kind);
+  if (!detail) return res.status(404).json({ error: "Bunday bo'lim yo'q" });
+  res.json(detail);
 });
 
 router.get('/daily', authRequired, (req, res) => {
