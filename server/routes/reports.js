@@ -92,6 +92,23 @@ router.get('/profit', authRequired, (req, res) => {
     return sum + margin * (debtRemaining / totalAmount);
   }, 0);
 
+  // Diagnostika: qarzi hali yopilmagan va tan narxdan ARZON (zarar bilan)
+  // sotilgan savdolar. "Kutilayotgan foyda" manfiy chiqsa, sababi shu
+  // ro'yxatdan ko'rinadi — hisob noto'g'ri emas, ma'lumotning o'zi aniq
+  // ko'rsatiladi.
+  const customersById = new Map((data.customers || []).map((c) => [Number(c.id), c]));
+  const lossDebtSales = (data.sales || [])
+    .filter((s) => Number(s.debt_remaining ?? s.debt_amount ?? 0) > 0 && Number(s.margin ?? 0) < 0)
+    .map((s) => ({
+      id: s.id,
+      created_at: s.created_at,
+      customer_name: customersById.get(Number(s.customer_id))?.full_name || null,
+      total_amount: Number(s.total_amount || 0),
+      cost_amount: Number(s.cost_amount || 0),
+      margin: Number(s.margin || 0),
+      debt_remaining: Number(s.debt_remaining ?? s.debt_amount ?? 0),
+    }));
+
   // Eski nom (netProfit) muvofiqlik uchun endi "kassaFoyda" bilan bir xil qiymatni bildiradi.
   const netProfit = kassaFoyda;
 
@@ -105,6 +122,7 @@ router.get('/profit', authRequired, (req, res) => {
     netProfit,
     kassaFoyda,
     kutilayotganFoyda,
+    lossDebtSales,
     salesCount: salesInPeriod.length,
     expenseCount: expensesInPeriod.length,
   });
