@@ -70,7 +70,7 @@ export default function Dashboard() {
       <div className="stat-grid stat-grid--big">
         <Card to="bugun" label="Bugungi naqd" value={money(data.todayBreakdown?.naqd)} color="var(--green)" />
         <Card to="bugun" label="Bugungi karta" value={money(data.todayBreakdown?.karta)} color="var(--green)" />
-        <Card to="bugun" label="Bugungi qarzga berilgan" value={money(data.todayBreakdown?.qarz)} color="var(--red)" />
+        <Card to="qarz" label="Bugungi qarzga berilgan" value={money(data.todayBreakdown?.qarz)} color="var(--red)" />
         <Card to="oy" label="Shu oylik savdo" value={money(data.monthSales.total)} sub={`${data.monthSales.count} ta chek`} />
         <Card to="qarz" label="Umumiy qarzdorlik" value={money(data.totalDebt)} color="var(--red)" />
         <Card to="mahsulotlar" label="Mahsulot turi" value={data.productTypeCount} />
@@ -94,6 +94,7 @@ export default function Dashboard() {
               {data.topProducts.length === 0 && <tr><td colSpan={3} style={{ color: 'var(--text-dim)' }}>Hali sotuv yo'q</td></tr>}
             </tbody>
           </table>
+          {data.topProducts.length > 0 && <Link to="/bosh/top" className="btn" style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: 12 }}>Hammasini ko'rish</Link>}
         </div>
 
         <div className="card">
