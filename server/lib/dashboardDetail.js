@@ -1,1 +1,240 @@
+// ---------------------------------------------------------------------
+// BOSH SAHIFA KARTALARINING "ICHKI" KO'RINISHI.
+//
+// Bosh sahifadagi har bir raqam (kassada naqd, shu oylik savdo, qarzdorlik,
+// kam qolgan mahsulot...) bosilganda shu raqam NIMADAN tashkil topgani
+// ko'rsatiladi. Eng muhim talab: ichkaridagi yig'indi Bosh sahifadagi
+// raqamga aynan teng bo'lishi. Shuning uchun kassa uchun hisob
+// lib/cashbook.js bilan bir xil qoidalar bo'yicha yuritiladi va oxirida
+// `matches` bilan o'zaro tekshiriladi.
+// ---------------------------------------------------------------------
 
+import { computeCashPosition, isRefundMovement, refundNetting } from './cashbook.js';
+import { getPeriodRange } from './snapshot.js';
+
+const round = (n) => Math.round(Number(n || 0));
+const byDateDesc = (a, b) => new Date(b.date) - new Date(a.date);
+
+function customerNameMap(data) {
+  return new Map((data.customers || []).map((c) => [Number(c.id), c.full_name]));
+}
+
+// Kassadagi naqd yoki karta pulining manbalari. method: 'naqd' | 'karta'.
+function cashDetail(data, method) {
+  const names = customerNameMap(data);
+  const paidField = method === 'karta' ? 'paid_karta' : 'paid_naqd';
+  const sales = Array.isArray(data.sales) ? data.sales : [];
+  const debtPayments = Array.isArray(data.debt_payments) ? data.debt_payments : [];
+  const movements = Array.isArray(data.cash_movements) ? data.cash_movements : [];
+  const supplierPayments = (Array.isArray(data.supplier_debt_payments) ? data.supplier_debt_payments : [])
+    .filter((p) => !p.cancelled);
+
+  const group = (key, label, direction, rows) => ({
+    key,
+    label,
+    direction,
+    count: rows.length,
+    total: rows.reduce((s, r) => s + r.amount, 0),
+    rows: rows.sort(byDateDesc),
+  });
+
+  const saleRows = sales
+    .filter((s) => Number(s[paidField] || 0) > 0)
+    .map((s) => ({
+      date: s.created_at,
+      text: `Chek №${s.id}${s.customer_id ? ' · ' + (names.get(Number(s.customer_id)) || 'Mijoz') : ''}`,
+      amount: Number(s[paidField]),
+    }));
+
+  const debtRows = debtPayments
+    .filter((p) => (p.payment_method || 'naqd') === method)
+    .map((p) => ({
+      date: p.created_at,
+      text: `Qarz to'lovi · ${names.get(Number(p.customer_id)) || 'Mijoz'}${p.note ? ' · ' + p.note : ''}`,
+      amount: Number(p.amount || 0),
+    }));
+
+  const expenseRows = [];
+  const inventoryRows = [];
+  for (const m of movements) {
+    if (isRefundMovement(m)) continue;
+    if ((m.payment_method || 'naqd') !== method) continue;
+    const row = {
+      date: m.date_time || m.created_at,
+      text: `${m.category || 'Chiqim'}${m.description ? ' · ' + m.description : ''}`,
+      amount: Number(m.amount || 0),
+    };
+    (m.is_inventory ? inventoryRows : expenseRows).push(row);
+  }
+
+  const supplierRows = supplierPayments
+    .filter((p) => (p.payment_method || 'naqd') === method)
+    .map((p) => ({
+      date: p.created_at,
+      text: `Ta'minotchiga to'lov · ${p.supplier_name || ''}${p.note ? ' · ' + p.note : ''}`,
+      amount: Number(p.amount || 0),
+    }));
+
+  // Vozvrat: mijozga qaytarilgan pul. Uning bir qismi sotuv yozuvidan
+  // (kirimdan) allaqachon ayrilgan bo'ladi — kassaga haqiqiy ta'siri
+  // "qaytarilgan − allaqachon ayrilgan" (lib/cashbook.js bilan bir xil).
+  const refundRows = [];
+  for (const m of movements) {
+    if (!isRefundMovement(m)) continue;
+    const paidOut = (m.payment_method || 'naqd') === method ? Number(m.amount || 0) : 0;
+    const netted = refundNetting(m)[method];
+    const effective = paidOut - netted;
+    if (paidOut === 0 && netted === 0) continue;
+    refundRows.push({
+      date: m.date_time || m.created_at,
+      text: `Vozvrat · ${m.description || ''}${netted > 0 ? ` (shundan ${round(netted).toLocaleString('uz-UZ')} so'm chekdan allaqachon ayrilgan)` : ''}`,
+      amount: effective,
+    });
+  }
+
+  const groups = [
+    group('sales', "Sotuvdan tushgan pul", 'in', saleRows),
+    group('debt', "Mijozlarning qarz to'lovlari", 'in', debtRows),
+    group('expense', 'Xarajatlar va boshqa chiqimlar', 'out', expenseRows),
+    group('inventory', 'Mahsulot kirimiga (yukka) ketgan pul', 'out', inventoryRows),
+    group('supplier', "Ta'minotchilarga to'lovlar", 'out', supplierRows),
+    group('refund', 'Mijozga qaytarilgan pul (vozvrat)', 'out', refundRows),
+  ];
+
+  const totalIn = groups.filter((g) => g.direction === 'in').reduce((s, g) => s + g.total, 0);
+  const totalOut = groups.filter((g) => g.direction === 'out').reduce((s, g) => s + g.total, 0);
+  const total = totalIn - totalOut;
+
+  const pos = computeCashPosition(data);
+  const expected = method === 'karta' ? pos.cardOnHand : pos.cashOnHand;
+
+  return {
+    kind: method === 'karta' ? 'karta' : 'naqd',
+    title: method === 'karta' ? 'Kassadagi karta pul' : 'Kassadagi naqd pul',
+    type: 'cash',
+    totalIn,
+    totalOut,
+    total,
+    expected,
+    matches: Math.abs(total - expected) < 1,
+    groups,
+  };
+}
+
+function salesList(data, kind) {
+  const names = customerNameMap(data);
+  const { start, end } = getPeriodRange(kind === 'oy' ? 'monthly' : 'daily');
+  const rows = (data.sales || [])
+    .filter((s) => {
+      const d = new Date(s.created_at);
+      return d >= start && d <= end;
+    })
+    .map((s) => ({
+      id: s.id,
+      date: s.created_at,
+      customer: s.customer_id ? (names.get(Number(s.customer_id)) || 'Mijoz') : '',
+      total: Number(s.total_amount || 0),
+      naqd: Number(s.paid_naqd || 0),
+      karta: Number(s.paid_karta || 0),
+      debt: Number(s.debt_amount || 0),
+    }))
+    .sort(byDateDesc);
+  return {
+    kind,
+    title: kind === 'oy' ? 'Shu oylik savdo' : 'Bugungi savdo',
+    type: 'sales',
+    total: rows.reduce((s, r) => s + r.total, 0),
+    naqd: rows.reduce((s, r) => s + r.naqd, 0),
+    karta: rows.reduce((s, r) => s + r.karta, 0),
+    debt: rows.reduce((s, r) => s + r.debt, 0),
+    rows,
+  };
+}
+
+function debtDetail(data) {
+  const names = customerNameMap(data);
+  const byCustomer = new Map();
+  for (const s of data.sales || []) {
+    const remaining = Number(s.debt_remaining ?? s.debt_amount ?? 0);
+    if (remaining <= 0) continue;
+    const key = s.customer_id ? Number(s.customer_id) : 0;
+    if (!byCustomer.has(key)) {
+      byCustomer.set(key, { customer_id: key, name: key ? (names.get(key) || 'Mijoz') : 'Mijozsiz', debt: 0, sales: [] });
+    }
+    const c = byCustomer.get(key);
+    c.debt += remaining;
+    c.sales.push({
+      id: s.id,
+      date: s.created_at,
+      total: Number(s.total_amount || 0),
+      remaining,
+      due_date: s.due_date || null,
+      manual: !!s.is_manual_debt,
+    });
+  }
+  const customers = [...byCustomer.values()].sort((a, b) => b.debt - a.debt);
+  customers.forEach((c) => c.sales.sort(byDateDesc));
+  return {
+    kind: 'qarz',
+    title: 'Umumiy qarzdorlik',
+    type: 'debt',
+    total: customers.reduce((s, c) => s + c.debt, 0),
+    customers,
+  };
+}
+
+// Bosh sahifadagi sanoq (snapshot.js) bilan bir xil: o'chirilgan
+// mahsulotlar hisobga olinmaydi.
+function activeProducts(data) {
+  return (Array.isArray(data.products) ? data.products : []).filter((p) => !p.is_deleted);
+}
+
+function productRow(p) {
+  const cost = Number(p.costPrice ?? p.purchase_price ?? 0) || 0;
+  const price = Number(p.sale_price ?? p.price ?? 0) || 0;
+  const qty = Number(p.quantity || 0);
+  return {
+    id: p.id,
+    name: p.name,
+    unit: p.unit || 'dona',
+    quantity: qty,
+    min_quantity: Number(p.min_quantity || 0),
+    cost,
+    price,
+    cost_value: Math.round(qty * cost),
+    price_value: Math.round(qty * price),
+  };
+}
+
+function productsDetail(data, kind) {
+  let rows = activeProducts(data);
+  if (kind === 'kam') {
+    rows = rows.filter((p) => Number(p.quantity || 0) <= Number(p.min_quantity || 0));
+  }
+  const out = rows.map(productRow).sort((a, b) => (kind === 'kam' ? a.quantity - b.quantity : a.name.localeCompare(b.name)));
+  return {
+    kind,
+    title: kind === 'kam' ? 'Kam qolgan mahsulotlar' : 'Mahsulotlar',
+    type: 'products',
+    count: out.length,
+    totalQuantity: out.reduce((s, r) => s + r.quantity, 0),
+    totalCostValue: out.reduce((s, r) => s + r.cost_value, 0),
+    totalPriceValue: out.reduce((s, r) => s + r.price_value, 0),
+    rows: out,
+  };
+}
+
+export const DETAIL_KINDS = ['naqd', 'karta', 'bugun', 'oy', 'qarz', 'mahsulotlar', 'kam'];
+
+export function computeDashboardDetail(data, kind) {
+  switch (kind) {
+    case 'naqd': return cashDetail(data, 'naqd');
+    case 'karta': return cashDetail(data, 'karta');
+    case 'bugun':
+    case 'oy': return salesList(data, kind);
+    case 'qarz': return debtDetail(data);
+    case 'mahsulotlar':
+    case 'kam': return productsDetail(data, kind);
+    default: return null;
+  }
+}
