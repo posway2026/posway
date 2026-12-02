@@ -37,16 +37,13 @@ router.get('/profit', authRequired, (req, res) => {
     return saleDate >= start && saleDate <= end;
   });
 
-  const saleIds = new Set(salesInPeriod.map((sale) => sale.id));
-  const saleItemsInPeriod = (data.sale_items || []).filter((item) => saleIds.has(item.sale_id));
-
   const totalSales = salesInPeriod.reduce((sum, sale) => sum + Number(sale.total_amount || 0), 0);
-  const totalCost = saleItemsInPeriod.reduce((sum, item) => {
-    const product = (data.products || []).find((p) => Number(p.id) === Number(item.product_id));
-    const unitCost = Number(product?.costPrice ?? product?.purchase_price ?? 0) || 0;
-    const quantity = Number(item.quantity || 0);
-    return sum + unitCost * quantity;
-  }, 0);
+  // Tan narx: har bir sotuvning O'ZIGA sotuv paytida qulflab qo'yilgan tan
+  // narxidan (sale.cost_amount) olinadi — qaytarishlar bunga allaqachon
+  // hisobga olingan. Avval bu yerda mahsulotning HOZIRGI narxi ishlatilardi,
+  // shuning uchun kirim narxi o'zgarganda eski kunlarning foydasi ham
+  // o'zgarib ketardi.
+  const totalCost = salesInPeriod.reduce((sum, sale) => sum + Number(sale.cost_amount || 0), 0);
 
   // (16) Mahsulot kirimiga (aylanma mablag'ga) ketgan pul xarajat sifatida
   // hisoblanmaydi — chunki tan narx allaqachon yuqorida totalCost orqali
