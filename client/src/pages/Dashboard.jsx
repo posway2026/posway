@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 
 function money(n) {
@@ -43,67 +44,41 @@ export default function Dashboard() {
 
   if (!data) return <div>Yuklanmoqda...</div>;
 
+  // Bosh sahifadagi har bir karta bosiladi: ichiga kirsa shu raqam
+  // nimadan tashkil topgani ko'rinadi.
+  const Card = ({ to, label, value, color, sub }) => (
+    <Link to={`/bosh/${to}`} className="stat-card stat-card--link">
+      <div className="label">{label}</div>
+      <div className="value" style={color ? { color } : undefined}>{value}</div>
+      {sub && <div className="sub">{sub}</div>}
+      <div className="more">Batafsil →</div>
+    </Link>
+  );
+
   return (
     <div>
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Bosh sahifa</h2>
       </div>
 
-      <div className="stat-grid">
-        <div className="stat-card">
-          <div className="label">💰 Kassada naqt</div>
-          <div className="value" style={{ color: data.cashOnHand >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(data.cashOnHand)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">💳 Kassada karta</div>
-          <div className="value" style={{ color: data.cardOnHand >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(data.cardOnHand)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Bugungi savdo</div>
-          <div className="value">{money(data.todaySales.total)}</div>
-          <div style={{ color: 'var(--text-dim)', fontSize: 12 }}>{data.todaySales.count} ta chek</div>
-        </div>
+      <div className="stat-grid stat-grid--big">
+        <Card to="naqd" label="💰 Kassada naqd" value={money(data.cashOnHand)} color={data.cashOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />
+        <Card to="karta" label="💳 Kassada karta" value={money(data.cardOnHand)} color={data.cardOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />
+        <Card to="bugun" label="Bugungi savdo" value={money(data.todaySales.total)} sub={`${data.todaySales.count} ta chek`} />
       </div>
 
-      <div className="stat-grid">
-        <div className="stat-card">
-          <div className="label">Bugungi naqd</div>
-          <div className="value" style={{ color: 'var(--green)' }}>{money(data.todayBreakdown?.naqd)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Bugungi karta</div>
-          <div className="value" style={{ color: 'var(--green)' }}>{money(data.todayBreakdown?.karta)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Bugungi qarzga berilgan</div>
-          <div className="value" style={{ color: 'var(--red)' }}>{money(data.todayBreakdown?.qarz)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Shu oylik savdo</div>
-          <div className="value">{money(data.monthSales.total)}</div>
-          <div style={{ color: 'var(--text-dim)', fontSize: 12 }}>{data.monthSales.count} ta chek</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Umumiy qarzdorlik</div>
-          <div className="value" style={{ color: 'var(--red)' }}>{money(data.totalDebt)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Mahsulot turi</div>
-          <div className="value">{data.productTypeCount}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Mahsulotlar soni (dona)</div>
-          <div className="value">{data.productUnitCount}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Kam qolgan mahsulot</div>
-          <div className="value" style={{ color: data.lowStockCount > 0 ? 'var(--accent)' : 'var(--green)' }}>
-            {data.lowStockCount}
-          </div>
-        </div>
+      <div className="stat-grid stat-grid--big">
+        <Card to="bugun" label="Bugungi naqd" value={money(data.todayBreakdown?.naqd)} color="var(--green)" />
+        <Card to="bugun" label="Bugungi karta" value={money(data.todayBreakdown?.karta)} color="var(--green)" />
+        <Card to="bugun" label="Bugungi qarzga berilgan" value={money(data.todayBreakdown?.qarz)} color="var(--red)" />
+        <Card to="oy" label="Shu oylik savdo" value={money(data.monthSales.total)} sub={`${data.monthSales.count} ta chek`} />
+        <Card to="qarz" label="Umumiy qarzdorlik" value={money(data.totalDebt)} color="var(--red)" />
+        <Card to="mahsulotlar" label="Mahsulot turi" value={data.productTypeCount} />
+        <Card to="mahsulotlar" label="Mahsulotlar soni (dona)" value={data.productUnitCount} />
+        <Card to="kam" label="Kam qolgan mahsulot" value={data.lowStockCount} color={data.lowStockCount > 0 ? '#c2410c' : 'var(--green)'} />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+      <div className="dash-panels">
         <div className="card">
           <h3 style={{ marginTop: 0 }}>🔥 Eng ko'p sotilgan</h3>
           <table>
@@ -135,6 +110,7 @@ export default function Dashboard() {
               {lowStock.length === 0 && <tr><td colSpan={2} style={{ color: 'var(--text-dim)' }}>Hammasi yetarli ✅</td></tr>}
             </tbody>
           </table>
+          {lowStock.length > 0 && <Link to="/bosh/kam" className="btn" style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: 12 }}>Hammasini ko'rish ({lowStock.length})</Link>}
         </div>
       </div>
     </div>
