@@ -116,6 +116,36 @@ export const api = {
   dashboardDetail: (kind) => request(`/reports/dashboard-detail/${encodeURIComponent(kind)}`),
   dailyReport: () => request('/reports/daily'),
   profitReport: (period = 'daily') => request(`/reports/profit?period=${encodeURIComponent(period)}`),
+  // Umumiy (to'liq) hisobot — server PDF tayyorlab beradi, biz uni faylga
+  // saqlaymiz. JSON emas, fayl qaytgani uchun request() o'rniga alohida.
+  downloadFullReport: async () => {
+    const token = getToken();
+    let res;
+    try {
+      res = await fetch(BASE + '/reports/full-pdf', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    } catch {
+      throw new Error("Internetga ulanishda muammo — qaytadan urinib ko'ring");
+    }
+    if (res.status === 401) handleUnauthorized();
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Hisobotni yuklab bo\'lmadi');
+    }
+    const blob = await res.blob();
+    // Server boshqa domenda bo'lgani uchun brauzer fayl nomini (sarlavhani)
+    // ko'rsatmasligi mumkin — shuning uchun nomni shu yerda sana bilan yasaymiz.
+    const d = new Date();
+    const p2 = (x) => String(x).padStart(2, '0');
+    const fileName = `Posway-umumiy-hisobot-${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}-${p2(d.getHours())}-${p2(d.getMinutes())}.pdf`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  },
 
   listStockMovements: (params = {}) => {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
