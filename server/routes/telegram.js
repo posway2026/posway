@@ -16,7 +16,8 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import { readData } from '../db/store.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
-import { getWebhookSecret, isConfigured, isOwner, getOwnerIds, sendMessage } from '../lib/telegram.js';
+import { getWebhookSecret, isConfigured, isOwner, getOwnerIds, sendMessage, sendDocument } from '../lib/telegram.js';
+import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
 
 const router = Router();
 
@@ -84,7 +85,7 @@ async function handleMessage(message) {
     if (owner) {
       await sendMessage(
         chatId,
-        `Salom! Siz do'kon egasi sifatida tanildingiz ✅\n\nTelegram ID: ${userId}\n\nBuyruqlar:\n/holat — do'konning hozirgi holati`
+        `Salom! Siz do'kon egasi sifatida tanildingiz ✅\n\nTelegram ID: ${userId}\n\nBuyruqlar:\n/holat — do'konning hozirgi holati\n/hisobot — to'liq umumiy hisobot (PDF)`
       );
       return;
     }
@@ -109,10 +110,27 @@ async function handleMessage(message) {
     return;
   }
 
+  if (command === 'hisobot') {
+    if (!owner) {
+      await sendMessage(chatId, "Bu buyruq faqat do'kon egasi uchun.");
+      return;
+    }
+    await sendMessage(chatId, '⏳ Umumiy hisobot tayyorlanmoqda...');
+    try {
+      const { buffer, report } = await renderFullReportPdf(readData());
+      const bad = report.checks.filter((c) => !c.ok).length;
+      await sendDocument(chatId, buffer, fullReportFileName(),
+        bad === 0 ? "✅ Barcha tekshiruvlar mos keldi." : `⚠️ ${bad} ta tekshiruvda farq bor — PDF'ning 2-bo'limiga qarang.`);
+    } catch (err) {
+      await sendMessage(chatId, `❌ Hisobotni tayyorlab bo'lmadi: ${err.message}`);
+    }
+    return;
+  }
+
   if (command === 'help') {
     await sendMessage(
       chatId,
-      owner ? "Buyruqlar:\n/holat — do'konning hozirgi holati\n/id — Telegram ID raqamim" : "Buyruqlar:\n/start — boshlash\n/id — Telegram ID raqamim"
+      owner ? "Buyruqlar:\n/holat — do'konning hozirgi holati\n/hisobot — to'liq umumiy hisobot (PDF)\n/id — Telegram ID raqamim" : "Buyruqlar:\n/start — boshlash\n/id — Telegram ID raqamim"
     );
     return;
   }
