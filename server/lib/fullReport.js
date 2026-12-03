@@ -1,1 +1,292 @@
+// ---------------------------------------------------------------------
+// UMUMIY (TO'LIQ) HISOBOT — MA'LUMOTLARNI YIG'ISH VA TEKSHIRISH.
+//
+// Posway ishlatila boshlangan kundan BUGUNGACHA hamma narsa: har bir
+// mahsulotning to'liq harakat tarixi, qarzdor mijozlarning har bir xaridi va
+// har bir to'lovi, ta'minotchilar, kassa. PDF (lib/fullReportPdf.js) faqat
+// shu yerdagi tayyor raqamlarni chizadi — o'zi hech narsa hisoblamaydi.
+//
+// ENG MUHIMI — TEKSHIRUVLAR (checks): har bir asosiy raqam ikki xil yo'l
+// bilan hisoblanib, bir-biriga solishtiriladi. Mos kelmasa, hisobotning
+// boshida qizil bilan aniq summasi va sababi ko'rsatiladi — hech qanday
+// farq jimgina yashirilib qolmaydi.
+//
+// Bu fayl hech narsani O'ZGARTIRMAYDI — faqat o'qiydi.
+// ---------------------------------------------------------------------
 
+import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
+import { computeCashPosition, refundNetting, isRefundMovement } from './cashbook.js';
+
+const EPS = 0.01;
+const num = (v) => Number(v || 0) || 0;
+const r2 = (v) => Math.round(num(v) * 100) / 100;
+const time = (d) => new Date(d || 0).getTime() || 0;
+const byDate = (field) => (a, b) => time(a[field]) - time(b[field]) || num(a.id) - num(b.id);
+
+export function localDateTime(iso) {
+  if (!iso) return '';
+  const d = new Date(new Date(iso).getTime() + TASHKENT_OFFSET_MS);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (x) => String(x).padStart(2, '0');
+  return `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+
+export const MOVEMENT_LABELS = {
+  kirim: 'Kirim',
+  sotuv: 'Sotuv',
+  qaytarish: 'Qaytarish',
+  hisobdan_chiqarish: 'Yaroqsiz (hisobdan chiqarildi)',
+  tuzatish: 'Tuzatish',
+  kirim_bekor: 'Kirim bekor qilindi',
+};
+
+// Ta'minotchi bo'yicha qarz — routes/supplierDebts.js'dagi summarize() bilan
+// AYNAN bir xil qoida (naqd/karta kirim qarz hisoblanmaydi, bekor qilingan
+// to'lovlar hisobga olinmaydi).
+function supplierSummary(data) {
+  const debts = data.supplier_debts || [];
+  const allPayments = data.supplier_debt_payments || [];
+  const payments = allPayments.filter((p) => !p.cancelled);
+  const isDebtBearing = (e) => e.payment_type !== 'naqd' && e.payment_type !== 'karta';
+  const names = new Set([...debts.map((d) => d.supplier_name), ...allPayments.map((p) => p.supplier_name)]);
+  return [...names].filter(Boolean).sort((a, b) => a.localeCompare(b)).map((name) => {
+    const entries = debts.filter((d) => d.supplier_name === name).sort(byDate('created_at'));
+    const pays = allPayments.filter((p) => p.supplier_name === name).sort(byDate('created_at'));
+    const totalPurchased = entries.reduce((s, d) => s + num(d.amount), 0);
+    const totalDebt = entries.filter(isDebtBearing).reduce((s, d) => s + num(d.amount), 0);
+    const totalPaid = payments.filter((p) => p.supplier_name === name).reduce((s, p) => s + num(p.amount), 0);
+    return { name, entries, payments: pays, totalPurchased, totalDebt, totalPaid, balance: totalDebt - totalPaid };
+  });
+}
+
+export function buildFullReport(data) {
+  const checks = [];
+  const addCheck = (title, expected, actual, explainIfBad = '') => {
+    const diff = r2(num(actual) - num(expected));
+    checks.push({ title, expected: r2(expected), actual: r2(actual), diff, ok: Math.abs(diff) < EPS, note: Math.abs(diff) < EPS ? '' : explainIfBad });
+  };
+
+  const products = data.products || [];
+  const sales = data.sales || [];
+  const saleItems = data.sale_items || [];
+  const customers = data.customers || [];
+  const debtPayments = data.debt_payments || [];
+  const cashMovements = data.cash_movements || [];
+  const movements = (data.stock_movements || []).slice().sort(byDate('created_at'));
+  const writeoffs = data.stock_writeoffs || [];
+  const users = data.users || [];
+
+  const snapshot = computeShopSnapshot(data);
+  const cash = computeCashPosition(data);
+
+  // Hisobot davri: eng birinchi yozuvdan hozirgacha.
+  const allDates = [
+    ...sales.map((s) => s.created_at), ...movements.map((m) => m.created_at),
+    ...products.map((p) => p.created_at), ...cashMovements.map((m) => m.created_at || m.date_time),
+    ...debtPayments.map((p) => p.created_at), ...(data.supplier_debts || []).map((d) => d.created_at),
+  ].filter(Boolean).map(time).filter((t) => t > 0);
+  const periodStart = allDates.length ? new Date(Math.min(...allDates)).toISOString() : null;
+
+  // ---------------- MAHSULOTLAR ----------------
+  const movementsByProduct = new Map();
+  for (const m of movements) {
+    const key = String(m.product_id);
+    if (!movementsByProduct.has(key)) movementsByProduct.set(key, []);
+    movementsByProduct.get(key).push(m);
+  }
+
+  const productRows = [];
+  let stockBreaks = 0;
+  for (const p of products.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))) {
+    const list = movementsByProduct.get(String(p.id)) || [];
+    if (p.is_deleted && list.length === 0 && Math.abs(num(p.quantity)) < EPS) continue;
+
+    const qty = num(p.quantity);
+    // Boshlang'ich qoldiq — jurnalning BIRINCHI yozuvi aytgan holat (o'sha
+    // yozuvdan oldin qancha bo'lgani). Shunda keyinroq jurnalsiz o'zgarish
+    // bo'lsa, u boshlang'ich qoldiqqa "yashirinib" ketmaydi, balki aynan
+    // sodir bo'lgan joyida qizil bilan ko'rinadi.
+    const first = list[0];
+    const opening = first && first.balance_after != null
+      ? r2(num(first.balance_after) - num(first.quantity_delta))
+      : r2(qty - list.reduce((s, m) => s + num(m.quantity_delta), 0));
+
+    // Har bir qadamda yurgan qoldiq (running) va jurnalga yozilgan qoldiq
+    // (balance_after) solishtiriladi. Farq — jurnaldan tashqarida qoldiq
+    // o'zgargan joy (masalan jurnal yuritilishidan oldingi davr).
+    let running = opening;
+    const history = [];
+    if (Math.abs(opening) >= EPS) {
+      history.push({ kind: 'opening', at: list[0]?.created_at || p.created_at, label: "Boshlang'ich qoldiq (harakatlar jurnali yuritilishidan oldin)", delta: opening, balance: opening });
+    }
+    let breaks = 0;
+    const totals = { kirimQty: 0, kirimSum: 0, sotuvQty: 0, sotuvSum: 0, qaytQty: 0, yaroqsizQty: 0, yaroqsizSum: 0, tuzatishQty: 0, bekorQty: 0 };
+    for (const m of list) {
+      const delta = num(m.quantity_delta);
+      running = r2(running + delta);
+      const recorded = m.balance_after == null ? null : r2(m.balance_after);
+      const mismatch = recorded != null && Math.abs(recorded - running) >= EPS;
+      if (mismatch) { breaks++; running = recorded; }
+      let wQty = 0;
+      if (m.type === 'hisobdan_chiqarish') {
+        const w = writeoffs.find((x) => String(x.id) === String(m.source_id));
+        wQty = w ? num(w.quantity) : 0;
+        totals.yaroqsizQty += wQty;
+        totals.yaroqsizSum += w ? num(w.total_cost) : 0;
+      }
+      if (m.type === 'kirim') { totals.kirimQty += delta; totals.kirimSum += delta * num(m.unit_cost); }
+      if (m.type === 'sotuv') { totals.sotuvQty += -delta; totals.sotuvSum += -delta * num(m.unit_price); }
+      if (m.type === 'qaytarish') totals.qaytQty += delta;
+      if (m.type === 'tuzatish') totals.tuzatishQty += delta;
+      if (m.type === 'kirim_bekor') totals.bekorQty += delta;
+      history.push({
+        kind: 'move', at: m.created_at, type: m.type, label: MOVEMENT_LABELS[m.type] || m.type,
+        delta, writeoffQty: wQty, balance: running, mismatch,
+        unit_cost: m.unit_cost, unit_price: m.unit_price,
+        who: m.supplier_name || m.customer_name || '', payment: m.payment_type || '',
+        by: m.performed_by || '', note: m.note || '', source: m.source_type === 'sale' && m.source_id ? `Chek #${m.source_id}` : '',
+      });
+    }
+    const tail = r2(qty - running);
+    if (Math.abs(tail) >= EPS) breaks++;
+    stockBreaks += breaks;
+
+    productRows.push({
+      id: p.id, name: p.name || '', brand: p.brand || '', part_type: p.part_type || '', unit: p.unit || 'dona',
+      deleted: !!p.is_deleted, quantity: qty, cost: num(p.costPrice ?? p.purchase_price), price: num(p.sale_price),
+      stockCostValue: qty * num(p.costPrice ?? p.purchase_price), stockSaleValue: qty * num(p.sale_price),
+      opening, history, totals, breaks, tailDiff: tail,
+    });
+  }
+
+  const activeRows = productRows.filter((r) => !r.deleted);
+  const stockCostValue = activeRows.reduce((s, r) => s + r.stockCostValue, 0);
+  const stockSaleValue = activeRows.reduce((s, r) => s + r.stockSaleValue, 0);
+  const unitCountFromRows = activeRows.reduce((s, r) => s + r.quantity, 0);
+  addCheck("Ombordagi jami birlik soni (Bosh sahifa bilan)", snapshot.productUnitCount, unitCountFromRows);
+  checks.push({
+    title: "Har bir mahsulot qoldig'i harakatlar jurnaliga mos",
+    ok: stockBreaks === 0, expected: 0, actual: stockBreaks, diff: stockBreaks, count: true,
+    note: stockBreaks === 0 ? '' : `${stockBreaks} joyda qoldiq jurnaldan tashqarida o'zgargan — mahsulot tarixida "!" belgisi bilan ko'rsatilgan.`,
+  });
+
+  // ---------------- SOTUVLAR ----------------
+  const customerName = (id) => customers.find((c) => String(c.id) === String(id))?.full_name || '';
+  const userName = (id) => users.find((u) => String(u.id) === String(id))?.full_name || '';
+  const itemsBySale = new Map();
+  for (const it of saleItems) {
+    const k = String(it.sale_id);
+    if (!itemsBySale.has(k)) itemsBySale.set(k, []);
+    itemsBySale.get(k).push(it);
+  }
+
+  let badSales = 0;
+  const saleRows = sales.slice().sort(byDate('created_at')).map((s) => {
+    const items = itemsBySale.get(String(s.id)) || [];
+    const total = num(s.total_amount);
+    const split = num(s.paid_naqd) + num(s.paid_karta) + num(s.debt_amount);
+    // Har bir chek: jami = naqd + karta + qarz bo'lishi kerak.
+    const splitOk = Math.abs(total - split) < 1;
+    if (!splitOk) badSales++;
+    return {
+      id: s.id, at: s.created_at, customer: customerName(s.customer_id), customer_id: s.customer_id, seller: userName(s.user_id),
+      manual: !!s.is_manual_debt, note: s.note || '',
+      subtotal: num(s.subtotal_amount), discount: num(s.discount_amount), total,
+      naqd: num(s.paid_naqd), karta: num(s.paid_karta), debt: num(s.debt_amount), debtRemaining: num(s.debt_remaining ?? s.debt_amount),
+      dueDate: s.due_date || '', closedAt: s.debt_closed_at || '', resolution: s.debt_resolution || '',
+      returns: Array.isArray(s.return_history) ? s.return_history : [],
+      items: items.map((it) => ({
+        name: it.product_name || '', qty: num(it.display_quantity ?? it.quantity), unit: it.display_unit || it.unit || 'dona',
+        price: num(it.display_unit_price ?? it.unit_price), total: num(it.total_price),
+      })),
+      splitOk,
+    };
+  });
+  checks.push({
+    title: "Har bir chek: jami = naqd + karta + qarz",
+    ok: badSales === 0, expected: 0, actual: badSales, diff: badSales, count: true,
+    note: badSales === 0 ? '' : `${badSales} ta chekda mos emas — sotuvlar jurnalida "!" bilan belgilangan.`,
+  });
+
+  // ---------------- MIJOZLAR / QARZLAR ----------------
+  const customerRows = customers.map((c) => {
+    const cSales = saleRows.filter((s) => String(s.customer_id) === String(c.id));
+    const cPays = debtPayments.filter((p) => String(p.customer_id) === String(c.id)).sort(byDate('created_at'));
+    const debtGiven = cSales.reduce((s, x) => s + x.debt, 0);
+    const paid = cPays.reduce((s, p) => s + num(p.amount), 0);
+    const current = cSales.reduce((s, x) => s + x.debtRemaining, 0);
+    // Qarzga berilgan − to'langan − hozirgi qoldiq. Nol bo'lmasa: qarz
+    // kechirilgan/yopilgan (manfiy emas) yoki mijoz ortiqcha to'lagan.
+    const unexplained = r2(debtGiven - paid - current);
+    return {
+      id: c.id, name: c.full_name || '', phone: c.phone || '', deleted: !!c.is_deleted,
+      sales: cSales, payments: cPays.map((p) => ({ at: p.created_at, amount: num(p.amount), method: p.payment_method || 'naqd', note: p.note || '' })),
+      totalBought: cSales.reduce((s, x) => s + x.total, 0), debtGiven, paid, current, unexplained,
+      closedSales: cSales.filter((s) => s.closedAt),
+    };
+  }).filter((c) => c.sales.length > 0 || c.payments.length > 0)
+    .sort((a, b) => b.current - a.current || a.name.localeCompare(b.name));
+
+  const totalDebtFromCustomers = customerRows.reduce((s, c) => s + c.current, 0);
+  const anonymousDebt = saleRows.filter((s) => !s.customer_id).reduce((s, x) => s + x.debtRemaining, 0);
+  addCheck("Mijozlar qarzi jami (Bosh sahifa bilan)", snapshot.totalDebt, totalDebtFromCustomers + anonymousDebt,
+    'Mijozga bog\'lanmagan qarzli chek bor.');
+
+  // ---------------- KASSA ----------------
+  const sumBy = (arr, fn) => arr.reduce((s, x) => s + num(fn(x)), 0);
+  const supplierPaysActive = (data.supplier_debt_payments || []).filter((p) => !p.cancelled);
+  const method = (x) => x.payment_method || 'naqd';
+  const cashLines = (m) => {
+    const isK = m === 'karta';
+    const pick = (x) => (isK ? method(x) === 'karta' : method(x) !== 'karta');
+    const lines = [
+      { label: 'Sotuvlarda olingan', amount: sumBy(sales, (s) => (isK ? s.paid_karta : s.paid_naqd)) },
+      { label: "Mijozlarning qarz to'lovlari", amount: sumBy(debtPayments.filter(pick), (p) => p.amount) },
+    ];
+    const cats = {};
+    for (const cm of cashMovements.filter(pick)) {
+      const net = num(cm.amount) - (isRefundMovement(cm) ? num(refundNetting(cm)[isK ? 'karta' : 'naqd']) : 0);
+      if (Math.abs(net) < EPS) continue;
+      const cat = cm.category || 'Boshqa';
+      cats[cat] = (cats[cat] || 0) + net;
+    }
+    // Qaytarishda naqd/karta usuli boshqacha bo'lgan holatlar (kam uchraydi).
+    for (const cm of cashMovements.filter((x) => !pick(x) && isRefundMovement(x))) {
+      const net = -num(refundNetting(cm)[isK ? 'karta' : 'naqd']);
+      if (Math.abs(net) >= EPS) cats[cm.category] = (cats[cm.category] || 0) + net;
+    }
+    for (const [cat, amt] of Object.entries(cats)) lines.push({ label: cat, amount: -amt });
+    lines.push({ label: "Ta'minotchilarga to'lovlar", amount: -sumBy(supplierPaysActive.filter(pick), (p) => p.amount) });
+    return lines.filter((l) => Math.abs(l.amount) >= EPS);
+  };
+  const naqdLines = cashLines('naqd');
+  const kartaLines = cashLines('karta');
+  addCheck('Kassadagi naqd: qatorlar yig\'indisi = Bosh sahifa', snapshot.cashOnHand, naqdLines.reduce((s, l) => s + l.amount, 0));
+  addCheck('Kartadagi pul: qatorlar yig\'indisi = Bosh sahifa', snapshot.cardOnHand, kartaLines.reduce((s, l) => s + l.amount, 0));
+
+  // ---------------- TA'MINOTCHILAR ----------------
+  const suppliers = supplierSummary(data);
+  const supplierBalance = suppliers.reduce((s, x) => s + x.balance, 0);
+
+  return {
+    generatedAt: new Date().toISOString(),
+    periodStart,
+    summary: {
+      cashOnHand: snapshot.cashOnHand, cardOnHand: snapshot.cardOnHand,
+      customerDebt: snapshot.totalDebt, supplierDebt: supplierBalance,
+      productTypes: activeRows.length, unitCount: unitCountFromRows,
+      stockCostValue, stockSaleValue,
+      salesCount: saleRows.length, salesTotal: saleRows.reduce((s, x) => s + x.total, 0),
+    },
+    checks,
+    products: productRows,
+    sales: saleRows,
+    customers: customerRows,
+    suppliers,
+    cash: { naqd: naqdLines, karta: kartaLines, position: cash },
+    cashMovements: cashMovements.slice().sort(byDate('created_at')).map((m) => ({
+      at: m.created_at || m.date_time, category: m.category || '', amount: num(m.amount), method: method(m),
+      description: m.description || '', by: m.recorded_by || '',
+    })),
+  };
+}
