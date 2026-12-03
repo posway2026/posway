@@ -30,6 +30,18 @@ export default function Reports() {
 
   // (29) Chek tafsiloti — faqat ko'rish uchun (hech narsani o'zgartirmaydi).
   const [viewModal, setViewModal] = useState(null);
+  // Umumiy (to'liq) hisobot PDF — Posway ishlatila boshlangan kundan bugungacha.
+  const [fullReportBusy, setFullReportBusy] = useState(false);
+  async function downloadFullReport() {
+    setFullReportBusy(true);
+    try {
+      await api.downloadFullReport();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setFullReportBusy(false);
+    }
+  }
 
   function load() {
     api.listSales(from, to).then(setSales);
@@ -153,6 +165,18 @@ export default function Reports() {
     <div>
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Hisobotlar</h2>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h4 style={{ margin: 0 }}>📑 Umumiy hisobot (to'liq, PDF)</h4>
+          <div style={{ color: 'var(--text-dim)', marginTop: 4 }}>
+            Boshidan bugungacha: har bir mahsulot tarixi, qarzdorlar, to'lovlar, ta'minotchilar, kassa — tekshiruvlar bilan. Qog'ozga chiqarish mumkin.
+          </div>
+        </div>
+        <button className="btn" onClick={downloadFullReport} disabled={fullReportBusy}>
+          {fullReportBusy ? 'Tayyorlanmoqda...' : 'PDF yuklab olish'}
+        </button>
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
