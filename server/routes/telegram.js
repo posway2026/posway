@@ -14,7 +14,7 @@
 
 import crypto from 'crypto';
 import { Router } from 'express';
-import { readData } from '../db/store.js';
+import { readData, writeData } from '../db/store.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { getWebhookSecret, isConfigured, isOwner, getOwnerIds, sendMessage, sendDocument } from '../lib/telegram.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
@@ -164,6 +164,78 @@ router.post('/webhook', async (req, res) => {
     console.log(`❌ Telegram xabarini qayta ishlashda xato: ${err.message}`);
   }
   res.sendStatus(200);
+});
+
+// ---------- Avtomatik hisobot (tashqi cron orqali) ----------
+// Render bepul tarifida server uxlab qoladi, shuning uchun ichki taymer
+// ishonchli emas. Buning o'rniga tashqi xizmat (masalan cron-job.org)
+// belgilangan vaqtda shu manzilni chaqiradi:
+//   GET /api/telegram/auto-report?key=<REPORT_CRON_KEY>&every=1
+// `every` — necha kunda bir marta yuborilsin (1 = har kuni, 3 = har 3 kunda).
+// Bir kunda bir martadan ko'p yuborilmaydi — shuning uchun cron'ni ketma-ket
+// 2 marta (masalan 21:00 va 21:10) qo'yish xavfsiz: birinchisi uxlab
+// yotgan serverni uyg'otadi, ikkinchisi albatta yuboradi.
+function tashkentDay(date = new Date()) {
+  return new Date(date.getTime() + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function cronKeyMatches(provided) {
+  const expected = process.env.REPORT_CRON_KEY || '';
+  if (expected.length < 16 || typeof provided !== 'string') return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+let autoReportRunning = false;
+
+async function sendAutoReport() {
+  const data = readData();
+  const { buffer, report } = await renderFullReportPdf(data);
+  const bad = report.checks.filter((c) => !c.ok).length;
+  const caption = `🗓 Avtomatik umumiy hisobot\n${bad === 0 ? '✅ Barcha tekshiruvlar mos keldi.' : `⚠️ ${bad} ta tekshiruvda farq bor — PDF'ning 2-bo'limiga qarang.`}`;
+  let sent = 0;
+  for (const ownerId of getOwnerIds()) {
+    try {
+      await sendDocument(ownerId, buffer, fullReportFileName(), caption);
+      sent++;
+    } catch (err) {
+      console.log(`❌ Avto-hisobot ${ownerId} ga yuborilmadi: ${err.message}`);
+    }
+  }
+  if (sent > 0) {
+    if (!data.meta) data.meta = {};
+    data.meta.lastAutoReportDay = tashkentDay();
+    data.meta.lastAutoReportAt = new Date().toISOString();
+    writeData(data);
+  }
+  return sent;
+}
+
+router.get('/auto-report', (req, res) => {
+  if (!isConfigured()) return res.status(503).json({ error: 'Telegram bot sozlanmagan' });
+  if (!process.env.REPORT_CRON_KEY) return res.status(503).json({ error: 'REPORT_CRON_KEY sozlanmagan' });
+  if (!cronKeyMatches(req.query.key)) return res.status(401).json({ error: "Ruxsat yo'q" });
+
+  const every = Math.min(30, Math.max(1, Math.round(Number(req.query.every) || 1)));
+  const last = readData().meta?.lastAutoReportDay || null;
+  const today = tashkentDay();
+  if (last) {
+    const daysSince = Math.round((Date.parse(today) - Date.parse(last)) / 86400000);
+    if (daysSince < every) {
+      return res.json({ ok: true, sent: false, reason: `Oxirgi marta ${last} da yuborilgan` });
+    }
+  }
+  if (autoReportRunning) return res.json({ ok: true, sent: false, reason: 'Hozir tayyorlanmoqda' });
+
+  // Darhol javob qaytaramiz (cron xizmati uzoq kutib qolmasin), PDF esa
+  // orqa fonda tayyorlanib yuboriladi.
+  autoReportRunning = true;
+  res.json({ ok: true, sent: 'started' });
+  sendAutoReport()
+    .then((n) => console.log(`✅ Avto-hisobot yuborildi (${n} ta egaga)`))
+    .catch((err) => console.log(`❌ Avto-hisobot xatosi: ${err.message}`))
+    .finally(() => { autoReportRunning = false; });
 });
 
 export default router;
