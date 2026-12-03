@@ -89,6 +89,29 @@ export async function sendMessage(chatId, text, extra = {}) {
 // ro'yxatdan o'tkazamiz — qo'lda qilish shart emas. Manzil Render'ning
 // avtomatik RENDER_EXTERNAL_URL o'zgaruvchisidan olinadi (kerak bo'lsa
 // PUBLIC_URL bilan almashtirish mumkin).
+// Fayl (masalan PDF hisobot) yuborish — bu multipart so'rov, shuning uchun
+// callApi() (JSON) emas, alohida yoziladi.
+export async function sendDocument(chatId, buffer, fileName, caption = '') {
+  const token = getToken();
+  if (!token) throw new Error('Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN yo\'q)');
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  if (caption) form.append('caption', caption);
+  form.append('document', new Blob([buffer], { type: 'application/pdf' }), fileName);
+
+  let response;
+  try {
+    response = await fetch(`${API}/bot${token}/sendDocument`, { method: 'POST', body: form });
+  } catch {
+    throw new Error("Telegram bilan bog'lanib bo'lmadi (sendDocument)");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || data.ok !== true) {
+    throw new Error(`Telegram xatosi (sendDocument): ${data && data.description ? data.description : `HTTP ${response.status}`}`);
+  }
+  return data.result;
+}
+
 export async function setupBot() {
   if (!isConfigured()) {
     console.log("ℹ️  Telegram bot o'chiq (TELEGRAM_BOT_TOKEN berilmagan)");
@@ -122,6 +145,7 @@ export async function setupBot() {
         await callApi('setMyCommands', {
           commands: [
             { command: 'holat', description: "Do'konning hozirgi holati" },
+            { command: 'hisobot', description: "To'liq umumiy hisobot (PDF)" },
             { command: 'id', description: 'Mening Telegram ID raqamim' },
           ],
           scope: { type: 'chat', chat_id: Number(ownerId) },
