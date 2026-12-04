@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
-import { logStockMovement } from '../lib/stockMovements.js';
+import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
+import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId, roundQty } from '../lib/locations.js';
 
 const router = Router();
 
@@ -161,7 +162,7 @@ router.get('/:id/movements', authRequired, (req, res) => {
   if (!product) return res.status(404).json({ error: 'Topilmadi' });
   const rows = (data.stock_movements || [])
     .filter((m) => m.product_id == product.id)
-    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    .sort((a, b) => (new Date(b.created_at) - new Date(a.created_at)) || ((b.id || 0) - (a.id || 0)));
   res.json(rows);
 });
 
@@ -172,7 +173,7 @@ router.get('/:id/movements', authRequired, (req, res) => {
 // bo'lsa) — xuddi mavjud mahsulotga kirim qilingandagi kabi, chunki bu ham
 // aylanma mablag' sarfi.
 router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
-  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, payment_type, supplier_name, note, barcode } = req.body;
+  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, payment_type, supplier_name, note, barcode, location_id: rawLocationId } = req.body;
   if (!name || !part_type) return res.status(400).json({ error: 'Nomi va turi majburiy' });
   const qty = parseNumber(quantity);
   const normalizedCostPrice = parseNumber(costPrice ?? purchase_price);
@@ -201,6 +202,10 @@ router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => 
 
   const data = readData();
 
+  // Joylar: boshlang'ich miqdor qaysi joyga (do'kon/ombor) yoziladi.
+  const location_id = resolveLocationId(data, rawLocationId);
+  if (location_id === null) return res.status(400).json({ error: "Joy (do'kon/ombor) noto'g'ri tanlangan" });
+
   if (trimmedBarcode && barcodeTaken(data, trimmedBarcode)) {
     return res.status(400).json({ error: 'Bu shtrix-kod boshqa mahsulotda allaqachon ishlatilgan' });
   }
@@ -219,6 +224,7 @@ router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => 
     sales_count: 0,
     sale_price: parseNumber(sale_price),
     quantity: qty,
+    stock: { [String(location_id)]: qty },
     min_quantity: parseNumber(min_quantity ?? 2),
     car_models: car_models || '',
     // (6) Tayyor kod bo'lsa o'shani, aks holda o'zimiz yaratgan noyob
@@ -252,6 +258,7 @@ router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => 
       payment_type,
       note: note || '',
       cash_movement_id: null,
+      location_id,
       created_at: now,
     };
     if (payment_type !== 'nasiya') {
@@ -277,6 +284,7 @@ router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => 
       product_id: id,
       product_name: newProduct.name,
       type: 'kirim',
+      location_id,
       quantity_delta: qty,
       unit_cost: normalizedCostPrice,
       payment_type,
@@ -296,8 +304,23 @@ router.put('/:id', authRequired, roleRequired('admin', 'omborchi'), (req, res) =
   const data = readData();
   const idx = data.products.findIndex((p) => p.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
-  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, sold_count, sales_count, barcode } = req.body;
+  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, sold_count, sales_count, barcode, stock } = req.body;
   const normalizedCostPrice = parseNumber(costPrice ?? purchase_price);
+
+  // Joylar: yangi sahifa har bir joy uchun miqdorni alohida yuboradi
+  // ({ [location_id]: miqdor }). Avval HAMMASINI tekshiramiz — hech narsa
+  // o'zgartirilmasdan oldin.
+  let stockTargets = null;
+  if (stock && typeof stock === 'object') {
+    stockTargets = {};
+    for (const [key, value] of Object.entries(stock)) {
+      const loc = activeLocations(data).find((l) => String(l.id) === String(key));
+      if (!loc) return res.status(400).json({ error: "Joy (do'kon/ombor) noto'g'ri" });
+      const v = Number(value);
+      if (!Number.isFinite(v) || v < 0) return res.status(400).json({ error: `${loc.name} uchun miqdor noto'g'ri` });
+      stockTargets[String(loc.id)] = roundQty(v);
+    }
+  }
 
   // (3/c) O'lchov birligi va ikki xil rejim — tahrirlashda ham xuddi
   // yaratishdagi kabi tekshiriladi.
@@ -316,7 +339,7 @@ router.put('/:id', authRequired, roleRequired('admin', 'omborchi'), (req, res) =
   const resolvedBarcode = trimmedBarcode || data.products[idx].barcode || generateBarcode(data.products[idx].id);
   const productSoldCount = Number(sold_count ?? sales_count ?? data.products[idx].sold_count ?? data.products[idx].sales_count ?? 0) || 0;
   const oldQuantity = Number(data.products[idx].quantity) || 0;
-  const newQuantity = parseNumber(quantity);
+  const oldProduct = data.products[idx];
   data.products[idx] = {
     ...data.products[idx],
     name,
@@ -328,7 +351,9 @@ router.put('/:id', authRequired, roleRequired('admin', 'omborchi'), (req, res) =
     sold_count: productSoldCount,
     sales_count: productSoldCount,
     sale_price: parseNumber(sale_price),
-    quantity: newQuantity,
+    // Qoldiq quyida (joylar bo'yicha) alohida qo'llanadi.
+    quantity: oldQuantity,
+    stock: { ...(oldProduct.stock || {}) },
     min_quantity: parseNumber(min_quantity ?? data.products[idx].min_quantity ?? 2),
     car_models,
     barcode: resolvedBarcode,
@@ -344,12 +369,24 @@ router.put('/:id', authRequired, roleRequired('admin', 'omborchi'), (req, res) =
   // sotuv orqali emas) — bu ham tarixga "tuzatish" sifatida yoziladi,
   // shunda mahsulot tarixida qoldiq hech qachon "sababsiz" o'zgarib
   // qolmaydi.
-  const delta = newQuantity - oldQuantity;
-  if (delta !== 0) {
+  //
+  // Joylar: har bir joy uchun farq ALOHIDA "tuzatish" sifatida yoziladi.
+  // Eski sahifa faqat jami `quantity` yuborsa — farq do'konga qo'llanadi.
+  const product = data.products[idx];
+  if (!stockTargets && quantity !== undefined) {
+    const shopId = resolveLocationId(data, null);
+    const diff = roundQty(parseNumber(quantity) - oldQuantity);
+    if (diff !== 0) stockTargets = { [String(shopId)]: Math.max(0, roundQty(getStock(product, shopId) + diff)) };
+  }
+  for (const [key, target] of Object.entries(stockTargets || {})) {
+    const delta = roundQty(target - getStock(product, key));
+    if (delta === 0) continue;
+    addStock(product, key, delta);
     logStockMovement(data, {
-      product_id: data.products[idx].id,
-      product_name: data.products[idx].name,
+      product_id: product.id,
+      product_name: product.name,
       type: 'tuzatish',
+      location_id: Number(key),
       quantity_delta: delta,
       source_type: 'manual',
       performed_by: req.user?.full_name,
@@ -413,12 +450,9 @@ router.delete('/:id', authRequired, roleRequired('admin'), (req, res) => {
         if (entry.cash_movement_id) {
           data.cash_movements = (data.cash_movements || []).filter((m) => m.id !== entry.cash_movement_id);
         }
-        product.quantity = Math.max(0, Number(product.quantity || 0) - Number(entry.quantity || 0));
-        logStockMovement(data, {
-          product_id: product.id,
+        removeStockAndLog(data, product, kirimLocationId(data, entry), Number(entry.quantity) || 0, {
           product_name: product.name,
           type: 'kirim_bekor',
-          quantity_delta: -(Number(entry.quantity) || 0),
           unit_cost: entry.unit_cost,
           payment_type: entry.payment_type,
           supplier_name: entry.supplier_name,
@@ -468,7 +502,7 @@ router.post('/:id/restore', authRequired, roleRequired('admin'), (req, res) => {
 // ikki marta ayirilmasligi uchun, chunki tan narx allaqachon har bir
 // sotuvda hisoblanadi); nasiya bo'lsa "Ta'minotchilarga qarzim" bo'limiga yoziladi.
 router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
-  const { quantity, unit_cost, payment_type, supplier_name, note } = req.body;
+  const { quantity, unit_cost, payment_type, supplier_name, note, location_id: rawLocationId } = req.body;
   const qty = parseNumber(quantity);
   const cost = parseNumber(unit_cost);
 
@@ -484,12 +518,16 @@ router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req,
   const idx = data.products.findIndex((p) => p.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
 
+  // Joylar: kirim qaysi joyga tushadi.
+  const location_id = resolveLocationId(data, rawLocationId);
+  if (location_id === null) return res.status(400).json({ error: "Kirim joyi (do'kon/ombor) noto'g'ri tanlangan" });
+
   const totalAmount = qty * cost;
   const now = new Date().toISOString();
 
+  addStock(data.products[idx], location_id, qty);
   data.products[idx] = {
     ...data.products[idx],
-    quantity: parseNumber(data.products[idx].quantity) + qty,
     costPrice: cost || data.products[idx].costPrice,
     purchase_price: cost || data.products[idx].purchase_price,
     updated_at: now,
@@ -508,6 +546,7 @@ router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req,
     payment_type,
     note: note || '',
     cash_movement_id: null,
+    location_id,
     created_at: now,
   };
 
@@ -534,6 +573,7 @@ router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req,
     product_id: data.products[idx].id,
     product_name: data.products[idx].name,
     type: 'kirim',
+    location_id,
     quantity_delta: qty,
     unit_cost: cost,
     payment_type,

@@ -157,6 +157,13 @@ export const api = {
   createCashClose: (payload) => request('/cash-closes', { method: 'POST', body: JSON.stringify(payload) }),
   updateCashClose: (id, payload) => request(`/cash-closes/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteCashClose: (id) => request(`/cash-closes/${id}`, { method: 'DELETE' }),
+
+  // Joylar (do'kon / ombor) va ular orasida ko'chirish.
+  listLocations: (includeArchived) => request(`/locations${includeArchived ? '?includeArchived=1' : ''}`),
+  createLocation: (payload) => request('/locations', { method: 'POST', body: JSON.stringify(payload) }),
+  updateLocation: (id, payload) => request(`/locations/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  transferStock: (payload) => request('/locations/transfer', { method: 'POST', body: JSON.stringify(payload) }),
+  listTransfers: () => request('/locations/transfers'),
 };
 
 export { getToken };

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
-import { logStockMovement } from '../lib/stockMovements.js';
+import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
+import { resolveLocationId, addStock, kirimLocationId } from '../lib/locations.js';
 // (3/c-fix3) Yangi mahsulot shu yerning o'zida yaratilganda ham
 // Mahsulotlar sahifasidagi bilan BIR XIL o'lchov birligi/ikki xil rejim
 // tekshiruvidan foydalanish uchun — ikki joyda mantiq takrorlanmasin.
@@ -100,7 +101,7 @@ router.get('/kirim-document/:id', authRequired, (req, res) => {
     const legacyId = Number(idParam.replace('legacy-', ''));
     items = debts.filter((d) => d.id === legacyId && !d.kirim_document_id);
     if (items.length === 0) return res.status(404).json({ error: 'Hujjat topilmadi' });
-    doc = { id: idParam, supplier_name: items[0].supplier_name, date: items[0].created_at, note: '', created_at: items[0].created_at };
+    doc = { id: idParam, supplier_name: items[0].supplier_name, date: items[0].created_at, note: '', location_id: items[0].location_id ?? null, created_at: items[0].created_at };
   } else {
     const docId = Number(idParam);
     doc = (data.kirim_documents || []).find((d) => d.id === docId);
@@ -180,7 +181,7 @@ function validatePaymentSplit(payment, total) {
   return null;
 }
 
-function processKirimItem(data, { supplier_name, item, now, performed_by, document_id }) {
+function processKirimItem(data, { supplier_name, item, now, performed_by, document_id, location_id }) {
   const {
     product_id, new_product_name, new_product_brand, new_product_part_type, new_product_car_models,
     new_product_sale_price, new_product_min_quantity,
@@ -197,7 +198,7 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
   if (product_id) {
     product = data.products.find((p) => p.id == product_id);
     if (!product) return { error: 'Mahsulot topilmadi' };
-    product.quantity = (Number(product.quantity) || 0) + qty;
+    addStock(product, location_id, qty);
     product.costPrice = cost;
     product.purchase_price = cost;
     product.updated_at = now;
@@ -231,6 +232,7 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
       sales_count: 0,
       sale_price: Number(new_product_sale_price) || 0,
       quantity: qty,
+      stock: { [String(location_id)]: qty },
       min_quantity: Number(new_product_min_quantity ?? 2) || 2,
       car_models: new_product_car_models || '',
       unit: unitFields.error ? 'dona' : unitFields.unit,
@@ -259,6 +261,9 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
     note: note || '',
     cash_movement_id: null,
     kirim_document_id: document_id || null,
+    // Joylar: kirim qaysi joyga (do'kon/ombor) tushgani — bekor qilish yoki
+    // tahrirlashda qoldiq aynan shu joydan to'g'irlanadi.
+    location_id,
     created_at: now,
   };
 
@@ -286,6 +291,7 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
     product_id: product.id,
     product_name: product.name,
     type: 'kirim',
+    location_id,
     quantity_delta: qty,
     unit_cost: cost,
     payment_type,
@@ -304,6 +310,10 @@ router.post('/:supplier_name/kirim', authRequired, (req, res) => {
   const data = readData();
   const now = new Date().toISOString();
   const performed_by = req.user?.full_name;
+
+  // Joylar: butun hujjat bitta joyga (do'kon yoki ombor) tushadi.
+  const location_id = resolveLocationId(data, req.body.location_id);
+  if (location_id === null) return res.status(400).json({ error: "Kirim joyi (do'kon/ombor) noto'g'ri tanlangan" });
 
   const isMultiItem = Array.isArray(req.body.items);
   const items = isMultiItem ? req.body.items : [req.body];
@@ -384,7 +394,7 @@ router.post('/:supplier_name/kirim', authRequired, (req, res) => {
     for (const piece of pieces) {
       const pieceQty = qty * (piece.amount / itemTotal);
       const pieceItem = { ...item, product_id: resolvedProductId, quantity: pieceQty, payment_type: piece.type };
-      const result = processKirimItem(data, { supplier_name, item: pieceItem, now, performed_by, document_id: documentId });
+      const result = processKirimItem(data, { supplier_name, item: pieceItem, now, performed_by, document_id: documentId, location_id });
       if (result.error) return res.status(400).json({ error: result.error });
       results.push(result);
       if (!item.product_id && !resolvedProductId) resolvedProductId = result.product.id;
@@ -396,6 +406,7 @@ router.post('/:supplier_name/kirim', authRequired, (req, res) => {
     supplier_name,
     date: req.body.date ? new Date(req.body.date).toISOString() : now,
     note: req.body.note || '',
+    location_id,
     // (2026-09-23) Hujjat darajasidagi to'lov taqsimoti — chek/hujjat
     // ko'rinishida "Jami qanday to'landi" qatorini ko'rsatish uchun.
     payment: {
@@ -430,24 +441,26 @@ router.put('/debt/:id', authRequired, (req, res) => {
     const newCost = unit_cost !== undefined ? Number(unit_cost) || 0 : entry.unit_cost;
     if (product) {
       const oldQty = Number(entry.quantity) || 0;
-      product.quantity = Math.max(0, (Number(product.quantity) || 0) - oldQty + newQty);
       product.costPrice = newCost;
       product.purchase_price = newCost;
       product.updated_at = new Date().toISOString();
       const delta = newQty - oldQty;
-      if (delta !== 0) {
-        logStockMovement(data, {
-          product_id: product.id,
-          product_name: product.name,
-          type: 'tuzatish',
-          quantity_delta: delta,
-          unit_cost: newCost,
-          supplier_name: entry.supplier_name,
-          source_type: 'supplier_debt',
-          source_id: entry.id,
-          performed_by: req.user?.full_name,
-          note: 'Kirim yozuvi tahrirlandi',
-        });
+      const entryLocationId = kirimLocationId(data, entry);
+      const logFields = {
+        product_name: product.name,
+        type: 'tuzatish',
+        unit_cost: newCost,
+        supplier_name: entry.supplier_name,
+        source_type: 'supplier_debt',
+        source_id: entry.id,
+        performed_by: req.user?.full_name,
+        note: 'Kirim yozuvi tahrirlandi',
+      };
+      if (delta > 0) {
+        addStock(product, entryLocationId, delta);
+        logStockMovement(data, { ...logFields, product_id: product.id, location_id: entryLocationId, quantity_delta: delta });
+      } else if (delta < 0) {
+        removeStockAndLog(data, product, entryLocationId, -delta, logFields);
       }
     }
     entry.quantity = newQty;
@@ -510,13 +523,10 @@ router.delete('/debt/:id', authRequired, (req, res) => {
   if (entry.product_id) {
     const product = data.products.find((p) => p.id === entry.product_id);
     if (product) {
-      product.quantity = Math.max(0, (Number(product.quantity) || 0) - (Number(entry.quantity) || 0));
       product.updated_at = new Date().toISOString();
-      logStockMovement(data, {
-        product_id: product.id,
+      removeStockAndLog(data, product, kirimLocationId(data, entry), Number(entry.quantity) || 0, {
         product_name: product.name,
         type: 'kirim_bekor',
-        quantity_delta: -(Number(entry.quantity) || 0),
         unit_cost: entry.unit_cost,
         payment_type: entry.payment_type,
         supplier_name: entry.supplier_name,
@@ -559,13 +569,10 @@ router.delete('/kirim-document/:id', authRequired, (req, res) => {
     if (entry.product_id) {
       const product = data.products.find((p) => p.id === entry.product_id);
       if (product) {
-        product.quantity = Math.max(0, (Number(product.quantity) || 0) - (Number(entry.quantity) || 0));
         product.updated_at = new Date().toISOString();
-        logStockMovement(data, {
-          product_id: product.id,
+        removeStockAndLog(data, product, kirimLocationId(data, entry), Number(entry.quantity) || 0, {
           product_name: product.name,
           type: 'kirim_bekor',
-          quantity_delta: -(Number(entry.quantity) || 0),
           unit_cost: entry.unit_cost,
           payment_type: entry.payment_type,
           supplier_name: entry.supplier_name,

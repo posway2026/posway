@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { downloadReceiptPdf, buildKirimReceiptData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import { useLocations, defaultKirimLocationId, LocationPicker } from '../components/Locations.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -46,6 +47,9 @@ function emptyKirimLine() {
 }
 
 export default function SupplierDebts() {
+  // Joylar: yuk qayerga (do'kon/ombor) tushadi.
+  const { locations, saleLocationId } = useLocations();
+  const [docLocationId, setDocLocationId] = useState(null);
   const [suppliers, setSuppliers] = useState([]);
   const [payModal, setPayModal] = useState(null);
   const [payAmount, setPayAmount] = useState('');
@@ -152,6 +156,7 @@ export default function SupplierDebts() {
     setDocMixedNaqd('');
     setDocMixedKarta('');
     setDocMixedNasiya('');
+    setDocLocationId(defaultKirimLocationId(locations, saleLocationId));
     setKirimModal(true);
   }
 
@@ -306,6 +311,7 @@ export default function SupplierDebts() {
       await api.addSupplierKirim(detail.supplier_name, {
         date: docDate,
         note: docNote,
+        location_id: docLocationId ?? undefined,
         payment,
         items: kirimLines.map((line) => ({
           product_id: line.isNew ? null : line.product_id || null,
@@ -625,6 +631,7 @@ export default function SupplierDebts() {
         <div className="modal-overlay">
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleAddKirim} style={{ maxWidth: 940 }}>
             <h3 style={{ marginTop: 0 }}>{detail.supplier_name} — yangi kirim hujjati</h3>
+            {locations.length > 1 && <LocationPicker locations={locations} value={docLocationId} onChange={setDocLocationId} label="Yuk qayerga tushadi? *" />}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 8 }}>
               <div className="form-row">
@@ -909,6 +916,9 @@ export default function SupplierDebts() {
               </div>
             </div>
             {docView.note && <div style={{ color: 'var(--text-dim)', fontSize: 13, marginBottom: 8 }}>Izoh: {docView.note}</div>}
+            {docView.location_id != null && locations.length > 1 && (
+              <div style={{ fontSize: 13, marginBottom: 8 }}>📍 Qayerga tushgan: <b>{locations.find((l) => Number(l.id) === Number(docView.location_id))?.name || '-'}</b></div>
+            )}
             {/* (2026-09-23) Hujjat darajasidagi to'lov taqsimoti — endi
                 to'lov turi butun hujjat uchun bir marta tanlangani uchun,
                 shu yerda yig'ma holda ko'rsatamiz. */}

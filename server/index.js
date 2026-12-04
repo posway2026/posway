@@ -14,6 +14,7 @@ import stockMovementRoutes from './routes/stockMovements.js';
 import aiExtractRoutes from './routes/aiExtract.js';
 import reminderRoutes from './routes/reminders.js';
 import telegramRoutes from './routes/telegram.js';
+import locationRoutes from './routes/locations.js';
 import { setupBot } from './lib/telegram.js';
 
 dotenv.config();
@@ -37,6 +38,7 @@ app.use('/api/stock-movements', stockMovementRoutes);
 app.use('/api/ai', aiExtractRoutes);
 app.use('/api/reminders', reminderRoutes);
 app.use('/api/telegram', telegramRoutes);
+app.use('/api/locations', locationRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 

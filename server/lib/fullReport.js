@@ -16,6 +16,7 @@
 
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeCashPosition, refundNetting, isRefundMovement } from './cashbook.js';
+import { getStock } from './locations.js';
 
 const EPS = 0.01;
 const num = (v) => Number(v || 0) || 0;
@@ -38,6 +39,7 @@ export const MOVEMENT_LABELS = {
   hisobdan_chiqarish: 'Yaroqsiz (hisobdan chiqarildi)',
   tuzatish: 'Tuzatish',
   kirim_bekor: 'Kirim bekor qilindi',
+  kochirish: "Ko'chirish (joydan joyga)",
 };
 
 // Ta'minotchi bo'yicha qarz — routes/supplierDebts.js'dagi summarize() bilan
@@ -67,6 +69,7 @@ export function buildFullReport(data) {
   };
 
   const products = data.products || [];
+  const reportLocations = (data.locations || []).filter((l) => !l.is_archived || products.some((p) => getStock(p, l.id) > 0));
   const sales = data.sales || [];
   const saleItems = data.sale_items || [];
   const customers = data.customers || [];
@@ -144,6 +147,7 @@ export function buildFullReport(data) {
         delta, writeoffQty: wQty, balance: running, mismatch,
         unit_cost: m.unit_cost, unit_price: m.unit_price,
         who: m.supplier_name || m.customer_name || '', payment: m.payment_type || '',
+        location: m.location_name || '',
         by: m.performed_by || '', note: m.note || '', source: m.source_type === 'sale' && m.source_id ? `Chek #${m.source_id}` : '',
       });
     }
@@ -156,14 +160,34 @@ export function buildFullReport(data) {
       deleted: !!p.is_deleted, quantity: qty, cost: num(p.costPrice ?? p.purchase_price), price: num(p.sale_price),
       stockCostValue: qty * num(p.costPrice ?? p.purchase_price), stockSaleValue: qty * num(p.sale_price),
       opening, history, totals, breaks, tailDiff: tail,
+      // Joylar (do'kon/ombor) bo'yicha hozirgi qoldiq.
+      byLocation: reportLocations.map((l) => ({ id: l.id, name: l.name, quantity: getStock(p, l.id) })),
     });
   }
 
   const activeRows = productRows.filter((r) => !r.deleted);
+  // Joylar: har bir joydagi jami birlik va qiymat; hamda har bir mahsulotda
+  // joylar yig'indisi = jami qoldiq ekanini tekshirish.
+  const locationTotals = reportLocations.map((l) => {
+    let units = 0; let costValue = 0; let saleValue = 0; let types = 0;
+    for (const r of activeRows) {
+      const q = r.byLocation.find((b) => b.id === l.id)?.quantity || 0;
+      if (q > 0) types++;
+      units += q; costValue += q * r.cost; saleValue += q * r.price;
+    }
+    return { id: l.id, name: l.name, type: l.type, productTypes: types, unitCount: r2(units), stockCostValue: costValue, stockSaleValue: saleValue };
+  });
+  const locationMismatches = productRows.filter((r) => Math.abs(r2(r.byLocation.reduce((a, b) => a + b.quantity, 0)) - r.quantity) >= EPS).length;
   const stockCostValue = activeRows.reduce((s, r) => s + r.stockCostValue, 0);
   const stockSaleValue = activeRows.reduce((s, r) => s + r.stockSaleValue, 0);
   const unitCountFromRows = activeRows.reduce((s, r) => s + r.quantity, 0);
   addCheck("Ombordagi jami birlik soni (Bosh sahifa bilan)", snapshot.productUnitCount, unitCountFromRows);
+  addCheck("Joylar bo'yicha qoldiqlar yig'indisi = jami qoldiq", r2(unitCountFromRows), r2(locationTotals.reduce((a, l) => a + l.unitCount, 0)));
+  checks.push({
+    title: "Har bir mahsulot: joylardagi qoldiqlar yig'indisi = jami qoldig'i",
+    ok: locationMismatches === 0, expected: 0, actual: locationMismatches, diff: locationMismatches, count: true,
+    note: locationMismatches === 0 ? '' : `${locationMismatches} ta mahsulotda joylar yig'indisi jami qoldiqqa teng emas.`,
+  });
   checks.push({
     title: "Har bir mahsulot qoldig'i harakatlar jurnaliga mos",
     ok: stockBreaks === 0, expected: 0, actual: stockBreaks, diff: stockBreaks, count: true,
@@ -279,6 +303,7 @@ export function buildFullReport(data) {
       salesCount: saleRows.length, salesTotal: saleRows.reduce((s, x) => s + x.total, 0),
     },
     checks,
+    locations: locationTotals,
     products: productRows,
     sales: saleRows,
     customers: customerRows,

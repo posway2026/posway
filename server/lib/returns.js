@@ -1,5 +1,6 @@
 import { nextId } from '../db/store.js';
 import { logStockMovement } from './stockMovements.js';
+import { addStock, findLocation, saleLocationId } from './locations.js';
 
 function round(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
@@ -65,6 +66,12 @@ export function processReturnItems(data, {
   const returnedSummary = [];
   let restockedCount = 0;
   let writtenOffCount = 0;
+  // Joylar: qaytgan mol sotuv qaysi joydan bo'lgan bo'lsa O'SHA joyga
+  // qaytadi; eski (joylardan oldingi) sotuvlar yoki o'chirilgan joy uchun —
+  // do'konga (kassa joyi).
+  const sale = (data.sales || []).find((s) => s.id == saleId);
+  const saleLoc = sale?.location_id != null ? findLocation(data, sale.location_id) : null;
+  const restockLocationId = saleLoc && !saleLoc.is_archived ? Number(saleLoc.id) : saleLocationId(data);
 
   for (const it of saleItems) {
     const product = data.products.find((p) => p.id == it.product_id);
@@ -85,12 +92,13 @@ export function processReturnItems(data, {
     product.sales_count = Math.max(0, Number(product.sales_count || 0) - quantity);
 
     if (!isDefective) {
-      product.quantity += quantity;
+      addStock(product, restockLocationId, quantity);
       restockedCount++;
       logStockMovement(data, {
         product_id: product.id,
         product_name: it.product_name || product.name,
         type: 'qaytarish',
+        location_id: restockLocationId,
         quantity_delta: quantity,
         unit_price: it.unit_price,
         customer_name: customerName,

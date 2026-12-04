@@ -152,13 +152,24 @@ export async function renderFullReportPdf(data) {
 
   // ================= 4. MAHSULOTLAR RO'YXATI =================
   h1("4. Mahsulotlar — hozirgi qoldiq va narxlar");
+  // Joylar (do'kon/ombor) bo'yicha jami.
+  if ((report.locations || []).length > 0) {
+    table([
+      { title: 'Joy', width: 3 }, { title: 'Mahsulot turi', width: 1.6, align: 'right' }, { title: 'Jami birlik', width: 1.6, align: 'right' },
+      { title: 'Qiymat (tan)', width: 2, align: 'right' }, { title: 'Qiymat (sotuv)', width: 2, align: 'right' },
+    ], [
+      ...report.locations.map((l) => [l.name, l.productTypes, qty(l.unitCount), money(l.stockCostValue), money(l.stockSaleValue)]),
+      { cells: ['JAMI', '', qty(report.locations.reduce((a, l) => a + l.unitCount, 0)), money(report.locations.reduce((a, l) => a + l.stockCostValue, 0)), money(report.locations.reduce((a, l) => a + l.stockSaleValue, 0))], bold: true, fill: '#f3f4f6' },
+    ], { size: 9 });
+  }
   table([
     { title: '#', width: 0.6 }, { title: 'Mahsulot', width: 4 }, { title: 'Qoldiq', width: 1.3, align: 'right' },
     { title: 'Tan narx', width: 1.5, align: 'right' }, { title: 'Sotuv narx', width: 1.5, align: 'right' },
     { title: 'Qiymat (tan)', width: 1.8, align: 'right' }, { title: 'Qiymat (sotuv)', width: 1.8, align: 'right' },
   ], [
     ...report.products.filter((p) => !p.deleted).map((p, i) => [
-      i + 1, `${p.name}${p.brand ? ' — ' + p.brand : ''}`, `${qty(p.quantity)} ${p.unit}`,
+      i + 1, `${p.name}${p.brand ? ' — ' + p.brand : ''}`,
+      `${qty(p.quantity)} ${p.unit}${(p.byLocation || []).length > 1 ? '\n' + p.byLocation.map((b) => `${b.name}: ${qty(b.quantity)}`).join('\n') : ''}`,
       money(p.cost), money(p.price), money(p.stockCostValue), money(p.stockSaleValue),
     ]),
     { cells: ['', 'JAMI', qty(s.unitCount), '', '', money(s.stockCostValue), money(s.stockSaleValue)], bold: true, fill: '#f3f4f6' },
@@ -168,7 +179,8 @@ export async function renderFullReportPdf(data) {
   h1("5. Har bir mahsulotning to'liq tarixi");
   para('Har bir kirim, sotuv, qaytarish, yaroqsizga chiqarish va tuzatish — sanasi, narxi, kim bilan va qoldiq.', { color: GRAY });
   for (const p of report.products) {
-    h2(`${p.name}${p.brand ? ' — ' + p.brand : ''}${p.deleted ? " (o'chirilgan)" : ''}   |   hozir: ${qty(p.quantity)} ${p.unit}`, p.breaks ? RED : 'black');
+    const locText = (p.byLocation || []).length > 1 ? ` (${p.byLocation.map((b) => `${b.name}: ${qty(b.quantity)}`).join(', ')})` : '';
+    h2(`${p.name}${p.brand ? ' — ' + p.brand : ''}${p.deleted ? " (o'chirilgan)" : ''}   |   hozir: ${qty(p.quantity)} ${p.unit}${locText}`, p.breaks ? RED : 'black');
     const t = p.totals;
     para(`Kirim: ${qty(t.kirimQty)} (${money(t.kirimSum)} so'm)  •  Sotuv: ${qty(t.sotuvQty)} (${money(t.sotuvSum)} so'm)  •  Qaytgan: ${qty(t.qaytQty)}  •  Yaroqsiz: ${qty(t.yaroqsizQty)} (${money(t.yaroqsizSum)} so'm)  •  Tuzatish: ${signed(t.tuzatishQty)}  •  Kirim bekor: ${signed(t.bekorQty)}`, { size: 8, color: GRAY });
     if (p.history.length === 0) { para("Harakat yo'q.", { size: 8 }); continue; }
@@ -181,7 +193,7 @@ export async function renderFullReportPdf(data) {
         const price = h.type === 'kirim' || h.type === 'hisobdan_chiqarish' || h.type === 'kirim_bekor' || h.type === 'tuzatish' ? h.unit_cost : h.unit_price;
         const amount = h.type === 'hisobdan_chiqarish' ? `(${qty(h.writeoffQty)})` : signed(h.delta);
         const who = [h.who, h.payment ? methodLabel(h.payment) : '', h.source, h.note, h.by ? `kiritdi: ${h.by}` : ''].filter(Boolean).join(' • ');
-        return { cells: [localDateTime(h.at), h.label, amount, price != null ? money(price) : '', who, (h.mismatch ? '! ' : '') + qty(h.balance)], color: h.mismatch ? RED : 'black' };
+        return { cells: [localDateTime(h.at), h.location ? `${h.label}\n${h.location}` : h.label, amount, price != null ? money(price) : '', who, (h.mismatch ? '! ' : '') + qty(h.balance)], color: h.mismatch ? RED : 'black' };
       }),
       ...(Math.abs(p.tailDiff) >= 0.01 ? [{ cells: ['', "Jurnaldan tashqari o'zgarish", signed(p.tailDiff), '', 'Qoldiq jurnalga yozilmasdan o\'zgargan', qty(p.quantity)], color: RED, bold: true }] : []),
     ], { size: 7.5 });

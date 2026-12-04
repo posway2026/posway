@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { printBarcodeLabel, downloadBarcodeLabelPdf, buildBarcodeLabelData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import { useLocations, stockAt, defaultKirimLocationId, LocationPicker, StockBreakdown, TransferModal, LocationsModal } from '../components/Locations.jsx';
 
 // (3/c) O'lchov birliklari — "dona" standart. Ikki xil rejim (dual_mode)
 // yoqilganda mahsulot HAM "butun" holda (whole_label/whole_size/whole_price),
@@ -59,6 +60,7 @@ const MOVEMENT_LABELS = {
   hisobdan_chiqarish: { label: "🗑️ Hisobdan chiqarish", color: 'red' },
   tuzatish: { label: "✏️ Tuzatish", color: 'orange' },
   kirim_bekor: { label: '❌ Kirim bekor qilindi', color: 'red' },
+  kochirish: { label: "⇄ Ko'chirish", color: 'blue' },
 };
 
 export default function Products() {
@@ -99,6 +101,15 @@ export default function Products() {
   const [generatingBarcode, setGeneratingBarcode] = useState(false);
   const { user } = useAuth();
   const canEdit = user.role === 'admin' || user.role === 'omborchi';
+  // Joylar (do'kon / ombor): kirim qayerga tushishi, ko'chirish, joy filtri.
+  const { locations, saleLocationId, reload: reloadLocations } = useLocations();
+  const [kirimLocationId, setKirimLocationId] = useState(null);
+  const [bulkLocationId, setBulkLocationId] = useState(null);
+  const [formLocationId, setFormLocationId] = useState(null);
+  const [transferModal, setTransferModal] = useState(null); // { product } | null
+  const [locationsModal, setLocationsModal] = useState(false);
+  const [locationFilter, setLocationFilter] = useState('');
+  const qtyOf = (p) => (locationFilter ? stockAt(p, locationFilter) : Number(p.quantity) || 0);
 
   function load(s) {
     // (yangi) O'chirilgan mahsulotlar ham ko'rinsin (xiraroq) — shu bilan
@@ -116,6 +127,7 @@ export default function Products() {
   function openKirim(p) {
     setKirimProduct(p);
     setKirimForm({ quantity: '', unit_cost: p.costPrice ?? p.purchase_price ?? '', payment_type: 'naqd', supplier_name: '', note: '' });
+    setKirimLocationId(defaultKirimLocationId(locations, saleLocationId));
   }
 
   async function handleKirimSave(e) {
@@ -127,6 +139,7 @@ export default function Products() {
         payment_type: kirimForm.payment_type,
         supplier_name: kirimForm.supplier_name,
         note: kirimForm.note,
+        location_id: kirimLocationId ?? undefined,
       });
       setKirimProduct(null);
       load(search);
@@ -173,6 +186,7 @@ export default function Products() {
     setBulkMixedNaqd('');
     setBulkMixedKarta('');
     setBulkMixedNasiya('');
+    setBulkLocationId(defaultKirimLocationId(locations, saleLocationId));
     setBulkKirimModal(true);
   }
 
@@ -314,6 +328,7 @@ export default function Products() {
       await api.addSupplierKirim(bulkKirimSupplier.trim(), {
         date: bulkDocDate,
         note: bulkDocNote,
+        location_id: bulkLocationId ?? undefined,
         payment,
         items: bulkKirimLines.map((line) => ({
           product_id: line.isNew ? null : line.product_id || null,
@@ -343,12 +358,16 @@ export default function Products() {
 
   function openNew() {
     setForm(empty);
+    setFormLocationId(defaultKirimLocationId(locations, saleLocationId));
     setEditingId(null);
     setModalOpen(true);
   }
 
   function openEdit(p) {
-    setForm(normalizeProduct(p));
+    // Joylar: tahrirlashda qoldiq har bir joy uchun alohida ko'rsatiladi.
+    const stockEdit = {};
+    for (const l of locations) stockEdit[String(l.id)] = stockAt(p, l.id);
+    setForm({ ...normalizeProduct(p), stockEdit });
     setEditingId(p.id);
     setModalOpen(true);
   }
@@ -378,6 +397,19 @@ export default function Products() {
       whole_size: form.dual_mode ? Number(form.whole_size || 0) : 0,
       whole_price: form.dual_mode ? Number(form.whole_price || 0) : 0,
     };
+    delete payload.stockEdit;
+    if (editingId && form.stockEdit && locations.length > 0) {
+      // Joylar: har bir joydagi yangi miqdor alohida yuboriladi.
+      payload.stock = {};
+      for (const [k, v] of Object.entries(form.stockEdit)) {
+        const n = Number(String(v).replace(',', '.'));
+        if (!Number.isFinite(n) || n < 0) { alert("Qoldiq miqdori noto'g'ri"); return; }
+        payload.stock[k] = n;
+      }
+      payload.quantity = Object.values(payload.stock).reduce((a, b) => a + b, 0);
+    } else if (!editingId && formLocationId) {
+      payload.location_id = formLocationId;
+    }
 
     // (23) Tan narx va sotish narxi tasodifan almashtirilib qo'yilishining
     // oldini olish uchun ogohlantirish — bu haqiqatda amalda sodir bo'lgan
@@ -476,11 +508,13 @@ export default function Products() {
   }
 
   const activeProducts = products.filter((p) => !p.is_deleted);
+  // Joy filtri tanlangan bo'lsa — statistika va ro'yxat faqat shu joy bo'yicha.
+  const scopedProducts = locationFilter ? activeProducts.filter((p) => stockAt(p, locationFilter) > 0) : activeProducts;
   const stats = {
-    typeCount: activeProducts.length,
-    totalUnits: activeProducts.reduce((s, p) => s + (Number(p.quantity) || 0), 0),
-    costValue: activeProducts.reduce((s, p) => s + (Number(p.quantity) || 0) * (Number(p.costPrice ?? p.purchase_price) || 0), 0),
-    saleValue: activeProducts.reduce((s, p) => s + (Number(p.quantity) || 0) * (Number(p.sale_price) || 0), 0),
+    typeCount: scopedProducts.length,
+    totalUnits: Math.round(scopedProducts.reduce((s, p) => s + qtyOf(p), 0) * 1000) / 1000,
+    costValue: scopedProducts.reduce((s, p) => s + qtyOf(p) * (Number(p.costPrice ?? p.purchase_price) || 0), 0),
+    saleValue: scopedProducts.reduce((s, p) => s + qtyOf(p) * (Number(p.sale_price) || 0), 0),
     lowStockCount: activeProducts.filter((p) => (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0)).length,
   };
   stats.potentialProfit = stats.saleValue - stats.costValue;
@@ -494,7 +528,7 @@ export default function Products() {
   // (yangi) O'chirilgan mahsulotlar "kam qolgan"/"uzoq sotilmagan"
   // filtrlariga kirmaydi (bular faol ombor haqida savol), lekin filtr
   // yoqilmagan holatda ro'yxat oxirida xiraroq ko'rinib turadi.
-  let visibleProducts = (showLowStockOnly || showStaleOnly) ? [...activeProducts] : [...products];
+  let visibleProducts = (showLowStockOnly || showStaleOnly || locationFilter) ? [...scopedProducts] : [...products];
   if (showLowStockOnly) {
     visibleProducts = visibleProducts.filter((p) => (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0));
   }
@@ -509,8 +543,8 @@ export default function Products() {
     if (sortBy === 'name') return a.name.localeCompare(b.name);
     if (sortBy === 'created_desc') return new Date(b.created_at) - new Date(a.created_at);
     if (sortBy === 'created_asc') return new Date(a.created_at) - new Date(b.created_at);
-    if (sortBy === 'qty_asc') return (Number(a.quantity) || 0) - (Number(b.quantity) || 0);
-    if (sortBy === 'qty_desc') return (Number(b.quantity) || 0) - (Number(a.quantity) || 0);
+    if (sortBy === 'qty_asc') return qtyOf(a) - qtyOf(b);
+    if (sortBy === 'qty_desc') return qtyOf(b) - qtyOf(a);
     return 0;
   });
 
@@ -519,6 +553,8 @@ export default function Products() {
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Mahsulotlar</h2>
         <div style={{ display: 'flex', gap: 8 }}>
+          {canEdit && locations.length > 1 && <button className="btn secondary" onClick={() => setTransferModal({ product: null })}>⇄ Ko'chirish</button>}
+          <button className="btn secondary" onClick={() => setLocationsModal(true)}>🏬 Joylar</button>
           {canEdit && <button className="btn secondary" onClick={openBulkKirimModal}>🤖 Yuk kirim qilish</button>}
           {canEdit && <button className="btn" onClick={openNew}>+ Yangi mahsulot</button>}
         </div>
@@ -540,6 +576,15 @@ export default function Products() {
 
       {/* (27) Saralash va filtrlash */}
       <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        {locations.length > 1 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Joy:</label>
+            <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)}>
+              <option value="">Hamma joylar</option>
+              {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Saralash:</label>
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
@@ -632,7 +677,10 @@ export default function Products() {
                   ) : money(p.sale_price)}
                 </td>
                 <td>
-                  <span className={`badge ${p.quantity <= p.min_quantity ? 'red' : 'green'}`}>{p.quantity} {p.unit || 'dona'}</span>
+                  <span className={`badge ${p.quantity <= p.min_quantity ? 'red' : 'green'}`}>{Math.round(qtyOf(p) * 1000) / 1000} {p.unit || 'dona'}</span>
+                  {locationFilter
+                    ? <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>jami: {p.quantity}</div>
+                    : <StockBreakdown product={p} locations={locations} />}
                 </td>
                 {canEdit && (
                   <td style={{ display: 'flex', gap: 6 }}>
@@ -641,6 +689,9 @@ export default function Products() {
                     ) : (
                       <>
                         <button className="btn secondary" onClick={() => openKirim(p)}>📥 Kirim</button>
+                        {locations.length > 1 && Number(p.quantity) > 0 && (
+                          <button className="btn secondary" onClick={() => setTransferModal({ product: p })} title="Boshqa joyga ko'chirish">⇄</button>
+                        )}
                         <button className="btn secondary" onClick={() => openHistory(p)}>🕘 Tarix</button>
                         <button className="btn secondary" onClick={() => openLabel(p)} title="Narx yorlig'i (shtrix-kod)">🏷️</button>
                         <button className="btn secondary" onClick={() => openEdit(p)}>Tahrirlash</button>
@@ -778,15 +829,36 @@ export default function Products() {
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div className="form-row">
-                <label>Qoldiq soni</label>
-                <input type="number" value={form.quantity} onFocus={(e) => e.target.select()} onChange={(e) => setForm({ ...form, quantity: +e.target.value })} />
-              </div>
+              {editingId && form.stockEdit && locations.length > 0 ? (
+                <div className="form-row">
+                  <label>Qoldiq ({form.unit || 'dona'}) — joylar bo'yicha</label>
+                  {locations.map((l) => (
+                    <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                      <span style={{ minWidth: 70, fontSize: 13, fontWeight: 700 }}>{l.name}</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={form.stockEdit[String(l.id)] ?? 0}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => setForm({ ...form, stockEdit: { ...form.stockEdit, [String(l.id)]: e.target.value.replace(',', '.') } })}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="form-row">
+                  <label>Qoldiq soni</label>
+                  <input type="number" value={form.quantity} onFocus={(e) => e.target.select()} onChange={(e) => setForm({ ...form, quantity: +e.target.value })} />
+                </div>
+              )}
               <div className="form-row">
                 <label>Minimal qoldiq (ogohlantirish)</label>
                 <input type="number" value={form.min_quantity} onFocus={(e) => e.target.select()} onChange={(e) => setForm({ ...form, min_quantity: +e.target.value })} />
               </div>
             </div>
+            {!editingId && Number(form.quantity) > 0 && locations.length > 1 && (
+              <LocationPicker locations={locations} value={formLocationId} onChange={setFormLocationId} label="Boshlang'ich qoldiq qayerda? *" />
+            )}
             {!editingId && Number(form.quantity) > 0 && Number(form.costPrice ?? form.purchase_price ?? 0) > 0 && (
               <>
                 <div className="form-row">
@@ -819,7 +891,11 @@ export default function Products() {
         <div className="modal-overlay">
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleKirimSave}>
             <h3 style={{ marginTop: 0 }}>Kirim: {kirimProduct.name}</h3>
-            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>Hozirgi qoldiq: {kirimProduct.quantity} {kirimProduct.unit || 'dona'}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
+              Hozirgi qoldiq: {kirimProduct.quantity} {kirimProduct.unit || 'dona'}
+              <StockBreakdown product={kirimProduct} locations={locations} />
+            </div>
+            {locations.length > 1 && <LocationPicker locations={locations} value={kirimLocationId} onChange={setKirimLocationId} />}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div className="form-row">
                 <label>Qo'shiladigan miqdor ({kirimProduct.unit || 'dona'}) *</label>
@@ -866,6 +942,8 @@ export default function Products() {
         <div className="modal-overlay">
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim} style={{ maxWidth: 940 }}>
             <h3 style={{ marginTop: 0 }}>Yuk kirim qilish</h3>
+
+            {locations.length > 1 && <LocationPicker locations={locations} value={bulkLocationId} onChange={setBulkLocationId} label="Yuk qayerga tushadi? *" />}
 
             <div className="form-row">
               <label>Ta'minotchi nomi *</label>
@@ -1158,7 +1236,10 @@ export default function Products() {
                     return (
                       <tr key={m.id}>
                         <td>{new Date(m.created_at).toLocaleString('uz-UZ')}</td>
-                        <td><span className={`badge ${meta.color}`}>{meta.label}</span></td>
+                        <td>
+                          <span className={`badge ${meta.color}`}>{meta.label}</span>
+                          {m.location_name && <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 3 }}>📍 {m.location_name}</div>}
+                        </td>
                         <td style={{ color: m.quantity_delta < 0 ? 'var(--red)' : m.quantity_delta > 0 ? 'var(--green)' : undefined }}>
                           {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} {historyProduct.unit || 'dona'}
                           {(m.unit_cost || m.unit_price) ? (
@@ -1168,7 +1249,12 @@ export default function Products() {
                             </div>
                           ) : null}
                         </td>
-                        <td>{m.balance_after ?? '-'}</td>
+                        <td>
+                          {m.balance_after ?? '-'}
+                          {m.location_balance_after != null && (
+                            <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.location_name}da: {m.location_balance_after}</div>
+                          )}
+                        </td>
                         <td>
                           {m.supplier_name || m.customer_name || '-'}
                           {m.payment_type && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.payment_type}</div>}
@@ -1222,6 +1308,25 @@ export default function Products() {
             <button className="btn secondary" style={{ width: '100%', marginTop: 10 }} onClick={() => setLabelProduct(null)}>Yopish</button>
           </div>
         </div>
+      )}
+
+      {transferModal && (
+        <TransferModal
+          products={activeProducts}
+          locations={locations}
+          initialProduct={transferModal.product}
+          onClose={() => setTransferModal(null)}
+          onDone={() => { setTransferModal(null); load(search); }}
+        />
+      )}
+
+      {locationsModal && (
+        <LocationsModal
+          isAdmin={user.role === 'admin'}
+          showCostPrices={showCostPrices}
+          onClose={() => setLocationsModal(false)}
+          onChanged={() => { reloadLocations(); load(search); }}
+        />
       )}
 
       <datalist id="supplier-names-list">

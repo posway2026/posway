@@ -10,9 +10,9 @@ const router = Router();
 // so'rov parametrlari qabul qilinadi. Sana oralig'i berilmasa, eng
 // so'nggi 300 tasi qaytariladi (sales.js'dagi bilan bir xil pattern).
 router.get('/', authRequired, (req, res) => {
-  const { from, to, type, product_id, q } = req.query;
+  const { from, to, type, product_id, q, location_id } = req.query;
   const data = readData();
-  let rows = [...(data.stock_movements || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  let rows = [...(data.stock_movements || [])].sort((a, b) => (new Date(b.created_at) - new Date(a.created_at)) || ((b.id || 0) - (a.id || 0)));
 
   if (from && to) {
     rows = rows.filter((m) => {
@@ -22,6 +22,8 @@ router.get('/', authRequired, (req, res) => {
   }
   if (type) rows = rows.filter((m) => m.type === type);
   if (product_id) rows = rows.filter((m) => m.product_id == product_id);
+  // Joylar: faqat tanlangan joydagi harakatlar.
+  if (location_id) rows = rows.filter((m) => m.location_id == location_id);
   if (q) {
     const s = q.toLowerCase();
     rows = rows.filter(

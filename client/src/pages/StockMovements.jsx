@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useLocations } from '../components/Locations.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -13,6 +14,7 @@ const MOVEMENT_LABELS = {
   hisobdan_chiqarish: { label: '🗑️ Hisobdan chiqarish', color: 'red' },
   tuzatish: { label: '✏️ Tuzatish', color: 'orange' },
   kirim_bekor: { label: '❌ Kirim bekor qilindi', color: 'red' },
+  kochirish: { label: "⇄ Ko'chirish", color: 'blue' },
 };
 
 function todayStr() {
@@ -32,10 +34,19 @@ export default function StockMovements() {
   const [to, setTo] = useState(todayStr());
   const [type, setType] = useState('');
   const [q, setQ] = useState('');
+  // Joylar (do'kon/ombor) bo'yicha filtr.
+  const { locations } = useLocations();
+  const [locationId, setLocationId] = useState('');
+  // Har bir mahsulotning o'lchov birligi (dona/litr/kg...) — miqdor yonida
+  // to'g'ri birlik ko'rinishi uchun.
+  const [unitById, setUnitById] = useState({});
+  useEffect(() => {
+    api.listProducts('', true).then((rows) => setUnitById(Object.fromEntries(rows.map((p) => [p.id, p.unit || 'dona'])))).catch(() => {});
+  }, []);
 
   function load() {
     setLoading(true);
-    const params = { type: type || undefined, q: q || undefined };
+    const params = { type: type || undefined, q: q || undefined, location_id: locationId || undefined };
     if (useDateRange) {
       params.from = from;
       params.to = to;
@@ -43,7 +54,7 @@ export default function StockMovements() {
     api.listStockMovements(params).then(setRows).catch(() => setRows([])).finally(() => setLoading(false));
   }
 
-  useEffect(load, [useDateRange, from, to, type]);
+  useEffect(load, [useDateRange, from, to, type, locationId]);
 
   function handleSearch(e) {
     e.preventDefault();
@@ -57,7 +68,7 @@ export default function StockMovements() {
       </div>
 
       <div className="card" style={{ marginBottom: 16, color: 'var(--text-dim)', fontSize: 13 }}>
-        Bu bo'lim — do'kondagi HAR BIR mahsulot harakatini (kirim, sotuv, qaytarish, hisobdan chiqarish, tuzatish) bitta umumiy joyda ko'rsatadi. Har bir mahsulotning o'z alohida tarixini Mahsulotlar sahifasidagi "🕘 Tarix" tugmasidan ko'rish mumkin.
+        Bu bo'lim — do'kondagi HAR BIR mahsulot harakatini (kirim, sotuv, qaytarish, hisobdan chiqarish, tuzatish, joydan joyga ko'chirish) bitta umumiy joyda ko'rsatadi. Har bir mahsulotning o'z alohida tarixini Mahsulotlar sahifasidagi "🕘 Tarix" tugmasidan ko'rish mumkin.
       </div>
 
       <form className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }} onSubmit={handleSearch}>
@@ -75,7 +86,14 @@ export default function StockMovements() {
           <option value="hisobdan_chiqarish">🗑️ Hisobdan chiqarish</option>
           <option value="tuzatish">✏️ Tuzatish</option>
           <option value="kirim_bekor">❌ Kirim bekor qilindi</option>
+          <option value="kochirish">⇄ Ko'chirish</option>
         </select>
+        {locations.length > 1 && (
+          <select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+            <option value="">Hamma joylar</option>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        )}
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
           <input type="checkbox" checked={useDateRange} onChange={(e) => setUseDateRange(e.target.checked)} />
           Sana oralig'i
@@ -103,10 +121,13 @@ export default function StockMovements() {
                 return (
                   <tr key={m.id}>
                     <td>{new Date(m.created_at).toLocaleString('uz-UZ')}</td>
-                    <td><span className={`badge ${meta.color}`}>{meta.label}</span></td>
+                    <td>
+                      <span className={`badge ${meta.color}`}>{meta.label}</span>
+                      {m.location_name && <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 3 }}>📍 {m.location_name}</div>}
+                    </td>
                     <td>{m.product_name || '-'}</td>
                     <td style={{ color: m.quantity_delta < 0 ? 'var(--red)' : m.quantity_delta > 0 ? 'var(--green)' : undefined }}>
-                      {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} dona
+                      {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} {unitById[m.product_id] || 'dona'}
                       {(m.unit_cost || m.unit_price) ? (
                         <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
                           {m.unit_cost ? `tan narx: ${money(m.unit_cost)}` : ''}
@@ -114,7 +135,12 @@ export default function StockMovements() {
                         </div>
                       ) : null}
                     </td>
-                    <td>{m.balance_after ?? '-'}</td>
+                    <td>
+                      {m.balance_after ?? '-'}
+                      {m.location_balance_after != null && (
+                        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.location_name}da: {m.location_balance_after}</div>
+                      )}
+                    </td>
                     <td>
                       {m.supplier_name || m.customer_name || '-'}
                       {m.payment_type && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.payment_type}</div>}

@@ -1,4 +1,5 @@
 import { nextId } from '../db/store.js';
+import { getStock, locationName, removeStockClamped, addStock } from './locations.js';
 
 // ---------------------------------------------------------------------
 // (31/32/42) UMUMIY HARAKATLAR JURNALI
@@ -21,14 +22,18 @@ import { nextId } from '../db/store.js';
 export function logStockMovement(data, {
   product_id,
   product_name = null,
-  type, // 'kirim' | 'sotuv' | 'qaytarish' | 'hisobdan_chiqarish' | 'tuzatish' | 'kirim_bekor'
+  type, // 'kirim' | 'sotuv' | 'qaytarish' | 'hisobdan_chiqarish' | 'tuzatish' | 'kirim_bekor' | 'kochirish'
+  // Joylar (do'kon/ombor): harakat AYNAN qaysi joyda sodir bo'lganini
+  // bildiradi. null — joyga bog'liq bo'lmagan yozuv (masalan miqdori 0
+  // bo'lgan hisobdan chiqarish izi).
+  location_id = null,
   quantity_delta = 0,
   unit_cost = null,
   unit_price = null,
   payment_type = null,
   supplier_name = null,
   customer_name = null,
-  source_type = null, // 'supplier_debt' | 'kirim_document' | 'sale' | 'stock_writeoff' | 'manual' | 'product_delete'
+  source_type = null, // 'supplier_debt' | 'kirim_document' | 'sale' | 'stock_writeoff' | 'manual' | 'product_delete' | 'transfer'
   source_id = null,
   performed_by = "Noma'lum",
   note = '',
@@ -44,6 +49,9 @@ export function logStockMovement(data, {
     type,
     quantity_delta: Number(quantity_delta) || 0,
     balance_after: product ? Number(product.quantity) || 0 : null,
+    location_id: location_id ?? null,
+    location_name: location_id != null ? locationName(data, location_id) : null,
+    location_balance_after: product && location_id != null ? getStock(product, location_id) : null,
     unit_cost: unit_cost !== null && unit_cost !== undefined ? Number(unit_cost) || 0 : null,
     unit_price: unit_price !== null && unit_price !== undefined ? Number(unit_price) || 0 : null,
     payment_type: payment_type || null,
@@ -57,4 +65,33 @@ export function logStockMovement(data, {
   };
   data.stock_movements.push(entry);
   return entry;
+}
+
+// Joylar: qoldiqni KAMAYTIRISH (kirim bekor / kirim miqdori kamaytirildi /
+// kirim bekor qilib mahsulot o'chirildi) — avval `preferredLocationId`
+// (kirim tushgan joy) dan, yetmasa boshqa joylardan oladi, manfiyga
+// tushirmaydi va qaysi joydan qancha olingan bo'lsa, HAR BIRINI alohida
+// harakat sifatida yozadi (shunda har bir joyning tarixi to'liq va aniq
+// bo'ladi). Hech narsa olinmagan bo'lsa ham (qoldiq allaqachon 0) — iz
+// qolishi uchun 0 miqdorli bitta yozuv qoldiriladi.
+export function removeStockAndLog(data, product, preferredLocationId, qty, logFields) {
+  const portions = removeStockClamped(product, preferredLocationId, qty);
+  if (portions.length === 0) {
+    logStockMovement(data, { ...logFields, product_id: product.id, location_id: preferredLocationId, quantity_delta: 0 });
+    return portions;
+  }
+  // Har bir bo'lakni KETMA-KET qo'llab, har biridan keyin yozamiz — shunda
+  // har bir yozuvdagi balance_after o'sha paytdagi haqiqiy qoldiqni
+  // ko'rsatadi (umumiy hisobot shu ketma-ketlikni solishtiradi).
+  for (const portion of portions) addStock(product, portion.location_id, portion.quantity);
+  for (const portion of portions) {
+    addStock(product, portion.location_id, -portion.quantity);
+    logStockMovement(data, {
+      ...logFields,
+      product_id: product.id,
+      location_id: portion.location_id,
+      quantity_delta: -portion.quantity,
+    });
+  }
+  return portions;
 }

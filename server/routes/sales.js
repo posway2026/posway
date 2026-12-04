@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
+import { saleLocationId, getStock, addStock, activeLocations, roundQty } from '../lib/locations.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost } from '../lib/returns.js';
 
 const router = Router();
@@ -12,11 +13,26 @@ router.post('/', authRequired, (req, res) => {
 
   const data = readData();
 
+  // Joylar: kassa DO'KON qoldig'idan sotadi. Bir mahsulot savatda ikki
+  // qatorda bo'lishi mumkin (ikki xil rejim: butun + o'lchov), shuning
+  // uchun tekshiruv mahsulot bo'yicha JAMLANGAN miqdorda qilinadi.
+  const locationId = saleLocationId(data);
+  const neededByProduct = {};
   for (const it of items) {
     const p = data.products.find((pp) => pp.id == it.product_id);
     if (!p) return res.status(400).json({ error: `Mahsulot topilmadi (ID: ${it.product_id})` });
-    if (p.quantity < it.quantity) {
-      return res.status(400).json({ error: `"${p.name}" dan yetarli qoldiq yo'q (bor: ${p.quantity})` });
+    if (!(Number(it.quantity) > 0)) return res.status(400).json({ error: `"${p.name}" miqdori noto'g'ri` });
+    neededByProduct[p.id] = roundQty((neededByProduct[p.id] || 0) + Number(it.quantity));
+  }
+  for (const [pid, needed] of Object.entries(neededByProduct)) {
+    const p = data.products.find((pp) => pp.id == pid);
+    const here = getStock(p, locationId);
+    if (here + 1e-6 < needed) {
+      const elsewhere = activeLocations(data)
+        .filter((l) => Number(l.id) !== locationId && getStock(p, l.id) > 0)
+        .map((l) => `${l.name}da ${getStock(p, l.id)}`);
+      const hint = elsewhere.length > 0 ? ` ${elsewhere.join(', ')} bor — avval "Ko'chirish" qiling.` : '';
+      return res.status(400).json({ error: `"${p.name}" do'konda yetarli emas (do'konda: ${here}, kerak: ${needed}).${hint}` });
     }
   }
 
@@ -109,6 +125,9 @@ router.post('/', authRequired, (req, res) => {
     cost_amount,
     margin,
     payment_type: resolvedPaymentType,
+    // Joylar: sotuv qaysi joy qoldig'idan bo'lgani — qaytarishda mol
+    // aynan shu joyga qaytadi.
+    location_id: locationId,
     created_at: new Date().toISOString(),
   });
 
@@ -146,7 +165,7 @@ router.post('/', authRequired, (req, res) => {
       display_unit: it.display_unit || p?.unit || 'dona',
       display_unit_price: it.display_unit_price != null ? Number(it.display_unit_price) : it.unit_price,
     });
-    p.quantity -= it.quantity;
+    addStock(p, locationId, -Number(it.quantity || 0));
     p.sold_count = Number(p.sold_count || 0) + Number(it.quantity || 0);
     p.sales_count = Number(p.sales_count || 0) + Number(it.quantity || 0);
     // (27) "Uzoq vaqt sotilmagan" filtri uchun — har bir mahsulot oxirgi
@@ -161,6 +180,7 @@ router.post('/', authRequired, (req, res) => {
       product_id: it.product_id,
       product_name: it.product_name,
       type: 'sotuv',
+      location_id: locationId,
       quantity_delta: -Number(it.quantity || 0),
       unit_cost: itemUnitCost({}, p),
       unit_price: it.unit_price,
