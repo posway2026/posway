@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
-import { printBarcodeLabel, downloadBarcodeLabelPdf, buildBarcodeLabelData } from '../lib/receipt.js';
+import { printBarcodeLabel, downloadBarcodeLabelPdf, buildBarcodeLabelData, LABEL_SIZE_MM } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import CostInput from '../components/CostInput.jsx';
 import { useLocations, stockAt, defaultKirimLocationId, LocationPicker, StockBreakdown, TransferModal, LocationsModal } from '../components/Locations.jsx';
 
 // (3/c) O'lchov birliklari — "dona" standart. Ikki xil rejim (dual_mode)
@@ -20,6 +21,7 @@ const UNIT_OPTIONS = [
 const empty = {
   name: '', brand: '', category: '', part_type: 'original', costPrice: 0, purchase_price: 0, sale_price: 0,
   quantity: 0, min_quantity: 2, car_models: '', payment_type: 'naqd', supplier_name: '', barcode: '',
+  cost_currency: 'UZS', cost_usd: '',
   unit: 'dona', dual_mode: false, whole_label: '', whole_size: '', whole_price: '',
 };
 
@@ -29,6 +31,8 @@ function normalizeProduct(p = {}) {
     ...p,
     costPrice,
     purchase_price: costPrice,
+    cost_currency: p.cost_currency === 'USD' ? 'USD' : 'UZS',
+    cost_usd: p.cost_usd ?? '',
     unit: p.unit || 'dona',
     dual_mode: !!p.dual_mode,
     whole_label: p.whole_label || '',
@@ -53,6 +57,15 @@ function partTypeMeta(type) {
 }
 
 // (42) Harakat turlari — mahsulot tarixida o'qish oson bo'lishi uchun.
+// Kirim to'lov turlari. "Oldindan bor edi" — Posway'dan oldin do'konda
+// bor bo'lgan tovar: kassaga ham, ta'minotchiga ham ta'sir qilmaydi.
+const KIRIM_PAYMENT_OPTIONS = [
+  { value: 'naqd', label: "💵 Naqd (kassadan ayiriladi)" },
+  { value: 'karta', label: "💳 Karta (kassadan ayiriladi)" },
+  { value: 'nasiya', label: "📒 Nasiya (ta'minotchiga qarz yoziladi)" },
+  { value: 'boshlangich', label: "📦 Oldindan bor edi (to'lovsiz — kassaga ta'sir qilmaydi)" },
+];
+
 const MOVEMENT_LABELS = {
   kirim: { label: '📥 Kirim', color: 'green' },
   sotuv: { label: '🛒 Sotuv', color: 'red' },
@@ -98,6 +111,11 @@ export default function Products() {
   const [historyLoading, setHistoryLoading] = useState(false);
   // (6) Shtrix-kod / narx yorlig'i chop etish oynasi.
   const [labelProduct, setLabelProduct] = useState(null);
+  const [labelCopies, setLabelCopies] = useState(1);
+  // Dollar kursi va kurs o'zgargandan keyin narxni ko'rib chiqish.
+  const [usdRate, setUsdRate] = useState(0);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewPrices, setReviewPrices] = useState({});
   const [generatingBarcode, setGeneratingBarcode] = useState(false);
   const { user } = useAuth();
   const canEdit = user.role === 'admin' || user.role === 'omborchi';
@@ -117,7 +135,38 @@ export default function Products() {
     api.listProducts(s, true).then((rows) => setProducts(rows.map(normalizeProduct))).catch(() => {});
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); loadUsdRate(); }, []);
+  function loadUsdRate() {
+    api.getUsdRate().then((r) => setUsdRate(Number(r.rate) || 0)).catch(() => {});
+  }
+
+  async function handleChangeRate() {
+    const raw = prompt("1 dollar necha so'm? (masalan 12800)", usdRate ? String(usdRate) : '');
+    if (raw === null) return;
+    const rate = Math.round(Number(String(raw).replace(/[\s,]/g, '')) || 0);
+    if (!(rate > 0)) { alert("Kursni to'g'ri kiriting"); return; }
+    try {
+      const res = await api.setUsdRate(rate);
+      setUsdRate(res.rate);
+      load(search);
+      if ((res.changed || []).length > 0) {
+        alert(`Kurs yangilandi. ${res.changed.length} ta mahsulotning tannarxi o'zgardi — narxini qayta ko'rib chiqing.`);
+        setReviewOpen(true);
+      }
+    } catch (e) {
+      alert(e.message || 'Xatolik yuz berdi');
+    }
+  }
+
+  async function handleReviewSave(p) {
+    try {
+      const raw = reviewPrices[p.id];
+      await api.markPriceReviewed(p.id, raw !== undefined && raw !== '' ? { sale_price: Number(raw) } : {});
+      load(search);
+    } catch (e) {
+      alert(e.message || 'Xatolik yuz berdi');
+    }
+  }
   useEffect(() => {
     // (31) Ta'minotchi nomi kiritilganda mavjud nomlardan avtomatik
     // taklif (autocomplete) chiqishi uchun.
@@ -126,7 +175,11 @@ export default function Products() {
 
   function openKirim(p) {
     setKirimProduct(p);
-    setKirimForm({ quantity: '', unit_cost: p.costPrice ?? p.purchase_price ?? '', payment_type: 'naqd', supplier_name: '', note: '' });
+    setKirimForm({
+      quantity: '', unit_cost: p.costPrice ?? p.purchase_price ?? '', payment_type: 'naqd', supplier_name: '', note: '',
+      cost_currency: p.cost_currency === 'USD' ? 'USD' : 'UZS',
+      cost_usd: p.cost_currency === 'USD' ? String(p.cost_usd ?? '') : '',
+    });
     setKirimLocationId(defaultKirimLocationId(locations, saleLocationId));
   }
 
@@ -136,6 +189,8 @@ export default function Products() {
       await api.stockIn(kirimProduct.id, {
         quantity: Number(kirimForm.quantity || 0),
         unit_cost: Number(kirimForm.unit_cost || 0),
+        cost_currency: kirimForm.cost_currency || 'UZS',
+        cost_usd: kirimForm.cost_currency === 'USD' ? Number(kirimForm.cost_usd) || 0 : undefined,
         payment_type: kirimForm.payment_type,
         supplier_name: kirimForm.supplier_name,
         note: kirimForm.note,
@@ -170,6 +225,8 @@ export default function Products() {
       new_product_whole_price: '',
       quantity: '',
       unit_cost: '',
+      cost_currency: 'UZS',
+      cost_usd: '',
       note: '',
     };
   }
@@ -281,7 +338,8 @@ export default function Products() {
 
   async function handleBulkAddKirim(e) {
     e.preventDefault();
-    if (!bulkKirimSupplier.trim()) {
+    const isOpening = bulkPaymentMode === 'boshlangich';
+    if (!isOpening && !bulkKirimSupplier.trim()) {
       alert("Ta'minotchi nomini kiriting");
       return;
     }
@@ -301,6 +359,40 @@ export default function Products() {
         alert(`"${line.new_product_name || 'mahsulot'}" uchun "1 butunga necha ${line.new_product_unit}" va "1 butun narxi" maydonlarini to'g'ri kiriting`);
         return;
       }
+    }
+
+    // "Oldindan bor edi": ta'minotchi va to'lovsiz — alohida yo'l.
+    if (isOpening) {
+      try {
+        await api.openingStock({
+          location_id: bulkLocationId ?? undefined,
+          note: bulkDocNote,
+          items: bulkKirimLines.map((line) => ({
+            product_id: line.isNew ? null : line.product_id || null,
+            new_product_name: line.isNew ? line.new_product_name : null,
+            new_product_brand: line.isNew ? line.new_product_brand : undefined,
+            new_product_part_type: line.isNew ? line.new_product_part_type : undefined,
+            new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
+            new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
+            new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
+            new_product_unit: line.isNew ? (line.new_product_unit || 'dona') : undefined,
+            new_product_dual_mode: line.isNew ? !!line.new_product_dual_mode : undefined,
+            new_product_whole_label: line.isNew && line.new_product_dual_mode ? (line.new_product_whole_label || '').trim() || 'butun' : undefined,
+            new_product_whole_size: line.isNew && line.new_product_dual_mode ? Number(line.new_product_whole_size || 0) : undefined,
+            new_product_whole_price: line.isNew && line.new_product_dual_mode ? Number(line.new_product_whole_price || 0) : undefined,
+            quantity: +line.quantity,
+            unit_cost: +line.unit_cost,
+            cost_currency: line.cost_currency || 'UZS',
+            cost_usd: line.cost_currency === 'USD' ? Number(line.cost_usd) || 0 : undefined,
+            note: line.note,
+          })),
+        });
+        setBulkKirimModal(false);
+        load(search);
+      } catch (err) {
+        alert(err.message || "Saqlashda xatolik yuz berdi");
+      }
+      return;
     }
 
     const total = bulkKirimDocTotal();
@@ -345,6 +437,8 @@ export default function Products() {
           new_product_whole_price: line.isNew && line.new_product_dual_mode ? Number(line.new_product_whole_price || 0) : undefined,
           quantity: +line.quantity,
           unit_cost: +line.unit_cost,
+          cost_currency: line.cost_currency || 'UZS',
+          cost_usd: line.cost_currency === 'USD' ? Number(line.cost_usd) || 0 : undefined,
           note: line.note,
         })),
       });
@@ -388,6 +482,8 @@ export default function Products() {
       ...form,
       costPrice: Number(form.costPrice ?? form.purchase_price ?? 0) || 0,
       purchase_price: Number(form.costPrice ?? form.purchase_price ?? 0) || 0,
+      cost_currency: form.cost_currency === 'USD' ? 'USD' : 'UZS',
+      cost_usd: form.cost_currency === 'USD' ? Number(form.cost_usd) || 0 : null,
       sale_price: Number(form.sale_price || 0),
       quantity: Number(form.quantity || 0),
       min_quantity: Number(form.min_quantity ?? 2),
@@ -490,6 +586,7 @@ export default function Products() {
   // "Yaratish" tugmasi ko'rsatiladi, bo'lsa to'g'ridan-to'g'ri chop
   // etish/PDF tugmalari ishlaydi.
   function openLabel(product) {
+    setLabelCopies(1);
     setLabelProduct(product);
   }
 
@@ -612,6 +709,66 @@ export default function Products() {
         </button>
       </div>
 
+      {/* Dollar kursi va kurs o'zgargach narxi qayta ko'rilishi kerak bo'lgan mahsulotlar. */}
+      {(() => {
+        const toReview = activeProducts.filter((p) => p.price_review);
+        return (
+          <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ fontWeight: 700, fontSize: 17 }}>💵 1$ = {usdRate ? `${usdRate.toLocaleString('uz-UZ')} so'm` : 'kiritilmagan'}</div>
+            {user.role === 'admin' && <button type="button" className="btn secondary" onClick={handleChangeRate}>Kursni o'zgartirish</button>}
+            {toReview.length > 0 && (
+              <button type="button" className="btn danger" style={{ marginLeft: 'auto' }} onClick={() => setReviewOpen(true)}>
+                ⚠️ {toReview.length} ta mahsulot tannarxi kurs bo'yicha o'zgardi — narxni qayta ko'ring
+              </button>
+            )}
+          </div>
+        );
+      })()}
+
+      {reviewOpen && (() => {
+        const toReview = activeProducts.filter((p) => p.price_review);
+        return (
+          <div className="modal-overlay" onClick={() => setReviewOpen(false)}>
+            <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
+              <h3 style={{ marginTop: 0 }}>💵 Kurs o'zgardi — narxni qayta ko'rib chiqing</h3>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
+                Dollarda olingan mahsulotlarning so'mdagi tannarxi yangi kurs bo'yicha qayta hisoblandi. Kerak bo'lsa sotish narxini o'zgartiring,
+                yangi narx yorlig'ini chiqaring va "Ko'rib chiqildi"ni bosing. O'tgan sotuvlarning foydasi o'zgarmaydi.
+              </div>
+              <table>
+                <thead><tr><th>Mahsulot</th><th>Tannarx ($)</th><th>Tannarx (so'm): eski → yangi</th><th>Sotish narxi</th><th>Foyda</th><th></th></tr></thead>
+                <tbody>
+                  {toReview.map((p) => {
+                    const draft = reviewPrices[p.id] ?? String(p.sale_price ?? '');
+                    const margin = Number(draft || 0) - Number(p.costPrice || 0);
+                    return (
+                      <tr key={p.id}>
+                        <td><b>{p.name}</b><div style={{ fontSize: 12, color: 'var(--text-dim)' }}>qoldiq: {p.quantity} {p.unit || 'dona'}</div></td>
+                        <td>${p.cost_usd}</td>
+                        <td>
+                          {money(p.price_review.old_cost)} → <b>{money(p.price_review.new_cost)}</b>
+                          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>kurs: {Number(p.price_review.old_rate || 0).toLocaleString('uz-UZ')} → {Number(p.price_review.new_rate || 0).toLocaleString('uz-UZ')}</div>
+                        </td>
+                        <td style={{ minWidth: 150 }}>
+                          <MoneyInput value={draft} onFocus={(e) => e.target.select()} onChange={(v) => setReviewPrices((m) => ({ ...m, [p.id]: v }))} />
+                        </td>
+                        <td style={{ color: margin < 0 ? 'var(--red)' : 'var(--green)', fontWeight: 700 }}>{money(margin)}</td>
+                        <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button type="button" className="btn secondary" onClick={() => openLabel({ ...p, sale_price: Number(draft) || p.sale_price })} title="Yangi narx yorlig'i">🏷️</button>
+                          <button type="button" className="btn" onClick={() => handleReviewSave(p)}>✅ Ko'rib chiqildi</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {toReview.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--green)' }}>✅ Hammasi ko'rib chiqildi</td></tr>}
+                </tbody>
+              </table>
+              <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setReviewOpen(false)}>Yopish</button>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* (26) Mahsulotlar sahifasi uchun umumiy statistika paneli — tan
           narxga bog'liq ko'rsatkichlar (tan narx qiymati, potensial
           foyda) xuddi jadvaldagi "Tan narx" ustuni kabi showCostPrices
@@ -667,7 +824,11 @@ export default function Products() {
                     {partTypeMeta(p.part_type).label}
                   </span>
                 </td>
-                <td>{showCostPrices ? money(p.costPrice ?? p.purchase_price ?? 0) : '••••••'}</td>
+                <td>
+                  {showCostPrices ? money(p.costPrice ?? p.purchase_price ?? 0) : '••••••'}
+                  {showCostPrices && p.cost_currency === 'USD' && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>${p.cost_usd}</div>}
+                  {p.price_review && <div className="badge red" style={{ fontSize: 10, marginTop: 4 }}>narxni ko'ring</div>}
+                </td>
                 <td>
                   {p.dual_mode ? (
                     <>
@@ -713,7 +874,7 @@ export default function Products() {
         // qolmasligi kerak — shuning uchun bu yerda ENDI overlay bosilganda
         // yopilmaydi, faqat "Bekor qilish" tugmasi orqali yopiladi.
         <div className="modal-overlay">
-          <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleSave}>
+          <form className="modal modal--wide form-grid2" onClick={(e) => e.stopPropagation()} onSubmit={handleSave}>
             <h3 style={{ marginTop: 0 }}>{editingId ? 'Mahsulotni tahrirlash' : 'Yangi mahsulot'}</h3>
             <div className="form-row">
               <label>Nomi *</label>
@@ -783,7 +944,7 @@ export default function Products() {
               </label>
             </div>
             {form.dual_mode && (
-              <div className="card" style={{ background: 'var(--panel-light)', padding: 12, marginBottom: 14 }}>
+              <div className="card span-all" style={{ background: 'var(--panel-light)', padding: 12, marginBottom: 14 }}>
                 <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 10 }}>
                   Ikkala rejim ham BITTA umumiy qoldiqdan ({form.unit}) kamayadi.
                 </div>
@@ -818,17 +979,21 @@ export default function Products() {
                 placeholder="Bo'sh qoldirsangiz avtomatik yaratiladi"
               />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div className="form-row">
-                <label>Tan narx</label>
-                <MoneyInput value={form.costPrice ?? form.purchase_price ?? 0} onFocus={(e) => e.target.select()} onChange={(v) => setForm({ ...form, costPrice: v, purchase_price: v })} />
-              </div>
+            <div className="span-all" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <CostInput
+                label="Tan narx"
+                currency={form.cost_currency}
+                value={form.costPrice ?? form.purchase_price ?? 0}
+                usd={form.cost_usd}
+                rate={usdRate}
+                onChange={({ currency, value, usd }) => setForm({ ...form, cost_currency: currency, cost_usd: usd, costPrice: value, purchase_price: value })}
+              />
               <div className="form-row">
                 <label>{form.dual_mode ? `1 ${form.unit} narxi (o'lchovga bo'lib sotilganda) *` : 'Sotish narxi *'}</label>
                 <MoneyInput required value={form.sale_price} onFocus={(e) => e.target.select()} onChange={(v) => setForm({ ...form, sale_price: v })} />
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="span-all" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {editingId && form.stockEdit && locations.length > 0 ? (
                 <div className="form-row">
                   <label>Qoldiq ({form.unit || 'dona'}) — joylar bo'yicha</label>
@@ -864,21 +1029,21 @@ export default function Products() {
                 <div className="form-row">
                   <label>Boshlang'ich zaxira qanday to'landi? *</label>
                   <select value={form.payment_type} onChange={(e) => setForm({ ...form, payment_type: e.target.value })}>
-                    <option value="naqd">💵 Naqd (kassadan ayiriladi)</option>
-                    <option value="karta">💳 Karta (kassadan ayiriladi)</option>
-                    <option value="nasiya">📒 Nasiya (ta'minotchiga qarz yoziladi)</option>
+                    {KIRIM_PAYMENT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 </div>
-                <div className="form-row">
-                  <label>Ta'minotchi nomi *</label>
-                  <input required list="supplier-names-list" value={form.supplier_name} onChange={(e) => setForm({ ...form, supplier_name: e.target.value })} placeholder="masalan: Mavlon aka, Timsoll" />
-                </div>
-                <div style={{ fontWeight: 700, marginBottom: 4, color: 'var(--text-dim)', fontSize: 13 }}>
-                  Jami: {money(Number(form.quantity || 0) * Number(form.costPrice ?? form.purchase_price ?? 0))}
+                {form.payment_type !== 'boshlangich' && (
+                  <div className="form-row">
+                    <label>Ta'minotchi nomi *</label>
+                    <input required list="supplier-names-list" value={form.supplier_name} onChange={(e) => setForm({ ...form, supplier_name: e.target.value })} placeholder="masalan: Mavlon aka, Timsoll" />
+                  </div>
+                )}
+                <div className="span-all" style={{ fontWeight: 700, marginBottom: 4, color: 'var(--text-dim)', fontSize: 13 }}>
+                  {form.payment_type === 'boshlangich' ? "Ombor qiymati (tannarxda, to'lovsiz)" : 'Jami'}: {money(Number(form.quantity || 0) * Number(form.costPrice ?? form.purchase_price ?? 0))}
                 </div>
               </>
             )}
-            <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+            <div className="span-all modal-actions" style={{ display: 'flex', gap: 10, marginTop: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setModalOpen(false)}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }}>Saqlash</button>
             </div>
@@ -889,7 +1054,7 @@ export default function Products() {
         // (3/c-fix1) Xuddi shu sabab bilan — kirim summasi/ta'minotchi kabi
         // ma'lumotlar tasodifan yo'qolib qolmasligi uchun.
         <div className="modal-overlay">
-          <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleKirimSave}>
+          <form className="modal modal--wide" onClick={(e) => e.stopPropagation()} onSubmit={handleKirimSave} style={{ maxWidth: 760 }}>
             <h3 style={{ marginTop: 0 }}>Kirim: {kirimProduct.name}</h3>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Hozirgi qoldiq: {kirimProduct.quantity} {kirimProduct.unit || 'dona'}
@@ -901,31 +1066,36 @@ export default function Products() {
                 <label>Qo'shiladigan miqdor ({kirimProduct.unit || 'dona'}) *</label>
                 <input required type="text" inputMode="decimal" value={kirimForm.quantity} onFocus={(e) => e.target.select()} onChange={(e) => setKirimForm({ ...kirimForm, quantity: e.target.value.replace(',', '.') })} />
               </div>
-              <div className="form-row">
-                <label>1 {kirimProduct.unit || 'dona'} tan narxi *</label>
-                <MoneyInput required value={kirimForm.unit_cost} onFocus={(e) => e.target.select()} onChange={(v) => setKirimForm({ ...kirimForm, unit_cost: v })} />
-              </div>
+              <CostInput
+                required
+                label={`1 ${kirimProduct.unit || 'dona'} tan narxi *`}
+                currency={kirimForm.cost_currency}
+                value={kirimForm.unit_cost}
+                usd={kirimForm.cost_usd}
+                rate={usdRate}
+                onChange={({ currency, value, usd }) => setKirimForm({ ...kirimForm, cost_currency: currency, cost_usd: usd, unit_cost: value })}
+              />
             </div>
             <div className="form-row">
               <label>Qanday to'landi? *</label>
               <select value={kirimForm.payment_type} onChange={(e) => setKirimForm({ ...kirimForm, payment_type: e.target.value })}>
-                <option value="naqd">💵 Naqd (kassadan ayiriladi)</option>
-                <option value="karta">💳 Karta (kassadan ayiriladi)</option>
-                <option value="nasiya">📒 Nasiya (ta'minotchiga qarz yoziladi)</option>
+                {KIRIM_PAYMENT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
-            <div className="form-row">
-              <label>Ta'minotchi nomi *</label>
-              <input required list="supplier-names-list" value={kirimForm.supplier_name} onChange={(e) => setKirimForm({ ...kirimForm, supplier_name: e.target.value })} placeholder="masalan: Mavlon aka, Timsoll" />
-            </div>
+            {kirimForm.payment_type !== 'boshlangich' && (
+              <div className="form-row">
+                <label>Ta'minotchi nomi *</label>
+                <input required list="supplier-names-list" value={kirimForm.supplier_name} onChange={(e) => setKirimForm({ ...kirimForm, supplier_name: e.target.value })} placeholder="masalan: Mavlon aka, Timsoll" />
+              </div>
+            )}
             <div className="form-row">
               <label>Izoh</label>
               <input value={kirimForm.note} onChange={(e) => setKirimForm({ ...kirimForm, note: e.target.value })} />
             </div>
             <div style={{ fontWeight: 700, marginBottom: 10 }}>
-              Jami: {money(Number(kirimForm.quantity || 0) * Number(kirimForm.unit_cost || 0))}
+              {kirimForm.payment_type === 'boshlangich' ? "Ombor qiymati (tannarxda, to'lovsiz)" : 'Jami'}: {money(Number(kirimForm.quantity || 0) * Number(kirimForm.unit_cost || 0))}
             </div>
-            <div style={{ display: 'flex', gap: 10 }}>
+            <div className="modal-actions" style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setKirimProduct(null)}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }}>Saqlash</button>
             </div>
@@ -940,15 +1110,21 @@ export default function Products() {
           qolmasligi uchun. */}
       {bulkKirimModal && (
         <div className="modal-overlay">
-          <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim} style={{ maxWidth: 940 }}>
+          <form className="modal modal--wide" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim}>
             <h3 style={{ marginTop: 0 }}>Yuk kirim qilish</h3>
 
             {locations.length > 1 && <LocationPicker locations={locations} value={bulkLocationId} onChange={setBulkLocationId} label="Yuk qayerga tushadi? *" />}
 
-            <div className="form-row">
-              <label>Ta'minotchi nomi *</label>
-              <input required list="supplier-names-list" value={bulkKirimSupplier} onChange={(e) => setBulkKirimSupplier(e.target.value)} placeholder="masalan: Mavlon aka, Timsoll" />
-            </div>
+            {bulkPaymentMode !== 'boshlangich' ? (
+              <div className="form-row">
+                <label>Ta'minotchi nomi *</label>
+                <input required list="supplier-names-list" value={bulkKirimSupplier} onChange={(e) => setBulkKirimSupplier(e.target.value)} placeholder="masalan: Mavlon aka, Timsoll" />
+              </div>
+            ) : (
+              <div className="card" style={{ padding: 10, marginBottom: 12, background: 'var(--panel-light)', fontWeight: 700 }}>
+                📦 Oldindan bor tovarlarni kiritish — ta'minotchi kerak emas
+              </div>
+            )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 8 }}>
               <div className="form-row">
@@ -988,8 +1164,8 @@ export default function Products() {
                 </div>
 
                 <div className="form-row">
-                  <label>
-                    <input type="checkbox" checked={line.isNew} onChange={(e) => updateBulkKirimLine(line.key, { isNew: e.target.checked })} style={{ marginRight: 6 }} />
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={line.isNew} onChange={(e) => updateBulkKirimLine(line.key, { isNew: e.target.checked })} style={{ width: 22, height: 22, margin: 0, flex: '0 0 auto' }} />
                     Yangi mahsulot (ro'yxatda yo'q)
                   </label>
                 </div>
@@ -1099,10 +1275,15 @@ export default function Products() {
                     <label>Soni ({bulkLineUnit(line)}) *</label>
                     <input required type="text" inputMode="decimal" value={line.quantity} onFocus={(e) => e.target.select()} onChange={(e) => updateBulkKirimLine(line.key, { quantity: e.target.value.replace(',', '.') })} />
                   </div>
-                  <div className="form-row">
-                    <label>1 {bulkLineUnit(line)} tan narxi *</label>
-                    <MoneyInput required value={line.unit_cost} onFocus={(e) => e.target.select()} onChange={(v) => updateBulkKirimLine(line.key, { unit_cost: v })} />
-                  </div>
+                  <CostInput
+                    required
+                    label={`1 ${bulkLineUnit(line)} tan narxi *`}
+                    currency={line.cost_currency}
+                    value={line.unit_cost}
+                    usd={line.cost_usd}
+                    rate={usdRate}
+                    onChange={({ currency, value, usd }) => updateBulkKirimLine(line.key, { cost_currency: currency, cost_usd: usd, unit_cost: value })}
+                  />
                 </div>
                 {line.quantity > 0 && line.unit_cost > 0 && (
                   <div style={{ fontWeight: 700, fontSize: 13 }}>Ushbu qator: {money(Number(line.quantity) * Number(line.unit_cost))}</div>
@@ -1138,6 +1319,17 @@ export default function Products() {
                   onClick={() => { setBulkPaymentMode('nasiya'); setBulkMixedOpen(false); }}
                 >📒 Nasiya</button>
               </div>
+              <button
+                type="button"
+                className={`btn ${bulkPaymentMode === 'boshlangich' ? '' : 'secondary'}`}
+                style={{ width: '100%', marginTop: 8 }}
+                onClick={() => { setBulkPaymentMode('boshlangich'); setBulkMixedOpen(false); }}
+              >📦 Oldindan bor edi (to'lovsiz — kassaga va ta'minotchiga ta'sir qilmaydi)</button>
+              {bulkPaymentMode === 'boshlangich' && (
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
+                  Posway'dan oldin do'konda/omborda bor bo'lgan tovarlar uchun. Qoldiq va tannarx yoziladi, pul hech qayerdan ayirilmaydi.
+                </div>
+              )}
               <button
                 type="button"
                 className="btn secondary"
@@ -1181,7 +1373,7 @@ export default function Products() {
               )}
             </div>
 
-            <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+            <div className="modal-actions" style={{ display: 'flex', gap: 10, marginTop: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setBulkKirimModal(false)}>Bekor qilish</button>
               <button
                 className="btn"
@@ -1257,7 +1449,7 @@ export default function Products() {
                         </td>
                         <td>
                           {m.supplier_name || m.customer_name || '-'}
-                          {m.payment_type && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.payment_type}</div>}
+                          {m.payment_type && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.payment_type === 'boshlangich' ? "📦 oldindan bor edi (to'lovsiz)" : m.payment_type}</div>}
                           {m.note && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.note}</div>}
                         </td>
                         <td>{m.performed_by || '-'}</td>
@@ -1286,24 +1478,38 @@ export default function Products() {
                 {generatingBarcode ? 'Yaratilmoqda...' : '🔀 Shtrix-kod yaratish'}
               </button>
             ) : (
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn secondary"
-                  style={{ flex: 1 }}
-                  onClick={() => printBarcodeLabel(buildBarcodeLabelData(labelProduct))}
-                >
-                  🖨️ Chop etish
-                </button>
-                <button
-                  type="button"
-                  className="btn secondary"
-                  style={{ flex: 1 }}
-                  onClick={() => downloadBarcodeLabelPdf(buildBarcodeLabelData(labelProduct), `yorliq-${labelProduct.id}.pdf`)}
-                >
-                  ⬇️ PDF yuklab olish
-                </button>
-              </div>
+              <>
+                <div className="form-row">
+                  <label>Nechta yorliq? ({LABEL_SIZE_MM.width}×{LABEL_SIZE_MM.height} mm)</label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {[1, 5, 10].map((n) => (
+                      <button key={n} type="button" className={`btn ${Number(labelCopies) === n ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setLabelCopies(n)}>{n}</button>
+                    ))}
+                    <input type="number" min="1" max="200" value={labelCopies} onFocus={(e) => e.target.select()} onChange={(e) => setLabelCopies(e.target.value)} style={{ width: 80 }} />
+                  </div>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 10 }}>
+                  Burchakda yashirin tannarx kodi chiqadi ({labelProduct.cost_currency === 'USD' ? '002 + dollar' : "001 + ming so'm"} + 3 harf).
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ flex: 1, minHeight: 52 }}
+                    onClick={() => printBarcodeLabel(buildBarcodeLabelData(labelProduct), labelCopies)}
+                  >
+                    🖨️ Chop etish
+                  </button>
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    style={{ flex: 1 }}
+                    onClick={() => downloadBarcodeLabelPdf(buildBarcodeLabelData(labelProduct), `yorliq-${labelProduct.id}.pdf`, labelCopies)}
+                  >
+                    ⬇️ PDF
+                  </button>
+                </div>
+              </>
             )}
             <button className="btn secondary" style={{ width: '100%', marginTop: 10 }} onClick={() => setLabelProduct(null)}>Yopish</button>
           </div>

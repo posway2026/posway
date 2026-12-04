@@ -3,6 +3,7 @@ import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
 import { resolveLocationId, addStock, kirimLocationId } from '../lib/locations.js';
+import { resolveCost } from '../lib/currency.js';
 // (3/c-fix3) Yangi mahsulot shu yerning o'zida yaratilganda ham
 // Mahsulotlar sahifasidagi bilan BIR XIL o'lchov birligi/ikki xil rejim
 // tekshiruvidan foydalanish uchun — ikki joyda mantiq takrorlanmasin.
@@ -201,6 +202,9 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
     addStock(product, location_id, qty);
     product.costPrice = cost;
     product.purchase_price = cost;
+    // Dollar: mahsulot tannarxi dollarda yuritiladi (kurs o'zgarsa qayta hisoblanadi).
+    product.cost_currency = item.cost_currency === 'USD' ? 'USD' : 'UZS';
+    product.cost_usd = item.cost_currency === 'USD' ? Number(item.cost_usd) || null : null;
     product.updated_at = now;
   } else {
     // (31) Yangi mahsulot shu yerning o'zida TO'LIQ ma'lumot bilan
@@ -228,6 +232,8 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
       part_type: new_product_part_type || 'original',
       costPrice: cost,
       purchase_price: cost,
+      cost_currency: item.cost_currency === 'USD' ? 'USD' : 'UZS',
+      cost_usd: item.cost_currency === 'USD' ? Number(item.cost_usd) || null : null,
       sold_count: 0,
       sales_count: 0,
       sale_price: Number(new_product_sale_price) || 0,
@@ -257,6 +263,8 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
     product_name: product.name,
     quantity: qty,
     unit_cost: cost,
+    unit_cost_usd: item.cost_currency === 'USD' ? Number(item.cost_usd) || null : null,
+    usd_rate: item.cost_currency === 'USD' ? Number(item.usd_rate) || null : null,
     payment_type,
     note: note || '',
     cash_movement_id: null,
@@ -318,6 +326,17 @@ router.post('/:supplier_name/kirim', authRequired, (req, res) => {
   const isMultiItem = Array.isArray(req.body.items);
   const items = isMultiItem ? req.body.items : [req.body];
   if (items.length === 0) return res.status(400).json({ error: "Kamida bitta mahsulot kiriting" });
+
+  // Dollar: dollarda kiritilgan satrlarning so'mdagi tannarxi JORIY kursdan
+  // hisoblanadi (to'lov summasi ham shunga tekshiriladi).
+  for (const item of items) {
+    if (item.cost_currency !== 'USD') continue;
+    const resolved = resolveCost(data, { cost_currency: 'USD', cost_usd: item.cost_usd });
+    if (resolved.error) return res.status(400).json({ error: resolved.error });
+    item.unit_cost = resolved.costPrice;
+    item.cost_usd = resolved.cost_usd;
+    item.usd_rate = resolved.usd_rate;
+  }
 
   // Avval BARCHA satrlarni tekshiramiz (hech narsani o'zgartirmasdan) —
   // shundagina birinchi satr xatoga uchraganda ham hech qanday yarim-

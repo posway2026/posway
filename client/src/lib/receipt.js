@@ -442,64 +442,104 @@ export function buildKirimReceiptData(doc) {
   };
 }
 
-// (6) Narx yorlig'i (shtrix-kod chop etish) — mahsulot nomi, narxi va
-// SKANERLANADIGAN Code128 shtrix-kod tasviri bilan kichik yorliq. Yorliq
-// printerlarida ham, oddiy A4 qog'ozda chop etib qaychi bilan kesib olishda
-// ham ishlatish mumkin bo'lgan taxminiy o'lcham tanlangan.
+// ---------------------------------------------------------------------
+// NARX YORLIG'I (ETIKETKA)
+//
+// O'lcham shu yerda BIR JOYDA belgilanadi — boshqa qog'ozga o'tilsa
+// (masalan 58×40) faqat shu ikki sonni o'zgartirish kifoya.
+// ---------------------------------------------------------------------
+export const LABEL_SIZE_MM = { width: 40, height: 30 };
+
+// Yashirin tannarx kodi (faqat do'kon xodimlari tushunadi):
+//   so'mda:   "001" + tannarx MING so'mda + 3 ta tasodifiy harf
+//             60 000 → 00160ASY, 2 000 → 0012FGT, 500 → 0010,5KJU,
+//             1 245 000 → 0011.245JGT (minglar nuqta, kasr vergul bilan)
+//   dollarda: "002" + dollar summasi + 3 ta tasodifiy harf ($25 → 00225XDA)
+// Harflar har chop etishda yangidan tanlanadi — ular hech narsa anglatmaydi.
+function randomLetters(n = 3) {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let out = '';
+  for (let i = 0; i < n; i++) out += abc[Math.floor(Math.random() * abc.length)];
+  return out;
+}
+
+function formatCodeNumber(value) {
+  const n = Math.round(Number(value || 0) * 1000) / 1000;
+  const [intPart, fracPart] = String(n).split('.');
+  const intWithDots = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return fracPart ? `${intWithDots},${fracPart}` : intWithDots;
+}
+
+export function buildCostCode(product) {
+  if (product?.cost_currency === 'USD' && Number(product.cost_usd) > 0) {
+    return `002${formatCodeNumber(product.cost_usd)}${randomLetters()}`;
+  }
+  const cost = Number(product?.costPrice ?? product?.purchase_price ?? 0) || 0;
+  if (!(cost > 0)) return '';
+  return `001${formatCodeNumber(cost / 1000)}${randomLetters()}`;
+}
+
 export function buildBarcodeLabelData(product) {
   return {
     name: product.name,
     price: money(product.sale_price),
     barcode: product.barcode || '',
+    costCode: buildCostCode(product),
   };
 }
 
 // Shtrix-kodni SVG sifatida joriy oyna kontekstida chizib, tayyor SVG
 // matnini qaytaradi — shunda popup/PDF ichida JsBarcode'ni qayta yuklash
 // yoki alohida oynada ishga tushirish shart bo'lmaydi.
-async function renderBarcodeSvgString(code, { height = 40, fontSize = 14 } = {}) {
+async function renderBarcodeSvgString(code, { height = 40, fontSize = 14, width = 2, displayValue = true } = {}) {
   const JsBarcodeFn = await loadJsBarcode();
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  JsBarcodeFn(svg, code, { format: 'CODE128', displayValue: true, fontSize, height, margin: 4 });
+  JsBarcodeFn(svg, code, { format: 'CODE128', displayValue, fontSize, height, width, margin: 0 });
   return new XMLSerializer().serializeToString(svg);
 }
 
-export async function printBarcodeLabel(data) {
+// Narx yorlig'ini chop etish. `copies` — nechta yorliq (har biri alohida
+// sahifa = alohida etiketka). Chek kabi sahifa ichidagi ko'rinmas ramka
+// orqali chop etiladi (popup ochilmaydi).
+export async function printBarcodeLabel(data, copies = 1) {
   if (!data.barcode) {
     alert("Bu mahsulotda shtrix-kod yo'q");
     return;
   }
   let svgString;
   try {
-    svgString = await renderBarcodeSvgString(data.barcode);
+    svgString = await renderBarcodeSvgString(data.barcode, { height: 24, fontSize: 10, width: 1.4 });
   } catch (e) {
     alert(e.message || "Shtrix-kodni chizib bo'lmadi");
     return;
   }
-  const w = window.open('', '_blank', 'width=380,height=300');
-  if (!w) {
-    alert("Chop etish oynasini ochib bo'lmadi — brauzeringiz popup oynalarni bloklagan bo'lishi mumkin.");
-    return;
-  }
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Narx yorlig'i</title>
-    <style>
-      body{font-family: Arial, sans-serif; margin:0; padding:10px; text-align:center;}
-      .label{ display:inline-block; border:1px dashed #999; padding:8px 12px; }
-      .name{ font-size:13px; font-weight:700; margin-bottom:2px; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-      .price{ font-size:15px; font-weight:800; margin-bottom:4px; }
-      svg{ display:block; margin:0 auto; }
-    </style></head><body>
+  const { width, height } = LABEL_SIZE_MM;
+  const n = Math.max(1, Math.min(200, Math.round(Number(copies) || 1)));
+  const one = `
       <div class="label">
         <div class="name">${escapeHtml(data.name)}</div>
         <div class="price">${escapeHtml(data.price)}</div>
-        ${svgString}
-      </div>
-      <script>window.onload = function() { window.print(); };</script>
-    </body></html>`);
-  w.document.close();
+        <div class="bc">${svgString}</div>
+        ${data.costCode ? `<div class="code">${escapeHtml(data.costCode)}</div>` : ''}
+      </div>`;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Narx yorlig'i</title>
+    <style>
+      @page { size: ${width}mm ${height}mm; margin: 0; }
+      html, body { margin: 0; padding: 0; }
+      body { font-family: Arial, sans-serif; }
+      .label { width: ${width}mm; height: ${height}mm; box-sizing: border-box; padding: 1.2mm 1.5mm; position: relative;
+               display: flex; flex-direction: column; align-items: center; overflow: hidden; page-break-after: always; break-after: page; }
+      .label:last-child { page-break-after: auto; break-after: auto; }
+      .name { font-size: 8pt; font-weight: 700; line-height: 1.1; text-align: center; max-height: 2.2em; overflow: hidden; width: 100%; }
+      .price { font-size: 11pt; font-weight: 800; margin: 0.4mm 0; }
+      .bc { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden; }
+      .bc svg { max-width: 100%; max-height: 100%; height: auto; }
+      .code { position: absolute; right: 1.2mm; bottom: 0.6mm; font-size: 5.5pt; color: #333; }
+    </style></head><body>${Array.from({ length: n }, () => one).join('')}</body></html>`;
+  printHtmlSilently(html);
 }
 
-export async function downloadBarcodeLabelPdf(data, filename) {
+export async function downloadBarcodeLabelPdf(data, filename, copies = 1) {
   if (!data.barcode) {
     alert("Bu mahsulotda shtrix-kod yo'q");
     return;
@@ -516,29 +556,44 @@ export async function downloadBarcodeLabelPdf(data, filename) {
   // Shtrix-kodni avval alohida canvas'ga chizamiz, so'ng PDF'ga tayyor
   // rasm sifatida joylashtiramiz (jsPDF o'zi shtrix-kod chizmaydi).
   const canvas = document.createElement('canvas');
-  JsBarcodeFn(canvas, data.barcode, { format: 'CODE128', displayValue: true, fontSize: 16, height: 50, margin: 6 });
+  JsBarcodeFn(canvas, data.barcode, { format: 'CODE128', displayValue: true, fontSize: 16, height: 50, margin: 4 });
   const imgData = canvas.toDataURL('image/png');
 
-  const pageWidth = 180; // ~63mm — yorliq printerlar uchun taxminiy o'lcham
-  const pageHeight = 110; // ~39mm
-  const doc = new JsPdf({ unit: 'pt', format: [pageWidth, pageHeight], orientation: 'landscape' }); // yorliq KENG (landscape) shaklda — pageWidth > pageHeight bo'lgani uchun jsPDF'ga buni portret emas, LANDSCAPE ekanini aniq aytish kerak, aks holda ichkarida eni/balandligi almashtirilib, matn sahifadan chiqib ketadi (xuddi chekdagi avvalgi xato kabi).
+  const MM = 72 / 25.4;
+  const pageWidth = LABEL_SIZE_MM.width * MM;
+  const pageHeight = LABEL_SIZE_MM.height * MM;
+  // Yorliq KENG shaklda (eni > bo'yi) — jsPDF'ga buni landscape deb aytamiz.
+  const doc = new JsPdf({ unit: 'pt', format: [pageWidth, pageHeight], orientation: pageWidth > pageHeight ? 'landscape' : 'portrait' });
   registerPdfFonts(doc);
-
   const centerX = pageWidth / 2;
-  function textCenter(text, x, yPos, size, bold) {
+  function fitText(text, size, bold, maxW) {
     doc.setFont('DejaVuSans', bold ? 'bold' : 'normal');
     doc.setFontSize(size);
-    const w = doc.getTextWidth(text);
-    doc.text(text, x - w / 2, yPos);
+    let t = String(text || '');
+    while (t.length > 1 && doc.getTextWidth(t) > maxW) t = t.slice(0, -1);
+    return t === String(text || '') ? t : t.slice(0, -1) + '…';
+  }
+  function textCenter(text, yPos, size, bold) {
+    const t = fitText(text, size, bold, pageWidth - 6);
+    doc.text(t, centerX - doc.getTextWidth(t) / 2, yPos);
   }
 
-  textCenter(String(data.name || ''), centerX, 16, 10, true);
-  textCenter(String(data.price || ''), centerX, 30, 11, true);
-
-  const imgRatio = canvas.width / canvas.height;
-  const imgH = 48;
-  const imgW = Math.min(pageWidth - 16, imgH * imgRatio);
-  doc.addImage(imgData, 'PNG', centerX - imgW / 2, 38, imgW, imgH);
+  const n = Math.max(1, Math.min(200, Math.round(Number(copies) || 1)));
+  for (let i = 0; i < n; i++) {
+    if (i > 0) doc.addPage([pageWidth, pageHeight], pageWidth > pageHeight ? 'landscape' : 'portrait');
+    textCenter(data.name, 10, 7, true);
+    textCenter(data.price, 22, 10, true);
+    const imgRatio = canvas.width / canvas.height;
+    const maxH = pageHeight - 36;
+    const imgW = Math.min(pageWidth - 8, maxH * imgRatio);
+    const imgH = imgW / imgRatio;
+    doc.addImage(imgData, 'PNG', centerX - imgW / 2, 26, imgW, imgH);
+    if (data.costCode) {
+      doc.setFont('DejaVuSans', 'normal');
+      doc.setFontSize(5);
+      doc.text(String(data.costCode), pageWidth - 3 - doc.getTextWidth(String(data.costCode)), pageHeight - 2.5);
+    }
+  }
 
   doc.save(filename || 'yorliq.pdf');
 }

@@ -3,6 +3,7 @@ import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
 import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId, roundQty } from '../lib/locations.js';
+import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
 
 const router = Router();
 
@@ -20,6 +21,7 @@ function normalizeProduct(product = {}) {
     // shuning uchun har doim standart qiymat bilan qaytaramiz, frontend
     // formasi va Sotuv sahifasi hech qachon "undefined" bilan ishlamasin.
     unit: VALID_UNITS.includes(product.unit) ? product.unit : 'dona',
+    cost_currency: product.cost_currency === 'USD' ? 'USD' : 'UZS',
     dual_mode: !!product.dual_mode,
     whole_size: Number(product.whole_size || 0) || 0,
     whole_price: Number(product.whole_price || 0) || 0,
@@ -117,6 +119,76 @@ router.get('/', authRequired, (req, res) => {
   }));
 });
 
+// ---------- DOLLAR KURSI ----------
+// Kurs o'zgarganda dollardagi mahsulotlarning so'mdagi tannarxi qayta
+// hisoblanadi va har biriga "narxni qayta ko'rib chiqing" belgisi
+// qo'yiladi (sotish narxi va do'kondagi narx yorlig'ini yangilash uchun).
+// Belgi foydalanuvchi "Ko'rib chiqildi" bosmaguncha turadi.
+router.get('/usd-rate', authRequired, (req, res) => {
+  const data = readData();
+  res.json({
+    rate: getUsdRate(data),
+    updated_at: data.meta?.usd_rate_updated_at || null,
+    history: (data.meta?.usd_rate_history || []).slice(-30).reverse(),
+  });
+});
+
+router.put('/usd-rate', authRequired, roleRequired('admin'), (req, res) => {
+  const rate = Math.round(Number(req.body?.rate) || 0);
+  if (!(rate > 0)) return res.status(400).json({ error: "Kursni to'g'ri kiriting (masalan 12 800)" });
+  const data = readData();
+  if (!data.meta) data.meta = {};
+  const oldRate = getUsdRate(data);
+  if (oldRate === rate) return res.json({ success: true, rate, changed: [] });
+  const now = new Date().toISOString();
+
+  const changed = [];
+  for (const p of data.products) {
+    if (p.is_deleted || p.cost_currency !== 'USD' || !(Number(p.cost_usd) > 0)) continue;
+    const oldCost = Number(p.costPrice || 0);
+    const newCost = Math.round(Number(p.cost_usd) * rate);
+    if (newCost === oldCost) continue;
+    p.costPrice = newCost;
+    p.purchase_price = newCost;
+    p.updated_at = now;
+    // Bir necha marta ketma-ket o'zgarsa — eng birinchi (ko'rib chiqilmagan)
+    // eski tannarx saqlanib qoladi, shunda umumiy farq ko'rinadi.
+    p.price_review = {
+      old_cost: p.price_review?.old_cost ?? oldCost,
+      new_cost: newCost,
+      old_rate: p.price_review?.old_rate ?? oldRate,
+      new_rate: rate,
+      at: now,
+    };
+    changed.push({ id: p.id, name: p.name, cost_usd: p.cost_usd, old_cost: oldCost, new_cost: newCost, sale_price: Number(p.sale_price || 0) });
+  }
+
+  data.meta.usd_rate = rate;
+  data.meta.usd_rate_updated_at = now;
+  if (!Array.isArray(data.meta.usd_rate_history)) data.meta.usd_rate_history = [];
+  data.meta.usd_rate_history.push({ old_rate: oldRate, rate, at: now, by: req.user?.full_name || "Noma'lum", changed_count: changed.length });
+
+  writeData(data);
+  res.json({ success: true, rate, changed });
+});
+
+// "Narxni ko'rib chiqdim" — kurs o'zgarishidan keyingi ogohlantirish
+// olib tashlanadi (ixtiyoriy ravishda yangi sotish narxi ham saqlanadi).
+router.post('/:id/price-reviewed', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+  const data = readData();
+  const p = data.products.find((pp) => pp.id == req.params.id);
+  if (!p) return res.status(404).json({ error: 'Topilmadi' });
+  if (req.body?.sale_price !== undefined && req.body.sale_price !== '') {
+    const sp = Number(req.body.sale_price);
+    if (!(sp >= 0)) return res.status(400).json({ error: "Sotish narxi noto'g'ri" });
+    p.sale_price = Math.round(sp);
+  }
+  p.price_review = null;
+  p.updated_at = new Date().toISOString();
+  writeData(data);
+  res.json({ success: true, product: normalizeProduct(p) });
+});
+
 router.get('/low-stock', authRequired, (req, res) => {
   const data = readData();
   const rows = data.products.map(normalizeProduct).filter((p) => !p.is_deleted && p.quantity <= p.min_quantity).sort((a, b) => a.quantity - b.quantity);
@@ -173,10 +245,14 @@ router.get('/:id/movements', authRequired, (req, res) => {
 // bo'lsa) — xuddi mavjud mahsulotga kirim qilingandagi kabi, chunki bu ham
 // aylanma mablag' sarfi.
 router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
-  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, payment_type, supplier_name, note, barcode, location_id: rawLocationId } = req.body;
+  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, payment_type, supplier_name, note, barcode, location_id: rawLocationId, cost_currency, cost_usd } = req.body;
   if (!name || !part_type) return res.status(400).json({ error: 'Nomi va turi majburiy' });
   const qty = parseNumber(quantity);
-  const normalizedCostPrice = parseNumber(costPrice ?? purchase_price);
+  let normalizedCostPrice = parseNumber(costPrice ?? purchase_price);
+  // "Oldindan bor edi" — do'konda Posway'dan oldin bor bo'lgan tovar:
+  // qoldiq va tannarx yoziladi, lekin kassaga ham, ta'minotchiga ham
+  // hech qanday ta'sir qilmaydi.
+  const isOpening = payment_type === 'boshlangich';
 
   // (3/c) O'lchov birligi va ikki xil rejim (butun/o'lchovga bo'lib sotish).
   const unitFields = validateUnitFields(req.body);
@@ -191,16 +267,21 @@ router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => 
   // har qanday kirim ta'minotchiga bog'lanadi, shunda "qaysi tovar qaysi
   // ta'minotchidan kelgani" har doim aniq bo'ladi (avval bu faqat nasiya
   // uchun talab qilinardi).
-  if (qty > 0 && normalizedCostPrice > 0) {
-    if (!['naqd', 'karta', 'nasiya'].includes(payment_type)) {
+  if (qty > 0 && (normalizedCostPrice > 0 || cost_currency === 'USD')) {
+    if (!['naqd', 'karta', 'nasiya', 'boshlangich'].includes(payment_type)) {
       return res.status(400).json({ error: "To'lov turini tanlang" });
     }
-    if (!supplier_name) {
+    if (!supplier_name && !isOpening) {
       return res.status(400).json({ error: "Ta'minotchi nomini kiriting" });
     }
   }
 
   const data = readData();
+
+  // Dollar tanlangan bo'lsa — so'mdagi tannarx joriy kursdan hisoblanadi.
+  const resolvedCost = resolveCost(data, { cost_currency, cost_usd, costPrice: normalizedCostPrice });
+  if (resolvedCost.error) return res.status(400).json({ error: resolvedCost.error });
+  normalizedCostPrice = resolvedCost.costPrice;
 
   // Joylar: boshlang'ich miqdor qaysi joyga (do'kon/ombor) yoziladi.
   const location_id = resolveLocationId(data, rawLocationId);
@@ -220,6 +301,8 @@ router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => 
     part_type,
     costPrice: normalizedCostPrice,
     purchase_price: normalizedCostPrice,
+    cost_currency: resolvedCost.cost_currency,
+    cost_usd: resolvedCost.cost_usd,
     sold_count: 0,
     sales_count: 0,
     sale_price: parseNumber(sale_price),
@@ -243,7 +326,20 @@ router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => 
   };
   data.products.push(newProduct);
 
-  if (qty > 0 && normalizedCostPrice > 0) {
+  if (qty > 0 && isOpening) {
+    logStockMovement(data, {
+      product_id: id,
+      product_name: newProduct.name,
+      type: 'kirim',
+      location_id,
+      quantity_delta: qty,
+      unit_cost: normalizedCostPrice,
+      payment_type: 'boshlangich',
+      source_type: 'opening_stock',
+      performed_by: req.user?.full_name,
+      note: note || "Boshlang'ich qoldiq (oldindan bor edi, to'lovsiz)",
+    });
+  } else if (qty > 0 && normalizedCostPrice > 0) {
     const totalAmount = qty * normalizedCostPrice;
     if (!Array.isArray(data.supplier_debts)) data.supplier_debts = [];
     const debtId = nextId(data, 'supplier_debts');
@@ -304,8 +400,11 @@ router.put('/:id', authRequired, roleRequired('admin', 'omborchi'), (req, res) =
   const data = readData();
   const idx = data.products.findIndex((p) => p.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
-  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, sold_count, sales_count, barcode, stock } = req.body;
-  const normalizedCostPrice = parseNumber(costPrice ?? purchase_price);
+  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, sold_count, sales_count, barcode, stock, cost_currency, cost_usd } = req.body;
+  // Dollar tanlangan bo'lsa — so'mdagi tannarx joriy kursdan hisoblanadi.
+  const resolvedCost = resolveCost(data, { cost_currency, cost_usd, costPrice: parseNumber(costPrice ?? purchase_price) });
+  if (resolvedCost.error) return res.status(400).json({ error: resolvedCost.error });
+  const normalizedCostPrice = resolvedCost.costPrice;
 
   // Joylar: yangi sahifa har bir joy uchun miqdorni alohida yuboradi
   // ({ [location_id]: miqdor }). Avval HAMMASINI tekshiramiz — hech narsa
@@ -348,6 +447,8 @@ router.put('/:id', authRequired, roleRequired('admin', 'omborchi'), (req, res) =
     part_type,
     costPrice: normalizedCostPrice,
     purchase_price: normalizedCostPrice,
+    cost_currency: resolvedCost.cost_currency,
+    cost_usd: resolvedCost.cost_usd,
     sold_count: productSoldCount,
     sales_count: productSoldCount,
     sale_price: parseNumber(sale_price),
@@ -502,15 +603,16 @@ router.post('/:id/restore', authRequired, roleRequired('admin'), (req, res) => {
 // ikki marta ayirilmasligi uchun, chunki tan narx allaqachon har bir
 // sotuvda hisoblanadi); nasiya bo'lsa "Ta'minotchilarga qarzim" bo'limiga yoziladi.
 router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
-  const { quantity, unit_cost, payment_type, supplier_name, note, location_id: rawLocationId } = req.body;
+  const { quantity, unit_cost, payment_type, supplier_name, note, location_id: rawLocationId, cost_currency, cost_usd } = req.body;
   const qty = parseNumber(quantity);
-  const cost = parseNumber(unit_cost);
+  // "Oldindan bor edi" — kassaga ham, ta'minotchiga ham ta'sir qilmaydi.
+  const isOpening = payment_type === 'boshlangich';
 
   if (qty <= 0) return res.status(400).json({ error: "Miqdorni to'g'ri kiriting" });
-  if (!['naqd', 'karta', 'nasiya'].includes(payment_type)) {
+  if (!['naqd', 'karta', 'nasiya', 'boshlangich'].includes(payment_type)) {
     return res.status(400).json({ error: "To'lov turini tanlang" });
   }
-  if (!supplier_name) {
+  if (!supplier_name && !isOpening) {
     return res.status(400).json({ error: "Ta'minotchi nomini kiriting" });
   }
 
@@ -522,16 +624,34 @@ router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req,
   const location_id = resolveLocationId(data, rawLocationId);
   if (location_id === null) return res.status(400).json({ error: "Kirim joyi (do'kon/ombor) noto'g'ri tanlangan" });
 
+  // Dollar tanlangan bo'lsa — so'mdagi tannarx joriy kursdan.
+  const resolvedCost = resolveCost(data, { cost_currency, cost_usd, costPrice: parseNumber(unit_cost) });
+  if (resolvedCost.error) return res.status(400).json({ error: resolvedCost.error });
+  const cost = resolvedCost.costPrice;
+
   const totalAmount = qty * cost;
   const now = new Date().toISOString();
 
   addStock(data.products[idx], location_id, qty);
-  data.products[idx] = {
-    ...data.products[idx],
-    costPrice: cost || data.products[idx].costPrice,
-    purchase_price: cost || data.products[idx].purchase_price,
-    updated_at: now,
-  };
+  data.products[idx] = { ...data.products[idx], updated_at: now };
+  if (cost > 0) applyCostFields(data.products[idx], resolvedCost);
+
+  if (isOpening) {
+    logStockMovement(data, {
+      product_id: data.products[idx].id,
+      product_name: data.products[idx].name,
+      type: 'kirim',
+      location_id,
+      quantity_delta: qty,
+      unit_cost: cost,
+      payment_type: 'boshlangich',
+      source_type: 'opening_stock',
+      performed_by: req.user?.full_name,
+      note: note || "Boshlang'ich qoldiq (oldindan bor edi, to'lovsiz)",
+    });
+    writeData(data);
+    return res.json({ success: true, product: normalizeProduct(data.products[idx]) });
+  }
 
   if (!Array.isArray(data.supplier_debts)) data.supplier_debts = [];
   const debtId = nextId(data, 'supplier_debts');
@@ -543,6 +663,8 @@ router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req,
     product_name: data.products[idx].name,
     quantity: qty,
     unit_cost: cost,
+    unit_cost_usd: resolvedCost.cost_usd,
+    usd_rate: resolvedCost.usd_rate,
     payment_type,
     note: note || '',
     cash_movement_id: null,
@@ -586,6 +708,91 @@ router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req,
 
   writeData(data);
   res.json({ success: true, product: normalizeProduct(data.products[idx]) });
+});
+
+// ---------- BOSHLANG'ICH QOLDIQ: BIR NECHTA MAHSULOTNI BIR YO'LA ----------
+// Posway do'konga endi o'rnatilganda: do'konda/omborda allaqachon bor
+// tovarlar (mavjud yoki yangi mahsulot sifatida) qoldiq va tannarxi bilan
+// kiritiladi. Kassaga ham, ta'minotchi qarziga ham hech qanday ta'sir
+// qilmaydi. Avval HAMMA satr tekshiriladi, keyin qo'llanadi.
+router.post('/opening-stock', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+  const data = readData();
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (items.length === 0) return res.status(400).json({ error: 'Kamida bitta mahsulot kiriting' });
+  const location_id = resolveLocationId(data, req.body?.location_id);
+  if (location_id === null) return res.status(400).json({ error: "Joy (do'kon/ombor) noto'g'ri tanlangan" });
+
+  const prepared = [];
+  for (const it of items) {
+    const qty = parseNumber(it.quantity);
+    if (!(qty > 0)) return res.status(400).json({ error: "Miqdorni to'g'ri kiriting" });
+    const resolvedCost = resolveCost(data, { cost_currency: it.cost_currency, cost_usd: it.cost_usd, costPrice: parseNumber(it.unit_cost) });
+    if (resolvedCost.error) return res.status(400).json({ error: resolvedCost.error });
+    if (!(resolvedCost.costPrice > 0)) return res.status(400).json({ error: "Tan narxni to'g'ri kiriting" });
+    if (it.product_id) {
+      const p = data.products.find((pp) => pp.id == it.product_id && !pp.is_deleted);
+      if (!p) return res.status(400).json({ error: 'Mahsulot topilmadi' });
+      prepared.push({ it, qty, resolvedCost, product: p });
+    } else {
+      if (!String(it.new_product_name || '').trim()) return res.status(400).json({ error: 'Mahsulotni tanlang yoki yangi nom kiriting' });
+      const unitFields = validateUnitFields({
+        unit: it.new_product_unit, dual_mode: !!it.new_product_dual_mode,
+        whole_size: it.new_product_whole_size, whole_price: it.new_product_whole_price, whole_label: it.new_product_whole_label,
+      });
+      if (unitFields.error) return res.status(400).json({ error: `"${it.new_product_name}" uchun: ${unitFields.error}` });
+      prepared.push({ it, qty, resolvedCost, unitFields });
+    }
+  }
+
+  const now = new Date().toISOString();
+  const note = String(req.body?.note || '').trim();
+  for (const row of prepared) {
+    let product = row.product;
+    if (!product) {
+      const id = nextId(data, 'products');
+      product = {
+        id,
+        name: String(row.it.new_product_name).trim(),
+        brand: row.it.new_product_brand || '',
+        category: '',
+        part_type: row.it.new_product_part_type || 'original',
+        sold_count: 0,
+        sales_count: 0,
+        sale_price: parseNumber(row.it.new_product_sale_price),
+        quantity: 0,
+        stock: {},
+        min_quantity: parseNumber(row.it.new_product_min_quantity ?? 2) || 2,
+        car_models: row.it.new_product_car_models || '',
+        barcode: generateBarcode(id),
+        unit: row.unitFields.unit,
+        dual_mode: row.unitFields.dual_mode,
+        whole_size: row.unitFields.whole_size,
+        whole_price: row.unitFields.whole_price,
+        whole_label: row.unitFields.whole_label,
+        created_at: now,
+        updated_at: now,
+      };
+      data.products.push(product);
+    }
+    addStock(product, location_id, row.qty);
+    applyCostFields(product, row.resolvedCost);
+    product.updated_at = now;
+    logStockMovement(data, {
+      product_id: product.id,
+      product_name: product.name,
+      type: 'kirim',
+      location_id,
+      quantity_delta: row.qty,
+      unit_cost: row.resolvedCost.costPrice,
+      payment_type: 'boshlangich',
+      source_type: 'opening_stock',
+      performed_by: req.user?.full_name,
+      note: row.it.note || note || "Boshlang'ich qoldiq (oldindan bor edi, to'lovsiz)",
+    });
+  }
+
+  writeData(data);
+  res.json({ success: true, count: prepared.length });
 });
 
 export default router;

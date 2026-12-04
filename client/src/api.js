@@ -65,6 +65,12 @@ export const api = {
   deleteProduct: (id, action) => request(`/products/${id}`, { method: 'DELETE', body: JSON.stringify(action ? { action } : {}) }),
   restoreProduct: (id) => request(`/products/${id}/restore`, { method: 'POST' }),
   stockIn: (id, payload) => request(`/products/${id}/kirim`, { method: 'POST', body: JSON.stringify(payload) }),
+  // Boshlang'ich qoldiq (oldindan bor edi, to'lovsiz) — bir nechta mahsulot.
+  openingStock: (payload) => request('/products/opening-stock', { method: 'POST', body: JSON.stringify(payload) }),
+  // Dollar kursi va kurs o'zgargandan keyin narxni ko'rib chiqish.
+  getUsdRate: () => request('/products/usd-rate'),
+  setUsdRate: (rate) => request('/products/usd-rate', { method: 'PUT', body: JSON.stringify({ rate }) }),
+  markPriceReviewed: (id, payload) => request(`/products/${id}/price-reviewed`, { method: 'POST', body: JSON.stringify(payload || {}) }),
   productMovements: (id) => request(`/products/${id}/movements`),
   // (6) Shtrix-kod skaneri uchun aniq mos mahsulotni topish, va eski
   // (hali kodsiz) mahsulotga bittasini avtomatik yaratib berish.

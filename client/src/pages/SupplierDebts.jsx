@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { downloadReceiptPdf, buildKirimReceiptData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import CostInput from '../components/CostInput.jsx';
 import { useLocations, defaultKirimLocationId, LocationPicker } from '../components/Locations.jsx';
 
 function money(n) {
@@ -40,6 +41,8 @@ function emptyKirimLine() {
     new_product_whole_price: '',
     quantity: '',
     unit_cost: '',
+    cost_currency: 'UZS',
+    cost_usd: '',
     // (2026-09-23) payment_type endi bu yerda emas — butun hujjat uchun
     // BIR MARTA, pastda (docPaymentMode va h.k.) tanlanadi.
     note: '',
@@ -50,6 +53,9 @@ export default function SupplierDebts() {
   // Joylar: yuk qayerga (do'kon/ombor) tushadi.
   const { locations, saleLocationId } = useLocations();
   const [docLocationId, setDocLocationId] = useState(null);
+  // Dollar kursi — tannarx dollarda kiritilganda so'mga aylantirish uchun.
+  const [usdRate, setUsdRate] = useState(0);
+  useEffect(() => { api.getUsdRate().then((r) => setUsdRate(Number(r.rate) || 0)).catch(() => {}); }, []);
   const [suppliers, setSuppliers] = useState([]);
   const [payModal, setPayModal] = useState(null);
   const [payAmount, setPayAmount] = useState('');
@@ -328,6 +334,8 @@ export default function SupplierDebts() {
           new_product_whole_price: line.isNew && line.new_product_dual_mode ? Number(line.new_product_whole_price || 0) : undefined,
           quantity: +line.quantity,
           unit_cost: +line.unit_cost,
+          cost_currency: line.cost_currency || 'UZS',
+          cost_usd: line.cost_currency === 'USD' ? Number(line.cost_usd) || 0 : undefined,
           note: line.note,
         })),
       });
@@ -629,7 +637,7 @@ export default function SupplierDebts() {
         // forma ("yuk kirim qilish"); aynan shu yerda tashqariga bosilib
         // hammasi yo'qolib qolishi eng ko'p shikoyat qilingan holat edi.
         <div className="modal-overlay">
-          <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleAddKirim} style={{ maxWidth: 940 }}>
+          <form className="modal modal--wide" onClick={(e) => e.stopPropagation()} onSubmit={handleAddKirim}>
             <h3 style={{ marginTop: 0 }}>{detail.supplier_name} — yangi kirim hujjati</h3>
             {locations.length > 1 && <LocationPicker locations={locations} value={docLocationId} onChange={setDocLocationId} label="Yuk qayerga tushadi? *" />}
 
@@ -681,8 +689,8 @@ export default function SupplierDebts() {
                 </div>
 
                 <div className="form-row">
-                  <label>
-                    <input type="checkbox" checked={line.isNew} onChange={(e) => updateKirimLine(line.key, { isNew: e.target.checked })} style={{ marginRight: 6 }} />
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={line.isNew} onChange={(e) => updateKirimLine(line.key, { isNew: e.target.checked })} style={{ width: 22, height: 22, margin: 0, flex: '0 0 auto' }} />
                     Yangi mahsulot (ro'yxatda yo'q)
                   </label>
                 </div>
@@ -804,10 +812,15 @@ export default function SupplierDebts() {
                     <label>Soni ({lineUnit(line)}) *</label>
                     <input required type="text" inputMode="decimal" value={line.quantity} onFocus={(e) => e.target.select()} onChange={(e) => updateKirimLine(line.key, { quantity: e.target.value.replace(',', '.') })} />
                   </div>
-                  <div className="form-row">
-                    <label>1 {lineUnit(line)} tan narxi *</label>
-                    <MoneyInput required value={line.unit_cost} onFocus={(e) => e.target.select()} onChange={(v) => updateKirimLine(line.key, { unit_cost: v })} />
-                  </div>
+                  <CostInput
+                    required
+                    label={`1 ${lineUnit(line)} tan narxi *`}
+                    currency={line.cost_currency}
+                    value={line.unit_cost}
+                    usd={line.cost_usd}
+                    rate={usdRate}
+                    onChange={({ currency, value, usd }) => updateKirimLine(line.key, { cost_currency: currency, cost_usd: usd, unit_cost: value })}
+                  />
                 </div>
                 {line.quantity > 0 && line.unit_cost > 0 && (
                   <div style={{ fontWeight: 700, fontSize: 13 }}>Ushbu qator: {money(Number(line.quantity) * Number(line.unit_cost))}</div>
@@ -889,7 +902,7 @@ export default function SupplierDebts() {
               )}
             </div>
 
-            <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+            <div className="modal-actions" style={{ display: 'flex', gap: 10, marginTop: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setKirimModal(false)}>Bekor qilish</button>
               <button
                 className="btn"
