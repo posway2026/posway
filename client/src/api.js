@@ -105,6 +105,9 @@ export const api = {
   // tanlab qaytarish, refund bilan esa mijozga naqd/karta qanday qaytarib
   // berilganini ko'rsatish mumkin (agar kerak bo'lsa).
   deleteSale: (id, payload) => request(`/sales/${id}`, { method: 'DELETE', body: JSON.stringify(payload || {}) }),
+  // (Dastavka) To'lovi kutilayotgan sotuvlar va to'lovni belgilash.
+  listPendingSales: () => request('/sales?pending=1'),
+  settleSale: (id, payload) => request(`/sales/${id}/settle`, { method: 'POST', body: JSON.stringify(payload) }),
   closeSaleDebt: (id, payload) => request(`/sales/${id}/close-debt`, { method: 'POST', body: JSON.stringify(payload || {}) }),
 
   listCashMovements: () => request('/cash-movements'),
@@ -157,6 +160,9 @@ export const api = {
   createCashClose: (payload) => request('/cash-closes', { method: 'POST', body: JSON.stringify(payload) }),
   updateCashClose: (id, payload) => request(`/cash-closes/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteCashClose: (id) => request(`/cash-closes/${id}`, { method: 'DELETE' }),
+  // Kassa tuzatish / boshlang'ich kassa.
+  listCashAdjustments: () => request('/cash-closes/adjustments'),
+  adjustCash: (payload) => request('/cash-closes/adjust', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Joylar (do'kon / ombor) va ular orasida ko'chirish.
   listLocations: (includeArchived) => request(`/locations${includeArchived ? '?includeArchived=1' : ''}`),

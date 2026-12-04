@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
-import { authRequired } from '../middleware/auth.js';
+import { authRequired, roleRequired } from '../middleware/auth.js';
 import { computeCashPosition } from '../lib/cashbook.js';
 
 const router = Router();
@@ -97,6 +97,72 @@ router.delete('/:id', authRequired, (req, res) => {
   data.cash_closes = data.cash_closes.filter((c) => Number(c.id) !== id);
   writeData(data);
   res.json({ success: true });
+});
+
+// ---------------------------------------------------------------------
+// KASSA TUZATISH / BOSHLANG'ICH KASSA
+//
+// Posway ishga tushirilganda kassada allaqachon pul bo'ladi (boshlang'ich
+// kassa), keyin esa sanalgan pul Posway ko'rsatgichidan farq qilishi
+// mumkin (masalan tovarlar hali kiritilmay turib savdo qilingan kunlar).
+// Foydalanuvchi HAQIQATDA bor summani kiritadi — farq alohida, ishorali
+// yozuv bo'lib saqlanadi: qachon, kim, Posway nima ko'rsatgan edi, aslida
+// qancha sanaldi va nima uchun. Bu foyda ham, xarajat ham emas; faqat kassa
+// qoldig'ini haqiqatga tenglaydi va umumiy hisobotda alohida ko'rinadi.
+// ---------------------------------------------------------------------
+router.get('/adjustments', authRequired, (req, res) => {
+  const data = readData();
+  const rows = [...(data.cash_adjustments || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  res.json(rows);
+});
+
+router.post('/adjust', authRequired, roleRequired('admin'), (req, res) => {
+  const { method, actual, kind, note, cash_close_id } = req.body || {};
+  if (!['naqd', 'karta'].includes(method)) return res.status(400).json({ error: "Naqd yoki kartani tanlang" });
+  if (actual === undefined || actual === null || actual === '' || isNaN(Number(actual))) {
+    return res.status(400).json({ error: "Haqiqatda bor summani to'g'ri kiriting" });
+  }
+  const resolvedKind = kind === 'boshlangich' ? 'boshlangich' : 'tuzatish';
+  const trimmedNote = String(note || '').trim();
+  if (resolvedKind === 'tuzatish' && !trimmedNote) {
+    return res.status(400).json({ error: "Farq sababini izohga yozing (masalan: \"Posway'ni ishga tushirish davri\")" });
+  }
+
+  const data = readData();
+  const { cashOnHand, cardOnHand } = computeExpected(data);
+  const expected = method === 'karta' ? cardOnHand : cashOnHand;
+  const actualNum = Math.round(Number(actual));
+  const amount = Math.round(actualNum - expected);
+  if (Math.abs(amount) < 1) return res.status(400).json({ error: "Farq yo'q — Posway allaqachon shu summani ko'rsatyapti" });
+
+  if (!Array.isArray(data.cash_adjustments)) data.cash_adjustments = [];
+  const id = nextId(data, 'cash_adjustments');
+  const record = {
+    id,
+    kind: resolvedKind,
+    method,
+    amount,
+    expected_before: Math.round(expected),
+    actual: actualNum,
+    note: trimmedNote,
+    cash_close_id: cash_close_id ? Number(cash_close_id) : null,
+    created_by: req.user?.full_name || "Noma'lum",
+    created_at: new Date().toISOString(),
+  };
+  data.cash_adjustments.push(record);
+
+  // Kunlik kassa yopishdagi farq shu orqali tenglangan bo'lsa — o'sha
+  // yozuv "hal qilindi" deb belgilanadi.
+  if (record.cash_close_id) {
+    const close = (data.cash_closes || []).find((c) => Number(c.id) === record.cash_close_id);
+    if (close) {
+      close.resolved = true;
+      close.adjustment_id = id;
+    }
+  }
+
+  writeData(data);
+  res.json(record);
 });
 
 export default router;

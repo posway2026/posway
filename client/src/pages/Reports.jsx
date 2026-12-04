@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
-import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
+import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
 
+// Bugungi sana — qurilmaning O'Z (Toshkent) vaqti bo'yicha. Avval UTC
+// bo'yicha olinardi, shu sabab tunda 00:00–05:00 oralig'ida "bugun" hali
+// kechagi kun bo'lib ko'rinardi.
 function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export default function Reports() {
@@ -30,6 +36,8 @@ export default function Reports() {
 
   // (29) Chek tafsiloti — faqat ko'rish uchun (hech narsani o'zgartirmaydi).
   const [viewModal, setViewModal] = useState(null);
+  // (Dastavka) To'lovni belgilash oynasi.
+  const [settleSale, setSettleSale] = useState(null);
   // Umumiy (to'liq) hisobot PDF — Posway ishlatila boshlangan kundan bugungacha.
   const [fullReportBusy, setFullReportBusy] = useState(false);
   async function downloadFullReport() {
@@ -56,6 +64,33 @@ export default function Reports() {
   useEffect(() => {
     refreshReports();
   }, []);
+
+  // (Chek skaneri) Sotuv sahifasida chek shtrix-kodi skanerlansa yoki
+  // "Ko'rish" bosilsa, shu sahifa ?chek=ID bilan ochiladi — chek darhol
+  // ko'rinadi (u yerdan qaytarish ham mumkin).
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const id = Number(searchParams.get('chek'));
+    if (id > 0) {
+      openViewModal({ id });
+      searchParams.delete('chek');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams]);
+
+  const [chekCode, setChekCode] = useState('');
+  function handleChekCodeKeyDown(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const raw = chekCode.trim().replace(/^#/, '');
+    const id = parseSaleBarcode(raw) || (/^\d{1,9}$/.test(raw) ? Number(raw) : null);
+    setChekCode('');
+    if (!id) {
+      alert("Chek topilmadi — shtrix-kodni qayta skanerlang yoki chek raqamini kiriting");
+      return;
+    }
+    openViewModal({ id });
+  }
 
   useEffect(() => {
     api.profitReport(profitView).then(setProfitData).catch(() => setProfitData(null));
@@ -96,10 +131,14 @@ export default function Reports() {
     const discount = Number(modal.sale.discount_amount || 0);
     const discountShare = subtotal > 0 ? (returnedSubtotal / subtotal) * discount : 0;
     const returnedValue = Math.max(0, returnedSubtotal - discountShare);
+    // (Dastavka) To'lovi hali kutilayotgan summa avval yechiladi — bu pul
+    // olinmagan, mijozga qaytariladigan narsa yo'q (server bilan bir xil).
+    const pendingAmount = Number(modal.sale.pending_amount || 0);
+    const amountFromPending = Math.min(returnedValue, pendingAmount);
     const debtRemaining = Number(modal.sale.debt_remaining ?? modal.sale.debt_amount ?? 0);
-    const amountFromDebt = Math.min(returnedValue, debtRemaining);
-    const remainderNeedingRefund = Math.round(Math.max(0, returnedValue - amountFromDebt));
-    return { returnedValue, amountFromDebt, remainderNeedingRefund, anySelected: returnedItems.length > 0 };
+    const amountFromDebt = Math.min(returnedValue - amountFromPending, debtRemaining);
+    const remainderNeedingRefund = Math.round(Math.max(0, returnedValue - amountFromPending - amountFromDebt));
+    return { returnedValue, amountFromPending, amountFromDebt, remainderNeedingRefund, anySelected: returnedItems.length > 0 };
   }
 
   async function confirmReturn() {
@@ -144,7 +183,7 @@ export default function Reports() {
       // (40) `sales` ro'yxatidagi qatorda customer_name/seller_name
       // allaqachon bor (GET /sales join qilib beradi) — chekda ko'rsatish
       // uchun shu yerga qo'shib qo'yamiz (GET /sales/:id ularni bermaydi).
-      setViewModal({ ...detail, sale: { ...detail.sale, customer_name: sale.customer_name, seller_name: sale.seller_name } });
+      setViewModal({ ...detail, sale: { ...detail.sale, customer_name: sale.customer_name ?? detail.sale.customer_name, seller_name: sale.seller_name ?? detail.sale.seller_name } });
     } catch (e) {
       alert(e.message || "Sotuv ma'lumotini olishda xatolik yuz berdi");
     }
@@ -197,6 +236,19 @@ export default function Reports() {
             </div>
           ))}
           {daily.length === 0 && <div style={{ color: 'var(--text-dim)' }}>Ma'lumot yo'q</div>}
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="form-row" style={{ marginBottom: 0 }}>
+          <label>🔎 Chekni topish — shtrix-kodini skanerlang yoki chek raqamini yozib Enter bosing</label>
+          <input
+            value={chekCode}
+            onChange={(e) => setChekCode(e.target.value)}
+            onKeyDown={handleChekCodeKeyDown}
+            placeholder="masalan: 125 yoki chekdagi shtrix-kod"
+            inputMode="numeric"
+          />
         </div>
       </div>
 
@@ -294,9 +346,10 @@ export default function Reports() {
                 <td>{s.customer_name || '—'}</td>
                 <td>{s.seller_name}</td>
                 <td>
-                  <span className={`badge ${s.payment_type === 'qarz' ? 'red' : s.payment_type === 'aralash' ? 'orange' : 'green'}`}>
-                    {s.payment_type}
+                  <span className={`badge ${s.payment_type === 'qarz' ? 'red' : s.payment_type === 'aralash' ? 'orange' : s.payment_type === 'kutilmoqda' ? 'blue' : 'green'}`}>
+                    {s.payment_type === 'kutilmoqda' ? "🚚 to'lov kutilmoqda" : s.payment_type}
                   </span>
+                  {s.delivery && s.payment_type !== 'kutilmoqda' && <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>🚚 dastavka</div>}
                   {/* (34) Aralash yoki qisman to'langan qarz sotuvlarida naqd/karta
                       ulushini ham ko'rsatamiz, shunda tarkibi shaffof bo'ladi. */}
                   {Number(s.paid_naqd) > 0 && Number(s.paid_karta) > 0 && (
@@ -378,6 +431,9 @@ export default function Reports() {
               {preview.anySelected && (
                 <div className="card" style={{ background: 'var(--panel-light)', padding: 12, marginBottom: 16 }}>
                   <div style={{ fontSize: 13, marginBottom: 4 }}>Qaytarilayotgan summa: <strong>{money(preview.returnedValue)}</strong></div>
+                  {preview.amountFromPending > 0 && (
+                    <div style={{ fontSize: 13, marginBottom: 4 }}>Shundan to'lovi kutilayotgan (dastavka) summadan yechiladi: <strong>{money(preview.amountFromPending)}</strong></div>
+                  )}
                   {preview.amountFromDebt > 0 && (
                     <div style={{ fontSize: 13, marginBottom: 4 }}>Shundan qarz qoldig'idan yechiladi: <strong>{money(preview.amountFromDebt)}</strong></div>
                   )}
@@ -481,7 +537,36 @@ export default function Reports() {
                   <span>Qarz qoldig'i</span><span>{money(viewModal.sale.debt_remaining ?? viewModal.sale.debt_amount)}</span>
                 </div>
               )}
+              {Number(viewModal.sale.pending_amount) > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, fontWeight: 700, color: 'var(--blue)' }}>
+                  <span>🚚 To'lov kutilmoqda</span><span>{money(viewModal.sale.pending_amount)}</span>
+                </div>
+              )}
             </div>
+            {viewModal.sale.delivery && (
+              <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 14 }}>
+                <b>🚚 Dastavka</b>
+                {viewModal.sale.delivery.courier_name && <div>Kuryer: {viewModal.sale.delivery.courier_name}</div>}
+                {viewModal.sale.delivery.address && <div>Manzil: {viewModal.sale.delivery.address}</div>}
+                {viewModal.sale.delivery.phone && <div>Telefon: {viewModal.sale.delivery.phone}</div>}
+                {viewModal.sale.delivery.note && <div>Izoh: {viewModal.sale.delivery.note}</div>}
+                {viewModal.sale.settled_at && (
+                  <div style={{ color: 'var(--text-dim)', marginTop: 4 }}>
+                    To'lov belgilangan: {new Date(viewModal.sale.settled_at).toLocaleString('uz-UZ')}{viewModal.sale.settled_by ? ` — ${viewModal.sale.settled_by}` : ''}
+                  </div>
+                )}
+              </div>
+            )}
+            {Number(viewModal.sale.pending_amount) > 0 && (
+              <button
+                type="button"
+                className="btn"
+                style={{ width: '100%', marginBottom: 8, minHeight: 52 }}
+                onClick={() => { setSettleSale(viewModal.sale); setViewModal(null); }}
+              >
+                💰 To'lovni belgilash
+              </button>
+            )}
             {viewModal.sale.return_history && viewModal.sale.return_history.length > 0 && (
               <div style={{ marginBottom: 12 }}>
                 <h4 style={{ marginBottom: 6 }}>Qaytarishlar tarixi</h4>
@@ -516,9 +601,24 @@ export default function Reports() {
                 ⬇️ PDF yuklab olish
               </button>
             </div>
+            <button
+              type="button"
+              className="btn danger"
+              style={{ width: '100%', marginTop: 8 }}
+              onClick={() => { const s = viewModal.sale; setViewModal(null); openReturnModal(s); }}
+            >
+              ↩️ Qaytarish
+            </button>
             <button className="btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => setViewModal(null)}>Yopish</button>
           </div>
         </div>
+      )}
+      {settleSale && (
+        <SettleDeliveryModal
+          sale={settleSale}
+          onClose={() => setSettleSale(null)}
+          onDone={() => { const id = settleSale.id; setSettleSale(null); refreshReports(); openViewModal({ id }); }}
+        />
       )}
     </div>
   );

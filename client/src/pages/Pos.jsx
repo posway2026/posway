@@ -1,7 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
-import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
+import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import { useLocations, stockAt } from '../components/Locations.jsx';
+import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
+
+// Qurilmaning o'z (Toshkent) vaqti bo'yicha YYYY-MM-DD.
+function localDayStr(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const PAYMENT_LABELS = { naqd: '💵 Naqd', karta: '💳 Karta', aralash: '🔀 Aralash', qarz: '📒 Qarz' };
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -112,6 +122,26 @@ function saveCarts(state) {
 
 export default function Pos() {
   const saved = useMemo(() => normalizeCarts(loadSavedCarts()), []);
+  const navigate = useNavigate();
+  // Joylar: kassa FAQAT do'kon qoldig'idan sotadi — ro'yxatda ham shu
+  // qoldiq ko'rsatiladi (omborda bori alohida eslatiladi).
+  const { locations, saleLocationId } = useLocations();
+  const shopQty = (p) => (saleLocationId != null && p?.stock ? stockAt(p, saleLocationId) : Number(p?.quantity || 0));
+  const otherStockText = (p) => locations
+    .filter((l) => Number(l.id) !== Number(saleLocationId) && stockAt(p, l.id) > 0)
+    .map((l) => `${l.name}da ${Math.round(stockAt(p, l.id) * 1000) / 1000}`)
+    .join(', ');
+  // Bugungi cheklar — kassa sahifasining pastida (qaytarish uchun tez topish).
+  const [todaySales, setTodaySales] = useState([]);
+  const [showTodaySales, setShowTodaySales] = useState(false);
+  function loadTodaySales() {
+    const day = localDayStr();
+    api.listSales(day, day).then(setTodaySales).catch(() => {});
+    api.listPendingSales().then(setPendingSales).catch(() => {});
+  }
+  // (Dastavka) Jo'natilgan, lekin to'lovi hali belgilanmagan sotuvlar.
+  const [pendingSales, setPendingSales] = useState([]);
+  const [settleSale, setSettleSale] = useState(null);
 
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState([]);
@@ -164,6 +194,44 @@ export default function Pos() {
   // (29/40) Har bir tugallangan sotuvdan keyin chek — mijozga chop etib
   // berish yoki PDF qilib yuklab olish uchun.
   const [lastReceipt, setLastReceipt] = useState(null);
+
+  // (Chek oynasi) Klaviatura va sensorli ekran bilan tez ishlash:
+  //   "+" (raqamli klaviaturadagi yoki oddiy) — chekni chop etadi va oynani yopadi;
+  //   Enter yoki Esc — chop etmasdan yopadi.
+  // Chrome "--kiosk-printing" bilan ochilgan bo'lsa, chek hech qanday
+  // oynasiz to'g'ridan-to'g'ri printerga ketadi.
+  function lastReceiptData(r) {
+    return buildSaleReceiptData(r.sale, r.items, { customerName: r.customerName });
+  }
+  function printLastReceiptAndClose() {
+    if (!lastReceipt) return;
+    printReceipt(lastReceiptData(lastReceipt));
+    setLastReceipt(null);
+    setTimeout(() => searchRef.current?.focus(), 50);
+  }
+  function closeLastReceipt() {
+    setLastReceipt(null);
+    setTimeout(() => searchRef.current?.focus(), 50);
+  }
+  useEffect(() => {
+    if (!lastReceipt) return undefined;
+    // Oyna ochilishi bilan fokusni har qanday maydondan olib qo'yamiz —
+    // aks holda "+" belgisi biror input ichiga yozilib qolishi mumkin.
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    function onKey(e) {
+      if (e.code === 'NumpadAdd' || e.key === '+') {
+        e.preventDefault();
+        e.stopPropagation();
+        printLastReceiptAndClose();
+      } else if (e.key === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeLastReceipt();
+      }
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [lastReceipt]);
   // (20) Mobilda savat pastdagi tugma bosilganda ochiladigan "drawer";
   // katta ekranda bu holat e'tiborga olinmaydi, savat doim ko'rinadi.
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
@@ -227,6 +295,7 @@ export default function Pos() {
   useEffect(() => {
     api.listProducts().then(setProducts);
     api.listCustomers().then(setCustomers);
+    loadTodaySales();
   }, []);
 
   // Har bir savat to'plami o'zgarishida saqlab boramiz — sahifadan chiqib
@@ -290,7 +359,7 @@ export default function Pos() {
     const normalizedMode = p.dual_mode ? (isWhole ? 'whole' : 'measure') : null;
     const unitPrice = isWhole ? Number(p.whole_price || 0) : Number(p.sale_price || 0);
     const unitLabel = isWhole ? (p.whole_label || 'butun') : (p.unit || 'dona');
-    const maxQty = isWhole ? Math.floor(Number(p.quantity || 0) / Number(p.whole_size || 1)) : Number(p.quantity || 0);
+    const maxQty = isWhole ? Math.floor(shopQty(p) / Number(p.whole_size || 1)) : shopQty(p);
     updateActiveCart((c) => {
       const existing = c.cart.find((it) => it.product_id === p.id && (it.mode || null) === normalizedMode);
       if (existing) {
@@ -331,10 +400,20 @@ export default function Pos() {
     if (e.key !== 'Enter') return;
     const code = search.trim();
     if (!code) return;
+    // (Chek skaneri) Chekdagi shtrix-kod skanerlansa — o'sha chek darhol
+    // ochiladi (Hisobotlar sahifasida, u yerdan qaytarish mumkin). Savat
+    // saqlanib qoladi, qaytib kelinganda o'z joyida turadi.
+    const saleId = parseSaleBarcode(code);
+    if (saleId) {
+      setSearch('');
+      navigate(`/hisobotlar?chek=${saleId}`);
+      return;
+    }
     try {
       const product = await api.getProductByBarcode(code);
-      if (Number(product.quantity) <= 0) {
-        setMessage(`❌ "${product.name}" qoldiqda yo'q`);
+      if (shopQty(product) <= 0) {
+        const elsewhere = otherStockText(product);
+        setMessage(`❌ "${product.name}" do'konda qolmagan${elsewhere ? ` (${elsewhere} bor — avval ko'chiring)` : ''}`);
         return;
       }
       addToCart(product);
@@ -483,6 +562,16 @@ export default function Pos() {
         paidNaqd = activeCart.debtPaidNaqd === '' ? 0 : Number(activeCart.debtPaidNaqd) || 0;
         paidKarta = activeCart.debtPaidKarta === '' ? 0 : Number(activeCart.debtPaidKarta) || 0;
       }
+      // (Dastavka) Mol kuryer bilan ketadi, to'lov keyin belgilanadi.
+      const isDelivery = mode === 'dastavka';
+      const delivery = isDelivery
+        ? {
+          courier_name: activeCart.deliveryCourier || '',
+          address: activeCart.deliveryAddress || '',
+          phone: activeCart.deliveryPhone || '',
+          note: activeCart.deliveryNote || '',
+        }
+        : null;
       const result = await api.createSale({
         customer_id: activeCart.customerId || null,
         // (3/c) `quantity`/`unit_price` serverga HAR DOIM asosiy o'lchov
@@ -513,6 +602,8 @@ export default function Pos() {
         discount_type: activeCart.discountType === 'none' ? null : activeCart.discountType,
         discount_value: activeCart.discountType === 'none' ? 0 : Number(activeCart.discountValue) || 0,
         due_date: mode === 'qarz' ? (activeCart.debtDueDate || null) : null,
+        payment_pending: isDelivery || undefined,
+        delivery: delivery || undefined,
       });
       setMessage('✅ Sotuv muvaffaqiyatli amalga oshirildi!');
       // (29/40) Chek ma'lumotini savat tozalanishidan OLDIN saqlab qolamiz.
@@ -526,6 +617,8 @@ export default function Pos() {
           paid_naqd: result.paid_naqd,
           paid_karta: result.paid_karta,
           debt_amount: result.debt_amount,
+          pending_amount: result.pending_amount,
+          delivery,
         },
         items: cart.map((it) => ({
           product_name: it.product_name,
@@ -552,9 +645,15 @@ export default function Pos() {
         mixedKarta: '',
         discountType: 'none',
         discountValue: '',
+        deliveryOpen: false,
+        deliveryCourier: '',
+        deliveryAddress: '',
+        deliveryPhone: '',
+        deliveryNote: '',
       }));
       setCartDrawerOpen(false);
       api.listProducts(search).then(setProducts);
+      loadTodaySales();
     } catch (e) {
       setMessage('❌ ' + e.message);
     }
@@ -608,18 +707,23 @@ export default function Pos() {
                         </>
                       ) : money(p.sale_price)}
                     </td>
-                    <td>{p.quantity} {p.unit && p.unit !== 'dona' ? p.unit : ''}</td>
+                    <td>
+                      {Math.round(shopQty(p) * 1000) / 1000} {p.unit && p.unit !== 'dona' ? p.unit : ''}
+                      {otherStockText(p) && (
+                        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{otherStockText(p)}</div>
+                      )}
+                    </td>
                     <td>
                       {/* (3/c) Ikki xil rejimda sotiladigan mahsulot uchun —
                           "butun" (masalan shisha) yoki o'lchov (masalan
                           litr) bo'yicha qo'shish, alohida tugmalar bilan. */}
                       {p.dual_mode ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <button className="btn secondary" disabled={p.quantity < p.whole_size} onClick={() => addToCart(p, 'whole')}>+ {p.whole_label || 'Butun'}</button>
-                          <button className="btn secondary" disabled={p.quantity <= 0} onClick={() => addToCart(p, 'measure')}>+ {p.unit}</button>
+                          <button className="btn secondary" disabled={shopQty(p) < p.whole_size} onClick={() => addToCart(p, 'whole')}>+ {p.whole_label || 'Butun'}</button>
+                          <button className="btn secondary" disabled={shopQty(p) <= 0} onClick={() => addToCart(p, 'measure')}>+ {p.unit}</button>
                         </div>
                       ) : (
-                        <button className="btn secondary" disabled={p.quantity <= 0} onClick={() => addToCart(p)}>+ Qo'shish</button>
+                        <button className="btn secondary" disabled={shopQty(p) <= 0} onClick={() => addToCart(p)}>+ Qo'shish</button>
                       )}
                     </td>
                   </tr>
@@ -1051,8 +1155,124 @@ export default function Pos() {
               📒 Qarzga yozish
             </button>
             {!activeCart.customerId && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>Qarzga sotish uchun mijoz tanlang</div>}
+
+            {/* (Dastavka) Mol kuryer bilan jo'natiladi, to'lov qanday bo'lishi
+                hali noma'lum — "To'lov kutilmoqda" bo'lib turadi; pul kelgach
+                "To'lovni belgilash" orqali naqd/karta/nasiya qilinadi. */}
+            <button
+              type="button"
+              className="btn secondary"
+              style={{ width: '100%', marginTop: 12 }}
+              onClick={() => updateActiveCart((c) => ({ deliveryOpen: !c.deliveryOpen }))}
+              disabled={cart.length === 0}
+            >
+              🚚 Dastavka (to'lov keyin) {activeCart.deliveryOpen ? '▲' : '▼'}
+            </button>
+            {activeCart.deliveryOpen && (
+              <div className="card" style={{ padding: 12, marginTop: 8, background: 'var(--panel-light)' }}>
+                <div className="form-row">
+                  <label>Manzil</label>
+                  <input value={activeCart.deliveryAddress || ''} onChange={(e) => updateActiveCart({ deliveryAddress: e.target.value })} placeholder="masalan: Chilonzor 5-kvartal, 12-uy" />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div className="form-row">
+                    <label>Telefon</label>
+                    <input value={activeCart.deliveryPhone || ''} onChange={(e) => updateActiveCart({ deliveryPhone: e.target.value })} inputMode="tel" />
+                  </div>
+                  <div className="form-row">
+                    <label>Kuryer (ixtiyoriy)</label>
+                    <input value={activeCart.deliveryCourier || ''} onChange={(e) => updateActiveCart({ deliveryCourier: e.target.value })} />
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label>Izoh (ixtiyoriy)</label>
+                  <input value={activeCart.deliveryNote || ''} onChange={(e) => updateActiveCart({ deliveryNote: e.target.value })} />
+                </div>
+                <button type="button" className="btn" style={{ width: '100%', minHeight: 56, fontSize: 18 }} onClick={() => handleCheckout('dastavka')} disabled={cart.length === 0}>
+                  🚚 Jo'natish — to'lov kutilmoqda ({money(total)})
+                </button>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
+                  Mol hozir qoldiqdan ayiriladi. Pul hali kassaga ham, qarzga ham yozilmaydi. Pul kelganda pastdagi "Yo'ldagi dastavkalar"dan to'lovni belgilang.
+                </div>
+              </div>
+            )}
           </div>
         </div>
+      </div>
+
+      {/* (Dastavka) Yo'ldagi dastavkalar — to'lovi hali belgilanmagan
+          barcha jo'natmalar (sanadan qat'iy nazar). */}
+      {pendingSales.length > 0 && (
+        <div className="card" style={{ marginTop: 16, borderColor: 'var(--blue)', borderWidth: 2 }}>
+          <h3 style={{ marginTop: 0 }}>🚚 Yo'ldagi dastavkalar — to'lov kutilmoqda ({pendingSales.length} ta)</h3>
+          <table>
+            <thead><tr><th>Chek</th><th>Sana</th><th>Kimga</th><th>Kuryer</th><th>Summa</th><th></th></tr></thead>
+            <tbody>
+              {pendingSales.map((s) => (
+                <tr key={s.id}>
+                  <td><b>#{s.id}</b></td>
+                  <td>{new Date(s.created_at).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+                  <td>
+                    {s.customer_name || '—'}
+                    {s.delivery?.address && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>📍 {s.delivery.address}</div>}
+                    {s.delivery?.phone && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>📞 {s.delivery.phone}</div>}
+                  </td>
+                  <td>{s.delivery?.courier_name || '—'}</td>
+                  <td><b>{money(s.pending_amount)}</b></td>
+                  <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button type="button" className="btn" onClick={() => setSettleSale(s)}>💰 To'lovni belgilash</button>
+                    <button type="button" className="btn secondary" onClick={() => navigate(`/hisobotlar?chek=${s.id}`)}>Ko'rish</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {settleSale && (
+        <SettleDeliveryModal
+          sale={settleSale}
+          onClose={() => setSettleSale(null)}
+          onDone={() => { setSettleSale(null); loadTodaySales(); setMessage("✅ To'lov belgilandi"); }}
+        />
+      )}
+
+      {/* Bugungi cheklar — mijoz o'sha kuni tovar qaytarsa, chekni shu
+          yerning o'zidan tez topib ochish uchun (Hisobotlar sahifasiga
+          izlab borish shart emas). */}
+      <div className="card today-sales" style={{ marginTop: 16 }}>
+        <button
+          type="button"
+          className="btn secondary"
+          style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}
+          onClick={() => { if (!showTodaySales) loadTodaySales(); setShowTodaySales((v) => !v); }}
+        >
+          <span>🧾 Bugungi cheklar ({todaySales.length} ta)</span>
+          <span>{showTodaySales ? '▲ Yopish' : '▼ Ochish'}</span>
+        </button>
+        {showTodaySales && (
+          <table style={{ marginTop: 10 }}>
+            <thead><tr><th>Chek</th><th>Vaqt</th><th>Mijoz</th><th>To'lov</th><th>Jami</th><th></th></tr></thead>
+            <tbody>
+              {todaySales.map((s) => (
+                <tr key={s.id}>
+                  <td><b>#{s.id}</b></td>
+                  <td>{new Date(s.created_at).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}</td>
+                  <td>{s.customer_name || '—'}</td>
+                  <td>{s.payment_type === 'kutilmoqda' ? "🚚 Kutilmoqda" : (PAYMENT_LABELS[s.payment_type] || s.payment_type)}</td>
+                  <td><b>{money(s.total_amount)}</b></td>
+                  <td>
+                    <button type="button" className="btn secondary" onClick={() => navigate(`/hisobotlar?chek=${s.id}`)}>
+                      Ko'rish / qaytarish
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {todaySales.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Bugun hali sotuv yo'q</td></tr>}
+            </tbody>
+          </table>
+        )}
       </div>
 
       {/* (20) Mobilda savatni ochish uchun pastda suzuvchi tugma. Katta
@@ -1092,8 +1312,8 @@ export default function Pos() {
       )}
 
       {lastReceipt && (
-        <div className="modal-overlay" onClick={() => setLastReceipt(null)}>
-          <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-overlay" onClick={closeLastReceipt}>
+          <div className="modal receipt-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>✅ Chek #{lastReceipt.sale.id}</h3>
             <table>
               <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Summa</th></tr></thead>
@@ -1106,34 +1326,38 @@ export default function Pos() {
                         <div style={{ fontSize: 11, color: 'var(--accent)' }}>🛡️ {it.warranty_days} kun kafolat</div>
                       )}
                     </td>
-                    <td>{it.quantity}</td>
+                    <td>{it.quantity} {it.display_unit && it.display_unit !== 'dona' ? it.display_unit : ''}</td>
                     <td>{money(it.total_price)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, margin: '10px 0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 18, margin: '10px 0' }}>
               <span>Jami</span><span>{money(lastReceipt.sale.total_amount)}</span>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="btn secondary"
-                style={{ flex: 1 }}
-                onClick={() => printReceipt(buildSaleReceiptData(lastReceipt.sale, lastReceipt.items, { customerName: lastReceipt.customerName }))}
-              >
+            {Number(lastReceipt.sale.pending_amount) > 0 && (
+              <div className="card" style={{ padding: 10, marginBottom: 10, borderColor: 'var(--blue)', fontWeight: 700 }}>
+                🚚 Dastavka — to'lov kutilmoqda: {money(lastReceipt.sale.pending_amount)}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn receipt-big-btn" style={{ flex: 2 }} onClick={printLastReceiptAndClose}>
                 🖨️ Chop etish
+                <div className="receipt-key-hint">klaviaturada: +</div>
               </button>
-              <button
-                type="button"
-                className="btn secondary"
-                style={{ flex: 1 }}
-                onClick={() => downloadReceiptPdf(buildSaleReceiptData(lastReceipt.sale, lastReceipt.items, { customerName: lastReceipt.customerName }), `chek-${lastReceipt.sale.id}.pdf`)}
-              >
-                ⬇️ PDF yuklab olish
+              <button type="button" className="btn secondary receipt-big-btn" style={{ flex: 1 }} onClick={closeLastReceipt}>
+                Yopish
+                <div className="receipt-key-hint">Enter</div>
               </button>
             </div>
-            <button className="btn" style={{ width: '100%', marginTop: 8 }} onClick={() => setLastReceipt(null)}>Yopish</button>
+            <button
+              type="button"
+              className="btn secondary"
+              style={{ width: '100%', marginTop: 10 }}
+              onClick={() => downloadReceiptPdf(lastReceiptData(lastReceipt), `chek-${lastReceipt.sale.id}.pdf`)}
+            >
+              ⬇️ PDF yuklab olish
+            </button>
           </div>
         </div>
       )}

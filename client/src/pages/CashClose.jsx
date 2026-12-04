@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import { useAuth } from '../AuthContext.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -22,10 +23,47 @@ export default function CashClose() {
   const [result, setResult] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [editNote, setEditNote] = useState('');
+  // Kassa tuzatish / boshlang'ich kassa (faqat admin).
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [adjustments, setAdjustments] = useState([]);
+  const [adjMethod, setAdjMethod] = useState('naqd');
+  const [adjKind, setAdjKind] = useState('tuzatish');
+  const [adjActual, setAdjActual] = useState('');
+  const [adjNote, setAdjNote] = useState('');
+  const [adjSaving, setAdjSaving] = useState(false);
 
   function load() {
     api.expectedCashClose().then(setExpected).catch(() => {});
     api.listCashCloses().then(setHistory).catch(() => {});
+    api.listCashAdjustments().then(setAdjustments).catch(() => {});
+  }
+
+  const adjExpected = expected ? (adjMethod === 'karta' ? expected.cardOnHand : expected.cashOnHand) : null;
+  const adjDiff = adjExpected !== null && adjActual !== '' ? Math.round(Number(adjActual) - adjExpected) : null;
+
+  async function submitAdjust({ method, actual, kind, note: n, cashCloseId }) {
+    setAdjSaving(true);
+    try {
+      await api.adjustCash({ method, actual, kind, note: n, cash_close_id: cashCloseId });
+      setAdjActual('');
+      setAdjNote('');
+      setResult(null);
+      load();
+      alert("✅ Posway kassasi haqiqiy summaga tenglandi");
+    } catch (err) {
+      alert(err.message || 'Xatolik yuz berdi');
+    } finally {
+      setAdjSaving(false);
+    }
+  }
+
+  function handleAdjustSubmit(e) {
+    e.preventDefault();
+    if (adjDiff === null) return;
+    const label = adjKind === 'boshlangich' ? "Boshlang'ich kassa" : 'Tuzatish';
+    if (!confirm(`${label}: ${adjMethod === 'karta' ? 'karta' : 'naqd'} kassasi ${money(adjExpected)} dan ${money(Number(adjActual))} ga o'zgaradi (farq ${adjDiff > 0 ? '+' : ''}${money(adjDiff)}). Davom etilsinmi?`)) return;
+    submitAdjust({ method: adjMethod, actual: Number(adjActual), kind: adjKind, note: adjNote });
   }
 
   useEffect(load, []);
@@ -87,8 +125,9 @@ export default function CashClose() {
       <div className="card" style={{ marginBottom: 16, color: 'var(--text-dim)', fontSize: 13 }}>
         Kun oxirida qo'lingizdagi naqt pulni sanab, shu yerga kiriting. Tizim
         o'z hisob-kitobi bo'yicha "bo'lishi kerak bo'lgan" summa bilan
-        solishtirib, farqni ko'rsatadi. Bu faqat farqni aniqlash uchun —
-        kassa hisobiga avtomatik hech qanday o'zgartirish kiritilmaydi.
+        solishtirib, farqni ko'rsatadi. Kassa hisobi o'z-o'zidan o'zgarmaydi —
+        farqni tenglash kerak bo'lsa, buni pastdagi "Kassani tenglash" orqali
+        alohida, izoh bilan qilasiz (umumiy hisobotda ko'rinib turadi).
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
@@ -132,9 +171,90 @@ export default function CashClose() {
           <div style={{ marginTop: 16, padding: 12, borderRadius: 10, background: 'var(--panel-light)', border: '1px solid var(--border)' }}>
             ✅ Saqlandi — {formatDateTime(result.created_at)}: kutilgan {money(result.expected_naqd)}, sanalgan {money(result.actual_naqd)}, farq{' '}
             <b style={{ color: result.difference === 0 ? 'var(--green)' : 'var(--red)' }}>{money(result.difference)}</b>
+            {isAdmin && result.difference !== 0 && (
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={adjSaving}
+                  onClick={() => {
+                    const n = result.note || prompt("Farq sababi (majburiy):", '') || '';
+                    if (!n.trim()) { alert('Sababni yozing'); return; }
+                    submitAdjust({ method: 'naqd', actual: result.actual_naqd, kind: 'tuzatish', note: n, cashCloseId: result.id });
+                  }}
+                >
+                  ⚖️ Posway'ni sanalgan summaga ({money(result.actual_naqd)}) tenglash
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {isAdmin && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h3 style={{ marginTop: 0 }}>⚖️ Kassani tenglash / boshlang'ich kassa</h3>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 12 }}>
+            Posway'ni endi ishga tushirayotgan bo'lsangiz — kassadagi pulni sanab "Boshlang'ich kassa" qilib kiriting.
+            Keyinchalik sanalgan pul Posway ko'rsatgichidan farq qilsa — "Tuzatish" qiling (sababi bilan).
+            Bu foyda ham, xarajat ham emas; faqat kassa qoldig'ini haqiqatga tenglaydi.
+          </div>
+          <form onSubmit={handleAdjustSubmit}>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+              <button type="button" className={`btn ${adjMethod === 'naqd' ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setAdjMethod('naqd')}>💵 Naqd</button>
+              <button type="button" className={`btn ${adjMethod === 'karta' ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setAdjMethod('karta')}>💳 Karta</button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+              <button type="button" className={`btn ${adjKind === 'boshlangich' ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setAdjKind('boshlangich')}>🏁 Boshlang'ich kassa</button>
+              <button type="button" className={`btn ${adjKind === 'tuzatish' ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setAdjKind('tuzatish')}>✏️ Tuzatish (sanashda farq)</button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 12 }}>
+              <div>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Posway hozir ko'rsatyapti</div>
+                <div style={{ fontSize: 22, fontWeight: 700 }}>{adjExpected !== null ? money(adjExpected) : '...'}</div>
+              </div>
+              <div className="form-row" style={{ marginBottom: 0 }}>
+                <label>Haqiqatda bor (sanalgan) *</label>
+                <MoneyInput required value={adjActual} onFocus={(e) => e.target.select()} onChange={(v) => setAdjActual(v)} />
+              </div>
+            </div>
+            {adjDiff !== null && (
+              <div style={{ marginBottom: 12, fontWeight: 700, color: adjDiff === 0 ? 'var(--green)' : 'var(--red)' }}>
+                {adjDiff === 0 ? "✅ Farq yo'q" : `Farq: ${adjDiff > 0 ? '+' : ''}${money(adjDiff)}`}
+              </div>
+            )}
+            <div className="form-row">
+              <label>Izoh {adjKind === 'tuzatish' ? '* (farq sababi)' : '(ixtiyoriy)'}</label>
+              <input value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder={adjKind === 'tuzatish' ? "masalan: Posway'ni ishga tushirish davri, tovarlar hali kiritilmagan edi" : "masalan: Posway ishga tushirilgan kun"} />
+            </div>
+            <button className="btn" disabled={adjSaving || adjDiff === null || adjDiff === 0 || (adjKind === 'tuzatish' && !adjNote.trim())}>
+              {adjSaving ? 'Saqlanmoqda...' : "Posway'ni shu summaga tenglash"}
+            </button>
+          </form>
+
+          {adjustments.length > 0 && (
+            <>
+              <h4 style={{ marginBottom: 6 }}>Tenglashlar tarixi</h4>
+              <table>
+                <thead><tr><th>Sana</th><th>Turi</th><th>Kassa</th><th>Posway / sanaldi</th><th>Farq</th><th>Izoh</th><th>Kim</th></tr></thead>
+                <tbody>
+                  {adjustments.map((a) => (
+                    <tr key={a.id}>
+                      <td>{formatDateTime(a.created_at)}</td>
+                      <td>{a.kind === 'boshlangich' ? "🏁 Boshlang'ich" : '✏️ Tuzatish'}</td>
+                      <td>{a.method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
+                      <td>{money(a.expected_before)} → {money(a.actual)}</td>
+                      <td style={{ color: a.amount >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{a.amount > 0 ? '+' : ''}{money(a.amount)}</td>
+                      <td>{a.note || '-'}</td>
+                      <td>{a.created_by}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Tarix</h3>

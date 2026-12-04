@@ -92,13 +92,26 @@ function cashDetail(data, method) {
     });
   }
 
+  // Kassa tuzatishlari: + bo'lsa kirim, − bo'lsa chiqim sifatida.
+  const adjustments = (Array.isArray(data.cash_adjustments) ? data.cash_adjustments : [])
+    .filter((a) => (a.method || 'naqd') === method);
+  const adjustRow = (a) => ({
+    date: a.created_at,
+    text: `${a.kind === 'boshlangich' ? "Boshlang'ich kassa" : 'Kassa tuzatish'}${a.note ? ' · ' + a.note : ''}${a.created_by ? ' · ' + a.created_by : ''}`,
+    amount: Math.abs(Number(a.amount || 0)),
+  });
+  const adjustInRows = adjustments.filter((a) => Number(a.amount) > 0).map(adjustRow);
+  const adjustOutRows = adjustments.filter((a) => Number(a.amount) < 0).map(adjustRow);
+
   const groups = [
+    group('adjust_in', "Boshlang'ich kassa / tuzatish (+)", 'in', adjustInRows),
     group('sales', "Sotuvdan tushgan pul", 'in', saleRows),
     group('debt', "Mijozlarning qarz to'lovlari", 'in', debtRows),
     group('expense', 'Xarajatlar va boshqa chiqimlar', 'out', expenseRows),
     group('inventory', 'Mahsulot kirimiga (yukka) ketgan pul', 'out', inventoryRows),
     group('supplier', "Ta'minotchilarga to'lovlar", 'out', supplierRows),
     group('refund', 'Mijozga qaytarilgan pul (vozvrat)', 'out', refundRows),
+    group('adjust_out', 'Kassa tuzatish (−)', 'out', adjustOutRows),
   ];
 
   const totalIn = groups.filter((g) => g.direction === 'in').reduce((s, g) => s + g.total, 0);

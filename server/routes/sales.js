@@ -3,12 +3,15 @@ import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { saleLocationId, getStock, addStock, activeLocations, roundQty } from '../lib/locations.js';
+import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost } from '../lib/returns.js';
 
 const router = Router();
 
 router.post('/', authRequired, (req, res) => {
-  const { customer_id, items, paid_amount, payment_type, discount_type, discount_value, paid_naqd, paid_karta, due_date } = req.body;
+  const { customer_id, items, paid_amount, payment_type, discount_type, discount_value, paid_naqd, paid_karta, due_date, payment_pending, delivery } = req.body;
+  // (Dastavka) Mol kuryer bilan jo'natiladi, to'lov keyin belgilanadi.
+  const isPending = !!payment_pending;
   if (!items || items.length === 0) return res.status(400).json({ error: 'Mahsulot tanlanmagan' });
 
   const data = readData();
@@ -69,6 +72,13 @@ router.post('/', authRequired, (req, res) => {
   }
   paidNaqd = Math.max(0, paidNaqd);
   paidKarta = Math.max(0, paidKarta);
+  if (isPending) {
+    // To'lov hali noma'lum: hech narsa to'lanmagan, qarz ham emas — butun
+    // summa "to'lov kutilmoqda" (pending_amount) bo'lib turadi. Kassaga ham,
+    // qarzga ham, real foydaga ham hali qo'shilmaydi.
+    paidNaqd = 0;
+    paidKarta = 0;
+  }
   let paid = paidNaqd + paidKarta;
   if (paid > total_amount && paid > 0) {
     // Xato/ortiqcha kiritilgan bo'lsa, nisbatni saqlagan holda umumiy
@@ -77,14 +87,16 @@ router.post('/', authRequired, (req, res) => {
     paidKarta = total_amount - paidNaqd;
     paid = total_amount;
   }
-  const debt_amount = Math.max(0, total_amount - paid);
+  const debt_amount = isPending ? 0 : Math.max(0, total_amount - paid);
+  const pending_amount = isPending ? total_amount : 0;
 
   // Sotuvning umumiy "turi" — hisobotlarda va chekda ko'rsatish uchun.
   // Qarz qoldig'i bo'lsa har doim 'qarz' (upfront qismning naqd/karta
   // bo'linishidan qat'iy nazar); to'liq to'langan bo'lsa va ikkala tur
   // ham ishlatilgan bo'lsa — 'aralash'.
   let resolvedPaymentType;
-  if (debt_amount > 0) resolvedPaymentType = 'qarz';
+  if (isPending) resolvedPaymentType = 'kutilmoqda';
+  else if (debt_amount > 0) resolvedPaymentType = 'qarz';
   else if (paidNaqd > 0 && paidKarta > 0) resolvedPaymentType = 'aralash';
   else if (paidKarta > 0) resolvedPaymentType = 'karta';
   else resolvedPaymentType = 'naqd';
@@ -128,6 +140,17 @@ router.post('/', authRequired, (req, res) => {
     // Joylar: sotuv qaysi joy qoldig'idan bo'lgani — qaytarishda mol
     // aynan shu joyga qaytadi.
     location_id: locationId,
+    // (Dastavka) To'lov kutilayotgan summa va yetkazish ma'lumotlari.
+    pending_amount,
+    payment_status: isPending ? 'pending' : null,
+    delivery: isPending || (delivery && typeof delivery === 'object')
+      ? {
+        courier_name: String(delivery?.courier_name || '').trim(),
+        address: String(delivery?.address || '').trim(),
+        phone: String(delivery?.phone || '').trim(),
+        note: String(delivery?.note || '').trim(),
+      }
+      : null,
     created_at: new Date().toISOString(),
   });
 
@@ -202,22 +225,28 @@ router.post('/', authRequired, (req, res) => {
     paid_naqd: paidNaqd,
     paid_karta: paidKarta,
     debt_amount,
+    pending_amount,
     payment_type: resolvedPaymentType,
   });
 });
 
 router.get('/', authRequired, (req, res) => {
-  const { from, to } = req.query;
+  const { from, to, pending } = req.query;
   const data = readData();
   let rows = data.sales;
+  // (Dastavka) Hali to'lovi belgilanmagan barcha dastavkalar (sanadan qat'iy nazar).
+  if (pending) rows = rows.filter((s) => s.payment_status === 'pending' && Number(s.pending_amount || 0) > 0);
   if (from && to) {
+    // Kun chegarasi TOSHKENT vaqti bo'yicha (avval UTC bo'yicha edi — shu
+    // sabab tunda 00:00–05:00 oralig'idagi sotuvlar oldingi kunga tushib
+    // qolardi).
     rows = rows.filter((s) => {
-      const day = s.created_at.slice(0, 10);
+      const day = new Date(new Date(s.created_at).getTime() + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
       return day >= from && day <= to;
     });
   }
   rows = [...rows].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  if (!(from && to)) rows = rows.slice(0, 200);
+  if (!(from && to) && !pending) rows = rows.slice(0, 200);
 
   const withNames = rows.map((s) => ({
     ...s,
@@ -232,7 +261,16 @@ router.get('/:id', authRequired, (req, res) => {
   const sale = data.sales.find((s) => s.id == req.params.id);
   if (!sale) return res.status(404).json({ error: 'Topilmadi' });
   const items = data.sale_items.filter((it) => it.sale_id == req.params.id);
-  res.json({ sale, items });
+  // (Chek skaneri) Chek shtrix-kodi orqali to'g'ridan-to'g'ri ochilganda ham
+  // mijoz va sotuvchi ismi ko'rinishi uchun.
+  res.json({
+    sale: {
+      ...sale,
+      customer_name: sale.customer_id ? data.customers.find((c) => c.id == sale.customer_id)?.full_name || null : null,
+      seller_name: data.users.find((u) => u.id == sale.user_id)?.full_name || '',
+    },
+    items,
+  });
 });
 
 // (29/33/39) Sotuvni to'liq yoki QISMAN qaytarish. `returnItemIds` orqali
@@ -351,6 +389,57 @@ router.delete('/:id', authRequired, (req, res) => {
 // kiritilgan eski qarz, is_manual_debt) sotuvlarda sale_items bo'lmaydi —
 // bunday holda hech qanday tovar/pul harakati yo'q, shunchaki qarz
 // kechiriladi.
+// (Dastavka) To'lovni belgilash: kuryer pulni olib keldi (yoki mijoz
+// nasiyaga oldi). Kutilayotgan summa naqd / karta / nasiya o'rtasida
+// bo'linadi (aralash ham mumkin). Nasiya qismi bo'lsa — kimning qarzi
+// ekanini (mijoz) ko'rsatish MAJBURIY. Shundan keyin sotuv oddiy sotuvga
+// aylanadi: naqd/karta kassaga, nasiya mijoz qarziga qo'shiladi.
+router.post('/:id/settle', authRequired, (req, res) => {
+  const data = readData();
+  const sale = data.sales.find((s) => s.id == req.params.id);
+  if (!sale) return res.status(404).json({ error: 'Sotuv topilmadi' });
+  const pendingAmount = Number(sale.pending_amount || 0);
+  if (sale.payment_status !== 'pending' || pendingAmount <= 0) {
+    return res.status(400).json({ error: "Bu chekda to'lov kutilmayapti" });
+  }
+  const naqd = Math.max(0, Math.round(Number(req.body?.paid_naqd) || 0));
+  const karta = Math.max(0, Math.round(Number(req.body?.paid_karta) || 0));
+  if (naqd + karta > pendingAmount + 1) {
+    return res.status(400).json({ error: `To'langan summa kutilayotgan summadan (${Math.round(pendingAmount).toLocaleString('uz-UZ')} so'm) ko'p` });
+  }
+  const nasiya = Math.max(0, Math.round(pendingAmount - naqd - karta));
+  let customerId = sale.customer_id || null;
+  if (req.body?.customer_id) {
+    const c = data.customers.find((x) => x.id == req.body.customer_id && !x.is_deleted);
+    if (!c) return res.status(400).json({ error: 'Mijoz topilmadi' });
+    customerId = c.id;
+  }
+  if (nasiya > 0 && !customerId) {
+    return res.status(400).json({ error: `${nasiya.toLocaleString('uz-UZ')} so'm nasiyaga qolmoqda — kimning qarzi ekanini (mijozni) tanlang` });
+  }
+
+  const now = new Date().toISOString();
+  sale.customer_id = customerId;
+  sale.paid_naqd = Math.round(Number(sale.paid_naqd || 0) + naqd);
+  sale.paid_karta = Math.round(Number(sale.paid_karta || 0) + karta);
+  sale.paid_amount = Math.round(Number(sale.paid_amount || 0) + naqd + karta);
+  sale.debt_amount = Math.round(Number(sale.debt_amount || 0) + nasiya);
+  sale.debt_remaining = Math.round(Number(sale.debt_remaining || 0) + nasiya);
+  if (nasiya > 0 && req.body?.due_date) sale.due_date = String(req.body.due_date).slice(0, 10);
+  sale.pending_amount = 0;
+  sale.payment_status = 'settled';
+  if (sale.debt_amount > 0) sale.payment_type = 'qarz';
+  else if (sale.paid_naqd > 0 && sale.paid_karta > 0) sale.payment_type = 'aralash';
+  else if (sale.paid_karta > 0) sale.payment_type = 'karta';
+  else sale.payment_type = 'naqd';
+  sale.settled_at = now;
+  sale.settled_by = req.user?.full_name || "Noma'lum";
+  sale.settlement = { naqd, karta, nasiya, at: now, by: sale.settled_by };
+
+  writeData(data);
+  res.json({ success: true, sale });
+});
+
 router.post('/:id/close-debt', authRequired, (req, res) => {
   const data = readData();
   const sale = data.sales.find((s) => s.id == req.params.id);

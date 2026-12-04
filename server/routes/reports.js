@@ -84,8 +84,10 @@ router.get('/profit', authRequired, (req, res) => {
   // real tushum hisoblanadi; qarz to'langan payt (debt_payments) o'sha
   // davrning real foydasiga qo'shiladi, chunki tan narx allaqachon sotuv
   // vaqtida bir marta ayirilgan.
+  // (Dastavka) To'lovi hali kutilayotgan sotuv real tushum emas. To'lovi
+  // belgilangach u oddiy naqd/karta/qarz sotuviga aylanadi.
   const naqdKartaRevenue = salesInPeriod
-    .filter((s) => s.payment_type !== 'qarz')
+    .filter((s) => s.payment_type !== 'qarz' && s.payment_status !== 'pending')
     .reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
   const qarzSalesPaidNow = salesInPeriod
     .filter((s) => s.payment_type === 'qarz')
@@ -108,7 +110,8 @@ router.get('/profit', authRequired, (req, res) => {
   // endpointida hisobga olingan). Bu ko'rsatkich TANLANGAN DAVRGA
   // BOG'LIQ EMAS — har doim joriy umumiy holatni ko'rsatadi.
   const kutilayotganFoyda = (data.sales || []).reduce((sum, sale) => {
-    const debtRemaining = Number(sale.debt_remaining ?? sale.debt_amount ?? 0);
+    // Qarz qoldig'i + (dastavka) hali to'lovi kutilayotgan summa.
+    const debtRemaining = Number(sale.debt_remaining ?? sale.debt_amount ?? 0) + Number(sale.pending_amount || 0);
     if (debtRemaining <= 0) return sum;
     const totalAmount = Number(sale.total_amount || 0);
     const margin = Number(sale.margin ?? 0);

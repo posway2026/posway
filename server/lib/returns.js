@@ -153,10 +153,15 @@ export function computeReturnFinancials(sale, returnedSubtotal, returnedCost) {
   const discount = Number(sale.discount_amount || 0);
   const discountShare = subtotal > 0 ? round((returnedSubtotal / subtotal) * discount) : 0;
   const returnedValue = Math.max(0, round(returnedSubtotal - discountShare));
+  // (Dastavka) To'lovi hali kutilayotgan summa — bu pul hali olinmagan,
+  // shuning uchun qaytarilgan qiymat AVVAL shundan yechiladi (mijozga hech
+  // narsa qaytarib berilmaydi).
+  const pendingAmount = Number(sale.pending_amount || 0);
+  const amountFromPending = Math.min(returnedValue, pendingAmount);
   const debtRemaining = Number(sale.debt_remaining ?? sale.debt_amount ?? 0);
-  const amountFromDebt = Math.min(returnedValue, debtRemaining);
-  const remainderNeedingRefund = Math.max(0, round(returnedValue - amountFromDebt));
-  return { returnedSubtotal: round(returnedSubtotal), discountShare, returnedValue, amountFromDebt, remainderNeedingRefund, returnedCost: round(returnedCost) };
+  const amountFromDebt = Math.min(round(returnedValue - amountFromPending), debtRemaining);
+  const remainderNeedingRefund = Math.max(0, round(returnedValue - amountFromPending - amountFromDebt));
+  return { returnedSubtotal: round(returnedSubtotal), discountShare, returnedValue, amountFromPending: round(amountFromPending), amountFromDebt, remainderNeedingRefund, returnedCost: round(returnedCost) };
 }
 
 // Hisoblangan moliyaviy ta'sirni sotuvning o'zига qo'llaydi: summalarni
@@ -165,7 +170,8 @@ export function computeReturnFinancials(sale, returnedSubtotal, returnedCost) {
 // jismonan naqd/karta orqali qaytarib berilgan summa (foydalanuvchi
 // tomonidan kiritilgan/tasdiqlangan).
 export function applyReturnToSale(sale, financials, refund = { naqd: 0, karta: 0 }) {
-  const { returnedSubtotal, discountShare, returnedValue, amountFromDebt, returnedCost } = financials;
+  const { returnedSubtotal, discountShare, returnedValue, amountFromDebt, returnedCost, amountFromPending = 0 } = financials;
+  if (amountFromPending > 0) sale.pending_amount = Math.max(0, round(Number(sale.pending_amount || 0) - amountFromPending));
   sale.subtotal_amount = Math.max(0, round(Number(sale.subtotal_amount || 0) - returnedSubtotal));
   sale.discount_amount = Math.max(0, round(Number(sale.discount_amount || 0) - discountShare));
   sale.total_amount = Math.max(0, round(Number(sale.total_amount || 0) - returnedValue));

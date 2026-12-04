@@ -208,8 +208,8 @@ export function buildFullReport(data) {
   const saleRows = sales.slice().sort(byDate('created_at')).map((s) => {
     const items = itemsBySale.get(String(s.id)) || [];
     const total = num(s.total_amount);
-    const split = num(s.paid_naqd) + num(s.paid_karta) + num(s.debt_amount);
-    // Har bir chek: jami = naqd + karta + qarz bo'lishi kerak.
+    const split = num(s.paid_naqd) + num(s.paid_karta) + num(s.debt_amount) + num(s.pending_amount);
+    // Har bir chek: jami = naqd + karta + qarz (+ dastavkada to'lov kutilayotgan summa) bo'lishi kerak.
     const splitOk = Math.abs(total - split) < 1;
     if (!splitOk) badSales++;
     return {
@@ -217,6 +217,7 @@ export function buildFullReport(data) {
       manual: !!s.is_manual_debt, note: s.note || '',
       subtotal: num(s.subtotal_amount), discount: num(s.discount_amount), total,
       naqd: num(s.paid_naqd), karta: num(s.paid_karta), debt: num(s.debt_amount), debtRemaining: num(s.debt_remaining ?? s.debt_amount),
+      pending: num(s.pending_amount), delivery: s.delivery || null, settledAt: s.settled_at || '',
       dueDate: s.due_date || '', closedAt: s.debt_closed_at || '', resolution: s.debt_resolution || '',
       returns: Array.isArray(s.return_history) ? s.return_history : [],
       items: items.map((it) => ({
@@ -227,7 +228,7 @@ export function buildFullReport(data) {
     };
   });
   checks.push({
-    title: "Har bir chek: jami = naqd + karta + qarz",
+    title: "Har bir chek: jami = naqd + karta + qarz (+ kutilayotgan)",
     ok: badSales === 0, expected: 0, actual: badSales, diff: badSales, count: true,
     note: badSales === 0 ? '' : `${badSales} ta chekda mos emas — sotuvlar jurnalida "!" bilan belgilangan.`,
   });
@@ -281,6 +282,10 @@ export function buildFullReport(data) {
     }
     for (const [cat, amt] of Object.entries(cats)) lines.push({ label: cat, amount: -amt });
     lines.push({ label: "Ta'minotchilarga to'lovlar", amount: -sumBy(supplierPaysActive.filter(pick), (p) => p.amount) });
+    // Kassa tuzatishlari (boshlang'ich kassa va sanash bo'yicha tenglash).
+    const adj = (data.cash_adjustments || []).filter(pick);
+    lines.push({ label: "Boshlang'ich kassa", amount: sumBy(adj.filter((a) => a.kind === 'boshlangich'), (a) => a.amount) });
+    lines.push({ label: "Kassa tuzatish (sanash bo'yicha)", amount: sumBy(adj.filter((a) => a.kind !== 'boshlangich'), (a) => a.amount) });
     return lines.filter((l) => Math.abs(l.amount) >= EPS);
   };
   const naqdLines = cashLines('naqd');
@@ -301,6 +306,8 @@ export function buildFullReport(data) {
       productTypes: activeRows.length, unitCount: unitCountFromRows,
       stockCostValue, stockSaleValue,
       salesCount: saleRows.length, salesTotal: saleRows.reduce((s, x) => s + x.total, 0),
+      // (Dastavka) Mol jo'natilgan, lekin to'lovi hali belgilanmagan summa.
+      pendingTotal: saleRows.reduce((s, x) => s + x.pending, 0), pendingCount: saleRows.filter((x) => x.pending > 0).length,
     },
     checks,
     locations: locationTotals,
@@ -309,6 +316,10 @@ export function buildFullReport(data) {
     customers: customerRows,
     suppliers,
     cash: { naqd: naqdLines, karta: kartaLines, position: cash },
+    cashAdjustments: (data.cash_adjustments || []).slice().sort(byDate('created_at')).map((a) => ({
+      at: a.created_at, kind: a.kind, method: a.method || 'naqd', amount: num(a.amount),
+      expected: num(a.expected_before), actual: num(a.actual), note: a.note || '', by: a.created_by || '',
+    })),
     cashMovements: cashMovements.slice().sort(byDate('created_at')).map((m) => ({
       at: m.created_at || m.date_time, category: m.category || '', amount: num(m.amount), method: method(m),
       description: m.description || '', by: m.recorded_by || '',

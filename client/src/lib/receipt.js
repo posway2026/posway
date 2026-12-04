@@ -101,11 +101,60 @@ function escapeHtml(s) {
 //   totals: { label, value, bold?, danger? }[],
 //   footerLines?: string[],
 // }
-export function printReceipt(data) {
-  const w = window.open('', '_blank', 'width=420,height=640');
-  if (!w) {
-    alert("Chop etish oynasini ochib bo'lmadi — brauzeringiz popup oynalarni bloklagan bo'lishi mumkin.");
-    return;
+// (Chek) Sotuv chekining shtrix-kodi: "99" + 10 xonali chek raqami (faqat
+// raqamlar — skaner klaviatura tili (lotin/kirill) qanday bo'lishidan
+// qat'iy nazar to'g'ri o'qiladi). Mahsulot shtrix-kodlari "20..." bilan
+// boshlanadi, shuning uchun ular bilan hech qachon adashmaydi.
+export function saleBarcode(saleId) {
+  return '99' + String(saleId).padStart(10, '0');
+}
+
+export function parseSaleBarcode(code) {
+  const c = String(code || '').trim();
+  if (!/^99\d{10}$/.test(c)) return null;
+  const id = Number(c.slice(2));
+  return id > 0 ? id : null;
+}
+
+// (Chek) Chop etish endi alohida oyna (popup) emas, sahifa ichidagi
+// ko'rinmas ramka (iframe) orqali — popup bloklanmaydi, ortidan ochiq oyna
+// qolib ketmaydi, va Chrome "--kiosk-printing" bilan ishga tushirilgan
+// bo'lsa, chek hech qanday oynasiz darhol printerga ketadi.
+function printHtmlSilently(html) {
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  document.body.appendChild(iframe);
+  const cleanup = () => { setTimeout(() => iframe.remove(), 1000); };
+  const doc = iframe.contentWindow.document;
+  doc.open();
+  doc.write(html);
+  doc.close();
+  const run = () => {
+    try {
+      iframe.contentWindow.addEventListener('afterprint', cleanup);
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } catch {
+      cleanup();
+    }
+    // Ehtiyot chorasi: afterprint kelmasa ham ramka bir daqiqadan keyin o'chiriladi.
+    setTimeout(() => { if (iframe.isConnected) iframe.remove(); }, 60000);
+  };
+  // Rasm/SVG chizilib bo'lishi uchun bir lahza kutamiz.
+  setTimeout(run, 150);
+}
+
+export async function printReceipt(data) {
+  let barcodeSvg = '';
+  if (data.barcode) {
+    try {
+      barcodeSvg = await renderBarcodeSvgString(data.barcode, { height: 44, fontSize: 12 });
+    } catch {
+      // Internet bo'lmasa shtrix-kod kutubxonasi yuklanmaydi — chek
+      // baribir shtrix-kodsiz chop etiladi (sotuv to'xtab qolmasligi uchun).
+      barcodeSvg = '';
+    }
   }
   const rowNotes = data.rowNotes || [];
   const rowsHtml = (data.rows || [])
@@ -129,10 +178,13 @@ export function printReceipt(data) {
       </div>`
     )
     .join('');
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.title)}</title>
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.title)}</title>
     <style>
-      body{font-family: Arial, sans-serif; padding:16px; font-size:13px; color:#111;}
+      @page{ margin: 3mm; }
+      body{font-family: Arial, sans-serif; padding:6px; margin:0 auto; max-width:76mm; font-size:13px; color:#111;}
       h2{margin:0 0 4px 0; font-size:18px; text-align:center;}
+      .barcode{ text-align:center; margin-top:10px; }
+      .barcode svg{ max-width:100%; height:auto; }
       .sub{color:#555; font-size:12px; margin-bottom:4px; text-align:center;}
       table{width:100%; border-collapse:collapse; margin:12px 0 10px;}
       th,td{text-align:left; padding:4px 2px; border-bottom:1px solid #eee; font-size:12px;}
@@ -149,10 +201,10 @@ export function printReceipt(data) {
           : ''
       }
       <div class="totals">${totalsHtml}</div>
+      ${barcodeSvg ? `<div class="barcode">${barcodeSvg}</div>` : ''}
       ${(data.footerLines || []).map((l) => `<div class="footer">${escapeHtml(l)}</div>`).join('')}
-      <script>window.onload = function() { window.print(); };</script>
-    </body></html>`);
-  w.document.close();
+    </body></html>`;
+  printHtmlSilently(html);
 }
 
 export async function downloadReceiptPdf(data, filename) {
@@ -176,7 +228,24 @@ export async function downloadReceiptPdf(data, filename) {
   const hasTable = (data.columns || []).length > 0;
   const noteCount = rowNotes.filter(Boolean).length;
 
+  // (Chek) Shtrix-kod rasmi — PDF oxirida. Yuklab bo'lmasa (internet yo'q)
+  // PDF shtrix-kodsiz chiqadi.
+  let barcodePng = null;
+  if (data.barcode) {
+    try {
+      const JsBarcodeFn = await loadJsBarcode();
+      const canvas = document.createElement('canvas');
+      JsBarcodeFn(canvas, data.barcode, { format: 'CODE128', displayValue: true, fontSize: 14, height: 50, margin: 6 });
+      barcodePng = { url: canvas.toDataURL('image/png'), w: canvas.width, h: canvas.height };
+    } catch {
+      barcodePng = null;
+    }
+  }
+  const barcodeDrawW = barcodePng ? Math.min(pageWidth - margin * 2, barcodePng.w * 0.75) : 0;
+  const barcodeDrawH = barcodePng ? barcodeDrawW * (barcodePng.h / barcodePng.w) : 0;
+
   const estimatedHeight =
+    (barcodePng ? barcodeDrawH + 12 : 0) +
     margin * 2 +
     22 + // title
     subtitleLines.length * (lineHeight - 3) +
@@ -281,6 +350,12 @@ export async function downloadReceiptPdf(data, filename) {
     y += lineHeight;
   }
 
+  if (barcodePng) {
+    y += 6;
+    doc.addImage(barcodePng.url, 'PNG', centerX - barcodeDrawW / 2, y, barcodeDrawW, barcodeDrawH);
+    y += barcodeDrawH + 4;
+  }
+
   if (footerLines.length) {
     y += 8;
     doc.setFont('DejaVuSans', 'normal');
@@ -299,6 +374,14 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName } =
   const subtitleLines = [new Date(sale.created_at).toLocaleString('uz-UZ')];
   if (customerName) subtitleLines.push(`Mijoz: ${customerName}`);
   if (sellerName) subtitleLines.push(`Sotuvchi: ${sellerName}`);
+  // (Dastavka) Yetkazish ma'lumotlari.
+  const d = sale.delivery;
+  if (d) {
+    subtitleLines.push('Dastavka');
+    if (d.address) subtitleLines.push(`Manzil: ${d.address}`);
+    if (d.phone) subtitleLines.push(`Tel: ${d.phone}`);
+    if (d.courier_name) subtitleLines.push(`Kuryer: ${d.courier_name}`);
+  }
 
   // (3/c) `display_quantity`/`display_unit` mavjud bo'lsa ("butun" rejimida
   // sotilgan — masalan "2 shisha"), o'shani ko'rsatamiz; aks holda oddiy
@@ -324,6 +407,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName } =
   if (Number(sale.paid_karta) > 0) totals.push({ label: "Karta to'langan", value: money(sale.paid_karta) });
   const debtRemaining = Number(sale.debt_remaining ?? sale.debt_amount ?? 0);
   if (debtRemaining > 0) totals.push({ label: "Qarz qoldig'i", value: money(debtRemaining), danger: true });
+  if (Number(sale.pending_amount) > 0) totals.push({ label: "To'lanadi (yetkazilganda)", value: money(sale.pending_amount), bold: true });
 
   return {
     title: `Chek #${sale.id ?? ''}`,
@@ -332,6 +416,8 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName } =
     rows,
     rowNotes,
     totals,
+    // (Chek) Qaytarishda shu shtrix-kod skanerlansa, chek darhol ochiladi.
+    barcode: sale.id ? saleBarcode(sale.id) : null,
     footerLines: ['Xaridingiz uchun rahmat!'],
   };
 }
@@ -371,10 +457,10 @@ export function buildBarcodeLabelData(product) {
 // Shtrix-kodni SVG sifatida joriy oyna kontekstida chizib, tayyor SVG
 // matnini qaytaradi — shunda popup/PDF ichida JsBarcode'ni qayta yuklash
 // yoki alohida oynada ishga tushirish shart bo'lmaydi.
-async function renderBarcodeSvgString(code) {
+async function renderBarcodeSvgString(code, { height = 40, fontSize = 14 } = {}) {
   const JsBarcodeFn = await loadJsBarcode();
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  JsBarcodeFn(svg, code, { format: 'CODE128', displayValue: true, fontSize: 14, height: 40, margin: 4 });
+  JsBarcodeFn(svg, code, { format: 'CODE128', displayValue: true, fontSize, height, margin: 4 });
   return new XMLSerializer().serializeToString(svg);
 }
 

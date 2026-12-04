@@ -46,7 +46,7 @@ const qty = (n) => {
   return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 };
 const signed = (n) => (Number(n) > 0 ? '+' : '') + qty(n);
-const methodLabel = (m) => ({ naqd: 'Naqd', karta: 'Karta', qarz: 'Qarz', nasiya: 'Nasiya', aralash: 'Aralash' }[m] || m || '');
+const methodLabel = (m) => ({ naqd: 'Naqd', karta: 'Karta', qarz: 'Qarz', nasiya: 'Nasiya', aralash: 'Aralash', kutilmoqda: "To'lov kutilmoqda", boshlangich: "Boshlang'ich qoldiq (to'lovsiz)" }[m] || m || '');
 
 const MARGIN = 36;
 const RED = '#b91c1c';
@@ -128,6 +128,7 @@ export async function renderFullReportPdf(data) {
     ['Ombor qiymati (tan narxda)', money(s.stockCostValue) + " so'm"],
     ['Ombor qiymati (sotuv narxida)', money(s.stockSaleValue) + " so'm"],
     ['Jami cheklar soni / summasi', `${s.salesCount} ta / ${money(s.salesTotal)} so'm`],
+    ...(s.pendingCount > 0 ? [["Dastavka: to'lovi kutilayotgan", `${s.pendingCount} ta / ${money(s.pendingTotal)} so'm`]] : []),
   ], { size: 10 });
 
   // ================= 2. TEKSHIRUVLAR =================
@@ -257,17 +258,31 @@ export async function renderFullReportPdf(data) {
   table([{ title: 'Sana', width: 1.7 }, { title: 'Turi', width: 2.3 }, { title: 'Usul', width: 0.9 }, { title: 'Summa', width: 1.4, align: 'right' }, { title: 'Izoh', width: 4 }],
     report.cashMovements.map((m) => [localDateTime(m.at), m.category, methodLabel(m.method), money(m.amount), [m.description, m.by ? `kiritdi: ${m.by}` : ''].filter(Boolean).join(' • ')]), { size: 7.5 });
 
+  // Kassa tuzatishlari — har biri: qachon, qaysi kassa, Posway nima
+  // ko'rsatgan edi, aslida qancha sanaldi, farq, kim va nima uchun.
+  if ((report.cashAdjustments || []).length > 0) {
+    h2("Kassa tuzatishlari (boshlang'ich kassa va sanash bo'yicha tenglash)");
+    table([{ title: 'Sana', width: 1.7 }, { title: 'Turi', width: 1.8 }, { title: 'Usul', width: 0.9 }, { title: 'Posway / sanaldi', width: 2.2, align: 'right' }, { title: 'Farq', width: 1.4, align: 'right' }, { title: 'Izoh', width: 3 }],
+      report.cashAdjustments.map((a) => [localDateTime(a.at), a.kind === 'boshlangich' ? "Boshlang'ich kassa" : 'Tuzatish', methodLabel(a.method),
+        `${money(a.expected)} / ${money(a.actual)}`, (a.amount > 0 ? '+' : '') + money(a.amount), [a.note, a.by ? `kiritdi: ${a.by}` : ''].filter(Boolean).join(' • ')]), { size: 7.5 });
+  }
+
   // ================= 9. SOTUVLAR JURNALI =================
   h1('9. Barcha cheklar (sotuvlar jurnali)');
   table([
     { title: 'Chek / sana', width: 1.8 }, { title: 'Mijoz', width: 1.6 }, { title: 'Mahsulotlar', width: 4 },
     { title: 'Jami', width: 1.3, align: 'right' }, { title: 'Naqd/Karta/Qarz', width: 2, align: 'right' },
-  ], report.sales.map((x) => ({
+  ], report.sales.map((x) => {
+    // (Dastavka) Yetkazish ma'lumoti va to'lov holati.
+    const d = x.delivery;
+    const deliveryText = d ? `\nDastavka${d.courier_name ? ' — kuryer: ' + d.courier_name : ''}${d.address ? ', ' + d.address : ''}${d.phone ? ', ' + d.phone : ''}${x.settledAt ? `\nTo'lov belgilangan: ${localDateTime(x.settledAt)}` : ''}` : '';
+    return {
     cells: [`#${x.id}\n${localDateTime(x.at)}`, x.customer || '—',
-      x.manual ? `Qo'lda kiritilgan qarz${x.note ? ': ' + x.note : ''}` : (x.items.map((it) => `${it.name} — ${qty(it.qty)} ${it.unit} × ${money(it.price)}`).join('\n') || '(mahsulotlar qaytarilgan)'),
-      money(x.total), `${money(x.naqd)} / ${money(x.karta)} / ${money(x.debt)}${x.splitOk ? '' : '\n! mos emas'}`],
+      (x.manual ? `Qo'lda kiritilgan qarz${x.note ? ': ' + x.note : ''}` : (x.items.map((it) => `${it.name} — ${qty(it.qty)} ${it.unit} × ${money(it.price)}`).join('\n') || '(mahsulotlar qaytarilgan)')) + deliveryText,
+      money(x.total), `${money(x.naqd)} / ${money(x.karta)} / ${money(x.debt)}${x.pending > 0 ? `\nKutilmoqda: ${money(x.pending)}` : ''}${x.splitOk ? '' : '\n! mos emas'}`],
     color: x.splitOk ? 'black' : RED,
-  })), { size: 7.5 });
+    };
+  }), { size: 7.5 });
 
   // Sahifa raqamlari
   const range = doc.bufferedPageRange();

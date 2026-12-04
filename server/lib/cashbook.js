@@ -76,12 +76,21 @@ export function computeCashPosition(data) {
     + sum(supplierPayments.filter((p) => p.payment_method === 'karta'), (p) => p.amount)
     - nettedKarta;
 
+  // Kassa tuzatishlari (boshlang'ich kassa va sanash bo'yicha tenglash) —
+  // ishorali summa: + kassaga qo'shadi, − kassadan ayiradi. Foyda yoki
+  // xarajatga kirmaydi, faqat kassadagi pul qoldig'ini haqiqatga tenglaydi.
+  const adjustments = Array.isArray(data.cash_adjustments) ? data.cash_adjustments : [];
+  const adjustNaqd = sum(adjustments.filter((a) => (a.method || 'naqd') === 'naqd'), (a) => a.amount);
+  const adjustKarta = sum(adjustments.filter((a) => a.method === 'karta'), (a) => a.amount);
+
   return {
     cashIn,
     cashOut,
-    cashOnHand: cashIn - cashOut,
+    adjustNaqd,
+    cashOnHand: cashIn - cashOut + adjustNaqd,
     cardIn,
     cardOut,
-    cardOnHand: cardIn - cardOut,
+    adjustKarta,
+    cardOnHand: cardIn - cardOut + adjustKarta,
   };
 }

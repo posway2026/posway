@@ -25,8 +25,10 @@ function emptyData() {
     // Joylar (do'kon/ombor) va ular orasidagi ko'chirish hujjatlari.
     locations: DEFAULT_LOCATIONS.map((l) => ({ ...l })),
     stock_transfers: [],
+    // Kassa tuzatishlari (boshlang'ich kassa, sanash bo'yicha tenglash).
+    cash_adjustments: [],
     meta: {},
-    seq: { users: 0, products: 0, customers: 0, sales: 0, sale_items: 0, debt_payments: 0, cash_movements: 0, supplier_debts: 0, supplier_debt_payments: 0, cash_closes: 0, stock_writeoffs: 0, stock_movements: 0, kirim_documents: 0, locations: 2, stock_transfers: 0 },
+    seq: { users: 0, products: 0, customers: 0, sales: 0, sale_items: 0, debt_payments: 0, cash_movements: 0, supplier_debts: 0, supplier_debt_payments: 0, cash_closes: 0, stock_writeoffs: 0, stock_movements: 0, kirim_documents: 0, locations: 2, stock_transfers: 0, cash_adjustments: 0 },
   };
 }
 
