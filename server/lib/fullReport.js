@@ -283,7 +283,8 @@ export function buildFullReport(data) {
     for (const [cat, amt] of Object.entries(cats)) lines.push({ label: cat, amount: -amt });
     lines.push({ label: "Ta'minotchilarga to'lovlar", amount: -sumBy(supplierPaysActive.filter(pick), (p) => p.amount) });
     // Kassa tuzatishlari (boshlang'ich kassa va sanash bo'yicha tenglash).
-    const adj = (data.cash_adjustments || []).filter(pick);
+    // Tuzatish yozuvlarida usul `method` maydonida saqlanadi (`payment_method` emas).
+    const adj = (data.cash_adjustments || []).filter((a) => (isK ? a.method === 'karta' : (a.method || 'naqd') !== 'karta'));
     lines.push({ label: "Boshlang'ich kassa", amount: sumBy(adj.filter((a) => a.kind === 'boshlangich'), (a) => a.amount) });
     lines.push({ label: "Kassa tuzatish (sanash bo'yicha)", amount: sumBy(adj.filter((a) => a.kind !== 'boshlangich'), (a) => a.amount) });
     return lines.filter((l) => Math.abs(l.amount) >= EPS);
