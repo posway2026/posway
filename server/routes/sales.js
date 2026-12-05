@@ -4,6 +4,7 @@ import { authRequired } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { saleLocationId, getStock, addStock, activeLocations, roundQty } from '../lib/locations.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
+import { notifyLater, notifySale } from '../lib/customerBot.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost } from '../lib/returns.js';
 
 const router = Router();
@@ -228,6 +229,9 @@ router.post('/', authRequired, (req, res) => {
     pending_amount,
     payment_type: resolvedPaymentType,
   });
+  // Mijoz Telegram botga ulangan bo'lsa — chek haqida xabar (to'lovi
+  // kutilayotgan dastavka uchun emas: unga to'lov belgilanganda boradi).
+  if (customer_id && !isPending) notifyLater(() => notifySale(saleId));
 });
 
 router.get('/', authRequired, (req, res) => {
@@ -438,6 +442,7 @@ router.post('/:id/settle', authRequired, (req, res) => {
 
   writeData(data);
   res.json({ success: true, sale });
+  if (sale.customer_id) notifyLater(() => notifySale(sale.id));
 });
 
 router.post('/:id/close-debt', authRequired, (req, res) => {

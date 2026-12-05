@@ -74,18 +74,51 @@ export default function Customers() {
   // (39) Xarid qatoridagi "Ko'rish" — qaysi mahsulot(lar) sotilgani va
   // aniq naqd/karta/qarz bo'linishini ko'rsatadi (faqat ko'rish, o'zgartirmaydi).
   const [viewSaleModal, setViewSaleModal] = useState(null);
+  // Mijozni tahrirlash (masalan, botga ulanishi uchun telefon raqam qo'shish).
+  const [editing, setEditing] = useState(null);
+  const [botOpen, setBotOpen] = useState(false);
 
   function load() {
     api.listCustomers().then(setCustomers);
   }
   useEffect(load, []);
 
+  function openCreate() {
+    setEditing(null);
+    setForm({ full_name: '', phone: '', note: '' });
+    setModalOpen(true);
+  }
+
+  function openEdit(c) {
+    setEditing(c);
+    setForm({ full_name: c.full_name || '', phone: c.phone || '', note: c.note || '' });
+    setModalOpen(true);
+  }
+
   async function handleSave(e) {
     e.preventDefault();
-    await api.createCustomer(form);
-    setModalOpen(false);
-    setForm({ full_name: '', phone: '', note: '' });
-    load();
+    try {
+      if (editing) await api.updateCustomer(editing.id, form);
+      else await api.createCustomer(form);
+      setModalOpen(false);
+      setEditing(null);
+      setForm({ full_name: '', phone: '', note: '' });
+      load();
+    } catch (err) {
+      alert(err.message || 'Saqlashda xatolik yuz berdi');
+    }
+  }
+
+  async function handleUnlinkTelegram() {
+    if (!editing) return;
+    if (!confirm(`"${editing.full_name}" ni Telegram botdan uzasizmi? Unga endi bot xabarlari bormaydi (o'zi /start bosib qayta ulanishi mumkin).`)) return;
+    try {
+      await api.unlinkCustomerTelegram(editing.id);
+      setEditing({ ...editing, telegram_linked: false, telegram_chat_id: null });
+      load();
+    } catch (err) {
+      alert(err.message || 'Xatolik yuz berdi');
+    }
   }
 
   async function openDetail(c) {
@@ -246,8 +279,13 @@ export default function Customers() {
     <div>
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Mijozlar / Qarz daftari</h2>
-        <button className="btn" onClick={() => setModalOpen(true)}>+ Yangi mijoz</button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn secondary" onClick={() => setBotOpen(true)}>🤖 Telegram bot</button>
+          <button className="btn" onClick={openCreate}>+ Yangi mijoz</button>
+        </div>
       </div>
+
+      <CustomerTotals customers={customers} />
 
       <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <input
@@ -266,12 +304,13 @@ export default function Customers() {
 
       <div className="card">
         <table>
-          <thead><tr><th>Ism</th><th>Telefon</th><th>Qarzi</th><th></th></tr></thead>
+          <thead><tr><th>Ism</th><th>Telefon</th><th>Qarzi</th><th>Jami xaridi</th><th></th></tr></thead>
           <tbody>
             {visibleCustomers().map((c) => (
               <tr key={c.id} style={c.is_deleted ? { opacity: 0.5 } : undefined}>
                 <td>
                   {c.full_name}
+                  {c.telegram_linked && <span className="badge blue" style={{ fontSize: 11, marginLeft: 6 }} title="Telegram botga ulangan">📱 Bot</span>}
                   {c.is_deleted && <span className="badge" style={{ fontSize: 10, marginLeft: 6 }}>O'chirilgan</span>}
                 </td>
                 <td>{c.phone}</td>
@@ -279,8 +318,10 @@ export default function Customers() {
                   <span className={`badge ${c.current_debt > 0 ? 'red' : 'green'}`}>{money(c.current_debt)}</span>
                   {c.overdue_debt && <span className="badge red" style={{ marginLeft: 4 }}>Muddati o'tgan!</span>}
                 </td>
+                <td style={{ whiteSpace: 'nowrap' }}>{money(c.total_purchases)}</td>
                 <td style={{ display: 'flex', gap: 6 }}>
                   <button className="btn secondary" onClick={() => openDetail(c)}>Tarix</button>
+                  {!c.is_deleted && <button className="btn secondary" onClick={() => openEdit(c)}>Tahrirlash</button>}
                   {c.is_deleted ? (
                     <button className="btn secondary" onClick={() => handleRestore(c)}>Tiklash</button>
                   ) : (
@@ -306,9 +347,9 @@ export default function Customers() {
                 </td>
               </tr>
             ))}
-            {customers.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--text-dim)' }}>Mijozlar yo'q</td></tr>}
+            {customers.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--text-dim)' }}>Mijozlar yo'q</td></tr>}
             {customers.length > 0 && visibleCustomers().length === 0 && (
-              <tr><td colSpan={4} style={{ color: 'var(--text-dim)' }}>Qidiruvga mos mijoz topilmadi</td></tr>
+              <tr><td colSpan={5} style={{ color: 'var(--text-dim)' }}>Qidiruvga mos mijoz topilmadi</td></tr>
             )}
           </tbody>
         </table>
@@ -317,10 +358,19 @@ export default function Customers() {
       {modalOpen && (
         <div className="modal-overlay" onClick={() => setModalOpen(false)}>
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleSave}>
-            <h3 style={{ marginTop: 0 }}>Yangi mijoz</h3>
+            <h3 style={{ marginTop: 0 }}>{editing ? 'Mijozni tahrirlash' : 'Yangi mijoz'}</h3>
             <div className="form-row"><label>Ism familiya *</label><input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></div>
             <div className="form-row"><label>Telefon</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+998 90 123 45 67" /></div>
             <div className="form-row"><label>Izoh</label><textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} rows={3} /></div>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
+              Telefon raqam yozilsa, mijoz Telegram botga o'z raqamini yuborganda shu yozuvga avtomatik ulanadi.
+            </div>
+            {editing && editing.telegram_linked && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                <span className="badge blue">📱 Telegram botga ulangan</span>
+                <button type="button" className="btn secondary" onClick={handleUnlinkTelegram}>Botdan uzish</button>
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setModalOpen(false)}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }}>Saqlash</button>
@@ -614,6 +664,197 @@ export default function Customers() {
           </div>
         </div>
       )}
+      {botOpen && <BotModal onClose={() => setBotOpen(false)} />}
+    </div>
+  );
+}
+
+// Sahifa tepasidagi jami ko'rsatkichlar. Raqamlar ro'yxatdagi har bir
+// mijozning o'z qarzi va xaridi yig'indisi — shuning uchun to'lov yoki
+// qaytarish bo'lganda ular ham avtomatik, aynan shu miqdorda o'zgaradi.
+function CustomerTotals({ customers }) {
+  const totalDebt = customers.reduce((s, c) => s + Number(c.current_debt || 0), 0);
+  const totalPurchases = customers.reduce((s, c) => s + Number(c.total_purchases || 0), 0);
+  const debtors = customers.filter((c) => Number(c.current_debt || 0) > 0).length;
+  const overdue = customers.filter((c) => c.overdue_debt).length;
+  const linked = customers.filter((c) => c.telegram_linked).length;
+  const active = customers.filter((c) => !c.is_deleted).length;
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 12 }}>
+      <div className="stat-card">
+        <div className="label">Jami qarz</div>
+        <div className="value" style={{ color: totalDebt > 0 ? 'var(--red)' : 'var(--green)' }}>{money(totalDebt)}</div>
+        <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 }}>
+          {debtors} ta qarzdor{overdue > 0 ? ` · ${overdue} tasining muddati o'tgan` : ''}
+        </div>
+      </div>
+      <div className="stat-card">
+        <div className="label">Jami xarid (butun davr)</div>
+        <div className="value">{money(totalPurchases)}</div>
+        <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 }}>Qaytarilganlar ayirilgan holda</div>
+      </div>
+      <div className="stat-card">
+        <div className="label">Mijozlar</div>
+        <div className="value">{active} ta</div>
+        <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 }}>📱 Botga ulangan: {linked} ta</div>
+      </div>
+    </div>
+  );
+}
+
+function fmtWhen(iso) {
+  return iso ? new Date(iso).toLocaleString('uz-UZ') : '';
+}
+
+// Telegram bot sozlamalari va hamma ulangan mijozlarga xabar yuborish.
+function BotModal({ onClose }) {
+  const [info, setInfo] = useState(null);
+  const [form, setForm] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [newsText, setNewsText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+
+  function loadInfo() {
+    api.getBotSettings()
+      .then((d) => {
+        setInfo(d);
+        setForm(d.settings);
+        setNewsText((t) => t || d.settings.news_text || '');
+      })
+      .catch((e) => setError(e.message || "Ma'lumotni olib bo'lmadi"));
+  }
+  useEffect(loadInfo, []);
+
+  async function handleSave(e) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await api.saveBotSettings(form);
+      loadInfo();
+      alert('Saqlandi ✅');
+    } catch (err) {
+      alert(err.message || 'Saqlashda xatolik yuz berdi');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleBroadcast() {
+    const count = info?.stats?.linked || 0;
+    if (!newsText.trim()) return;
+    if (count === 0) {
+      alert('Hali hech bir mijoz botga ulanmagan.');
+      return;
+    }
+    if (!confirm(`Bu xabar botga ulangan ${count} ta mijozning HAMMASIGA yuboriladi. Yuborasizmi?`)) return;
+    setSending(true);
+    try {
+      const r = await api.botBroadcast(newsText);
+      alert(`Yuborildi: ${r.sent} ta${r.failed ? `, yetib bormadi: ${r.failed} ta (botni bloklagan)` : ''}`);
+      loadInfo();
+    } catch (err) {
+      alert(err.message || 'Yuborishda xatolik yuz berdi');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal--wide" onClick={(e) => e.stopPropagation()} style={{ overflowY: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          <h3 style={{ margin: 0 }}>🤖 Telegram bot — mijozlar uchun</h3>
+          <button type="button" className="btn secondary" onClick={onClose}>✕ Yopish</button>
+        </div>
+
+        {error && <div className="badge red" style={{ marginTop: 12 }}>{error}</div>}
+        {!info && !error && <div style={{ marginTop: 12 }}>Yuklanmoqda...</div>}
+
+        {info && form && (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, margin: '14px 0' }}>
+              <div className="stat-card">
+                <div className="label">Bot holati</div>
+                <div className="value" style={{ fontSize: 22, color: info.configured ? 'var(--green)' : 'var(--red)' }}>{info.configured ? 'Ishlayapti' : "O'chiq"}</div>
+              </div>
+              <div className="stat-card">
+                <div className="label">Ulangan mijozlar</div>
+                <div className="value" style={{ fontSize: 22 }}>{info.stats.linked} ta</div>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Shundan bot orqali yangi qo'shilgan: {info.stats.fromBot}</div>
+              </div>
+              <div className="stat-card">
+                <div className="label">Botni bloklaganlar</div>
+                <div className="value" style={{ fontSize: 22 }}>{info.stats.blocked} ta</div>
+              </div>
+              <div className="stat-card">
+                <div className="label">Oxirgi ertalabki xabar</div>
+                <div style={{ fontSize: 15, fontWeight: 700 }}>
+                  {info.lastDaily ? fmtWhen(info.lastDaily.at) : "Hali yuborilmagan"}
+                </div>
+                {info.lastDaily?.result && (
+                  <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+                    Salom: {info.lastDaily.result.greetings}, eslatma: {info.lastDaily.result.reminders}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="card" style={{ marginBottom: 14 }}>
+              <h4 style={{ marginTop: 0 }}>📢 Hamma ulangan mijozlarga xabar</h4>
+              <textarea rows={3} value={newsText} onChange={(e) => setNewsText(e.target.value)} style={{ width: '100%' }} />
+              <div style={{ fontSize: 13, color: 'var(--text-dim)', margin: '6px 0 10px' }}>
+                {'{kanal}'}, {'{dokon}'}, {'{telefon}'}, {'{telegram}'} — o'z qiymati bilan almashtiriladi.
+                {info.lastBroadcast && ` Oxirgi marta: ${fmtWhen(info.lastBroadcast.at)} (${info.lastBroadcast.result?.sent || 0} ta).`}
+              </div>
+              <button type="button" className="btn" disabled={sending || !newsText.trim()} onClick={handleBroadcast}>
+                {sending ? 'Yuborilmoqda...' : `Yuborish (${info.stats.linked} ta mijozga)`}
+              </button>
+            </div>
+
+            <form className="card" onSubmit={handleSave}>
+              <h4 style={{ marginTop: 0 }}>⚙️ Sozlamalar</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', columnGap: 16 }}>
+                <div className="form-row"><label>Do'kon nomi (xabarlarda)</label><input value={form.shop_name} onChange={set('shop_name')} /></div>
+                <div className="form-row"><label>Telegram kanal havolasi</label><input value={form.channel_url} onChange={set('channel_url')} placeholder="https://t.me/..." /></div>
+                <div className="form-row"><label>Aloqa telefoni</label><input value={form.contact_phone} onChange={set('contact_phone')} /></div>
+                <div className="form-row"><label>Aloqa Telegram</label><input value={form.contact_telegram} onChange={set('contact_telegram')} placeholder="https://t.me/..." /></div>
+              </div>
+
+              <div style={{ display: 'grid', gap: 8, margin: '6px 0 14px' }}>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700 }}>
+                  <input type="checkbox" checked={form.greeting_enabled} onChange={set('greeting_enabled')} style={{ width: 20, height: 20 }} />
+                  Har kuni ertalab "Xayrli tong" xabari
+                </label>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700 }}>
+                  <input type="checkbox" checked={form.reminders_enabled} onChange={set('reminders_enabled')} style={{ width: 20, height: 20 }} />
+                  Qarz muddati eslatmasi (muddatidan 1 kun oldin; o'tgan bo'lsa har 3 kunda)
+                </label>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700 }}>
+                  <input type="checkbox" checked={form.notify_sales} onChange={set('notify_sales')} style={{ width: 20, height: 20 }} />
+                  Har bir xariddan keyin mijozga chek xabari
+                </label>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700 }}>
+                  <input type="checkbox" checked={form.notify_payments} onChange={set('notify_payments')} style={{ width: 20, height: 20 }} />
+                  Qarz to'langanda mijozga xabar
+                </label>
+              </div>
+
+              <div className="form-row">
+                <label>"Xayrli tong" matni ({'{ism}'} — mijoz ismi)</label>
+                <textarea rows={6} value={form.greeting_text} onChange={set('greeting_text')} />
+              </div>
+              <div className="form-row">
+                <label>Yangilik xabarining standart matni (botdagi /yangilik ham shuni yuboradi)</label>
+                <textarea rows={2} value={form.news_text} onChange={set('news_text')} />
+              </div>
+              <button className="btn" disabled={saving}>{saving ? 'Saqlanmoqda...' : 'Saqlash'}</button>
+            </form>
+          </>
+        )}
+      </div>
     </div>
   );
 }

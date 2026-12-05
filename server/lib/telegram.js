@@ -135,7 +135,10 @@ export async function setupBot() {
     await callApi('setMyCommands', {
       commands: [
         { command: 'start', description: 'Boshlash' },
-        { command: 'id', description: 'Mening Telegram ID raqamim' },
+        { command: 'qarz', description: 'Qarzim' },
+        { command: 'xaridlar', description: 'Xaridlarim' },
+        { command: 'aloqa', description: "Do'kon bilan aloqa" },
+        { command: 'stop', description: 'Botdan uzilish' },
       ],
     });
 
@@ -146,6 +149,7 @@ export async function setupBot() {
           commands: [
             { command: 'holat', description: "Do'konning hozirgi holati" },
             { command: 'hisobot', description: "To'liq umumiy hisobot (PDF)" },
+            { command: 'yangilik', description: 'Hamma mijozlarga yangilik xabari' },
             { command: 'id', description: 'Mening Telegram ID raqamim' },
           ],
           scope: { type: 'chat', chat_id: Number(ownerId) },

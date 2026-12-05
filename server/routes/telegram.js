@@ -1,9 +1,10 @@
 // ---------------------------------------------------------------------
 // Telegram bot — kelgan xabarlarni qabul qilish (webhook) va buyruqlar.
 //
-// 1-bosqich (hozir): /start, /id, /help va egasi uchun /holat.
-// Keyingi bosqichlar: mijozni telefon raqami orqali ulash, qarz/xarid
-// tarixi, avtomatik eslatmalar, davriy PDF hisobot.
+// 1-bosqich: /start, /id, /help va egasi uchun /holat, /hisobot.
+// 2-bosqich (mijozlar): telefon raqam orqali ulanish, 🧾 Qarzim,
+// 🛒 Xaridlarim, 📞 Aloqa, /stop; egasi uchun /yangilik; har kungi
+// "Xayrli tong" + qarz eslatmasi (/daily, tashqi cron orqali).
 //
 // Xavfsizlik:
 //  - Webhook faqat Telegram'ning maxfiy sarlavhasi (secret_token) bilan
@@ -18,6 +19,13 @@ import { readData, writeData } from '../db/store.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { getWebhookSecret, isConfigured, isOwner, getOwnerIds, sendMessage, sendDocument } from '../lib/telegram.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
+import { authRequired, roleRequired } from '../middleware/auth.js';
+import {
+  getBotSettings, saveBotSettings, fillTemplate, linkByPhone, unlinkChat, customersForChat,
+  customerMenu, askPhoneKeyboard, buildDebtText, buildPurchasesText, buildContactText,
+  customerDebtTotal, broadcast, runDaily, linkedCustomers, tashkentToday, money as moneyText,
+  MENU_DEBT, MENU_PURCHASES, MENU_CONTACT,
+} from '../lib/customerBot.js';
 
 const router = Router();
 
@@ -81,11 +89,49 @@ async function handleMessage(message) {
   const match = text.match(/^\/([A-Za-z_]+)(?:@\w+)?/);
   const command = match ? match[1].toLowerCase() : null;
 
+  // ---- Mijoz o'z raqamini yubordi (kontakt) ----
+  if (message.contact && !owner) {
+    const contact = message.contact;
+    // Faqat O'Z raqami: boshqaning kontaktini yuborib, uning qarzini
+    // ko'rib bo'lmasin.
+    if (!contact.user_id || String(contact.user_id) !== String(userId)) {
+      await sendMessage(chatId, "Iltimos, pastdagi «📱 Raqamni yuborish» tugmasi orqali O'Z raqamingizni yuboring.", askPhoneKeyboard());
+      return;
+    }
+    const data = readData();
+    const result = linkByPhone(data, {
+      chatId,
+      userId,
+      phone: contact.phone_number,
+      firstName: contact.first_name || message.from?.first_name,
+      lastName: contact.last_name || message.from?.last_name,
+      username: message.from?.username,
+    });
+    if (result.customers.length === 0) {
+      await sendMessage(chatId, result.error || "Raqamni o'qib bo'lmadi, qayta urinib ko'ring.", askPhoneKeyboard());
+      return;
+    }
+    writeData(data);
+    const settings = getBotSettings(data);
+    const debt = customerDebtTotal(data, result.customers.map((c) => c.id));
+    const name = result.customers[0].full_name;
+    const lines = [
+      `✅ Rahmat, ${name}! Siz ${settings.shop_name} do'koni botiga ulandingiz.`,
+      '',
+      debt > 0 ? `Hozirgi qarzingiz: ${moneyText(debt)}` : "Hozir sizda qarz yo'q.",
+      '',
+      "Pastdagi tugmalar orqali qarzingiz, xaridlaringiz va aloqa ma'lumotlarini ko'rishingiz mumkin. Har bir xarid va to'lovingiz haqida shu yerga xabar keladi.",
+    ];
+    if (settings.channel_url) lines.push('', `📢 Yangiliklar kanalimiz: ${settings.channel_url}`);
+    await sendMessage(chatId, lines.join('\n'), customerMenu());
+    return;
+  }
+
   if (command === 'start' || command === 'id') {
     if (owner) {
       await sendMessage(
         chatId,
-        `Salom! Siz do'kon egasi sifatida tanildingiz ✅\n\nTelegram ID: ${userId}\n\nBuyruqlar:\n/holat — do'konning hozirgi holati\n/hisobot — to'liq umumiy hisobot (PDF)`
+        `Salom! Siz do'kon egasi sifatida tanildingiz ✅\n\nTelegram ID: ${userId}\n\nBuyruqlar:\n/holat — do'konning hozirgi holati\n/hisobot — to'liq umumiy hisobot (PDF)\n/yangilik — hamma mijozlarga "yangiliklar keldi" xabari\n/yangilik <matn> — o'zingiz yozgan xabar`
       );
       return;
     }
@@ -97,7 +143,77 @@ async function handleMessage(message) {
       );
       return;
     }
-    await sendMessage(chatId, `Salom! Bu Posway do'koni boti.\nSizning Telegram ID raqamingiz: ${userId}\n\nMijozlar uchun imkoniyatlar tez orada qo'shiladi.`);
+    if (command === 'id') {
+      await sendMessage(chatId, `Sizning Telegram ID raqamingiz: ${userId}`);
+      return;
+    }
+    const data = readData();
+    const settings = getBotSettings(data);
+    const linked = customersForChat(data, chatId);
+    if (linked.length > 0) {
+      // Avval botni bloklab, keyin qaytgan bo'lsa — yana ochamiz.
+      let changed = false;
+      for (const c of linked) {
+        if (c.telegram_blocked) { c.telegram_blocked = false; changed = true; }
+      }
+      if (changed) writeData(data);
+      await sendMessage(chatId, `Assalomu alaykum, ${linked[0].full_name}! ${settings.shop_name} botiga xush kelibsiz.\nPastdagi tugmalardan foydalaning.`, customerMenu());
+      return;
+    }
+    await sendMessage(
+      chatId,
+      `Assalomu alaykum! Bu ${settings.shop_name} do'konining rasmiy boti.\n\nQarzingiz va xaridlaringizni ko'rish, xarid/to'lov haqida xabar olish uchun pastdagi «📱 Raqamni yuborish» tugmasini bosing.`,
+      askPhoneKeyboard()
+    );
+    return;
+  }
+
+  // ---- Mijoz menyusi ----
+  if (!owner && (command === 'qarz' || command === 'xaridlar' || command === 'aloqa' || text === MENU_DEBT || text === MENU_PURCHASES || text === MENU_CONTACT)) {
+    const data = readData();
+    if (command === 'aloqa' || text === MENU_CONTACT) {
+      await sendMessage(chatId, buildContactText(data), customersForChat(data, chatId).length > 0 ? customerMenu() : askPhoneKeyboard());
+      return;
+    }
+    const linked = customersForChat(data, chatId);
+    if (linked.length === 0) {
+      await sendMessage(chatId, "Avval raqamingizni yuboring — shunda ma'lumotlaringizni ko'rsata olaman.", askPhoneKeyboard());
+      return;
+    }
+    const reply = command === 'qarz' || text === MENU_DEBT ? buildDebtText(data, linked) : buildPurchasesText(data, linked);
+    await sendMessage(chatId, reply, customerMenu());
+    return;
+  }
+
+  if (command === 'stop' && !owner) {
+    const data = readData();
+    const n = unlinkChat(data, chatId);
+    if (n > 0) writeData(data);
+    await sendMessage(
+      chatId,
+      n > 0 ? "Siz botdan uzildingiz — endi xabar kelmaydi. Qayta ulanish uchun /start bosing." : 'Siz hali ulanmagansiz. Ulanish uchun /start bosing.',
+      { reply_markup: { remove_keyboard: true } }
+    );
+    return;
+  }
+
+  if (command === 'yangilik') {
+    if (!owner) {
+      await sendMessage(chatId, "Bu buyruq faqat do'kon egasi uchun.");
+      return;
+    }
+    const data = readData();
+    const settings = getBotSettings(data);
+    const custom = text.replace(/^\/yangilik(?:@\w+)?/i, '').trim();
+    const body = custom ? fillTemplate(custom, settings, null) : fillTemplate(settings.news_text, settings, null);
+    const count = linkedCustomers(data).length;
+    if (count === 0) {
+      await sendMessage(chatId, "Hali hech bir mijoz botga ulanmagan.");
+      return;
+    }
+    await sendMessage(chatId, `⏳ ${count} ta mijozga yuborilmoqda...`);
+    const r = await broadcast(body);
+    await sendMessage(chatId, `✅ Yuborildi: ${r.sent} ta${r.failed ? `, yetib bormadi: ${r.failed} ta (botni bloklagan)` : ''}.`);
     return;
   }
 
@@ -130,14 +246,26 @@ async function handleMessage(message) {
   if (command === 'help') {
     await sendMessage(
       chatId,
-      owner ? "Buyruqlar:\n/holat — do'konning hozirgi holati\n/hisobot — to'liq umumiy hisobot (PDF)\n/id — Telegram ID raqamim" : "Buyruqlar:\n/start — boshlash\n/id — Telegram ID raqamim"
+      owner
+        ? "Buyruqlar:\n/holat — do'konning hozirgi holati\n/hisobot — to'liq umumiy hisobot (PDF)\n/yangilik — hamma mijozlarga yangilik xabari\n/id — Telegram ID raqamim"
+        : "Buyruqlar:\n/start — boshlash\n/qarz — qarzim\n/xaridlar — xaridlarim\n/aloqa — do'kon bilan aloqa\n/stop — botdan uzilish",
+      owner ? {} : customersForChat(readData(), chatId).length > 0 ? customerMenu() : askPhoneKeyboard()
     );
     return;
   }
 
   // Noma'lum buyruq yoki oddiy matn
   if (command || text) {
-    await sendMessage(chatId, owner ? "Tushunmadim. Buyruqlar ro'yxati: /help" : 'Buyruqlar ro\'yxati: /help');
+    if (owner) {
+      await sendMessage(chatId, "Tushunmadim. Buyruqlar ro'yxati: /help");
+      return;
+    }
+    const linkedNow = customersForChat(readData(), chatId).length > 0;
+    await sendMessage(
+      chatId,
+      linkedNow ? "Pastdagi tugmalardan foydalaning. Savol yoki taklif bo'lsa — «📞 Aloqa»." : "Boshlash uchun pastdagi «📱 Raqamni yuborish» tugmasini bosing.",
+      linkedNow ? customerMenu() : askPhoneKeyboard()
+    );
   }
 }
 
@@ -236,6 +364,76 @@ router.get('/auto-report', (req, res) => {
     .then((n) => console.log(`✅ Avto-hisobot yuborildi (${n} ta egaga)`))
     .catch((err) => console.log(`❌ Avto-hisobot xatosi: ${err.message}`))
     .finally(() => { autoReportRunning = false; });
+});
+
+// ---------- Har kungi ertalabki xabarlar (tashqi cron orqali) ----------
+//   GET /api/telegram/daily?key=<REPORT_CRON_KEY>
+// Kuniga bir martadan ko'p ishlamaydi — cron'ni 09:00 va 09:10 ga qo'yish
+// xavfsiz (birinchisi uxlab yotgan serverni uyg'otadi).
+let dailyRunning = false;
+
+router.get('/daily', (req, res) => {
+  if (!isConfigured()) return res.status(503).json({ error: 'Telegram bot sozlanmagan' });
+  if (!process.env.REPORT_CRON_KEY) return res.status(503).json({ error: 'REPORT_CRON_KEY sozlanmagan' });
+  if (!cronKeyMatches(req.query.key)) return res.status(401).json({ error: "Ruxsat yo'q" });
+
+  const today = tashkentToday();
+  const last = readData().meta?.lastDailyDay || null;
+  if (last === today && req.query.force !== '1') {
+    return res.json({ ok: true, sent: false, reason: `Bugun (${today}) allaqachon yuborilgan` });
+  }
+  if (dailyRunning) return res.json({ ok: true, sent: false, reason: 'Hozir yuborilmoqda' });
+
+  dailyRunning = true;
+  res.json({ ok: true, sent: 'started' });
+  runDaily()
+    .then((r) => console.log(`✅ Ertalabki xabarlar: salom ${r.greetings}, eslatma ${r.reminders}, xato ${r.failed}`))
+    .catch((err) => console.log(`❌ Ertalabki xabarlar xatosi: ${err.message}`))
+    .finally(() => { dailyRunning = false; });
+});
+
+// ---------- Ilova ichidan: bot sozlamalari va hammaga xabar ----------
+router.get('/settings', authRequired, (req, res) => {
+  const data = readData();
+  const customers = (data.customers || []).filter((c) => !c.is_deleted);
+  res.json({
+    configured: isConfigured(),
+    settings: getBotSettings(data),
+    stats: {
+      linked: customers.filter((c) => c.telegram_chat_id != null && !c.telegram_blocked).length,
+      blocked: customers.filter((c) => c.telegram_chat_id != null && c.telegram_blocked).length,
+      fromBot: customers.filter((c) => c.source === 'telegram').length,
+    },
+    lastDaily: data.meta?.lastDailyAt ? { at: data.meta.lastDailyAt, result: data.meta.lastDailyResult || null } : null,
+    lastBroadcast: data.meta?.lastBroadcastAt ? { at: data.meta.lastBroadcastAt, result: data.meta.lastBroadcastResult || null } : null,
+  });
+});
+
+router.put('/settings', authRequired, roleRequired('admin'), (req, res) => {
+  const data = readData();
+  const settings = saveBotSettings(data, req.body || {});
+  writeData(data);
+  res.json({ success: true, settings });
+});
+
+let broadcastRunning = false;
+router.post('/broadcast', authRequired, roleRequired('admin'), async (req, res) => {
+  if (!isConfigured()) return res.status(503).json({ error: 'Telegram bot sozlanmagan' });
+  const raw = String(req.body?.text || '').trim();
+  if (!raw) return res.status(400).json({ error: 'Xabar matni bo\'sh' });
+  if (raw.length > 3500) return res.status(400).json({ error: 'Xabar juda uzun (3500 belgidan oshmasin)' });
+  if (broadcastRunning) return res.status(409).json({ error: 'Oldingi xabar hali yuborilmoqda' });
+  const data = readData();
+  const text = fillTemplate(raw, getBotSettings(data), null);
+  broadcastRunning = true;
+  try {
+    const r = await broadcast(text);
+    res.json({ success: true, ...r });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  } finally {
+    broadcastRunning = false;
+  }
 });
 
 export default router;

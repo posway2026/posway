@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
+import { notifyLater, notifyPayment, unlinkCustomer } from '../lib/customerBot.js';
 
 const router = Router();
 
@@ -35,8 +36,25 @@ function debtDueSummary(data, customerId) {
   return { nearest_due_date: sorted[0].due_date, overdue_debt: sorted.some((s) => s.due_date < todayISO) };
 }
 
+// Mijozning umumiy xaridi (butun davr): haqiqiy sotuvlarning yakuniy
+// summasi. Qaytarishlar sotuvning total_amount'ini allaqachon kamaytiradi,
+// shuning uchun bu raqam qaytarilgan mol bilan birga to'g'ri kamayadi.
+// Qo'lda kiritilgan eski qarz (mahsulotsiz) va to'lovi hali belgilanmagan
+// dastavka bu yerga kirmaydi.
+function totalPurchasesFor(data, customerId) {
+  return data.sales
+    .filter((s) => s.customer_id == customerId && !s.is_manual_debt && s.payment_status !== 'pending')
+    .reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
+}
+
 function withDebt(data, c) {
-  return { ...c, current_debt: currentDebtFor(data, c.id), ...debtDueSummary(data, c.id) };
+  return {
+    ...c,
+    current_debt: currentDebtFor(data, c.id),
+    total_purchases: totalPurchasesFor(data, c.id),
+    telegram_linked: c.telegram_chat_id != null && !c.telegram_blocked,
+    ...debtDueSummary(data, c.id),
+  };
 }
 
 router.get('/', authRequired, (req, res) => {
@@ -83,7 +101,13 @@ router.put('/:id', authRequired, (req, res) => {
   const idx = data.customers.findIndex((c) => c.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
   const { full_name, phone, note } = req.body;
-  data.customers[idx] = { ...data.customers[idx], full_name, phone, note };
+  if (!full_name || !String(full_name).trim()) return res.status(400).json({ error: 'Ism majburiy' });
+  data.customers[idx] = {
+    ...data.customers[idx],
+    full_name: String(full_name).trim(),
+    phone: phone || '',
+    note: note || '',
+  };
   writeData(data);
   res.json({ success: true });
 });
@@ -119,6 +143,18 @@ router.post('/:id/pay', authRequired, (req, res) => {
     remaining -= applied;
   }
 
+  writeData(data);
+  res.json({ success: true });
+  // Mijoz Telegram botga ulangan bo'lsa — to'lov haqida xabar.
+  notifyLater(() => notifyPayment(id));
+});
+
+// Mijozni Telegram botdan uzish (masalan, raqam boshqa odamga o'tgan bo'lsa).
+router.post('/:id/telegram-unlink', authRequired, roleRequired('admin'), (req, res) => {
+  const data = readData();
+  const customer = data.customers.find((c) => c.id == req.params.id);
+  if (!customer) return res.status(404).json({ error: 'Mijoz topilmadi' });
+  unlinkCustomer(customer);
   writeData(data);
   res.json({ success: true });
 });

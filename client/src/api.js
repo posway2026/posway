@@ -80,6 +80,12 @@ export const api = {
   listCustomers: () => request('/customers'),
   getCustomer: (id) => request(`/customers/${id}`),
   createCustomer: (payload) => request('/customers', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCustomer: (id, payload) => request(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  unlinkCustomerTelegram: (id) => request(`/customers/${id}/telegram-unlink`, { method: 'POST' }),
+  // Telegram bot (mijozlar): sozlamalar va hamma ulangan mijozlarga xabar.
+  getBotSettings: () => request('/telegram/settings'),
+  saveBotSettings: (payload) => request('/telegram/settings', { method: 'PUT', body: JSON.stringify(payload) }),
+  botBroadcast: (text) => request('/telegram/broadcast', { method: 'POST', body: JSON.stringify({ text }) }),
   deleteCustomer: (id) => request(`/customers/${id}`, { method: 'DELETE' }),
   restoreCustomer: (id) => request(`/customers/${id}/restore`, { method: 'POST' }),
   payDebt: (id, payload) => request(`/customers/${id}/pay`, { method: 'POST', body: JSON.stringify(payload) }),
