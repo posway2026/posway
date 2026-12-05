@@ -420,3 +420,95 @@ td { font-weight: 700; }
   .modal.modal--wide { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
   .modal.form-grid2 { grid-template-columns: 1fr; }
 }
+
+/* ------------------------------------------------------------------
+   (2026-12-05) Jadvallar ekranga sig'ishi — butun ilova bo'yicha.
+   Muammo: amal tugmalari turgan katakchalar `display:flex` qilib
+   yozilgan edi, bunday katak jadval ustuni bo'lmay qoladi va tugmalar
+   o'ngga chiqib, ekran chetida kesilib qolardi. Endi:
+   1) bunday katak yana oddiy jadval katagi, ichidagi tugmalar sig'masa
+      keyingi qatorga o'tadi (hech biri kesilmaydi);
+   2) jadval baribir keng bo'lsa (masalan telefonda), u o'z kartasi
+      ichida yonga suriladi — sahifaning o'zi kesilmaydi.
+   ------------------------------------------------------------------ */
+.main-content { min-width: 0; }
+
+td[style*="display: flex"] {
+  display: table-cell !important;
+  white-space: normal;
+}
+td[style*="display: flex"] > * { margin: 3px 6px 3px 0; vertical-align: middle; }
+td[style*="display: flex"] > .btn { padding-left: 14px; padding-right: 14px; }
+
+.card:has(table), .modal:has(table) { overflow-x: auto; }
+.card > table, .modal table { min-width: 100%; }
+
+/* Sahifa sarlavhasi yonidagi tugmalar sig'masa pastga tushadi */
+.topbar { flex-wrap: wrap; gap: 12px; }
+.topbar > div { flex-wrap: wrap; }
+
+/* Mahsulotlar jadvali: amal tugmalari doim ko'rinadi */
+.actions-cell { min-width: 300px; }
+th { white-space: nowrap; }
+.stack-table td.stack-title { min-width: 180px; }
+.actions-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+.actions-wrap .btn { padding-left: 14px; padding-right: 14px; }
+
+/* Tor joyda (telefon, planshet yoki menyu ochiq turgan kichik ekran)
+   Mahsulotlar jadvali — har bir mahsulot alohida karta ko'rinishida,
+   ustun nomi har bir qiymat yonida yoziladi. Ekran o'lchamiga emas,
+   jadvalga tegan haqiqiy kenglikka qaraladi (container query). */
+@media (max-width: 768px) {
+  .topbar > h2 { width: 100%; }
+  /* Formalardagi 2-3 ustunli maydonlar telefonda bitta ustunga tushadi */
+  form [style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
+}
+[style*="grid-template-columns"] > * { min-width: 0; }
+.card:has(> .stack-table) { container-type: inline-size; }
+@container (min-width: 761px) and (max-width: 1150px) {
+  .stack-table th, .stack-table td { padding-left: 7px; padding-right: 7px; }
+  .stack-table td.stack-title { min-width: 160px; }
+  .stack-table .actions-cell { min-width: 290px; }
+  .stack-table .actions-wrap .btn { padding-left: 11px; padding-right: 11px; }
+}
+@container (max-width: 760px) {
+  .stack-table thead { display: none; }
+  .stack-table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: 100%; }
+  .stack-table tr {
+    border: 1px solid var(--border); border-radius: 12px; padding: 6px 4px;
+    margin-bottom: 12px; background: var(--panel);
+  }
+  .stack-table td {
+    border-bottom: none; padding: 7px 10px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    text-align: right;
+  }
+  .stack-table td::before {
+    content: attr(data-label); color: var(--text-dim); font-size: 15px; font-weight: 700;
+    text-align: left; flex-shrink: 0;
+  }
+  .stack-table td.stack-title { display: block; text-align: left; font-size: 18px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .stack-table td.stack-title::before { content: none; }
+  .stack-table td.actions-cell { display: block; min-width: 0; padding-top: 10px; }
+  .stack-table td.actions-cell::before { content: none; }
+  .stack-table td.actions-cell .btn { flex: 1 1 auto; }
+  .stack-table td[colspan] { display: block; text-align: left; }
+  .stack-table td[colspan]::before { content: none; }
+}
+
+/* ------------------------------------------------------------------
+   (2026-12-05) Mayda yozuvlar kattalashtirildi — 7 yoshdan 70 yoshgacha
+   hamma oson o'qishi uchun. Sahifalarda 10-13px qilib yozilgan
+   yordamchi matnlar (mashina modeli, izohlar, joy qoldig'i va h.k.)
+   endi kamida 14-15px va qalin. Chek va etiketka chop etilishiga bu
+   ta'sir qilmaydi (ular alohida hujjatda chiqariladi).
+   ------------------------------------------------------------------ */
+[style*="font-size: 10px"], [style*="font-size: 11px"], [style*="font-size: 12px"] {
+  font-size: 14px !important;
+  font-weight: 600;
+}
+[style*="font-size: 13px"] { font-size: 15px !important; }
+.badge[style*="font-size"] { font-size: 13px !important; }
+
+/* Sensorli ekran: barcha tugmalar barmoq bilan bosishga yetarli kattalikda */
+.btn { min-width: 48px; }

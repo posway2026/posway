@@ -36,6 +36,29 @@ export default function Layout() {
   const sidebarRef = useRef(null);
   const toggleRef = useRef(null);
   const touchStartX = useRef(null);
+  // (2026-12-05) To'liq ekran rejimi — sarlavha qatori va Windows
+  // vazifalar paneli (taskbar) ham yashiriladi. Brauzer buni faqat
+  // foydalanuvchi tugmani bosganda ruxsat beradi. Esc yoki F11 bilan
+  // ham chiqish mumkin — holat shu hodisa orqali kuzatiladi.
+  const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const canFullscreen = typeof document !== 'undefined' && !!document.documentElement.requestFullscreen;
+  function toggleFullscreen() {
+    setOpen(false);
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      } else {
+        document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      }
+    } catch {
+      // brauzer qo'llamasa — jim o'tamiz
+    }
+  }
 
   useEffect(() => {
     try {
@@ -89,9 +112,12 @@ export default function Layout() {
         onTouchEnd={handleTouchEnd}
       >
         <div className="sidebar-brand" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-          <div>
-            Posway
-            <span>{user?.full_name}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <img src="/icon-192.png" alt="" width="36" height="36" style={{ flexShrink: 0 }} />
+            <div>
+              Posway
+              <span>{user?.full_name}</span>
+            </div>
           </div>
           <button
             type="button"
@@ -116,7 +142,12 @@ export default function Layout() {
             </NavLink>
           );
         })}
-        <button className="nav-link" style={{ width: '100%', border: 'none', marginTop: 20, background: 'transparent' }} onClick={handleLogout}>
+        {canFullscreen && (
+          <button className="nav-link" style={{ width: '100%', border: 'none', marginTop: 20, background: 'transparent' }} onClick={toggleFullscreen}>
+            {isFullscreen ? "↙️ Oynaga qaytish" : "⛶ To'liq ekran"}
+          </button>
+        )}
+        <button className="nav-link" style={{ width: '100%', border: 'none', marginTop: canFullscreen ? 0 : 20, background: 'transparent' }} onClick={handleLogout}>
           🚪 Chiqish
         </button>
       </div>

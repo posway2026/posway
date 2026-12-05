@@ -803,7 +803,7 @@ export default function Products() {
       </div>
 
       <div className="card">
-        <table>
+        <table className="stack-table">
           <thead>
             <tr>
               <th>Nomi</th><th>Brend</th><th>Turi</th><th>Tan narx</th><th>Narx</th><th>Qoldiq</th>{canEdit && <th></th>}
@@ -812,24 +812,24 @@ export default function Products() {
           <tbody>
             {visibleProducts.map((p) => (
               <tr key={p.id} style={p.is_deleted ? { opacity: 0.5 } : undefined}>
-                <td>
+                <td className="stack-title">
                   {p.name}
                   {p.is_deleted && <span className="badge" style={{ fontSize: 10, marginLeft: 6 }}>O'chirilgan</span>}
                   <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{p.car_models}</div>
                   {p.barcode && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>🏷️ {p.barcode}</div>}
                 </td>
-                <td>{p.brand}</td>
-                <td>
+                <td data-label="Brend">{p.brand}</td>
+                <td data-label="Turi">
                   <span className={`badge ${partTypeMeta(p.part_type).color}`}>
                     {partTypeMeta(p.part_type).label}
                   </span>
                 </td>
-                <td>
+                <td data-label="Tan narx">
                   {showCostPrices ? money(p.costPrice ?? p.purchase_price ?? 0) : '••••••'}
                   {showCostPrices && p.cost_currency === 'USD' && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>${p.cost_usd}</div>}
                   {p.price_review && <div className="badge red" style={{ fontSize: 10, marginTop: 4 }}>narxni ko'ring</div>}
                 </td>
-                <td>
+                <td data-label="Narx">
                   {p.dual_mode ? (
                     <>
                       {money(p.whole_price)} / {p.whole_label || 'butun'}
@@ -837,14 +837,14 @@ export default function Products() {
                     </>
                   ) : money(p.sale_price)}
                 </td>
-                <td>
+                <td data-label="Qoldiq">
                   <span className={`badge ${p.quantity <= p.min_quantity ? 'red' : 'green'}`}>{Math.round(qtyOf(p) * 1000) / 1000} {p.unit || 'dona'}</span>
                   {locationFilter
                     ? <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>jami: {p.quantity}</div>
                     : <StockBreakdown product={p} locations={locations} />}
                 </td>
                 {canEdit && (
-                  <td style={{ display: 'flex', gap: 6 }}>
+                  <td className="actions-cell"><div className="actions-wrap">
                     {p.is_deleted ? (
                       user.role === 'admin' && <button className="btn secondary" onClick={() => api.restoreProduct(p.id).then(() => load(search))}>Tiklash</button>
                     ) : (
@@ -859,7 +859,7 @@ export default function Products() {
                         {user.role === 'admin' && <button className="btn danger" onClick={() => handleDelete(p)}>O'chirish</button>}
                       </>
                     )}
-                  </td>
+                  </div></td>
                 )}
               </tr>
             ))}
