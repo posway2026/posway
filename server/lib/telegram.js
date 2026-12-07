@@ -179,6 +179,20 @@ export async function setupBot() {
       ],
     });
 
+    // Guruhlarda mijoz buyruqlari (/qarz, /xaridlar...) ishlamaydi — u
+    // yerda faqat zakas guruhini ulash/uzish buyruqlari ko'rinsin.
+    try {
+      await callApi('setMyCommands', {
+        commands: [
+          { command: 'guruh', description: 'Shu guruhni zakas guruhi qilish (faqat ega)' },
+          { command: 'guruh_uzish', description: 'Zakas guruhini uzish (faqat ega)' },
+        ],
+        scope: { type: 'all_group_chats' },
+      });
+    } catch (err) {
+      console.log(`⚠️  Telegram: guruh menyusini o'rnatib bo'lmadi: ${err.message}`);
+    }
+
     // Egasiga qo'shimcha buyruqlar (faqat uning chatida ko'rinadi).
     for (const ownerId of getOwnerIds()) {
       try {
