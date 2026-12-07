@@ -663,3 +663,49 @@ th { white-space: nowrap; }
   .sidebar { width: 280px; }
   .dash-hero h2 { font-size: 24px; }
 }
+
+/* =====================================================================
+   (2026-12-07) Kartalarda chap tomonda ko'k chiziq va yengil 3D effekt —
+   karta fondan ozgina "ko'tarilib" turadi. Sichqoncha ustiga borganda
+   yanada biroz ko'tariladi.
+   ===================================================================== */
+.card,
+.stat-card {
+  position: relative;
+  border-left: 5px solid var(--side-active-1);
+  box-shadow:
+    -4px 4px 0 rgba(29, 107, 255, 0.10),
+    0 10px 24px rgba(15, 35, 80, 0.10);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.stat-card--link:hover,
+.card:hover {
+  box-shadow:
+    -6px 6px 0 rgba(29, 107, 255, 0.14),
+    0 14px 30px rgba(15, 35, 80, 0.14);
+}
+.stat-card--link:hover { transform: translate(2px, -3px); }
+
+/* =====================================================================
+   (2026-12-07) Aylantirish (scroll) — menyu va asosiy qism ALOHIDA
+   aylanadi: sichqoncha qaysi tomonda bo'lsa, faqat o'sha tomon qimirlaydi.
+   Oyna (modal) ochiq turganda orqadagi sahifa qimirlamaydi.
+   ===================================================================== */
+@media (min-width: 769px) {
+  .app-layout { height: 100vh; overflow: hidden; }
+  .main-content {
+    height: 100vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* Ichki aylanadigan joylar (menyu, mahsulot ro'yxati, oyna ichi) oxiriga
+     yetganda ham tashqi sahifani aylantirib yubormaydi. */
+  .sidebar, .sidebar-nav, .modal, .modal-overlay, .pos-page [style*="overflow-y"] {
+    overscroll-behavior: contain;
+  }
+}
+/* Oyna ochiq bo'lsa — orqa fon (sahifa) aylanmaydi (kompyuter ham, telefon ham). */
+.main-content:has(.modal-overlay),
+body:has(.modal-overlay) { overflow: hidden !important; }
+.modal { overscroll-behavior: contain; }
+.sidebar-nav { overscroll-behavior: contain; }
