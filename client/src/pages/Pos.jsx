@@ -702,7 +702,9 @@ export default function Pos() {
           <div style={{ marginBottom: 10 }}>
             <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />
           </div>
-          <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+          {/* (2026-12-07) Ro'yxat endi ekran balandligiga qarab cho'ziladi —
+              avval 420px bilan cheklangani uchun pastda bo'sh joy qolardi. */}
+          <div className="pos-product-scroll">
             <table className="pos-product-row">
               <thead><tr><th>Nomi</th><th>Narx</th><th>Qoldiq</th><th></th></tr></thead>
               <tbody>
