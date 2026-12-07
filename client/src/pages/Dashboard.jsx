@@ -2,13 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
+import { BigClock } from '../components/Clock.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
-
-const WEEKDAYS = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
-const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 
 function greeting(d = new Date()) {
   const h = d.getHours();
@@ -18,9 +16,6 @@ function greeting(d = new Date()) {
   return 'Xayrli kech';
 }
 
-function todayText(d = new Date()) {
-  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-}
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -76,9 +71,11 @@ export default function Dashboard() {
   return (
     <div>
       <div className="dash-hero">
-        <div className="pill">Real vaqtdagi hisobot</div>
-        <h2>{greeting()}, {user?.full_name || "do'kon egasi"}!</h2>
-        <div className="date">{todayText()}</div>
+        <div className="dash-hero-text">
+          <div className="pill">Real vaqtdagi hisobot</div>
+          <h2>{greeting()}, {user?.full_name || "do'kon egasi"}!</h2>
+        </div>
+        <BigClock />
       </div>
 
       <div className="dash-section-title">💵 Kassa va bugungi savdo</div>

@@ -709,3 +709,48 @@ th { white-space: nowrap; }
 body:has(.modal-overlay) { overflow: hidden !important; }
 .modal { overscroll-behavior: contain; }
 .sidebar-nav { overscroll-behavior: contain; }
+
+/* =====================================================================
+   (2026-12-07) SOAT — Bosh sahifada katta, chap menyuda kichik.
+   ===================================================================== */
+.dash-hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.dash-hero-text { min-width: 0; }
+.big-clock {
+  text-align: right;
+  padding: 10px 22px 12px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #0a1633 0%, #12307a 100%);
+  color: #fff;
+  box-shadow: -5px 5px 0 rgba(29, 107, 255, 0.18), 0 12px 28px rgba(10, 22, 51, 0.28);
+  border-left: 5px solid var(--side-active-2);
+}
+.big-clock-time {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(80, 150, 255, 0.45);
+}
+.big-clock-colon { display: inline-block; margin: 0 4px; color: #8fb4ff; transition: opacity 0.2s; transform: translateY(-4px); }
+.big-clock-colon.dim { opacity: 0.25; }
+.big-clock-sec { font-size: 26px; margin-left: 8px; vertical-align: top; opacity: 0.85; }
+.big-clock-date { margin-top: 6px; font-size: 15px; font-weight: 700; color: #c9d6f2; }
+
+.mini-clock {
+  display: flex; align-items: baseline; gap: 8px;
+  margin: 0 2px 10px; padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.mini-clock-icon { font-size: 15px; }
+.mini-clock-time { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
+.mini-clock-date { font-size: 13px; font-weight: 700; color: var(--side-dim); margin-left: auto; }
+
+@media (max-width: 768px) {
+  .big-clock { width: 100%; text-align: center; }
+  .big-clock-time { font-size: 48px; }
+}

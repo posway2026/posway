@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
+import { MiniClock } from './Clock.jsx';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
 // chap panel, faol bo'lim yorqin ko'k "tabletka" bilan ajralib turadi.
@@ -146,6 +147,7 @@ export default function Layout() {
             </div>
           </div>
         </div>
+        <MiniClock />
         <button type="button" className="sidebar-collapse-btn" title="Menyuni yig'ish" onClick={() => setCollapsed(true)}>
           « Yig'ish
         </button>
