@@ -14,8 +14,9 @@ export default function Login() {
   // yerga, bitta belgi orqali xabar beradi — shunda foydalanuvchi nega
   // birdan login sahifasiga tushib qolganini tushunadi.
   useEffect(() => {
-    if (sessionStorage.getItem('posway_session_expired')) {
-      setError('Sessiya muddati tugagan — qaytadan tizimga kiring');
+    const reason = sessionStorage.getItem('posway_session_expired');
+    if (reason) {
+      setError(reason === '1' || /token/i.test(reason) ? 'Sessiya muddati tugagan — qaytadan tizimga kiring' : reason);
       sessionStorage.removeItem('posway_session_expired');
     }
   }, []);

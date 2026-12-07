@@ -24,8 +24,10 @@ export default function CashClose() {
   const [editingId, setEditingId] = useState(null);
   const [editNote, setEditNote] = useState('');
   // Kassa tuzatish / boshlang'ich kassa (faqat admin).
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { can } = useAuth();
+  // (35) "isAdmin" endi "kassani tenglash" ruxsatini bildiradi.
+  const isAdmin = can('kassa_tuzatish');
+  const canDeleteClose = can('kassa_ochirish');
   const [adjustments, setAdjustments] = useState([]);
   const [adjMethod, setAdjMethod] = useState('naqd');
   const [adjKind, setAdjKind] = useState('tuzatish');
@@ -309,7 +311,7 @@ export default function CashClose() {
                   {editingId !== h.id && (
                     <button type="button" className="btn secondary" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => openEdit(h)}>Tahrirlash</button>
                   )}
-                  <button type="button" className="btn danger" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => handleDelete(h.id)}>O'chirish</button>
+                  {canDeleteClose && <button type="button" className="btn danger" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => handleDelete(h.id)}>O'chirish</button>}
                 </td>
               </tr>
             ))}

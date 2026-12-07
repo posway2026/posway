@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
-import { authRequired } from '../middleware/auth.js';
+import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { saleLocationId, getStock, addStock, activeLocations, roundQty } from '../lib/locations.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
@@ -10,7 +10,7 @@ import { computeItemsValue, processReturnItems, computeReturnFinancials, applyRe
 
 const router = Router();
 
-router.post('/', authRequired, (req, res) => {
+router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   const { customer_id, items, paid_amount, payment_type, discount_type, discount_value, paid_naqd, paid_karta, due_date, payment_pending, delivery } = req.body;
   // (Dastavka) Mol kuryer bilan jo'natiladi, to'lov keyin belgilanadi.
   const isPending = !!payment_pending;
@@ -117,6 +117,22 @@ router.post('/', authRequired, (req, res) => {
   else if (paidNaqd > 0 && paidKarta > 0) resolvedPaymentType = 'aralash';
   else if (paidKarta > 0) resolvedPaymentType = 'karta';
   else resolvedPaymentType = 'naqd';
+
+  // (35) Ruxsatlar — hech narsa o'zgartirilishidan OLDIN tekshiriladi.
+  if (debt_amount > 0 && !ensurePerm(req, res, 'nasiya', "Qarzga (nasiya) sotishga ruxsatingiz yo'q — to'liq to'lov oling.")) return;
+  if (!req.user.permissions.includes('chegirma')) {
+    const cheaper = items.find((it) => {
+      const p = data.products.find((pp) => pp.id == it.product_id);
+      const prices = [Number(p.sale_price) || 0];
+      if (p.dual_mode && Number(p.whole_size) > 0 && Number(p.whole_price) > 0) prices.push(Number(p.whole_price) / Number(p.whole_size));
+      const minList = Math.min(...prices.filter((x) => x > 0));
+      return Number.isFinite(minList) && Number(it.unit_price) < minList - 1;
+    });
+    if (discount_amount > 0.5 || cheaper) {
+      const what = cheaper ? `"${data.products.find((pp) => pp.id == cheaper.product_id).name}" narxi pasaytirilgan` : 'chekka chegirma berilgan';
+      return res.status(403).json({ error: `Chegirma berishga ruxsatingiz yo'q (${what}). Narxni asl holiga qaytaring.` });
+    }
+  }
 
   // Razborka rejasini bajaramiz — tannarx hisoblanishidan OLDIN, chunki
   // qismning tannarxi aynan razbor paytida komplektdan ajratiladi.
@@ -323,7 +339,7 @@ router.get('/:id', authRequired, (req, res) => {
 // bu TO'LIQ qaytarish, chek butunlay o'chiriladi (avvalgidek); aks holda
 // chek saqlanib qoladi, faqat summalari mos ravishda kamayadi va
 // `return_history`ga yozuv qo'shiladi (tarixiy shaffoflik uchun).
-router.delete('/:id', authRequired, (req, res) => {
+router.delete('/:id', authRequired, permRequired('qaytarish'), (req, res) => {
   const data = readData();
   const sale = data.sales.find((s) => s.id == req.params.id);
   if (!sale) return res.status(404).json({ error: 'Sotuv topilmadi' });
@@ -427,7 +443,7 @@ router.delete('/:id', authRequired, (req, res) => {
 // bo'linadi (aralash ham mumkin). Nasiya qismi bo'lsa — kimning qarzi
 // ekanini (mijoz) ko'rsatish MAJBURIY. Shundan keyin sotuv oddiy sotuvga
 // aylanadi: naqd/karta kassaga, nasiya mijoz qarziga qo'shiladi.
-router.post('/:id/settle', authRequired, (req, res) => {
+router.post('/:id/settle', authRequired, permRequired('sotuv'), (req, res) => {
   const data = readData();
   const sale = data.sales.find((s) => s.id == req.params.id);
   if (!sale) return res.status(404).json({ error: 'Sotuv topilmadi' });
@@ -441,6 +457,7 @@ router.post('/:id/settle', authRequired, (req, res) => {
     return res.status(400).json({ error: `To'langan summa kutilayotgan summadan (${Math.round(pendingAmount).toLocaleString('uz-UZ')} so'm) ko'p` });
   }
   const nasiya = Math.max(0, Math.round(pendingAmount - naqd - karta));
+  if (nasiya > 0 && !ensurePerm(req, res, 'nasiya', "Qarzga (nasiya) qoldirishga ruxsatingiz yo'q.")) return;
   let customerId = sale.customer_id || null;
   if (req.body?.customer_id) {
     const c = data.customers.find((x) => x.id == req.body.customer_id && !x.is_deleted);
@@ -474,7 +491,7 @@ router.post('/:id/settle', authRequired, (req, res) => {
   if (sale.customer_id) notifyLater(() => notifySale(sale.id));
 });
 
-router.post('/:id/close-debt', authRequired, (req, res) => {
+router.post('/:id/close-debt', authRequired, permRequired('qarz_yopish'), (req, res) => {
   const data = readData();
   const sale = data.sales.find((s) => s.id == req.params.id);
   if (!sale) return res.status(404).json({ error: 'Sotuv topilmadi' });

@@ -3,12 +3,19 @@ import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import { useAuth } from '../AuthContext.jsx';
 
 function shortDate(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const p = (x) => String(x).padStart(2, '0');
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+// Bugungi sana qurilma (Toshkent) vaqti bo'yicha — UTC emas.
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function money(n) {
@@ -54,6 +61,13 @@ const RESOLUTION_LABELS = {
 };
 
 export default function Customers() {
+  // (35) Har bir tugma o'z ruxsati bilan.
+  const { user, can } = useAuth();
+  const canEditCustomer = can('mijoz_tahrir');
+  const canPay = can('qarz_tolov');
+  const canOldDebt = can('eski_qarz');
+  const canCloseDebt = can('qarz_yopish');
+  const canBackdate = can('orqa_sana');
   const [customers, setCustomers] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({ full_name: '', phone: '', note: '' });
@@ -63,7 +77,7 @@ export default function Customers() {
   const [detail, setDetail] = useState(null);
   const [oldDebtModal, setOldDebtModal] = useState(null);
   const [oldDebtAmount, setOldDebtAmount] = useState('');
-  const [oldDebtDate, setOldDebtDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [oldDebtDate, setOldDebtDate] = useState(() => localToday());
   const [oldDebtNote, setOldDebtNote] = useState('');
   const [oldDebtDueDate, setOldDebtDueDate] = useState('');
   // (38) Mijozlar ro'yxatini ism/telefon/qarz summasi bo'yicha jonli
@@ -150,11 +164,11 @@ export default function Customers() {
   async function handleAddOldDebt(e) {
     e.preventDefault();
     try {
-      await api.addOldDebt(oldDebtModal.id, { amount: +oldDebtAmount, date: oldDebtDate, note: oldDebtNote, due_date: oldDebtDueDate || null });
+      await api.addOldDebt(oldDebtModal.id, { amount: +oldDebtAmount, date: canBackdate ? oldDebtDate : undefined, note: oldDebtNote, due_date: oldDebtDueDate || null });
       setOldDebtModal(null);
       setOldDebtAmount('');
       setOldDebtNote('');
-      setOldDebtDate(new Date().toISOString().slice(0, 10));
+      setOldDebtDate(localToday());
       setOldDebtDueDate('');
       load();
     } catch (err) {
@@ -324,8 +338,8 @@ export default function Customers() {
         <h2 style={{ margin: 0 }}>Mijozlar / Qarz daftari</h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <ListExportButtons getData={exportData} />
-          <button className="btn secondary" onClick={() => setBotOpen(true)}>🤖 Telegram bot</button>
-          <button className="btn" onClick={openCreate}>+ Yangi mijoz</button>
+          {user?.role === 'admin' && <button className="btn secondary" onClick={() => setBotOpen(true)}>🤖 Telegram bot</button>}
+          {canEditCustomer && <button className="btn" onClick={openCreate}>+ Yangi mijoz</button>}
         </div>
       </div>
 
@@ -378,14 +392,14 @@ export default function Customers() {
                 </td>
                 <td style={{ display: 'flex', gap: 6 }}>
                   <button className="btn secondary" onClick={() => openDetail(c)}>Tarix</button>
-                  {!c.is_deleted && <button className="btn secondary" onClick={() => openEdit(c)}>Tahrirlash</button>}
+                  {!c.is_deleted && canEditCustomer && <button className="btn secondary" onClick={() => openEdit(c)}>Tahrirlash</button>}
                   {c.is_deleted ? (
-                    <button className="btn secondary" onClick={() => handleRestore(c)}>Tiklash</button>
+                    canCloseDebt && <button className="btn secondary" onClick={() => handleRestore(c)}>Tiklash</button>
                   ) : (
                     <>
-                      {c.current_debt > 0 && <button className="btn" onClick={() => { setPayModal(c); setPayMethod('naqd'); }}>To'lov qabul qilish</button>}
-                      <button className="btn secondary" onClick={() => setOldDebtModal(c)}>Eski qarz qo'shish</button>
-                      <button
+                      {canPay && c.current_debt > 0 && <button className="btn" onClick={() => { setPayModal(c); setPayMethod('naqd'); }}>To'lov qabul qilish</button>}
+                      {canOldDebt && <button className="btn secondary" onClick={() => setOldDebtModal(c)}>Eski qarz qo'shish</button>}
+                      {canCloseDebt && <button
                         className="btn danger"
                         onClick={async () => {
                           if (!confirm(`"${c.full_name}" mijozni faol ro'yxatdan olib tashlaysizmi? (Qarzi bo'lsa avval yopilishi kerak; sotuv tarixi baribir saqlanib qoladi, ro'yxatda xiraroq ko'rinib turadi)`)) return;
@@ -398,7 +412,7 @@ export default function Customers() {
                         }}
                       >
                         O'chirish
-                      </button>
+                      </button>}
                     </>
                   )}
                 </td>
@@ -476,7 +490,8 @@ export default function Customers() {
             </div>
             <div className="form-row">
               <label>Qarz qachondan boshlangan?</label>
-              <input type="date" value={oldDebtDate} onChange={(e) => setOldDebtDate(e.target.value)} />
+              <input type="date" value={oldDebtDate} disabled={!canBackdate} onChange={(e) => setOldDebtDate(e.target.value)} />
+              {!canBackdate && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>Boshqa sana tanlashga ruxsatingiz yo'q — bugungi sana bilan yoziladi.</div>}
             </div>
             <div className="form-row">
               <label>To'lov muddati (ixtiyoriy)</label>
@@ -514,7 +529,9 @@ export default function Customers() {
                       <td>
                         {remaining > 0 ? (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 150 }}>
-                            <DueDatePicker value={s.due_date ? s.due_date.slice(0, 10) : ''} onChange={(v) => handleSetDueDate(s, v)} />
+                            {canEditCustomer
+                              ? <DueDatePicker value={s.due_date ? s.due_date.slice(0, 10) : ''} onChange={(v) => handleSetDueDate(s, v)} />
+                              : (s.due_date ? new Date(s.due_date).toLocaleDateString('uz-UZ') : '—')}
                             {status === 'overdue' && <span className="badge red" style={{ fontSize: 10 }}>Muddati o'tgan!</span>}
                             {status === 'soon' && <span className="badge orange" style={{ fontSize: 10 }}>Tez orada</span>}
                           </div>
@@ -529,7 +546,7 @@ export default function Customers() {
                             Ko'rish
                           </button>
                         )}
-                        {remaining > 0 && (
+                        {canCloseDebt && remaining > 0 && (
                           <button className="btn secondary" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => openCloseDebt(s)}>
                             Qarzni yopish
                           </button>

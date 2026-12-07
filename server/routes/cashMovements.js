@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
-import { authRequired } from '../middleware/auth.js';
+import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { REFUND_CATEGORY } from '../lib/cashbook.js';
 
 const router = Router();
@@ -22,11 +22,14 @@ router.get('/', authRequired, (req, res) => {
   res.json(rows);
 });
 
-router.post('/', authRequired, (req, res) => {
-  const { amount, category, description, recorded_by, date_time, payment_method } = req.body;
+router.post('/', authRequired, permRequired('kassa_harakat'), (req, res) => {
+  const { amount, category, description, date_time, payment_method } = req.body;
   if (!amount || !category) {
     return res.status(400).json({ error: 'Miqdor va kategoriya majburiy' });
   }
+  if (!ensureDateAllowed(req, res, date_time)) return;
+  // Kim yozgani — admin boshqa ismni yoza oladi, xodim esa faqat o'zini.
+  const recorded_by = req.user.role === 'admin' ? req.body.recorded_by : req.user.full_name;
 
   const data = readData();
   if (!Array.isArray(data.cash_movements)) {
@@ -53,7 +56,8 @@ router.post('/', authRequired, (req, res) => {
   res.json({ id });
 });
 
-router.put('/:id', authRequired, (req, res) => {
+router.put('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) => {
+  if (!ensureDateAllowed(req, res, req.body?.date_time)) return;
   const data = readData();
   if (!Array.isArray(data.cash_movements)) {
     data.cash_movements = [];
@@ -81,7 +85,7 @@ router.put('/:id', authRequired, (req, res) => {
   res.json({ success: true });
 });
 
-router.delete('/:id', authRequired, (req, res) => {
+router.delete('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) => {
   const data = readData();
   if (!Array.isArray(data.cash_movements)) {
     data.cash_movements = [];

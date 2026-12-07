@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { useAuth } from '../AuthContext.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -151,13 +152,15 @@ function DebtView({ d }) {
 
 function ProductsView({ d }) {
   const low = d.kind === 'kam';
+  const { can } = useAuth();
+  const showCost = can('hisobot') || can('mahsulot_tahrir') || can('kirim');
   return (
     <div>
       <div className="big-total">
         <div className="big-total__label">{d.count} xil mahsulot · jami {Number(d.totalQuantity.toFixed(2))} dona</div>
         {!low && (
           <div className="big-total__sub" style={{ marginTop: 6 }}>
-            Kirim narxida {money(d.totalCostValue)} · Sotuv narxida {money(d.totalPriceValue)}
+            {showCost && <>Kirim narxida {money(d.totalCostValue)} · </>}Sotuv narxida {money(d.totalPriceValue)}
           </div>
         )}
       </div>
@@ -165,7 +168,7 @@ function ProductsView({ d }) {
         <table>
           <thead>
             <tr>
-              <th>Mahsulot</th><th>Qoldiq</th>{low && <th>Minimum</th>}<th>Kirim narxi</th><th>Sotuv narxi</th>
+              <th>Mahsulot</th><th>Qoldiq</th>{low && <th>Minimum</th>}{showCost && <th>Kirim narxi</th>}<th>Sotuv narxi</th>
             </tr>
           </thead>
           <tbody>
@@ -176,7 +179,7 @@ function ProductsView({ d }) {
                   <span className={`badge ${r.quantity <= r.min_quantity ? 'orange' : 'green'}`}>{r.quantity} {r.unit}</span>
                 </td>
                 {low && <td>{r.min_quantity}</td>}
-                <td>{money(r.cost)}</td>
+                {showCost && <td>{money(r.cost)}</td>}
                 <td>{money(r.price)}</td>
               </tr>
             ))}

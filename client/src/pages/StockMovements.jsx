@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useLocations } from '../components/Locations.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
+import { useAuth } from '../AuthContext.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -29,6 +30,8 @@ function todayStr() {
 // o'chirilsa/o'zgarsa ham o'zgarmay qoladi, shuning uchun har doim
 // to'liq va ishonchli "nima bo'lganini" ko'rsatadi.
 export default function StockMovements() {
+  const { can } = useAuth();
+  const showCost = can('hisobot') || can('mahsulot_tahrir') || can('kirim');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [useDateRange, setUseDateRange] = useState(false);
@@ -151,7 +154,7 @@ export default function StockMovements() {
                       {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} {unitById[m.product_id] || 'dona'}
                       {(m.unit_cost || m.unit_price) ? (
                         <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                          {m.unit_cost ? `tan narx: ${money(m.unit_cost)}` : ''}
+                          {m.unit_cost && showCost ? `tan narx: ${money(m.unit_cost)}` : ''}
                           {m.unit_price ? `narx: ${money(m.unit_price)}` : ''}
                         </div>
                       ) : null}

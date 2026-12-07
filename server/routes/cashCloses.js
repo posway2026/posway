@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
-import { authRequired, roleRequired } from '../middleware/auth.js';
+import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { computeCashPosition } from '../lib/cashbook.js';
 
 const router = Router();
@@ -38,7 +38,7 @@ router.get('/', authRequired, (req, res) => {
   res.json(rows);
 });
 
-router.post('/', authRequired, (req, res) => {
+router.post('/', authRequired, permRequired('kassa_yopish'), (req, res) => {
   const { actual_naqd, note } = req.body;
   if (actual_naqd === undefined || actual_naqd === null || isNaN(Number(actual_naqd))) {
     return res.status(400).json({ error: "Sanalgan naqt summasini to'g'ri kiriting" });
@@ -74,7 +74,7 @@ router.post('/', authRequired, (req, res) => {
 // haqiqiy tuzatish "Kassa harakati"ga tegishli xarajatni qo'shish orqali
 // amalga oshiriladi, bu esa keyingi kunlardagi "bo'lishi kerak" hisobini
 // avtomatik to'g'irlaydi.
-router.put('/:id', authRequired, (req, res) => {
+router.put('/:id', authRequired, permRequired('kassa_yopish'), (req, res) => {
   const data = readData();
   const id = Number(req.params.id);
   const record = (data.cash_closes || []).find((c) => Number(c.id) === id);
@@ -88,7 +88,7 @@ router.put('/:id', authRequired, (req, res) => {
   res.json(record);
 });
 
-router.delete('/:id', authRequired, (req, res) => {
+router.delete('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) => {
   const data = readData();
   const id = Number(req.params.id);
   const exists = (data.cash_closes || []).some((c) => Number(c.id) === id);
@@ -116,7 +116,7 @@ router.get('/adjustments', authRequired, (req, res) => {
   res.json(rows);
 });
 
-router.post('/adjust', authRequired, roleRequired('admin'), (req, res) => {
+router.post('/adjust', authRequired, permRequired('kassa_tuzatish'), (req, res) => {
   const { method, actual, kind, note, cash_close_id } = req.body || {};
   if (!['naqd', 'karta'].includes(method)) return res.status(400).json({ error: "Naqd yoki kartani tanlang" });
   if (actual === undefined || actual === null || actual === '' || isNaN(Number(actual))) {

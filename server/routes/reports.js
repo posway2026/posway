@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { readData } from '../db/store.js';
-import { authRequired, roleRequired } from '../middleware/auth.js';
+import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { computeShopSnapshot, getPeriodRange } from '../lib/snapshot.js';
 import { computeDashboardDetail } from '../lib/dashboardDetail.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
@@ -23,7 +23,7 @@ router.get('/dashboard-detail/:kind', authRequired, (req, res) => {
 // Umumiy (to'liq) hisobot — Posway ishlatila boshlangan kundan bugungacha
 // hamma narsa, tekshiruvlar bilan, PDF ko'rinishida (lib/fullReport.js).
 // Faqat do'kon egasi (admin) uchun.
-router.get('/full-pdf', authRequired, roleRequired('admin'), async (req, res) => {
+router.get('/full-pdf', authRequired, permRequired('hisobot'), async (req, res) => {
   try {
     const { buffer } = await renderFullReportPdf(readData());
     res.setHeader('Content-Type', 'application/pdf');
@@ -51,7 +51,7 @@ router.get('/daily', authRequired, (req, res) => {
   res.json(rows);
 });
 
-router.get('/profit', authRequired, (req, res) => {
+router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
   const { period = 'daily' } = req.query;
   const data = readData();
   const { start, end } = getPeriodRange(period);

@@ -5,6 +5,7 @@ import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcod
 import MoneyInput from '../components/MoneyInput.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
+import { useAuth } from '../AuthContext.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -19,6 +20,11 @@ function todayStr() {
 }
 
 export default function Reports() {
+  // (35) Foyda va umumiy hisobot — faqat "hisobot" ruxsati borlarga;
+  // qaytarish tugmasi — "qaytarish" ruxsati borlarga.
+  const { can } = useAuth();
+  const canProfit = can('hisobot');
+  const canReturn = can('qaytarish');
   const [from, setFrom] = useState(todayStr());
   const [to, setTo] = useState(todayStr());
   const [sales, setSales] = useState([]);
@@ -59,7 +65,7 @@ export default function Reports() {
   function refreshReports() {
     load();
     api.dailyReport().then(setDaily);
-    api.profitReport(profitView).then(setProfitData).catch(() => setProfitData(null));
+    if (canProfit) api.profitReport(profitView).then(setProfitData).catch(() => setProfitData(null));
   }
 
   useEffect(() => {
@@ -94,8 +100,8 @@ export default function Reports() {
   }
 
   useEffect(() => {
-    api.profitReport(profitView).then(setProfitData).catch(() => setProfitData(null));
-  }, [profitView]);
+    if (canProfit) api.profitReport(profitView).then(setProfitData).catch(() => setProfitData(null));
+  }, [profitView, canProfit]);
 
   async function openReturnModal(sale) {
     try {
@@ -207,7 +213,7 @@ export default function Reports() {
         <h2 style={{ margin: 0 }}>Hisobotlar</h2>
       </div>
 
-      <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+      {canProfit && <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h4 style={{ margin: 0 }}>📑 Umumiy hisobot (to'liq, PDF)</h4>
           <div style={{ color: 'var(--text-dim)', marginTop: 4 }}>
@@ -217,7 +223,7 @@ export default function Reports() {
         <button className="btn" onClick={downloadFullReport} disabled={fullReportBusy}>
           {fullReportBusy ? 'Tayyorlanmoqda...' : 'PDF yuklab olish'}
         </button>
-      </div>
+      </div>}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h4 style={{ marginTop: 0 }}>Oxirgi 14 kunlik savdo</h4>
@@ -265,7 +271,7 @@ export default function Reports() {
         <button className="btn" onClick={load}>Filtrlash</button>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      {canProfit && <div className="card" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <h3 style={{ margin: 0 }}>Foyda hisoboti</h3>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -328,7 +334,7 @@ export default function Reports() {
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="stat-grid">
         <div className="stat-card"><div className="label">Jami savdo</div><div className="value">{money(total)}</div></div>
@@ -384,9 +390,9 @@ export default function Reports() {
                   <button className="btn secondary" onClick={() => openViewModal(s)}>
                     Ko'rish
                   </button>
-                  <button className="btn danger" onClick={() => openReturnModal(s)}>
+                  {canReturn && <button className="btn danger" onClick={() => openReturnModal(s)}>
                     Qaytarish
-                  </button>
+                  </button>}
                 </td>
               </tr>
             ))}
@@ -617,14 +623,16 @@ export default function Reports() {
                 ⬇️ PDF yuklab olish
               </button>
             </div>
-            <button
-              type="button"
-              className="btn danger"
-              style={{ width: '100%', marginTop: 8 }}
-              onClick={() => { const s = viewModal.sale; setViewModal(null); openReturnModal(s); }}
-            >
-              ↩️ Qaytarish
-            </button>
+            {canReturn && (
+              <button
+                type="button"
+                className="btn danger"
+                style={{ width: '100%', marginTop: 8 }}
+                onClick={() => { const s = viewModal.sale; setViewModal(null); openReturnModal(s); }}
+              >
+                ↩️ Qaytarish
+              </button>
+            )}
             <button className="btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => setViewModal(null)}>Yopish</button>
           </div>
         </div>

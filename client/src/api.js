@@ -11,10 +11,11 @@ function getToken() {
 // qolardi, foydalanuvchi esa nima bo'lganini tushunmasdan qolardi. Endi bu
 // yerda — BARCHA so'rovlar uchun bitta joyda — darhol ushlab, eski
 // sessiyani tozalab, login sahifasiga qaytaramiz.
-function handleUnauthorized() {
+function handleUnauthorized(message) {
   localStorage.removeItem('posway_token');
   localStorage.removeItem('posway_user');
-  sessionStorage.setItem('posway_session_expired', '1');
+  // Sabab (masalan "Bu xodim bloklangan") login sahifasida ko'rsatiladi.
+  sessionStorage.setItem('posway_session_expired', message || '1');
   if (!window.location.pathname.startsWith('/login')) {
     window.location.href = '/login';
   }
@@ -39,7 +40,7 @@ async function request(path, options = {}) {
     throw new Error("Internetga ulanishda muammo — qaytadan urinib ko'ring");
   }
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) handleUnauthorized();
+  if (res.status === 401) handleUnauthorized(data.error);
   if (!res.ok) throw new Error(data.error || "Xatolik yuz berdi");
   return data;
 }
@@ -50,6 +51,10 @@ export const api = {
   me: () => request('/auth/me'),
   createUser: (payload) => request('/auth/users', { method: 'POST', body: JSON.stringify(payload) }),
   listUsers: () => request('/auth/users'),
+  updateUser: (id, payload) => request(`/auth/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  permissionsMeta: () => request('/auth/permissions'),
+  changeMyPassword: (old_password, new_password) =>
+    request('/auth/me/password', { method: 'POST', body: JSON.stringify({ old_password, new_password }) }),
 
   listProducts: (search, includeDeleted) => {
     const params = new URLSearchParams();

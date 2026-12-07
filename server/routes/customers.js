@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
-import { authRequired, roleRequired } from '../middleware/auth.js';
+import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { notifyLater, notifyPayment, unlinkCustomer } from '../lib/customerBot.js';
 
 const router = Router();
@@ -106,7 +106,7 @@ router.get('/:id', authRequired, (req, res) => {
   res.json({ customer, sales, payments });
 });
 
-router.post('/', authRequired, (req, res) => {
+router.post('/', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   const { full_name, phone, note } = req.body;
   if (!full_name) return res.status(400).json({ error: 'Ism majburiy' });
   const data = readData();
@@ -116,7 +116,7 @@ router.post('/', authRequired, (req, res) => {
   res.json({ id });
 });
 
-router.put('/:id', authRequired, (req, res) => {
+router.put('/:id', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   const data = readData();
   const idx = data.customers.findIndex((c) => c.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
@@ -132,7 +132,7 @@ router.put('/:id', authRequired, (req, res) => {
   res.json({ success: true });
 });
 
-router.post('/:id/pay', authRequired, (req, res) => {
+router.post('/:id/pay', authRequired, permRequired('qarz_tolov'), (req, res) => {
   const { amount, note, payment_method } = req.body;
   if (!amount || amount <= 0) return res.status(400).json({ error: "Summani to'g'ri kiriting" });
   const data = readData();
@@ -170,7 +170,7 @@ router.post('/:id/pay', authRequired, (req, res) => {
 });
 
 // Mijozni Telegram botdan uzish (masalan, raqam boshqa odamga o'tgan bo'lsa).
-router.post('/:id/telegram-unlink', authRequired, roleRequired('admin'), (req, res) => {
+router.post('/:id/telegram-unlink', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   const data = readData();
   const customer = data.customers.find((c) => c.id == req.params.id);
   if (!customer) return res.status(404).json({ error: 'Mijoz topilmadi' });
@@ -188,9 +188,10 @@ router.post('/:id/telegram-unlink', authRequired, roleRequired('admin'), (req, r
 // `date` maydoni orqali eski sana tanlanishi mumkin, shunda bu "Jami
 // savdo" statistikasida noto'g'ri ravishda "bugungi savdo" bo'lib
 // ko'rinmaydi.
-router.post('/:id/old-debt', authRequired, (req, res) => {
+router.post('/:id/old-debt', authRequired, permRequired('eski_qarz'), (req, res) => {
   const { amount, note, date, due_date } = req.body;
   if (!amount || amount <= 0) return res.status(400).json({ error: "Summani to'g'ri kiriting" });
+  if (!ensureDateAllowed(req, res, date)) return;
   const data = readData();
   const customerId = +req.params.id;
   const customer = data.customers.find((c) => c.id === customerId);
@@ -227,7 +228,7 @@ router.post('/:id/old-debt', authRequired, (req, res) => {
 // qarz ham) uchun to'lov muddatini keyinroq belgilash/o'zgartirish/
 // tozalash. Faqat shu mijozga tegishli sotuvga ta'sir qilishini
 // tekshiramiz (boshqa mijozning sotuvini tasodifan o'zgartirmaslik uchun).
-router.put('/:id/sales/:saleId/due-date', authRequired, (req, res) => {
+router.put('/:id/sales/:saleId/due-date', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   const data = readData();
   const customerId = +req.params.id;
   const saleId = +req.params.saleId;
@@ -247,7 +248,7 @@ router.put('/:id/sales/:saleId/due-date', authRequired, (req, res) => {
 // hisob-kitoblari o'zgarmay qoladi, faqat mijoz faol ro'yxatdan chiqib
 // ketadi (avval bu yerda hammasi — hatto to'liq to'langan eski xaridlar
 // ham — butunlay va qaytarib bo'lmaydigan tarzda o'chirilardi).
-router.delete('/:id', authRequired, roleRequired('admin'), (req, res) => {
+router.delete('/:id', authRequired, permRequired('qarz_yopish'), (req, res) => {
   const data = readData();
   const customerId = Number(req.params.id);
   const customer = data.customers.find((c) => c.id === customerId);
@@ -269,7 +270,7 @@ router.delete('/:id', authRequired, roleRequired('admin'), (req, res) => {
 
 // (yangi) Xato bosilgan yoki fikr o'zgargan "o'chirish"ni bekor qilish —
 // mijozni qayta faollashtiradi, hech qanday tarix o'zgarmagan edi.
-router.post('/:id/restore', authRequired, roleRequired('admin'), (req, res) => {
+router.post('/:id/restore', authRequired, permRequired('qarz_yopish'), (req, res) => {
   const data = readData();
   const customer = data.customers.find((c) => c.id == req.params.id);
   if (!customer) return res.status(404).json({ error: 'Mijoz topilmadi' });

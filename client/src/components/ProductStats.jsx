@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAuth } from '../AuthContext.jsx';
 
 // ---------------------------------------------------------------------
 // MAHSULOT STATISTIKASI VA QAYTA ZAKAZ TAHLILI
@@ -121,6 +122,7 @@ export function computeProductStats(product, rows, now = Date.now()) {
 export default function ProductStats({ product, rows }) {
   const s = computeProductStats(product, rows);
   const unit = product.unit || 'dona';
+  const { can } = useAuth();
   const color = { green: 'var(--green)', red: 'var(--red)', orange: '#c2410c', dim: 'var(--text-dim)' }[s.verdict.tone];
   const cell = (label, w) => (
     <div style={{ background: 'var(--bg, #f6f8fb)', borderRadius: 8, padding: '8px 10px', minWidth: 110 }}>
@@ -141,7 +143,7 @@ export default function ProductStats({ product, rows }) {
         Oxirgi sotuv: <b>{s.lastSale ? fmtDate(s.lastSale) : "hech qachon"}</b>
         {' • '}O'rtacha: <b>{qty(s.monthly)} {unit}/oy</b>
         {' • '}Hozirgi qoldiq: <b>{qty(product.quantity)} {unit}</b>
-        {' • '}1 yillik foyda: <b>{money(s.windows[365].profit)}</b>
+        {can('hisobot') && <>{' • '}1 yillik foyda: <b>{money(s.windows[365].profit)}</b></>}
       </div>
       <div style={{ fontWeight: 700, color, border: `1px solid ${color}`, borderRadius: 8, padding: '8px 10px' }}>{s.verdict.text}</div>
     </div>

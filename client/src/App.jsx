@@ -22,6 +22,12 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+function PermRoute({ perm, children }) {
+  const { can } = useAuth();
+  if (![].concat(perm).some((k) => can(k))) return <Navigate to="/" replace />;
+  return children;
+}
+
 function AdminRoute({ children }) {
   const { user } = useAuth();
   if (!user || user.role !== 'admin') return <Navigate to="/" replace />;
@@ -49,8 +55,8 @@ export default function App() {
           <Route path="mijozlar" element={<Customers />} />
           <Route path="taminotchilar" element={<SupplierDebts />} />
           <Route path="harakatlar-tarixi" element={<StockMovements />} />
-          <Route path="kassa-yopish" element={<CashClose />} />
-          <Route path="hisobotlar" element={<Reports />} />
+          <Route path="kassa-yopish" element={<PermRoute perm="kassa_yopish"><CashClose /></PermRoute>} />
+          <Route path="hisobotlar" element={<PermRoute perm={['hisobot', 'qaytarish']}><Reports /></PermRoute>} />
           <Route
             path="sozlamalar"
             element={

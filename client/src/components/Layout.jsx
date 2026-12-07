@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
 import { MiniClock } from './Clock.jsx';
+import ChangePasswordModal from './ChangePasswordModal.jsx';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
 // chap panel, faol bo'lim yorqin ko'k "tabletka" bilan ajralib turadi.
@@ -26,8 +27,8 @@ const sections = [
     title: 'Moliya',
     links: [
       { to: '/kassa-harakatlari', icon: '💸', label: 'Kassa harakati' },
-      { to: '/kassa-yopish', icon: '🔒', label: 'Kunlik kassa yopish' },
-      { to: '/hisobotlar', icon: '📈', label: 'Hisobotlar' },
+      { to: '/kassa-yopish', icon: '🔒', label: 'Kunlik kassa yopish', perm: 'kassa_yopish' },
+      { to: '/hisobotlar', icon: '📈', label: 'Hisobotlar', perm: ['hisobot', 'qaytarish'] },
     ],
   },
   {
@@ -45,8 +46,9 @@ const ROLE_LABELS = { admin: "Do'kon egasi", kassir: 'Kassir', omborchi: 'Omborc
 const SIDEBAR_COLLAPSED_KEY = 'gm0064_sidebar_collapsed';
 
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, can } = useAuth();
   const [open, setOpen] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
   // (2026-09-18) Kompyuter/kassa ekranida chap menyuni yig'ib qo'yish
   // imkoniyati — ayniqsa Sotuv (kassa) sahifasida mahsulot ro'yxati va
   // savatga to'liq joy berish uchun. Tanlov saqlanib qoladi (localStorage),
@@ -159,6 +161,7 @@ export default function Layout() {
                 <div className="nav-section-title">{sec.title}</div>
                 {sec.links.map((l) => {
                   if (l.adminOnly && user?.role !== 'admin') return null;
+                  if (l.perm && ![].concat(l.perm).some((k) => can(k))) return null;
                   return (
                     <NavLink
                       key={l.to}
@@ -188,6 +191,7 @@ export default function Layout() {
             <div className="sidebar-user-name">{user?.full_name}</div>
             <div className="sidebar-user-role">{ROLE_LABELS[user?.role] || user?.role}</div>
           </div>
+          <button type="button" className="sidebar-logout" title="Parolni o'zgartirish" onClick={() => { setOpen(false); setPwOpen(true); }}>🔑</button>
           <button type="button" className="sidebar-logout" title="Chiqish" onClick={handleLogout}>🚪</button>
         </div>
       </div>
@@ -205,8 +209,15 @@ export default function Layout() {
             ☰
           </button>
         )}
+        {user?.is_default_password && (
+          <div className="card" style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--red)', fontWeight: 700, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            ⚠️ Siz hali boshlang'ich parol (admin123) bilan kiryapsiz — buni hamma biladi. Iltimos, parolni o'zgartiring.
+            <button type="button" className="btn" onClick={() => setPwOpen(true)}>🔑 Parolni o'zgartirish</button>
+          </div>
+        )}
         <Outlet />
       </div>
+      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
     </div>
   );
 }

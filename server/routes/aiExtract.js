@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authRequired } from '../middleware/auth.js';
+import { authRequired, permRequired } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -54,7 +54,7 @@ function extractJsonArray(text) {
   return null;
 }
 
-router.post('/extract-invoice', authRequired, async (req, res) => {
+router.post('/extract-invoice', authRequired, permRequired('kirim'), async (req, res) => {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return res.status(400).json({

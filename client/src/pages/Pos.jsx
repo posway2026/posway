@@ -6,6 +6,7 @@ import MoneyInput from '../components/MoneyInput.jsx';
 import { useLocations, stockAt } from '../components/Locations.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import { usePartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
+import { useAuth } from '../AuthContext.jsx';
 
 // Qurilmaning o'z (Toshkent) vaqti bo'yicha YYYY-MM-DD.
 function localDayStr(d = new Date()) {
@@ -124,6 +125,12 @@ function saveCarts(state) {
 export default function Pos() {
   const saved = useMemo(() => normalizeCarts(loadSavedCarts()), []);
   const navigate = useNavigate();
+  // (35) Xodim ruxsatlari: chegirma, nasiya, yangi mijoz, qaytarish.
+  const { can } = useAuth();
+  const canDiscount = can('chegirma');
+  const canNasiya = can('nasiya');
+  const canAddCustomer = can('mijoz_tahrir');
+  const canOpenSale = can('qaytarish') || can('hisobot');
   // Joylar: kassa FAQAT do'kon qoldig'idan sotadi — ro'yxatda ham shu
   // qoldiq ko'rsatiladi (omborda bori alohida eslatiladi).
   const { locations, saleLocationId } = useLocations();
@@ -906,15 +913,17 @@ export default function Pos() {
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    className="btn secondary"
-                    style={{ padding: '6px 8px', fontSize: 12 }}
-                    title="Narxni o'zgartirish (chegirma)"
-                    onClick={() => setEditingField(isEditingPrice ? null : { id: it.line_id, field: 'price' })}
-                  >
-                    ✏️
-                  </button>
+                  {canDiscount && (
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      style={{ padding: '6px 8px', fontSize: 12 }}
+                      title="Narxni o'zgartirish (chegirma)"
+                      onClick={() => setEditingField(isEditingPrice ? null : { id: it.line_id, field: 'price' })}
+                    >
+                      ✏️
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn secondary"
@@ -949,7 +958,7 @@ export default function Pos() {
           <hr style={{ borderColor: 'var(--border)' }} />
 
           {/* (2) Umumiy chek chegirmasi */}
-          <div className="form-row">
+          {canDiscount && <div className="form-row">
             <label>Umumiy chegirma (ixtiyoriy)</label>
             <div style={{ display: 'flex', gap: 8 }}>
               <select style={{ width: 110, flexShrink: 0 }} value={activeCart.discountType} onChange={(e) => updateActiveCart({ discountType: e.target.value })}>
@@ -967,7 +976,7 @@ export default function Pos() {
                 />
               )}
             </div>
-          </div>
+          </div>}
 
           {discountAmount > 0 && (
             <>
@@ -1016,14 +1025,16 @@ export default function Pos() {
                   padding: 6,
                 }}
               >
-                <button
-                  type="button"
-                  className="btn"
-                  style={{ width: '100%', marginBottom: 6 }}
-                  onClick={openQuickAdd}
-                >
-                  + Yangi mijoz qo'shish
-                </button>
+                {canAddCustomer && (
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ width: '100%', marginBottom: 6 }}
+                    onClick={openQuickAdd}
+                  >
+                    + Yangi mijoz qo'shish
+                  </button>
+                )}
                 {filteredCustomers.map((c) => (
                   <div
                     key={c.id}
@@ -1114,6 +1125,7 @@ export default function Pos() {
           {/* (34) Qarzga sotishda "hozir to'langan" qismini ham naqd/karta
               bo'yicha aniqlashtirish mumkin. */}
           <div className="form-row" style={{ marginTop: 12 }}>
+            {canNasiya && (<>
             <label>Qarzga sotish — hozir to'langan summa</label>
             <div style={{ display: 'flex', gap: 8 }}>
               <MoneyInput
@@ -1183,6 +1195,7 @@ export default function Pos() {
               📒 Qarzga yozish
             </button>
             {!activeCart.customerId && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>Qarzga sotish uchun mijoz tanlang</div>}
+            </>)}
 
             {/* (Dastavka) Mol kuryer bilan jo'natiladi, to'lov qanday bo'lishi
                 hali noma'lum — "To'lov kutilmoqda" bo'lib turadi; pul kelgach
@@ -1294,9 +1307,11 @@ export default function Pos() {
                     <button type="button" className="btn secondary" style={{ marginRight: 6 }} onClick={() => reprintSale(s)} title="Chekni qayta chop etish">
                       🖨️ Chek
                     </button>
-                    <button type="button" className="btn secondary" onClick={() => navigate(`/hisobotlar?chek=${s.id}`)}>
-                      Ko'rish / qaytarish
-                    </button>
+                    {canOpenSale && (
+                      <button type="button" className="btn secondary" onClick={() => navigate(`/hisobotlar?chek=${s.id}`)}>
+                        Ko'rish / qaytarish
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

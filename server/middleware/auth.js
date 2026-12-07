@@ -1,18 +1,39 @@
 import jwt from 'jsonwebtoken';
+import { readData } from '../db/store.js';
+import { userPermissions, hasPerm, isOtherDay, NO_PERM_ERROR } from '../lib/permissions.js';
 
 const SECRET = process.env.JWT_SECRET || 'posway-maxfiy-kalit-buni-ozgartiring';
 
+// (2026-12-07) Token ichidagi ma'lumotga emas, BAZADAGI hozirgi xodim
+// yozuviga tayanamiz: admin xodimni bloklasa, rolini yoki ruxsatlarini
+// o'zgartirsa — bu darhol (keyingi so'rovdanoq) kuchga kiradi, eski
+// token 7 kun ishlab yurmaydi.
 export function authRequired(req, res, next) {
   const header = req.headers.authorization;
   if (!header) return res.status(401).json({ error: 'Tizimga kirilmagan' });
   const token = header.split(' ')[1];
+  let payload;
   try {
-    const payload = jwt.verify(token, SECRET);
-    req.user = payload;
-    next();
+    payload = jwt.verify(token, SECRET);
   } catch {
     return res.status(401).json({ error: 'Token yaroqsiz yoki muddati tugagan' });
   }
+  const data = readData();
+  const u = (data.users || []).find((x) => x.id == payload.id);
+  if (!u) return res.status(401).json({ error: "Bu xodim o'chirilgan" });
+  if (u.active === false) return res.status(401).json({ error: 'Bu xodim bloklangan' });
+  // Parol o'zgartirilsa — eski tokenlar yaroqsiz bo'ladi.
+  if ((u.token_version || 0) !== (payload.tv || 0)) {
+    return res.status(401).json({ error: 'Sessiya tugagan, qaytadan kiring' });
+  }
+  req.user = {
+    id: u.id,
+    username: u.username,
+    role: u.role,
+    full_name: u.full_name,
+    permissions: userPermissions(u),
+  };
+  next();
 }
 
 export function roleRequired(...roles) {
@@ -24,9 +45,31 @@ export function roleRequired(...roles) {
   };
 }
 
+// Kamida bittasi bo'lsa yetarli: permRequired('kirim', 'mahsulot_tahrir').
+export function permRequired(...keys) {
+  return (req, res, next) => {
+    if (keys.some((k) => hasPerm(req.user, k))) return next();
+    return res.status(403).json({ error: NO_PERM_ERROR });
+  };
+}
+
+// Ichki tekshiruv (so'rov tanasiga qarab): false qaytarsa javob yuborilgan.
+export function ensurePerm(req, res, key, message) {
+  if (hasPerm(req.user, key)) return true;
+  res.status(403).json({ error: message || NO_PERM_ERROR });
+  return false;
+}
+
+// O'tgan / boshqa sana bilan yozish faqat ruxsati borlarga.
+export function ensureDateAllowed(req, res, value) {
+  if (!isOtherDay(value) || hasPerm(req.user, 'orqa_sana')) return true;
+  res.status(403).json({ error: "O'tgan (yoki boshqa) sana bilan yozishga ruxsatingiz yo'q — bugungi sanani qoldiring." });
+  return false;
+}
+
 export function signToken(user) {
   return jwt.sign(
-    { id: user.id, username: user.username, role: user.role, full_name: user.full_name },
+    { id: user.id, username: user.username, role: user.role, full_name: user.full_name, tv: user.token_version || 0 },
     SECRET,
     { expiresIn: '7d' }
   );

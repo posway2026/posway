@@ -83,6 +83,12 @@ const MOVEMENT_LABELS = {
   razbor: { label: '🔧 Razbor', color: 'blue' },
 };
 
+// Bugungi sana qurilma (Toshkent) vaqti bo'yicha — UTC emas.
+function localTodayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export default function Products() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState('');
@@ -99,7 +105,7 @@ export default function Products() {
   // (ta'minotchi tanlash shart, chunki bu ham supplier-debts tarixiga yoziladi).
   const [bulkKirimModal, setBulkKirimModal] = useState(false);
   const [bulkKirimSupplier, setBulkKirimSupplier] = useState('');
-  const [bulkDocDate, setBulkDocDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [bulkDocDate, setBulkDocDate] = useState(() => localTodayStr());
   const [bulkDocNote, setBulkDocNote] = useState('');
   const [bulkKirimLines, setBulkKirimLines] = useState([]);
   const [bulkAiLoading, setBulkAiLoading] = useState(false);
@@ -124,8 +130,13 @@ export default function Products() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewPrices, setReviewPrices] = useState({});
   const [generatingBarcode, setGeneratingBarcode] = useState(false);
-  const { user } = useAuth();
-  const canEdit = user.role === 'admin' || user.role === 'omborchi';
+  const { user, can } = useAuth();
+  // (35) Har bir tugma o'z ruxsati bilan ko'rinadi.
+  const canEdit = can('mahsulot_tahrir');
+  const canKirim = can('kirim');
+  const canMove = can('kochirish');
+  const canDelete = can('mahsulot_ochirish');
+  const canSeeCost = can('hisobot') || canEdit;
   // Joylar (do'kon / ombor): kirim qayerga tushishi, ko'chirish, joy filtri.
   const { locations, saleLocationId, reload: reloadLocations } = useLocations();
   const [kirimLocationId, setKirimLocationId] = useState(null);
@@ -253,7 +264,7 @@ export default function Products() {
 
   function openBulkKirimModal() {
     setBulkKirimSupplier('');
-    setBulkDocDate(new Date().toISOString().slice(0, 10));
+    setBulkDocDate(localTodayStr());
     setBulkDocNote('');
     setBulkKirimLines([emptyBulkKirimLine()]);
     setBulkAiError('');
@@ -438,7 +449,7 @@ export default function Products() {
 
     try {
       await api.addSupplierKirim(bulkKirimSupplier.trim(), {
-        date: bulkDocDate,
+        date: can('orqa_sana') ? bulkDocDate : undefined,
         note: bulkDocNote,
         location_id: bulkLocationId ?? undefined,
         payment,
@@ -748,9 +759,9 @@ export default function Products() {
         <h2 style={{ margin: 0 }}>Mahsulotlar</h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <ListExportButtons getData={exportData} />
-          {canEdit && locations.length > 1 && <button className="btn secondary" onClick={() => setTransferModal({ product: null })}>⇄ Ko'chirish</button>}
+          {canMove && locations.length > 1 && <button className="btn secondary" onClick={() => setTransferModal({ product: null })}>⇄ Ko'chirish</button>}
           <button className="btn secondary" onClick={() => setLocationsModal(true)}>🏬 Joylar</button>
-          {canEdit && <button className="btn secondary" onClick={openBulkKirimModal}>🤖 Yuk kirim qilish</button>}
+          {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>🤖 Yuk kirim qilish</button>}
           {canEdit && <button className="btn" onClick={openNew}>+ Yangi mahsulot</button>}
         </div>
       </div>
@@ -762,7 +773,7 @@ export default function Products() {
           onChange={(e) => { setSearch(e.target.value); load(e.target.value); }}
           style={{ flex: 1 }}
         />
-        {canEdit && (
+        {canSeeCost && (
           <button type="button" className="btn secondary" onClick={() => setShowCostPrices((v) => !v)}>
             {showCostPrices ? '🙈' : '👁️'} {showCostPrices ? 'Yashirish' : 'Ko\'rsatish'}
           </button>
@@ -817,7 +828,7 @@ export default function Products() {
         return (
           <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ fontWeight: 700, fontSize: 17 }}>💵 1$ = {usdRate ? `${usdRate.toLocaleString('uz-UZ')} so'm` : 'kiritilmagan'}</div>
-            {user.role === 'admin' && <button type="button" className="btn secondary" onClick={handleChangeRate}>Kursni o'zgartirish</button>}
+            {canEdit && <button type="button" className="btn secondary" onClick={handleChangeRate}>Kursni o'zgartirish</button>}
             {toReview.length > 0 && (
               <button type="button" className="btn danger" style={{ marginLeft: 'auto' }} onClick={() => setReviewOpen(true)}>
                 ⚠️ {toReview.length} ta mahsulot tannarxi kurs bo'yicha o'zgardi — narxni qayta ko'ring
@@ -908,7 +919,7 @@ export default function Products() {
         <table className="stack-table">
           <thead>
             <tr>
-              <th>Nomi</th><th>Brend</th><th>Turi</th><th>Tan narx</th><th>Narx</th><th>Qoldiq</th>{canEdit && <th></th>}
+              <th>Nomi</th><th>Brend</th><th>Turi</th><th>Tan narx</th><th>Narx</th><th>Qoldiq</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -950,30 +961,30 @@ export default function Products() {
                     ? <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>jami: {p.quantity}</div>
                     : <StockBreakdown product={p} locations={locations} />}
                 </td>
-                {canEdit && (
+                {(
                   <td className="actions-cell"><div className="actions-wrap">
                     {p.is_deleted ? (
-                      user.role === 'admin' && <button className="btn secondary" onClick={() => api.restoreProduct(p.id).then(() => load(search))}>Tiklash</button>
+                      canDelete && <button className="btn secondary" onClick={() => api.restoreProduct(p.id).then(() => load(search))}>Tiklash</button>
                     ) : (
                       <>
-                        <button className="btn secondary" onClick={() => openKirim(p)}>📥 Kirim</button>
-                        {locations.length > 1 && Number(p.quantity) > 0 && (
+                        {canKirim && <button className="btn secondary" onClick={() => openKirim(p)}>📥 Kirim</button>}
+                        {canMove && locations.length > 1 && Number(p.quantity) > 0 && (
                           <button className="btn secondary" onClick={() => setTransferModal({ product: p })} title="Boshqa joyga ko'chirish">⇄</button>
                         )}
-                        {p.is_kit && Number(p.quantity) > 0 && (
+                        {canEdit && p.is_kit && Number(p.quantity) > 0 && (
                           <button className="btn secondary" onClick={() => setRazborProduct(p)} title="Komplektni qismlarga ajratish">🔧 Razbor</button>
                         )}
                         <button className="btn secondary" onClick={() => openHistory(p)}>🕘 Tarix</button>
-                        <button className="btn secondary" onClick={() => openLabel(p)} title="Narx yorlig'i (shtrix-kod)">🏷️</button>
-                        <button className="btn secondary" onClick={() => openEdit(p)}>Tahrirlash</button>
-                        {user.role === 'admin' && <button className="btn danger" onClick={() => handleDelete(p)}>O'chirish</button>}
+                        {canEdit && <button className="btn secondary" onClick={() => openLabel(p)} title="Narx yorlig'i (shtrix-kod)">🏷️</button>}
+                        {canEdit && <button className="btn secondary" onClick={() => openEdit(p)}>Tahrirlash</button>}
+                        {canDelete && <button className="btn danger" onClick={() => handleDelete(p)}>O'chirish</button>}
                       </>
                     )}
                   </div></td>
                 )}
               </tr>
             ))}
-            {visibleProducts.length === 0 && <tr><td colSpan={canEdit ? 7 : 6} style={{ color: 'var(--text-dim)' }}>Mahsulot topilmadi</td></tr>}
+            {visibleProducts.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--text-dim)' }}>Mahsulot topilmadi</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1262,7 +1273,7 @@ export default function Products() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 8 }}>
               <div className="form-row">
                 <label>Yetkazib berish sanasi</label>
-                <input type="date" value={bulkDocDate} onChange={(e) => setBulkDocDate(e.target.value)} />
+                <input type="date" value={bulkDocDate} disabled={!can('orqa_sana')} onChange={(e) => setBulkDocDate(e.target.value)} />
               </div>
               <div className="form-row">
                 <label>Hujjat izohi (ixtiyoriy)</label>

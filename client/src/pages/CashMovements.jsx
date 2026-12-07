@@ -15,12 +15,19 @@ const categories = [
 // dagi REFUND_CATEGORY bilan bir xil bo'lishi SHART).
 const REFUND_CATEGORY = 'Mijozga pul qaytarish';
 
+// datetime-local maydoni uchun MAHALLIY (Toshkent) vaqt — avval UTC
+// ishlatilgani uchun vaqt 5 soat orqaga surilib ko'rinardi.
+function localInput(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 const emptyForm = {
   amount: '',
   category: categories[0],
   description: '',
   recorded_by: '',
-  date_time: new Date().toISOString().slice(0, 16),
+  date_time: localInput(new Date()),
 };
 
 function formatMoney(value) {
@@ -35,7 +42,12 @@ function formatDateTime(value) {
 }
 
 export default function CashMovements() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  // (35) Ruxsatlar.
+  const canAdd = can('kassa_harakat');
+  const canChange = can('kassa_ochirish');
+  const canBackdate = can('orqa_sana');
+  const isAdmin = user?.role === 'admin';
   const [entries, setEntries] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
@@ -66,7 +78,7 @@ export default function CashMovements() {
     setForm({
       ...emptyForm,
       recorded_by: user?.full_name || '',
-      date_time: new Date().toISOString().slice(0, 16),
+      date_time: localInput(new Date()),
     });
   }
 
@@ -77,7 +89,7 @@ export default function CashMovements() {
       category: item.category,
       description: item.description || '',
       recorded_by: item.recorded_by || user?.full_name || '',
-      date_time: item.date_time ? new Date(item.date_time).toISOString().slice(0, 16) : new Date().toISOString().slice(0, 16),
+      date_time: item.date_time ? localInput(new Date(item.date_time)) : localInput(new Date()),
     });
   }
 
@@ -102,7 +114,7 @@ export default function CashMovements() {
     setForm({
       ...emptyForm,
       recorded_by: user?.full_name || '',
-      date_time: new Date().toISOString().slice(0, 16),
+      date_time: localInput(new Date()),
     });
     load();
     loadBreakdown();
@@ -147,7 +159,7 @@ export default function CashMovements() {
         </div>
       )}
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      {(canAdd || editingId) && <div className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>Yangi harakat</h3>
         <form onSubmit={handleSubmit}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
@@ -155,6 +167,7 @@ export default function CashMovements() {
               <label>Sana va vaqt</label>
               <input
                 type="datetime-local"
+                disabled={!canBackdate}
                 value={form.date_time}
                 onChange={(e) => setForm({ ...form, date_time: e.target.value })}
               />
@@ -189,6 +202,7 @@ export default function CashMovements() {
               <label>Qaydnoma qilgan</label>
               <input
                 value={form.recorded_by}
+                readOnly={!isAdmin}
                 onChange={(e) => setForm({ ...form, recorded_by: e.target.value })}
                 placeholder={user?.full_name || 'Ism'}
               />
@@ -202,7 +216,7 @@ export default function CashMovements() {
             )}
           </div>
         </form>
-      </div>
+      </div>}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -230,8 +244,8 @@ export default function CashMovements() {
                 <td>{item.description || '-'}</td>
                 <td>{item.recorded_by || '-'}</td>
                 <td style={{ display: 'flex', gap: 6 }}>
-                  <button className="btn secondary" onClick={() => openEdit(item)}>Tahrirlash</button>
-                  <button className="btn danger" onClick={() => handleDelete(item.id)}>O'chirish</button>
+                  {canChange && <button className="btn secondary" onClick={() => openEdit(item)}>Tahrirlash</button>}
+                  {canChange && <button className="btn danger" onClick={() => handleDelete(item.id)}>O'chirish</button>}
                 </td>
               </tr>
             ))}
@@ -300,7 +314,7 @@ export default function CashMovements() {
                 <td>{item.description || '-'}</td>
                 <td>{item.recorded_by || '-'}</td>
                 <td style={{ display: 'flex', gap: 6 }}>
-                  <button className="btn danger" onClick={() => handleDelete(item.id)}>O'chirish</button>
+                  {canChange && <button className="btn danger" onClick={() => handleDelete(item.id)}>O'chirish</button>}
                 </td>
               </tr>
             ))}

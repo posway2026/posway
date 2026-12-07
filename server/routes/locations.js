@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
-import { authRequired, roleRequired } from '../middleware/auth.js';
+import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { activeLocations, findLocation, getStock, addStock, roundQty, saleLocationId } from '../lib/locations.js';
 
@@ -93,7 +93,7 @@ router.put('/:id', authRequired, roleRequired('admin'), (req, res) => {
 });
 
 // Ko'chirish: { from_location_id, to_location_id, items: [{ product_id, quantity }], note }
-router.post('/transfer', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+router.post('/transfer', authRequired, permRequired('kochirish'), (req, res) => {
   const data = readData();
   const { from_location_id, to_location_id, items, note } = req.body || {};
   const from = findLocation(data, from_location_id);

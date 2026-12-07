@@ -1,75 +1,220 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useAuth } from '../AuthContext.jsx';
 
-const empty = { full_name: '', username: '', password: '', role: 'kassir' };
+// (2026-12-07, 35-band) Xodimlar va ularning ruxsatlari.
+// Har bir xodimga alohida login, va u qaysi amallarni bajara olishi —
+// belgilash katakchalari bilan. Rol (Kassir / Omborchi) faqat tayyor
+// to'plamni tez belgilash uchun; keyin istalgan katakchani qo'shish yoki
+// olib tashlash mumkin. Admin (do'kon egasi) har doim hamma narsaga ega.
+
+const ROLE_LABEL = { admin: "Do'kon egasi (admin)", kassir: 'Kassir', omborchi: 'Omborchi' };
+const emptyForm = { id: null, full_name: '', username: '', password: '', role: 'kassir', permissions: [], active: true };
 
 export default function Users() {
+  const { user: me, saveSession } = useAuth();
   const [users, setUsers] = useState([]);
-  const [form, setForm] = useState(empty);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [meta, setMeta] = useState({ groups: [], presets: {} });
+  const [form, setForm] = useState(null);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
 
   function load() {
-    api.listUsers().then(setUsers);
+    api.listUsers().then(setUsers).catch((e) => setNotice(e.message));
   }
-  useEffect(load, []);
+  useEffect(() => {
+    load();
+    api.permissionsMeta().then(setMeta).catch(() => {});
+  }, []);
+
+  const totalPerms = meta.groups.reduce((n, g) => n + g.items.length, 0);
+
+  function openNew() {
+    setError('');
+    setForm({ ...emptyForm, permissions: [...(meta.presets.kassir || [])] });
+  }
+  function openEdit(u) {
+    setError('');
+    setForm({ ...u, password: '' });
+  }
+
+  function setRole(role) {
+    setForm((f) => ({ ...f, role, permissions: role === 'admin' ? [] : [...(meta.presets[role] || [])] }));
+  }
+  function toggle(key) {
+    setForm((f) => ({
+      ...f,
+      permissions: f.permissions.includes(key) ? f.permissions.filter((k) => k !== key) : [...f.permissions, key],
+    }));
+  }
+  function toggleGroup(group, on) {
+    const keys = group.items.map((i) => i.key);
+    setForm((f) => ({
+      ...f,
+      permissions: on ? [...new Set([...f.permissions, ...keys])] : f.permissions.filter((k) => !keys.includes(k)),
+    }));
+  }
 
   async function handleSave(e) {
     e.preventDefault();
     setError('');
+    setSaving(true);
     try {
-      await api.createUser(form);
-      setModalOpen(false);
-      setForm(empty);
+      const payload = {
+        full_name: form.full_name,
+        username: form.username,
+        role: form.role,
+        permissions: form.role === 'admin' ? undefined : form.permissions,
+      };
+      if (form.id) {
+        payload.active = form.active;
+        if (form.password) payload.password = form.password;
+        const saved = await api.updateUser(form.id, payload);
+        // O'z parolini shu yerda almashtirgan admin — yangi token bilan qoladi.
+        if (saved.token) {
+          const { token, ...u } = saved;
+          saveSession(token, u);
+        }
+      } else {
+        payload.password = form.password;
+        await api.createUser(payload);
+      }
+      setForm(null);
       load();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSaving(false);
     }
   }
 
-  const roleLabel = { admin: 'Admin', kassir: 'Kassir', omborchi: 'Omborchi' };
+  async function toggleActive(u) {
+    const action = u.active ? 'bloklash' : 'blokdan chiqarish';
+    if (!window.confirm(`${u.full_name} — ${action}?${u.active ? "\n\nBloklangan xodim tizimga kira olmaydi, ochiq turgan sessiyasi ham darhol yopiladi. Uning eski yozuvlari (sotuvlar, kirimlar) saqlanib qoladi." : ''}`)) return;
+    try {
+      await api.updateUser(u.id, { active: !u.active });
+      load();
+    } catch (err) {
+      setNotice(err.message);
+    }
+  }
+
+  const isSelf = form && form.id === me?.id;
 
   return (
     <div>
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Xodimlar</h2>
-        <button className="btn" onClick={() => setModalOpen(true)}>+ Yangi xodim</button>
+        <button className="btn" onClick={openNew}>+ Yangi xodim</button>
       </div>
 
-      <div className="card">
+      {notice && (
+        <div className="card" style={{ color: 'var(--red)', fontWeight: 700 }} onClick={() => setNotice('')}>{notice}</div>
+      )}
+
+      <div className="card" style={{ color: 'var(--text-dim)', fontSize: 14 }}>
+        Har bir xodim o'z login-paroli bilan kiradi. "Tahrirlash"da u nimalarni qila olishini belgilang —
+        ruxsati yo'q tugmalar unga ko'rinmaydi, server ham bunday amalni bajarmaydi. Sotuv, kirim va
+        boshqa yozuvlarda kim bajargani saqlanadi.
+      </div>
+
+      <div className="card table-wrap">
         <table>
-          <thead><tr><th>Ism</th><th>Login</th><th>Rol</th></tr></thead>
+          <thead>
+            <tr><th>Ism</th><th>Login</th><th>Rol</th><th>Ruxsatlar</th><th>Holat</th><th></th></tr>
+          </thead>
           <tbody>
             {users.map((u) => (
-              <tr key={u.id}>
-                <td>{u.full_name}</td>
+              <tr key={u.id} style={{ opacity: u.active ? 1 : 0.55 }}>
+                <td>{u.full_name}{u.id === me?.id && <span className="badge blue" style={{ marginLeft: 6 }}>Siz</span>}</td>
                 <td>{u.username}</td>
-                <td><span className="badge orange">{roleLabel[u.role]}</span></td>
+                <td><span className={`badge ${u.role === 'admin' ? 'blue' : 'orange'}`}>{ROLE_LABEL[u.role] || u.role}</span></td>
+                <td>{u.role === 'admin' ? 'Hammasi' : `${u.permissions.length} / ${totalPerms || '…'}`}</td>
+                <td>{u.active ? <span className="badge green">Faol</span> : <span className="badge red">Bloklangan</span>}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <button className="btn secondary" onClick={() => openEdit(u)}>Tahrirlash</button>{' '}
+                  {u.id !== me?.id && (
+                    <button className={`btn ${u.active ? 'danger' : 'secondary'}`} onClick={() => toggleActive(u)}>
+                      {u.active ? 'Bloklash' : 'Blokdan chiqarish'}
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      {modalOpen && (
-        <div className="modal-overlay" onClick={() => setModalOpen(false)}>
-          <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleSave}>
-            <h3 style={{ marginTop: 0 }}>Yangi xodim qo'shish</h3>
-            {error && <div style={{ background: 'rgba(239,68,68,0.15)', color: 'var(--red)', padding: 10, borderRadius: 8, marginBottom: 14 }}>{error}</div>}
-            <div className="form-row"><label>To'liq ism *</label><input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></div>
-            <div className="form-row"><label>Login *</label><input required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></div>
-            <div className="form-row"><label>Parol *</label><input required type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
-            <div className="form-row">
-              <label>Rol</label>
-              <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                <option value="kassir">Kassir</option>
-                <option value="omborchi">Omborchi</option>
-                <option value="admin">Admin</option>
-              </select>
+      {form && (
+        <div className="modal-overlay" onClick={() => setForm(null)}>
+          <form className="modal modal--wide" style={{ maxWidth: 820, overflowY: 'auto' }} onClick={(e) => e.stopPropagation()} onSubmit={handleSave}>
+            <h3 style={{ marginTop: 0 }}>{form.id ? `Xodimni tahrirlash — ${form.full_name}` : "Yangi xodim qo'shish"}</h3>
+            {error && <div style={{ background: 'rgba(239,68,68,0.15)', color: 'var(--red)', padding: 10, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>{error}</div>}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', columnGap: 18 }}>
+              <div className="form-row"><label>To'liq ism *</label><input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></div>
+              <div className="form-row"><label>Login *</label><input required autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></div>
+              <div className="form-row">
+                <label>{form.id ? "Yangi parol (o'zgartirmasangiz bo'sh qoldiring)" : 'Parol *'}</label>
+                <input type="password" autoComplete="new-password" required={!form.id} minLength={4} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              </div>
+              <div className="form-row">
+                <label>Rol</label>
+                <select value={form.role} disabled={isSelf} onChange={(e) => setRole(e.target.value)}>
+                  <option value="kassir">Kassir</option>
+                  <option value="omborchi">Omborchi</option>
+                  <option value="admin">Do'kon egasi (admin) — hamma narsa</option>
+                </select>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setModalOpen(false)}>Bekor qilish</button>
-              <button className="btn" style={{ flex: 1 }}>Saqlash</button>
+
+            {form.role === 'admin' ? (
+              <div className="card" style={{ background: 'var(--panel-light)' }}>
+                Admin hamma amallarni bajara oladi: xodimlar, sozlamalar, hisobotlar, o'chirish va hokazo.
+                Faqat o'zingizga yoki to'liq ishonadigan odamga bering.
+              </div>
+            ) : (
+              <div>
+                <div style={{ fontWeight: 800, margin: '6px 0 4px' }}>
+                  Nimalarni qila oladi? <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>({form.permissions.length} ta belgilandi)</span>
+                </div>
+                <div style={{ color: 'var(--text-dim)', fontSize: 13, marginBottom: 8 }}>
+                  Ko'rish (mahsulotlar, mijozlar, qoldiq) hammaga ochiq. Xodimlar, Sozlamalar va bot — faqat adminga.
+                </div>
+                {meta.groups.map((g) => {
+                  const keys = g.items.map((i) => i.key);
+                  const allOn = keys.every((k) => form.permissions.includes(k));
+                  return (
+                    <div key={g.title} className="card" style={{ padding: 12, marginBottom: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <strong>{g.title}</strong>
+                        <button type="button" className="btn secondary" style={{ padding: '4px 10px' }} onClick={() => toggleGroup(g, !allOn)}>
+                          {allOn ? 'Hammasini olib tashlash' : 'Hammasini belgilash'}
+                        </button>
+                      </div>
+                      {g.items.map((it) => (
+                        <label key={it.key} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '7px 2px', cursor: 'pointer', fontWeight: 600 }}>
+                          <input type="checkbox" style={{ width: 22, height: 22, flex: '0 0 auto' }} checked={form.permissions.includes(it.key)} onChange={() => toggle(it.key)} />
+                          {it.label}
+                        </label>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {form.id && !isSelf && (
+              <label style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '8px 0', fontWeight: 700 }}>
+                <input type="checkbox" style={{ width: 22, height: 22 }} checked={!form.active} onChange={(e) => setForm({ ...form, active: !e.target.checked })} />
+                Bloklangan (tizimga kira olmaydi)
+              </label>
+            )}
+
+            <div className="modal-actions" style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setForm(null)}>Bekor qilish</button>
+              <button className="btn" style={{ flex: 1 }} disabled={saving}>{saving ? 'Saqlanmoqda…' : 'Saqlash'}</button>
             </div>
           </form>
         </div>

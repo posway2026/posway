@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
-import { authRequired, roleRequired } from '../middleware/auth.js';
+import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
 import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId, roundQty } from '../lib/locations.js';
 import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
@@ -162,7 +162,7 @@ router.get('/', authRequired, (req, res) => {
 // Qismlar ro'yxatini saqlaydi: mavjud qismlar yangilanadi, yangilari oddiy
 // mahsulot sifatida (qoldig'i 0) yaratiladi, ro'yxatdan olib tashlanganlari
 // komplektdan uziladi (qoldig'i yoki tarixi bo'lmasa — yashiriladi).
-router.put('/:id/kit', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+router.put('/:id/kit', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   const data = readData();
   const kit = findProduct(data, req.params.id);
   if (!kit || kit.is_deleted) return res.status(404).json({ error: 'Topilmadi' });
@@ -259,7 +259,7 @@ router.put('/:id/kit', authRequired, roleRequired('admin', 'omborchi'), (req, re
 });
 
 // Qo'lda razbor: N ta komplektni tanlangan joyda qismlarga ajratish.
-router.post('/:id/disassemble', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+router.post('/:id/disassemble', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   const data = readData();
   const kit = findProduct(data, req.params.id);
   if (!kit || kit.is_deleted) return res.status(404).json({ error: 'Topilmadi' });
@@ -289,7 +289,7 @@ router.get('/usd-rate', authRequired, (req, res) => {
   });
 });
 
-router.put('/usd-rate', authRequired, roleRequired('admin'), (req, res) => {
+router.put('/usd-rate', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   const rate = Math.round(Number(req.body?.rate) || 0);
   if (!(rate > 0)) return res.status(400).json({ error: "Kursni to'g'ri kiriting (masalan 12 800)" });
   const data = readData();
@@ -330,7 +330,7 @@ router.put('/usd-rate', authRequired, roleRequired('admin'), (req, res) => {
 
 // "Narxni ko'rib chiqdim" — kurs o'zgarishidan keyingi ogohlantirish
 // olib tashlanadi (ixtiyoriy ravishda yangi sotish narxi ham saqlanadi).
-router.post('/:id/price-reviewed', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+router.post('/:id/price-reviewed', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   const data = readData();
   const p = data.products.find((pp) => pp.id == req.params.id);
   if (!p) return res.status(404).json({ error: 'Topilmadi' });
@@ -403,7 +403,7 @@ router.get('/:id/movements', authRequired, (req, res) => {
 // (naqt/karta bo'lsa) yoki ta'minotchiga qarz sifatida yozadi (nasiya
 // bo'lsa) — xuddi mavjud mahsulotga kirim qilingandagi kabi, chunki bu ham
 // aylanma mablag' sarfi.
-router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, payment_type, supplier_name, note, barcode, location_id: rawLocationId, cost_currency, cost_usd } = req.body;
   if (!name || !part_type) return res.status(400).json({ error: 'Nomi va turi majburiy' });
   const qty = parseNumber(quantity);
@@ -555,7 +555,7 @@ router.post('/', authRequired, roleRequired('admin', 'omborchi'), (req, res) => 
   res.json({ id, barcode: newProduct.barcode });
 });
 
-router.put('/:id', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   const data = readData();
   const idx = data.products.findIndex((p) => p.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
@@ -662,7 +662,7 @@ router.put('/:id', authRequired, roleRequired('admin', 'omborchi'), (req, res) =
 // formasini ochmasdan, ro'yxatdan bittagina tugma bosib noyob shtrix-kod
 // yaratib berish. Agar mahsulotda allaqachon kod bo'lsa, o'shani qaytaradi
 // (tasodifan qayta-qayta bosilsa ham eskisi almashtirilmaydi).
-router.post('/:id/generate-barcode', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+router.post('/:id/generate-barcode', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   const data = readData();
   const idx = data.products.findIndex((p) => p.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
@@ -689,7 +689,7 @@ router.post('/:id/generate-barcode', authRequired, roleRequired('admin', 'omborc
 //    'keep_history' — kirim tarixi, kassa harakati va ta'minotchiga qarz
 //    ATIGA O'ZGARISHSIZ qoladi (pul haqiqatda sarflangan/qarz haqiqiy —
 //    faqat mahsulot faol ro'yxatdan chiqariladi).
-router.delete('/:id', authRequired, roleRequired('admin'), (req, res) => {
+router.delete('/:id', authRequired, permRequired('mahsulot_ochirish'), (req, res) => {
   const data = readData();
   const product = data.products.find((p) => p.id == req.params.id);
   if (!product) return res.status(404).json({ error: 'Topilmadi' });
@@ -746,7 +746,7 @@ router.delete('/:id', authRequired, roleRequired('admin'), (req, res) => {
 // bekor qilingan bo'lsa, o'sha kirim tarixi tiklanmaydi (chunki bu holda
 // "kirim hech qachon bo'lmagan" deb hisoblanadi) — faqat mahsulotning
 // o'zi qaytadan faol ro'yxatga chiqadi.
-router.post('/:id/restore', authRequired, roleRequired('admin'), (req, res) => {
+router.post('/:id/restore', authRequired, permRequired('mahsulot_ochirish'), (req, res) => {
   const data = readData();
   const product = data.products.find((p) => p.id == req.params.id);
   if (!product) return res.status(404).json({ error: 'Topilmadi' });
@@ -761,7 +761,7 @@ router.post('/:id/restore', authRequired, roleRequired('admin'), (req, res) => {
 // mablag' sifatida, alohida "is_inventory" belgisi bilan — foyda hisobidan
 // ikki marta ayirilmasligi uchun, chunki tan narx allaqachon har bir
 // sotuvda hisoblanadi); nasiya bo'lsa "Ta'minotchilarga qarzim" bo'limiga yoziladi.
-router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
   const { quantity, unit_cost, payment_type, supplier_name, note, location_id: rawLocationId, cost_currency, cost_usd } = req.body;
   const qty = parseNumber(quantity);
   // "Oldindan bor edi" — kassaga ham, ta'minotchiga ham ta'sir qilmaydi.
@@ -874,7 +874,7 @@ router.post('/:id/kirim', authRequired, roleRequired('admin', 'omborchi'), (req,
 // tovarlar (mavjud yoki yangi mahsulot sifatida) qoldiq va tannarxi bilan
 // kiritiladi. Kassaga ham, ta'minotchi qarziga ham hech qanday ta'sir
 // qilmaydi. Avval HAMMA satr tekshiriladi, keyin qo'llanadi.
-router.post('/opening-stock', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) => {
   const data = readData();
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
   if (items.length === 0) return res.status(400).json({ error: 'Kamida bitta mahsulot kiriting' });

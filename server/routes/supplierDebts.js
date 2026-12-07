@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
-import { authRequired } from '../middleware/auth.js';
+import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
 import { resolveLocationId, addStock, kirimLocationId } from '../lib/locations.js';
 import { resolveCost } from '../lib/currency.js';
@@ -313,7 +313,8 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
   return { id: debtId, product };
 }
 
-router.post('/:supplier_name/kirim', authRequired, (req, res) => {
+router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, res) => {
+  if (!ensureDateAllowed(req, res, req.body?.date)) return;
   const supplier_name = decodeURIComponent(req.params.supplier_name);
   const data = readData();
   const now = new Date().toISOString();
@@ -445,7 +446,7 @@ router.post('/:supplier_name/kirim', authRequired, (req, res) => {
 // mahsulot qoldig'i farqga qarab to'g'irlanadi; to'lov turi/summasi
 // o'zgarsa, bog'liq kassa harakati ham mos ravishda yangilanadi yoki
 // yaratiladi/o'chiriladi.
-router.put('/debt/:id', authRequired, (req, res) => {
+router.put('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res) => {
   const data = readData();
   const id = Number(req.params.id);
   const entry = (data.supplier_debts || []).find((d) => Number(d.id) === id);
@@ -533,7 +534,7 @@ router.put('/debt/:id', authRequired, (req, res) => {
 // (31) Kirim yozuvini o'chirish — bog'liq mahsulot qoldig'i va kassa
 // harakati ham mos ravishda qaytariladi (audit uchun emas, chunki bu
 // haqiqatda xato kiritilgan yozuvni to'liq bekor qilish talabi).
-router.delete('/debt/:id', authRequired, (req, res) => {
+router.delete('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res) => {
   const data = readData();
   const id = Number(req.params.id);
   const entry = (data.supplier_debts || []).find((d) => Number(d.id) === id);
@@ -577,7 +578,7 @@ router.delete('/debt/:id', authRequired, (req, res) => {
 // har bir satr uchun xuddi yuqoridagi bitta-satrni-o'chirish bilan bir xil
 // qaytarish mantig'i qo'llaniladi (mahsulot qoldig'i va kassa balansi
 // avtomatik to'g'irlanadi, harakat tarixiga "kirim_bekor" yoziladi).
-router.delete('/kirim-document/:id', authRequired, (req, res) => {
+router.delete('/kirim-document/:id', authRequired, permRequired('kirim_bekor'), (req, res) => {
   const data = readData();
   const docId = Number(req.params.id);
   const doc = (data.kirim_documents || []).find((d) => d.id === docId);
@@ -616,8 +617,9 @@ router.delete('/kirim-document/:id', authRequired, (req, res) => {
 
 // (30) Ilovadan oldingi eski ta'minotchi qarzlarini qo'lda kiritish —
 // mahsulot xaridiga bog'liq bo'lmagan, alohida qarz yozuvi sifatida.
-router.post('/debt', authRequired, (req, res) => {
+router.post('/debt', authRequired, permRequired('kirim'), (req, res) => {
   const { supplier_name, amount, note, date } = req.body;
+  if (!ensureDateAllowed(req, res, date)) return;
   if (!supplier_name || !amount || amount <= 0) {
     return res.status(400).json({ error: "Ta'minotchi va summani to'g'ri kiriting" });
   }
@@ -639,7 +641,7 @@ router.post('/debt', authRequired, (req, res) => {
   res.json({ success: true, id });
 });
 
-router.post('/pay', authRequired, (req, res) => {
+router.post('/pay', authRequired, permRequired('taminotchi_tolov'), (req, res) => {
   const { supplier_name, amount, note, payment_method } = req.body;
   if (!supplier_name || !amount || amount <= 0) {
     return res.status(400).json({ error: "Ta'minotchi va summani to'g'ri kiriting" });
@@ -666,7 +668,7 @@ router.post('/pay', authRequired, (req, res) => {
 // — audit izi saqlanishi uchun faqat "cancelled: true" deb belgilaymiz.
 // Bekor qilingan to'lov summarize() da hisobga olinmaydi, ya'ni qarz
 // avtomatik tiklanadi.
-router.post('/payments/:id/cancel', authRequired, (req, res) => {
+router.post('/payments/:id/cancel', authRequired, permRequired('kirim_bekor'), (req, res) => {
   const data = readData();
   const id = Number(req.params.id);
   const payment = (data.supplier_debt_payments || []).find((p) => Number(p.id) === id);

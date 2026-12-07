@@ -6,6 +6,13 @@ import MoneyInput from '../components/MoneyInput.jsx';
 import CostInput from '../components/CostInput.jsx';
 import { useLocations, defaultKirimLocationId, LocationPicker } from '../components/Locations.jsx';
 import { usePartTypes, defaultPartTypeKey } from '../lib/partTypes.jsx';
+import { useAuth } from '../AuthContext.jsx';
+
+// Bugungi sana qurilma (Toshkent) vaqti bo'yicha — UTC emas.
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -52,6 +59,12 @@ function emptyKirimLine() {
 }
 
 export default function SupplierDebts() {
+  // (35) Ruxsatlar.
+  const { can } = useAuth();
+  const canKirim = can('kirim');
+  const canKirimEdit = can('kirim_bekor');
+  const canPaySupplier = can('taminotchi_tolov');
+  const canBackdate = can('orqa_sana');
   // Mahsulot turlari Sozlamalardan (GM / OEM XITOY / B/U ...).
   const partTypes = usePartTypes();
   const validPartType = (key) => (partTypes.some((t) => t.key === key) ? key : defaultPartTypeKey(partTypes));
@@ -69,14 +82,14 @@ export default function SupplierDebts() {
   const [oldDebtModal, setOldDebtModal] = useState(false);
   const [oldDebtSupplier, setOldDebtSupplier] = useState('');
   const [oldDebtAmount, setOldDebtAmount] = useState('');
-  const [oldDebtDate, setOldDebtDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [oldDebtDate, setOldDebtDate] = useState(() => localToday());
   const [oldDebtNote, setOldDebtNote] = useState('');
   const [products, setProducts] = useState([]);
   const [kirimModal, setKirimModal] = useState(false);
   // (14) Endi bitta kirim modali BIR NECHTA mahsulot-qatorini bir vaqtda
   // qo'shishga imkon beradi — bir yetkazib berishda kelgan barcha
   // mahsulotlar bitta "hujjat" sifatida saqlanadi.
-  const [docDate, setDocDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [docDate, setDocDate] = useState(() => localToday());
   const [docNote, setDocNote] = useState('');
   const [kirimLines, setKirimLines] = useState([emptyKirimLine()]);
   // (2026-09-20) AI orqali hisob-faktura/narxlar ro'yxati rasmidan
@@ -144,12 +157,12 @@ export default function SupplierDebts() {
   async function handleAddOldDebt(e) {
     e.preventDefault();
     try {
-      await api.addSupplierOldDebt({ supplier_name: oldDebtSupplier, amount: +oldDebtAmount, date: oldDebtDate, note: oldDebtNote });
+      await api.addSupplierOldDebt({ supplier_name: oldDebtSupplier, amount: +oldDebtAmount, date: canBackdate ? oldDebtDate : undefined, note: oldDebtNote });
       setOldDebtModal(false);
       setOldDebtSupplier('');
       setOldDebtAmount('');
       setOldDebtNote('');
-      setOldDebtDate(new Date().toISOString().slice(0, 10));
+      setOldDebtDate(localToday());
       load();
     } catch (err) {
       alert(err.message || "Qarz qo'shishda xatolik yuz berdi");
@@ -157,7 +170,7 @@ export default function SupplierDebts() {
   }
 
   function openKirimModal() {
-    setDocDate(new Date().toISOString().slice(0, 10));
+    setDocDate(localToday());
     setDocNote('');
     setKirimLines([emptyKirimLine()]);
     setAiError('');
@@ -320,7 +333,7 @@ export default function SupplierDebts() {
 
     try {
       await api.addSupplierKirim(detail.supplier_name, {
-        date: docDate,
+        date: canBackdate ? docDate : undefined,
         note: docNote,
         location_id: docLocationId ?? undefined,
         payment,
@@ -492,7 +505,7 @@ export default function SupplierDebts() {
               };
             }}
           />
-          <button className="btn" onClick={() => setOldDebtModal(true)}>+ Eski qarz qo'shish</button>
+          {canKirim && <button className="btn" onClick={() => setOldDebtModal(true)}>+ Eski qarz qo'shish</button>}
         </div>
       </div>
 
@@ -515,7 +528,7 @@ export default function SupplierDebts() {
                 </td>
                 <td style={{ display: 'flex', gap: 6 }}>
                   <button className="btn secondary" onClick={() => openDetail(s)}>Tarix</button>
-                  {s.balance > 0 && <button className="btn" onClick={() => setPayModal(s)}>To'lov qilish</button>}
+                  {canPaySupplier && s.balance > 0 && <button className="btn" onClick={() => setPayModal(s)}>To'lov qilish</button>}
                 </td>
               </tr>
             ))}
@@ -564,7 +577,7 @@ export default function SupplierDebts() {
             </div>
             <div className="form-row">
               <label>Qarz qachondan boshlangan?</label>
-              <input type="date" value={oldDebtDate} onChange={(e) => setOldDebtDate(e.target.value)} />
+              <input type="date" value={oldDebtDate} disabled={!canBackdate} onChange={(e) => setOldDebtDate(e.target.value)} />
             </div>
             <div className="form-row">
               <label>Izoh (ixtiyoriy)</label>
@@ -583,7 +596,7 @@ export default function SupplierDebts() {
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ marginTop: 0 }}>{detail.supplier_name} — tarix</h3>
-              <button className="btn" onClick={openKirimModal}>+ Yangi kirim</button>
+              {canKirim && <button className="btn" onClick={openKirimModal}>+ Yangi kirim</button>}
             </div>
 
             <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
@@ -627,7 +640,7 @@ export default function SupplierDebts() {
                     <td>{p.payment_method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
                     <td>{p.cancelled ? 'Bekor qilingan' : 'Faol'}</td>
                     <td>
-                      {!p.cancelled && (
+                      {canKirimEdit && !p.cancelled && (
                         <button className="btn danger" style={{ textDecoration: 'none' }} onClick={() => handleCancelPayment(p.id)}>
                           Bekor qilish
                         </button>
@@ -662,7 +675,7 @@ export default function SupplierDebts() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 8 }}>
               <div className="form-row">
                 <label>Yetkazib berish sanasi</label>
-                <input type="date" value={docDate} onChange={(e) => setDocDate(e.target.value)} />
+                <input type="date" value={docDate} disabled={!canBackdate} onChange={(e) => setDocDate(e.target.value)} />
               </div>
               <div className="form-row">
                 <label>Hujjat izohi (ixtiyoriy)</label>
@@ -969,8 +982,8 @@ export default function SupplierDebts() {
                     <td>{money(d.amount)}</td>
                     <td>{paymentBadge(d.payment_type)}</td>
                     <td style={{ display: 'flex', gap: 4 }}>
-                      <button className="btn secondary" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => { setDocView(null); openEditEntry(d); }}>Tahrirlash</button>
-                      <button className="btn danger" style={{ fontSize: 12, padding: '4px 8px' }} onClick={async () => { await handleDeleteEntry(d.id); refreshDocView(docView.id); }}>O'chirish</button>
+                      {canKirimEdit && <button className="btn secondary" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => { setDocView(null); openEditEntry(d); }}>Tahrirlash</button>}
+                      {canKirimEdit && <button className="btn danger" style={{ fontSize: 12, padding: '4px 8px' }} onClick={async () => { await handleDeleteEntry(d.id); refreshDocView(docView.id); }}>O'chirish</button>}
                     </td>
                   </tr>
                 ))}
@@ -978,7 +991,7 @@ export default function SupplierDebts() {
             </table>
             <div style={{ fontWeight: 700, textAlign: 'right', marginTop: 8 }}>Jami: {money(docView.total)}</div>
             <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
-              <button type="button" className="btn danger" style={{ flex: 1 }} onClick={() => handleDeleteDocument(docView.id)}>Hujjatni butunlay o'chirish</button>
+              {canKirimEdit && <button type="button" className="btn danger" style={{ flex: 1 }} onClick={() => handleDeleteDocument(docView.id)}>Hujjatni butunlay o'chirish</button>}
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setDocView(null)}>Yopish</button>
             </div>
           </div>
