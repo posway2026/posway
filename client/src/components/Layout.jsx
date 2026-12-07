@@ -209,15 +209,18 @@ export default function Layout() {
             ☰
           </button>
         )}
-        {user?.is_default_password && (
+        {user?.is_default_password && !user?.must_change_password && (
           <div className="card" style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--red)', fontWeight: 700, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             ⚠️ Siz hali boshlang'ich parol (admin123) bilan kiryapsiz — buni hamma biladi. Iltimos, parolni o'zgartiring.
             <button type="button" className="btn" onClick={() => setPwOpen(true)}>🔑 Parolni o'zgartirish</button>
           </div>
         )}
-        <Outlet />
+        {/* Vaqtinchalik parol bilan kirilgan — yangi parol qo'yilmaguncha
+            sahifalar ochilmaydi (server ham boshqa so'rovlarni bajarmaydi). */}
+        {user?.must_change_password ? null : <Outlet />}
       </div>
-      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
+      {user?.must_change_password && <ChangePasswordModal forced onClose={() => {}} />}
+      {pwOpen && !user?.must_change_password && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
     </div>
   );
 }

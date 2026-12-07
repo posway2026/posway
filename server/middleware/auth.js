@@ -26,6 +26,11 @@ export function authRequired(req, res, next) {
   if ((u.token_version || 0) !== (payload.tv || 0)) {
     return res.status(401).json({ error: 'Sessiya tugagan, qaytadan kiring' });
   }
+  // Vaqtinchalik parol bilan kirgan — yangi parol o'ylab topmaguncha faqat
+  // o'z ma'lumotini ko'rish va parolni almashtirish mumkin.
+  if (u.must_change_password && !String(req.originalUrl || '').startsWith('/api/auth/me')) {
+    return res.status(403).json({ error: 'Avval yangi parol o\'ylab toping', must_change_password: true });
+  }
   req.user = {
     id: u.id,
     username: u.username,

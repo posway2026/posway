@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { readData, writeData, nextId } from '../db/store.js';
 import { signToken, authRequired, roleRequired } from '../middleware/auth.js';
 import { userPermissions, cleanPermissions, PERMISSION_GROUPS, ROLE_PRESETS } from '../lib/permissions.js';
+import { passwordProblem, MIN_PASSWORD_LENGTH, applyPassword, openPassword } from '../lib/passwords.js';
 
 const router = Router();
 const ROLES = ['admin', 'kassir', 'omborchi'];
@@ -15,6 +16,9 @@ function publicUser(u) {
     role: u.role,
     active: u.active !== false,
     permissions: userPermissions(u),
+    must_change_password: !!u.must_change_password,
+    // Egasi xodim parolini ko'ra oladimi (eski yozuvlarda nusxa yo'q).
+    password_known: u.role !== 'admin' && !!u.password_vault,
     created_at: u.created_at,
   };
 }
@@ -48,22 +52,26 @@ router.get('/me', authRequired, (req, res) => {
 // O'z parolini o'zgartirish (har qanday xodim).
 router.post('/me/password', authRequired, (req, res) => {
   const { old_password, new_password } = req.body || {};
-  if (!new_password || String(new_password).length < 4) {
-    return res.status(400).json({ error: "Yangi parol kamida 4 belgidan iborat bo'lsin" });
-  }
   const data = readData();
   const u = data.users.find((x) => x.id == req.user.id);
+  const problem = passwordProblem(new_password, u.username);
+  if (problem) return res.status(400).json({ error: problem });
   if (!bcrypt.compareSync(String(old_password || ''), u.password_hash)) {
     return res.status(400).json({ error: 'Hozirgi parol xato' });
   }
-  u.password_hash = bcrypt.hashSync(String(new_password), 10);
+  if (String(old_password) === String(new_password)) {
+    return res.status(400).json({ error: "Yangi parol eskisidan farq qilsin" });
+  }
+  // Xodim o'zi almashtirsa ham — egasi yangi parolni Xodimlar sahifasida ko'radi.
+  applyPassword(u, new_password, bcrypt);
   u.token_version = (u.token_version || 0) + 1;
+  u.must_change_password = false;
   writeData(data);
   res.json({ token: signToken(u), user: publicUser(u) });
 });
 
 router.get('/permissions', authRequired, roleRequired('admin'), (req, res) => {
-  res.json({ groups: PERMISSION_GROUPS, presets: ROLE_PRESETS });
+  res.json({ groups: PERMISSION_GROUPS, presets: ROLE_PRESETS, min_password_length: MIN_PASSWORD_LENGTH });
 });
 
 router.post('/users', authRequired, roleRequired('admin'), (req, res) => {
@@ -73,27 +81,37 @@ router.post('/users', authRequired, roleRequired('admin'), (req, res) => {
     return res.status(400).json({ error: "Barcha maydonlarni to'ldiring" });
   }
   if (!ROLES.includes(role)) return res.status(400).json({ error: "Rol noto'g'ri" });
-  if (String(password).length < 4) return res.status(400).json({ error: "Parol kamida 4 belgidan iborat bo'lsin" });
+  const problem = passwordProblem(password, username);
+  if (problem) return res.status(400).json({ error: problem });
   const data = readData();
   if (data.users.find((u) => u.username === username)) {
     return res.status(400).json({ error: 'Bu login band, boshqasini tanlang' });
   }
   const id = nextId(data, 'users');
-  const hash = bcrypt.hashSync(String(password), 10);
   const user = {
     id,
     full_name: String(full_name).trim(),
     username,
-    password_hash: hash,
     role,
     permissions: role === 'admin' ? undefined : cleanPermissions(Array.isArray(permissions) ? permissions : ROLE_PRESETS[role]),
     active: true,
     created_at: new Date().toISOString(),
     created_by: req.user.full_name,
   };
+  applyPassword(user, password, bcrypt);
   data.users.push(user);
   writeData(data);
   res.json(publicUser(user));
+});
+
+// Egasi xodimning hozirgi parolini ko'radi (faqat admin bo'lmaganlar).
+router.get('/users/:id/password', authRequired, roleRequired('admin'), (req, res) => {
+  const data = readData();
+  const u = data.users.find((x) => x.id == req.params.id);
+  if (!u) return res.status(404).json({ error: 'Xodim topilmadi' });
+  if (u.role === 'admin') return res.status(400).json({ error: "Adminning paroli ko'rsatilmaydi" });
+  const password = u.password_vault ? openPassword(u.password_vault) : null;
+  res.json({ password });
 });
 
 router.get('/users', authRequired, roleRequired('admin'), (req, res) => {
@@ -135,13 +153,16 @@ router.put('/users/:id', authRequired, roleRequired('admin'), (req, res) => {
   if (full_name !== undefined && !String(full_name).trim()) {
     return res.status(400).json({ error: "Ism bo'sh bo'lmasin" });
   }
-  if (password && String(password).length < 4) {
-    return res.status(400).json({ error: "Parol kamida 4 belgidan iborat bo'lsin" });
+  if (password) {
+    const problem = passwordProblem(password, username !== undefined ? username : u.username);
+    if (problem) return res.status(400).json({ error: problem });
   }
 
   if (username !== undefined) u.username = username;
   if (full_name !== undefined) u.full_name = String(full_name).trim();
   u.role = nextRole;
+  // Adminning paroli hech kimga ko'rsatilmaydi.
+  if (nextRole === 'admin') delete u.password_vault;
   if (nextRole === 'admin') delete u.permissions;
   else if (permissions !== undefined) u.permissions = cleanPermissions(permissions);
   else if (!Array.isArray(u.permissions)) u.permissions = [...(ROLE_PRESETS[nextRole] || [])];
@@ -150,7 +171,9 @@ router.put('/users/:id', authRequired, roleRequired('admin'), (req, res) => {
   u.active = nextActive;
   let bump = wasActive && !nextActive;
   if (password) {
-    u.password_hash = bcrypt.hashSync(String(password), 10);
+    // Parolni egasi o'zi berdi — demak biladi, almashtirish majburiy emas.
+    applyPassword(u, password, bcrypt);
+    u.must_change_password = false;
     bump = true;
   }
   if (bump) u.token_version = (u.token_version || 0) + 1;

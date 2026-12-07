@@ -38,6 +38,8 @@ import {
   OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL,
 } from '../lib/ownerBot.js';
 import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProducts } from '../lib/lowStock.js';
+import bcrypt from 'bcryptjs';
+import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 
 const router = Router();
 
@@ -179,8 +181,28 @@ async function sendOwnerReport(chatId) {
   }
 }
 
+// (2026-12-07) /parol — ega parolni unutsa (o'ziniki yoki xodimniki)
+// shu yerdan vaqtinchalik parol oladi. Bot FAQAT TELEGRAM_OWNER_IDS
+// egasiga javob beradi, shuning uchun bu xavfsiz yo'l.
+const ROLE_NAMES = { admin: 'admin', kassir: 'kassir', omborchi: 'omborchi' };
+async function sendPasswordMenu(chatId) {
+  const users = (readData().users || []);
+  if (users.length === 0) {
+    await sendMessage(chatId, 'Xodimlar topilmadi.', ownerMenu());
+    return;
+  }
+  const rows = users.map((u) => [{
+    text: `🔑 ${u.full_name} (${u.username}, ${ROLE_NAMES[u.role] || u.role}${u.active === false ? ', bloklangan' : ''})`,
+    callback_data: `pw:${u.id}`,
+  }]);
+  rows.push([{ text: '❌ Bekor qilish', callback_data: 'pwno:0' }]);
+  await sendMessage(chatId, "Kimning parolini tiklaymiz? Yangi vaqtinchalik parol beriladi, u bilan kirgach o'z parolini o'ylab topadi.", {
+    reply_markup: { inline_keyboard: rows },
+  });
+}
+
 const OWNER_HELP =
-  "Pastdagi tugmalar:\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
+  "Parolni unutdingizmi? /parol deb yozing — vaqtinchalik parol beraman.\n\nPastdagi tugmalar:\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
 
 // ---------- Guruh (zakas guruhi) ----------
 async function handleGroupMessage(message) {
@@ -261,6 +283,48 @@ async function handleCallback(cq) {
   if (action === 'qarz') {
     await answerCallbackQuery(cq.id);
     await sendLongMessage(chatId, buildDebtorDetail(readData(), arg), ownerMenu());
+    return;
+  }
+
+  if (action === 'pwno') {
+    await answerCallbackQuery(cq.id, 'Bekor qilindi');
+    await editMessageText(chatId, msg.message_id, '❌ Parol tiklash bekor qilindi.').catch(() => {});
+    return;
+  }
+
+  if (action === 'pw' || action === 'pwok') {
+    const db = readData();
+    const u = (db.users || []).find((x) => String(x.id) === String(arg));
+    if (!u) {
+      await answerCallbackQuery(cq.id, 'Xodim topilmadi', true);
+      return;
+    }
+    if (action === 'pw') {
+      // Tasodifan bosib yuborilmasin — bir marta tasdiq so'raymiz.
+      await answerCallbackQuery(cq.id);
+      await editMessageText(chatId, msg.message_id, `${u.full_name} (login: ${u.username}) parolini tiklaymizmi?\n\nEski parol ishlamay qoladi, ochiq turgan kirishlari yopiladi.`, {
+        reply_markup: { inline_keyboard: [[{ text: '✅ Ha, tiklash', callback_data: `pwok:${u.id}` }, { text: '❌ Bekor qilish', callback_data: 'pwno:0' }]] },
+      }).catch(() => {});
+      return;
+    }
+    const temp = generateTempPassword();
+    applyPassword(u, temp, bcrypt);
+    // Admin (egasining o'zi) vaqtinchalik paroldan keyin o'zinikini qo'yadi;
+    // xodim esa shu parol bilan ishlayveradi (egasi uni biladi).
+    u.must_change_password = u.role === 'admin';
+    u.token_version = (u.token_version || 0) + 1;
+    u.password_reset_at = new Date().toISOString();
+    u.password_reset_by = 'Telegram bot (egasi)';
+    writeData(db);
+    // Avval parolni egaga yetkazamiz (xabarni tahrirlab, bo'lmasa yangi
+    // xabar bilan) — tugma javobi keyin, xatosi muhim emas.
+    const resetText = `✅ Parol tiklandi.\n\nXodim: ${u.full_name}\nLogin: ${u.username}\nVaqtinchalik parol: ${temp}\n\n${u.role === 'admin' ? "Shu parol bilan kiring — darhol yangi parol o'ylab topish so'raladi." : "Bu parol Xodimlar sahifasida ham ko'rinadi."}${u.active === false ? "\n\n⚠️ Bu xodim bloklangan — avval Xodimlar sahifasida blokdan chiqaring." : ''}\n\nXavfsizlik uchun kirib bo'lgach bu xabarni o'chirib tashlang.`;
+    try {
+      await editMessageText(chatId, msg.message_id, resetText);
+    } catch {
+      await sendMessage(chatId, resetText, ownerMenu());
+    }
+    await answerCallbackQuery(cq.id, 'Parol tiklandi').catch(() => {});
     return;
   }
 
@@ -381,6 +445,10 @@ async function handleMessage(message) {
     }
     if (command === 'id') {
       await sendMessage(chatId, `Sizning Telegram ID raqamingiz: ${userId}`, ownerMenu());
+      return;
+    }
+    if (command === 'parol') {
+      await sendPasswordMenu(chatId);
       return;
     }
     if (command === 'holat' || text === OWNER_HOLAT) {
@@ -520,7 +588,7 @@ async function handleMessage(message) {
     return;
   }
 
-  if (command === 'holat' || command === 'hisobot' || command === 'yangilik' || command === 'qarzdorlar' || command === 'kam') {
+  if (command === 'holat' || command === 'hisobot' || command === 'yangilik' || command === 'qarzdorlar' || command === 'kam' || command === 'parol') {
     await sendMessage(chatId, "Bu buyruq faqat do'kon egasi uchun.");
     return;
   }

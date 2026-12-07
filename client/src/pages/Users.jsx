@@ -19,6 +19,21 @@ export default function Users() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
+  // Ko'rsatilgan parollar: { [userId]: 'parol' } — faqat bosilganda olinadi.
+  const [shown, setShown] = useState({});
+
+  async function showPassword(u) {
+    if (shown[u.id] !== undefined) {
+      setShown(({ [u.id]: _, ...rest }) => rest);
+      return;
+    }
+    try {
+      const r = await api.getUserPassword(u.id);
+      setShown((s) => ({ ...s, [u.id]: r.password }));
+    } catch (err) {
+      setNotice(err.message);
+    }
+  }
 
   function load() {
     api.listUsers().then(setUsers).catch((e) => setNotice(e.message));
@@ -114,7 +129,8 @@ export default function Users() {
       )}
 
       <div className="card" style={{ color: 'var(--text-dim)', fontSize: 14 }}>
-        Har bir xodim o'z login-paroli bilan kiradi. "Tahrirlash"da u nimalarni qila olishini belgilang —
+        Har bir xodim o'z login-paroli bilan kiradi. Xodimlarning parolini "👁 Ko'rsatish" bilan ko'rasiz (o'zlari almashtirsa ham).
+        O'zingiz parolni unutsangiz — Telegram botga /parol deb yozing.<br /> "Tahrirlash"da u nimalarni qila olishini belgilang —
         ruxsati yo'q tugmalar unga ko'rinmaydi, server ham bunday amalni bajarmaydi. Sotuv, kirim va
         boshqa yozuvlarda kim bajargani saqlanadi.
       </div>
@@ -122,16 +138,33 @@ export default function Users() {
       <div className="card table-wrap">
         <table>
           <thead>
-            <tr><th>Ism</th><th>Login</th><th>Rol</th><th>Ruxsatlar</th><th>Holat</th><th></th></tr>
+            <tr><th>Ism</th><th>Login</th><th>Parol</th><th>Rol</th><th>Ruxsatlar</th><th>Holat</th><th></th></tr>
           </thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id} style={{ opacity: u.active ? 1 : 0.55 }}>
                 <td>{u.full_name}{u.id === me?.id && <span className="badge blue" style={{ marginLeft: 6 }}>Siz</span>}</td>
                 <td>{u.username}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {u.role === 'admin' ? (
+                    <span style={{ color: 'var(--text-dim)' }}>—</span>
+                  ) : u.password_known ? (
+                    <>
+                      {shown[u.id] !== undefined && <b style={{ fontFamily: 'monospace', fontSize: 17, marginRight: 8 }}>{shown[u.id] ?? '???'}</b>}
+                      <button className="btn secondary" style={{ padding: '4px 10px' }} onClick={() => showPassword(u)}>
+                        {shown[u.id] !== undefined ? '🙈 Yashirish' : "👁 Ko'rsatish"}
+                      </button>
+                    </>
+                  ) : (
+                    <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>noma'lum — yangisini bering</span>
+                  )}
+                </td>
                 <td><span className={`badge ${u.role === 'admin' ? 'blue' : 'orange'}`}>{ROLE_LABEL[u.role] || u.role}</span></td>
                 <td>{u.role === 'admin' ? 'Hammasi' : `${u.permissions.length} / ${totalPerms || '…'}`}</td>
-                <td>{u.active ? <span className="badge green">Faol</span> : <span className="badge red">Bloklangan</span>}</td>
+                <td>
+                  {u.active ? <span className="badge green">Faol</span> : <span className="badge red">Bloklangan</span>}
+                  {u.must_change_password && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>vaqtinchalik parol</div>}
+                </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <button className="btn secondary" onClick={() => openEdit(u)}>Tahrirlash</button>{' '}
                   {u.id !== me?.id && (
@@ -157,7 +190,12 @@ export default function Users() {
               <div className="form-row"><label>Login *</label><input required autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></div>
               <div className="form-row">
                 <label>{form.id ? "Yangi parol (o'zgartirmasangiz bo'sh qoldiring)" : 'Parol *'}</label>
-                <input type="password" autoComplete="new-password" required={!form.id} minLength={4} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                <input type="password" autoComplete="new-password" required={!form.id} minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                {!isSelf && (
+                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
+                    Kamida 6 belgi. Xodim parolini o'zi almashtirsa ham, yangisi shu sahifada sizga ko'rinib turadi.
+                  </div>
+                )}
               </div>
               <div className="form-row">
                 <label>Rol</label>

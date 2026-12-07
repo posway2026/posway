@@ -53,6 +53,7 @@ export const api = {
   listUsers: () => request('/auth/users'),
   updateUser: (id, payload) => request(`/auth/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   permissionsMeta: () => request('/auth/permissions'),
+  getUserPassword: (id) => request(`/auth/users/${id}/password`),
   changeMyPassword: (old_password, new_password) =>
     request('/auth/me/password', { method: 'POST', body: JSON.stringify({ old_password, new_password }) }),
 
