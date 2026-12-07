@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useLocations } from '../components/Locations.jsx';
+import { ListExportButtons } from '../lib/listExport.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -66,6 +67,24 @@ export default function StockMovements() {
     <div>
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Harakatlar tarixi</h2>
+        <ListExportButtons
+          getData={() => ({
+            title: 'Harakatlar tarixi',
+            columns: [
+              { label: 'Sana' }, { label: 'Harakat' }, { label: 'Mahsulot' }, { label: 'Miqdor', align: 'right' },
+              { label: 'Qoldiq', align: 'right' }, { label: 'Kim/Nima' }, { label: 'Kim bajardi' },
+            ],
+            rows: rows.map((m) => [
+              new Date(m.created_at).toLocaleString('uz-UZ'),
+              (MOVEMENT_LABELS[m.type]?.label || m.type) + (m.location_name ? ` (${m.location_name})` : ''),
+              m.product_name || '-',
+              `${m.quantity_delta > 0 ? '+' : ''}${m.quantity_delta} ${unitById[m.product_id] || 'dona'}`,
+              String(m.balance_after ?? '-'),
+              [m.supplier_name || m.customer_name, m.note].filter(Boolean).join(' — ') || '-',
+              m.performed_by || '-',
+            ]),
+          })}
+        />
       </div>
 
       <div className="card" style={{ marginBottom: 16, color: 'var(--text-dim)', fontSize: 13 }}>

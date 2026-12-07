@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { downloadReceiptPdf, buildKirimReceiptData } from '../lib/receipt.js';
+import { ListExportButtons } from '../lib/listExport.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 import CostInput from '../components/CostInput.jsx';
 import { useLocations, defaultKirimLocationId, LocationPicker } from '../components/Locations.jsx';
@@ -479,7 +480,20 @@ export default function SupplierDebts() {
     <div>
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Ta'minotchilarga qarzim</h2>
-        <button className="btn" onClick={() => setOldDebtModal(true)}>+ Eski qarz qo'shish</button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <ListExportButtons
+            getData={() => {
+              const sum = (k) => suppliers.reduce((t, x) => t + Number(x[k] || 0), 0);
+              return {
+                title: "Ta'minotchilarga qarzim",
+                columns: [{ label: "Ta'minotchi" }, { label: 'Jami olingan', align: 'right' }, { label: 'Qarz', align: 'right' }, { label: "To'langan", align: 'right' }, { label: 'Qoldiq qarz', align: 'right' }],
+                rows: suppliers.map((x) => [x.supplier_name, money(x.total_purchased), money(x.total_debt), money(x.total_paid), money(x.balance)]),
+                totals: ['Jami', money(sum('total_purchased')), money(sum('total_debt')), money(sum('total_paid')), money(sum('balance'))],
+              };
+            }}
+          />
+          <button className="btn" onClick={() => setOldDebtModal(true)}>+ Eski qarz qo'shish</button>
+        </div>
       </div>
 
       <div className="card" style={{ marginBottom: 16, color: 'var(--text-dim)', fontSize: 13 }}>

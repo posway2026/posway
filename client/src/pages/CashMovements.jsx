@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 
@@ -118,6 +119,24 @@ export default function CashMovements() {
     <div>
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Kassa harakati</h2>
+        <ListExportButtons
+          getData={() => {
+            const pay = (m) => (m === 'karta' ? 'Karta' : 'Naqd');
+            const all = [
+              ...manualEntries.map((i) => ({ i, part: 'Xarajat', kind: i.category })),
+              ...refundEntries.map((i) => ({ i, part: 'Mijozga qaytarilgan', kind: pay(i.payment_method) })),
+              ...inventoryEntries.map((i) => ({ i, part: 'Mahsulot kirimi', kind: pay(i.payment_method) })),
+            ].sort((a, b) => new Date(b.i.date_time) - new Date(a.i.date_time));
+            const total = all.reduce((t, x) => t + Number(x.i.amount || 0), 0);
+            return {
+              title: 'Kassa harakati (chiqimlar)',
+              subtitle: `Xarajat: ${formatMoney(manualTotal)} • Qaytarilgan: ${formatMoney(refundTotal)} • Kirim: ${formatMoney(inventoryTotal)}`,
+              columns: [{ label: 'Sana' }, { label: "Bo'lim" }, { label: 'Summa', align: 'right' }, { label: 'Turi / kategoriya' }, { label: "Ta'rif" }, { label: 'Qaydnoma' }],
+              rows: all.map(({ i, part, kind }) => [formatDateTime(i.date_time), part, formatMoney(i.amount), kind || '-', i.description || '-', i.recorded_by || '-']),
+              totals: ['Jami', '', formatMoney(total), '', '', ''],
+            };
+          }}
+        />
       </div>
 
       {breakdown && (

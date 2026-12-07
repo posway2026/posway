@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { ListExportButtons } from '../lib/listExport.jsx';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 
@@ -220,6 +221,31 @@ export default function Customers() {
     });
   }
 
+  // (40) Ekrandagi (qidiruv/saralash qo'llangan) ro'yxatni chop etish / PDF.
+  const SORT_LABELS = {
+    recent: "Oxirgi qo'shilganlar", overdue: "Muddati o'tganlar avval", debt: "Eng ko'p qarz", debt_asc: 'Eng kam qarz',
+    oldest_debt: 'Eng eski qarz', last_purchase: 'Eng oxirgi xarid qilganlar', most_purchase: "Eng ko'p xarid qilganlar",
+    no_debt: "Faqat qarzi yo'qlar", name: 'Alifbo bo\'yicha',
+  };
+  function exportData() {
+    const list = visibleCustomers().filter((c) => !c.is_deleted);
+    let debt = 0; let bought = 0;
+    const rows = list.map((c) => {
+      debt += Number(c.current_debt || 0); bought += Number(c.total_purchases || 0);
+      return [
+        c.full_name, c.phone || '', money(c.current_debt) + (c.overdue_debt ? " (muddati o'tgan)" : ''),
+        money(c.total_purchases), c.last_purchase_at ? shortDate(c.last_purchase_at) : '',
+      ];
+    });
+    return {
+      title: 'Mijozlar / Qarz daftari',
+      subtitle: [SORT_LABELS[sortBy], search ? `Qidiruv: "${search}"` : ''].filter(Boolean).join(' • '),
+      columns: [{ label: 'Ism' }, { label: 'Telefon' }, { label: 'Qarzi', align: 'right' }, { label: 'Jami xaridi', align: 'right' }, { label: 'Oxirgi xarid' }],
+      rows,
+      totals: ['Jami', '', money(debt), money(bought), ''],
+    };
+  }
+
   async function openViewSale(sale) {
     try {
       const d = await api.getSale(sale.id);
@@ -297,6 +323,7 @@ export default function Customers() {
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Mijozlar / Qarz daftari</h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <ListExportButtons getData={exportData} />
           <button className="btn secondary" onClick={() => setBotOpen(true)}>🤖 Telegram bot</button>
           <button className="btn" onClick={openCreate}>+ Yangi mijoz</button>
         </div>

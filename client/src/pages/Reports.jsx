@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
+import { ListExportButtons } from '../lib/listExport.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -337,6 +338,21 @@ export default function Reports() {
       </div>
 
       <div className="card">
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+          <ListExportButtons
+            getData={() => ({
+              title: 'Sotuvlar (cheklar)',
+              subtitle: `Naqd: ${money(cashTotal)} • Karta: ${money(cardTotal)} • Qarzga: ${money(debtTotal)}`,
+              columns: [{ label: 'Chek' }, { label: 'Sana' }, { label: 'Mijoz' }, { label: 'Sotuvchi' }, { label: "To'lov turi" }, { label: 'Chegirma', align: 'right' }, { label: 'Jami', align: 'right' }],
+              rows: sales.map((x) => [
+                `#${x.id}`, new Date(x.created_at).toLocaleString('uz-UZ'), x.customer_name || '—', x.seller_name || '',
+                x.payment_type === 'kutilmoqda' ? "to'lov kutilmoqda" : x.payment_type,
+                Number(x.discount_amount) > 0 ? money(x.discount_amount) : '', money(x.total_amount),
+              ]),
+              totals: ['Jami', '', '', '', '', '', money(total)],
+            })}
+          />
+        </div>
         <table>
           <thead><tr><th>Sana</th><th>Mijoz</th><th>Sotuvchi</th><th>To'lov turi</th><th>Jami</th><th></th></tr></thead>
           <tbody>

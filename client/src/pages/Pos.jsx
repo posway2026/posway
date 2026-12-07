@@ -216,6 +216,15 @@ export default function Pos() {
     setLastReceipt(null);
     setTimeout(() => searchRef.current?.focus(), 50);
   }
+  // Bugungi cheklardan birini qayta chop etish (xaridor yana so'rasa).
+  async function reprintSale(s) {
+    try {
+      const d = await api.getSale(s.id);
+      printReceipt(buildSaleReceiptData(d.sale, d.items, { customerName: s.customer_name || d.sale?.customer_name }));
+    } catch (e) {
+      setMessage('❌ ' + (e.message || "Chekni ochib bo'lmadi"));
+    }
+  }
   function closeLastReceipt() {
     setLastReceipt(null);
     setTimeout(() => searchRef.current?.focus(), 50);
@@ -1281,7 +1290,10 @@ export default function Pos() {
                   <td>{s.customer_name || '—'}</td>
                   <td>{s.payment_type === 'kutilmoqda' ? "🚚 Kutilmoqda" : (PAYMENT_LABELS[s.payment_type] || s.payment_type)}</td>
                   <td><b>{money(s.total_amount)}</b></td>
-                  <td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <button type="button" className="btn secondary" style={{ marginRight: 6 }} onClick={() => reprintSale(s)} title="Chekni qayta chop etish">
+                      🖨️ Chek
+                    </button>
                     <button type="button" className="btn secondary" onClick={() => navigate(`/hisobotlar?chek=${s.id}`)}>
                       Ko'rish / qaytarish
                     </button>

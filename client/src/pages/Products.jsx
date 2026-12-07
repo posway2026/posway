@@ -8,6 +8,7 @@ import { useLocations, stockAt, defaultKirimLocationId, LocationPicker, StockBre
 import { usePartTypes, partTypeMeta as partTypeMetaFrom, defaultPartTypeKey, PartTypeFilter } from '../lib/partTypes.jsx';
 import { KitPartsEditor, RazborModal, emptyKitRow, kitRowsFromProduct } from '../components/KitEditor.jsx';
 import ProductStats from '../components/ProductStats.jsx';
+import { ListExportButtons } from '../lib/listExport.jsx';
 
 // (3/c) O'lchov birliklari — "dona" standart. Ikki xil rejim (dual_mode)
 // yoqilganda mahsulot HAM "butun" holda (whole_label/whole_size/whole_price),
@@ -712,11 +713,41 @@ export default function Products() {
     return 0;
   });
 
+  // (40) Ekrandagi (filtrlangan) ro'yxatni chop etish / PDF.
+  function exportData() {
+    const list = visibleProducts.filter((p) => !p.is_deleted);
+    const withCost = showCostPrices;
+    const columns = [
+      { label: 'Nomi' }, { label: 'Brend' }, { label: 'Turi' },
+      ...(withCost ? [{ label: 'Tan narx', align: 'right' }] : []),
+      { label: 'Narx', align: 'right' }, { label: 'Qoldiq', align: 'right' }, { label: 'Summa (narx × qoldiq)', align: 'right' },
+    ];
+    let units = 0; let sum = 0; let costSum = 0;
+    const rows = list.map((p) => {
+      const q = qtyOf(p);
+      units += q; sum += q * (Number(p.sale_price) || 0); costSum += q * (Number(p.costPrice) || 0);
+      return [
+        p.name, p.brand || '', partTypeMeta(p.part_type).label,
+        ...(withCost ? [money(p.costPrice)] : []),
+        money(p.sale_price), `${Math.round(q * 1000) / 1000} ${p.unit || 'dona'}`, money(q * (Number(p.sale_price) || 0)),
+      ];
+    });
+    const totals = ['Jami', '', '', ...(withCost ? [money(costSum)] : []), '', String(Math.round(units * 1000) / 1000), money(sum)];
+    const parts = [];
+    if (typeFilter) parts.push(`Turi: ${partTypeMeta(typeFilter).label}`);
+    if (locationFilter) parts.push(`Joy: ${locations.find((l) => String(l.id) === String(locationFilter))?.name || ''}`);
+    if (showLowStockOnly) parts.push('Faqat kam qolganlar');
+    if (showStaleOnly) parts.push('Uzoq sotilmaganlar');
+    if (search) parts.push(`Qidiruv: "${search}"`);
+    return { title: 'Mahsulotlar', subtitle: parts.join(' • '), columns, rows, totals };
+  }
+
   return (
     <div>
       <div className="topbar">
         <h2 style={{ margin: 0 }}>Mahsulotlar</h2>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <ListExportButtons getData={exportData} />
           {canEdit && locations.length > 1 && <button className="btn secondary" onClick={() => setTransferModal({ product: null })}>⇄ Ko'chirish</button>}
           <button className="btn secondary" onClick={() => setLocationsModal(true)}>🏬 Joylar</button>
           {canEdit && <button className="btn secondary" onClick={openBulkKirimModal}>🤖 Yuk kirim qilish</button>}
