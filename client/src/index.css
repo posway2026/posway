@@ -764,6 +764,13 @@ body:has(.modal-overlay) { overflow: hidden !important; }
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Kompyuterda: ro'yxat chap kartaning pastigacha cho'ziladi — karta
+   balandligi esa yonidagi savat paneli bilan bir xil (pastda bo'sh joy
+   qolmaydi). */
+@media (min-width: 769px) {
+  .pos-grid > .card:first-child { display: flex; flex-direction: column; }
+  .pos-grid > .card:first-child .pos-product-scroll { flex: 1 1 0; max-height: none; }
+}
 .pos-product-scroll thead th {
   position: sticky;
   top: 0;
