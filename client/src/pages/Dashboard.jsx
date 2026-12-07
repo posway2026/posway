@@ -1,12 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
+import { useAuth } from '../AuthContext.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
 
+const WEEKDAYS = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+
+function greeting(d = new Date()) {
+  const h = d.getHours();
+  if (h < 5) return 'Xayrli tun';
+  if (h < 11) return 'Xayrli tong';
+  if (h < 18) return 'Xayrli kun';
+  return 'Xayrli kech';
+}
+
+function todayText(d = new Date()) {
+  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
 export default function Dashboard() {
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [lowStock, setLowStock] = useState([]);
   const [error, setError] = useState('');
@@ -46,8 +63,9 @@ export default function Dashboard() {
 
   // Bosh sahifadagi har bir karta bosiladi: ichiga kirsa shu raqam
   // nimadan tashkil topgani ko'rinadi.
-  const Card = ({ to, label, value, color, sub }) => (
+  const Card = ({ to, label, value, color, sub, icon, tint }) => (
     <Link to={`/bosh/${to}`} className="stat-card stat-card--link">
+      {icon && <div className={`stat-icon ${tint || 'blue'}`}>{icon}</div>}
       <div className="label">{label}</div>
       <div className="value" style={color ? { color } : undefined}>{value}</div>
       {sub && <div className="sub">{sub}</div>}
@@ -57,25 +75,29 @@ export default function Dashboard() {
 
   return (
     <div>
-      <div className="topbar">
-        <h2 style={{ margin: 0 }}>Bosh sahifa</h2>
+      <div className="dash-hero">
+        <div className="pill">Real vaqtdagi hisobot</div>
+        <h2>{greeting()}, {user?.full_name || "do'kon egasi"}!</h2>
+        <div className="date">{todayText()}</div>
       </div>
 
+      <div className="dash-section-title">💵 Kassa va bugungi savdo</div>
       <div className="stat-grid stat-grid--big">
-        <Card to="naqd" label="💰 Kassada naqd" value={money(data.cashOnHand)} color={data.cashOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />
-        <Card to="karta" label="💳 Kassada karta" value={money(data.cardOnHand)} color={data.cardOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />
-        <Card to="bugun" label="Bugungi savdo" value={money(data.todaySales.total)} sub={`${data.todaySales.count} ta chek`} />
+        <Card to="naqd" icon="💰" tint="green" label="Kassada naqd" value={money(data.cashOnHand)} color={data.cashOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />
+        <Card to="karta" icon="💳" tint="blue" label="Kassada karta" value={money(data.cardOnHand)} color={data.cardOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />
+        <Card to="bugun" icon="🧾" tint="violet" label="Bugungi savdo" value={money(data.todaySales.total)} sub={`${data.todaySales.count} ta chek`} />
       </div>
 
+      <div className="dash-section-title">📈 Tahlil</div>
       <div className="stat-grid stat-grid--big">
-        <Card to="bugun" label="Bugungi naqd" value={money(data.todayBreakdown?.naqd)} color="var(--green)" />
-        <Card to="bugun" label="Bugungi karta" value={money(data.todayBreakdown?.karta)} color="var(--green)" />
-        <Card to="qarz" label="Bugungi qarzga berilgan" value={money(data.todayBreakdown?.qarz)} color="var(--red)" />
-        <Card to="oy" label="Shu oylik savdo" value={money(data.monthSales.total)} sub={`${data.monthSales.count} ta chek`} />
-        <Card to="qarz" label="Umumiy qarzdorlik" value={money(data.totalDebt)} color="var(--red)" />
-        <Card to="mahsulotlar" label="Mahsulot turi" value={data.productTypeCount} />
-        <Card to="mahsulotlar" label="Mahsulotlar soni (dona)" value={data.productUnitCount} />
-        <Card to="kam" label="Kam qolgan mahsulot" value={data.lowStockCount} color={data.lowStockCount > 0 ? '#c2410c' : 'var(--green)'} />
+        <Card to="bugun" icon="💵" tint="green" label="Bugungi naqd" value={money(data.todayBreakdown?.naqd)} color="var(--green)" />
+        <Card to="bugun" icon="💳" tint="green" label="Bugungi karta" value={money(data.todayBreakdown?.karta)} color="var(--green)" />
+        <Card to="qarz" icon="📒" tint="red" label="Bugun qarzga" value={money(data.todayBreakdown?.qarz)} color="var(--red)" />
+        <Card to="oy" icon="📅" tint="blue" label="Shu oylik savdo" value={money(data.monthSales.total)} sub={`${data.monthSales.count} ta chek`} />
+        <Card to="qarz" icon="👥" tint="red" label="Umumiy qarzdorlik" value={money(data.totalDebt)} color="var(--red)" />
+        <Card to="mahsulotlar" icon="📦" tint="blue" label="Mahsulot turi" value={data.productTypeCount} />
+        <Card to="mahsulotlar" icon="🔢" tint="violet" label="Mahsulotlar soni" value={data.productUnitCount} />
+        <Card to="kam" icon="⚠️" tint="orange" label="Kam qolgan" value={data.lowStockCount} color={data.lowStockCount > 0 ? '#c2410c' : 'var(--green)'} />
       </div>
 
       <div className="dash-panels">

@@ -2,19 +2,44 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
 
-const links = [
-  { to: '/', label: '📊 Bosh sahifa', end: true },
-  { to: '/sotuv', label: '🛒 Sotuv (kassa)' },
-  { to: '/mahsulotlar', label: '📦 Mahsulotlar' },
-  { to: '/kassa-harakatlari', label: '💸 Kassa harakati' },
-  { to: '/mijozlar', label: '👥 Mijozlar / Qarz' },
-  { to: '/taminotchilar', label: "🏭 Ta'minotchilarga qarzim" },
-  { to: '/harakatlar-tarixi', label: '🕘 Harakatlar tarixi' },
-  { to: '/kassa-yopish', label: '🔒 Kunlik kassa yopish' },
-  { to: '/hisobotlar', label: '📈 Hisobotlar' },
-  { to: '/xodimlar', label: '🧑‍💼 Xodimlar', adminOnly: true },
-  { to: '/sozlamalar', label: '⚙️ Sozlamalar', adminOnly: true },
+// (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
+// chap panel, faol bo'lim yorqin ko'k "tabletka" bilan ajralib turadi.
+const sections = [
+  {
+    title: 'Savdo',
+    links: [
+      { to: '/', icon: '📊', label: 'Bosh sahifa', end: true },
+      { to: '/sotuv', icon: '🛒', label: 'Sotuv (kassa)' },
+      { to: '/mijozlar', icon: '👥', label: 'Mijozlar / Qarz' },
+    ],
+  },
+  {
+    title: 'Ombor',
+    links: [
+      { to: '/mahsulotlar', icon: '📦', label: 'Mahsulotlar' },
+      { to: '/taminotchilar', icon: '🏭', label: "Ta'minotchilarga qarzim" },
+      { to: '/harakatlar-tarixi', icon: '🕘', label: 'Harakatlar tarixi' },
+    ],
+  },
+  {
+    title: 'Moliya',
+    links: [
+      { to: '/kassa-harakatlari', icon: '💸', label: 'Kassa harakati' },
+      { to: '/kassa-yopish', icon: '🔒', label: 'Kunlik kassa yopish' },
+      { to: '/hisobotlar', icon: '📈', label: 'Hisobotlar' },
+    ],
+  },
+  {
+    title: 'Boshqaruv',
+    adminOnly: true,
+    links: [
+      { to: '/xodimlar', icon: '🧑‍💼', label: 'Xodimlar', adminOnly: true },
+      { to: '/sozlamalar', icon: '⚙️', label: 'Sozlamalar', adminOnly: true },
+    ],
+  },
 ];
+
+const ROLE_LABELS = { admin: "Do'kon egasi", kassir: 'Kassir', omborchi: 'Omborchi' };
 
 const SIDEBAR_COLLAPSED_KEY = 'gm0064_sidebar_collapsed';
 
@@ -112,45 +137,57 @@ export default function Layout() {
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        <div className="sidebar-brand" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <div className="sidebar-brand">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <img src="/icon-192.png" alt="" width="36" height="36" style={{ flexShrink: 0 }} />
+            <img src="/icon-192.png" alt="" width="38" height="38" className="sidebar-logo" />
             <div>
               Posway
-              <span>{user?.full_name}</span>
+              <span>Do'kon boshqaruvi</span>
             </div>
           </div>
-          <button
-            type="button"
-            className="sidebar-collapse-btn"
-            title="Menyuni yig'ish"
-            onClick={() => setCollapsed(true)}
-          >
-            ⟨⟨
-          </button>
         </div>
-        {links.map((l) => {
-          if (l.adminOnly && user?.role !== 'admin') return null;
-          return (
-            <NavLink
-              key={l.to}
-              to={l.to}
-              end={l.end}
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              onClick={() => setOpen(false)}
-            >
-              {l.label}
-            </NavLink>
-          );
-        })}
-        {canFullscreen && (
-          <button className="nav-link" style={{ width: '100%', border: 'none', marginTop: 20, background: 'transparent' }} onClick={toggleFullscreen}>
-            {isFullscreen ? "↙️ Oynaga qaytish" : "⛶ To'liq ekran"}
-          </button>
-        )}
-        <button className="nav-link" style={{ width: '100%', border: 'none', marginTop: canFullscreen ? 0 : 20, background: 'transparent' }} onClick={handleLogout}>
-          🚪 Chiqish
+        <button type="button" className="sidebar-collapse-btn" title="Menyuni yig'ish" onClick={() => setCollapsed(true)}>
+          « Yig'ish
         </button>
+        <nav className="sidebar-nav">
+          {sections.map((sec) => {
+            if (sec.adminOnly && user?.role !== 'admin') return null;
+            return (
+              <div key={sec.title} className="nav-section">
+                <div className="nav-section-title">{sec.title}</div>
+                {sec.links.map((l) => {
+                  if (l.adminOnly && user?.role !== 'admin') return null;
+                  return (
+                    <NavLink
+                      key={l.to}
+                      to={l.to}
+                      end={l.end}
+                      className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                      onClick={() => setOpen(false)}
+                    >
+                      <span className="nav-icon">{l.icon}</span>
+                      <span>{l.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            );
+          })}
+          {canFullscreen && (
+            <button type="button" className="nav-link nav-link--button" onClick={toggleFullscreen}>
+              <span className="nav-icon">{isFullscreen ? '↙️' : '⛶'}</span>
+              <span>{isFullscreen ? 'Oynaga qaytish' : "To'liq ekran"}</span>
+            </button>
+          )}
+        </nav>
+        <div className="sidebar-user">
+          <div className="sidebar-avatar">{String(user?.full_name || '?').trim().charAt(0).toUpperCase()}</div>
+          <div className="sidebar-user-info">
+            <div className="sidebar-user-name">{user?.full_name}</div>
+            <div className="sidebar-user-role">{ROLE_LABELS[user?.role] || user?.role}</div>
+          </div>
+          <button type="button" className="sidebar-logout" title="Chiqish" onClick={handleLogout}>🚪</button>
+        </div>
       </div>
       <div className="main-content">
         <div className="mobile-toggle" style={{ marginBottom: 16 }} ref={toggleRef}>

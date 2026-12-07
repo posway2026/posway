@@ -512,3 +512,154 @@ th { white-space: nowrap; }
 
 /* Sensorli ekran: barcha tugmalar barmoq bilan bosishga yetarli kattalikda */
 .btn { min-width: 48px; }
+
+/* =====================================================================
+   (2026-12-07) YANGI KO'RINISH — qorong'i ko'k chap menyu (bo'limlarga
+   ajratilgan), yorqin "tabletka" faol bo'lim, pastda foydalanuvchi
+   kartasi; Bosh sahifada salomlashish va ikonkali kartalar. Sensorli
+   ekran uchun tugma/qatorlar balandligi saqlangan (48–52px).
+   ===================================================================== */
+:root {
+  --side-bg-1: #0a1633;
+  --side-bg-2: #0f2557;
+  --side-text: #c9d6f2;
+  --side-dim: #7f93bf;
+  --side-active-1: #1d6bff;
+  --side-active-2: #2f8cff;
+  --shadow-soft: 0 6px 20px rgba(15, 35, 80, 0.08);
+}
+
+.sidebar {
+  width: 264px;
+  background: linear-gradient(180deg, var(--side-bg-1) 0%, var(--side-bg-2) 100%);
+  border-right: none;
+  padding: 18px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  color: var(--side-text);
+  box-shadow: 4px 0 24px rgba(10, 22, 51, 0.18);
+}
+.sidebar-brand {
+  color: #ffffff;
+  font-size: 22px;
+  padding: 2px 8px 12px;
+  letter-spacing: 0.2px;
+}
+.sidebar-brand span { color: var(--side-dim); font-weight: 600; font-size: 12px; }
+.sidebar-logo { flex-shrink: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08); }
+
+.sidebar-collapse-btn {
+  align-self: stretch;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: var(--side-text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.sidebar-collapse-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+
+.sidebar-nav { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.nav-section { margin-bottom: 10px; }
+.nav-section-title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--side-dim);
+  padding: 10px 12px 6px;
+}
+
+.sidebar .nav-link {
+  color: var(--side-text);
+  font-size: 16px;
+  min-height: 48px;
+  padding: 11px 12px;
+  margin-bottom: 3px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+}
+.sidebar .nav-link:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
+.sidebar .nav-link.active {
+  background: linear-gradient(90deg, var(--side-active-1), var(--side-active-2));
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 6px 18px rgba(29, 107, 255, 0.45);
+}
+.nav-icon { width: 26px; text-align: center; flex-shrink: 0; font-size: 18px; }
+.nav-link--button { width: 100%; background: transparent; text-align: left; font-family: inherit; }
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sidebar-avatar {
+  width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--side-active-1), #6aa8ff);
+  color: #fff; font-weight: 800; font-size: 18px;
+}
+.sidebar-user-info { flex: 1; min-width: 0; }
+.sidebar-user-name { color: #fff; font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar-user-role { color: var(--side-dim); font-size: 12px; font-weight: 700; }
+.sidebar-logout {
+  width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(239, 68, 68, 0.15); font-size: 17px;
+}
+.sidebar-logout:hover { background: rgba(239, 68, 68, 0.3); }
+
+/* Asosiy maydon kartalari — yumshoq soya, kattaroq burchak. */
+.card { border-radius: 16px; box-shadow: var(--shadow-soft); border-color: #dde5f0; }
+
+/* Bosh sahifa: salomlashish va ikonkali kartalar */
+.dash-hero { margin-bottom: 20px; }
+.dash-hero .pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 800; color: var(--blue);
+  background: rgba(37, 99, 235, 0.10); border-radius: 999px; padding: 4px 12px; margin-bottom: 8px;
+}
+.dash-hero .pill::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.dash-hero h2 { margin: 0; font-size: 30px; font-weight: 800; }
+.dash-hero .date { color: var(--text-dim); font-weight: 700; margin-top: 4px; }
+.dash-section-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 18px; font-weight: 800; margin: 6px 0 12px;
+  border-left: 4px solid var(--accent); padding-left: 10px;
+}
+
+.stat-card--link {
+  position: relative;
+  border-radius: 18px;
+  border-color: #dde5f0;
+  box-shadow: var(--shadow-soft);
+  padding: 18px 18px 14px;
+}
+.stat-card--link .label {
+  font-size: 13px; text-transform: uppercase; letter-spacing: 0.8px;
+  color: var(--text-dim); padding-right: 54px;
+}
+.stat-card .stat-icon {
+  position: absolute; top: 14px; right: 14px;
+  width: 44px; height: 44px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; font-size: 22px;
+}
+.stat-icon.green { background: rgba(22, 163, 74, 0.12); }
+.stat-icon.red { background: rgba(220, 38, 38, 0.10); }
+.stat-icon.blue { background: rgba(37, 99, 235, 0.10); }
+.stat-icon.orange { background: rgba(249, 115, 22, 0.12); }
+.stat-icon.violet { background: rgba(124, 58, 237, 0.10); }
+
+@media (max-width: 768px) {
+  .sidebar { width: 280px; }
+  .dash-hero h2 { font-size: 24px; }
+}
