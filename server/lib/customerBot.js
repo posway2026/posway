@@ -19,7 +19,7 @@
 // ---------------------------------------------------------------------
 
 import { readData, writeData, nextId } from '../db/store.js';
-import { isConfigured, sendMessage } from './telegram.js';
+import { isConfigured, sendMessage, copyMessage } from './telegram.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 
 // ---------- Sozlamalar (ilovadagi "Telegram bot" oynasidan o'zgartiriladi) ----------
@@ -291,11 +291,18 @@ export function buildPurchasesText(data, customers, limit = 10) {
   const sales = (data.sales || [])
     .filter((s) => ids.has(Number(s.customer_id)) && !s.is_manual_debt)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  const lines = [`🛒 ${settings.shop_name} — oxirgi xaridlaringiz`, ''];
+  const lines = [`🛒 ${settings.shop_name} — xaridlaringiz`, ''];
   if (sales.length === 0) {
     lines.push("Hozircha xarid yo'q.");
     return lines.join('\n');
   }
+  // Xulosa: shu oy (Toshkent vaqti bo'yicha) va butun davr.
+  const thisMonth = tashkentToday().slice(0, 7);
+  const monthSales = sales.filter((s) => tashkent(s.created_at).toISOString().slice(0, 7) === thisMonth);
+  const sumOf = (list) => list.reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
+  lines.push(`📆 Bu oy: ${monthSales.length} ta chek — ${money(sumOf(monthSales))}`);
+  lines.push(`🧮 Jami: ${sales.length} ta chek — ${money(sumOf(sales))}`);
+  lines.push('', `Oxirgi ${Math.min(limit, sales.length)} ta xarid:`, '');
   for (const s of sales.slice(0, limit)) {
     const items = (data.sale_items || []).filter((it) => Number(it.sale_id) === Number(s.id));
     const method = s.payment_status === 'pending' ? "to'lov kutilmoqda" : METHOD_LABEL[s.payment_type] || s.payment_type || '';
@@ -439,6 +446,56 @@ export async function broadcast(text) {
   data.meta.lastBroadcastResult = { sent, failed };
   writeData(data);
   return { sent, failed, total: targets.length };
+}
+
+// Egasi yozgan xabarni (matn/rasm/video/ovoz/fayl) hamma ulangan mijozga
+// nusxalab yuboradi.
+export async function broadcastCopy(fromChatId, messageId) {
+  const data = readData();
+  const targets = linkedCustomers(data);
+  let sent = 0;
+  let failed = 0;
+  for (const c of targets) {
+    try {
+      await copyMessage(c.telegram_chat_id, fromChatId, messageId, customerMenu());
+      sent++;
+    } catch (err) {
+      if (isBlockedError(err)) {
+        c.telegram_blocked = true;
+        c.telegram_blocked_at = new Date().toISOString();
+      }
+      console.log(`⚠️ Telegram: mijoz #${c.id} ga nusxa yuborilmadi: ${err.message}`);
+      failed++;
+    }
+    await sleep(60);
+  }
+  if (!data.meta) data.meta = {};
+  data.meta.lastBroadcastAt = new Date().toISOString();
+  data.meta.lastBroadcastResult = { sent, failed };
+  writeData(data);
+  return { sent, failed, total: targets.length };
+}
+
+// ---------- Tayyor yangilik matnlari (har safar navbatdagisi) ----------
+// {dokon}, {kanal}, {telefon}, {telegram} — sozlamalardagi qiymat bilan
+// almashtiriladi. Egasi tugmani bosganda navbatdagi matn tanlanadi, shunda
+// mijozlar bir xil xabarni qayta-qayta ko'rmaydi.
+export const NEWS_TEMPLATES = [
+  "🆕 {dokon} do'koniga yangi mahsulotlar keldi!\n\nBatafsil kanalimizda: {kanal}\n\nSavollar bo'lsa: {telefon}",
+  "🚗 Avtomobilingiz uchun kerakli ehtiyot qismlar {dokon} da!\n\nYangi kelgan tovarlar kanalda: {kanal}\nBuyurtma va savollar: {telegram}",
+  "📦 Omborimiz yangilandi — original va sifatli ehtiyot qismlar.\n\nKo'rish uchun kanalimizga kiring: {kanal}\n📞 {telefon}",
+  "🔧 Kerakli detalni topolmayapsizmi? Bizga yozing — topib beramiz!\n\n{telegram}\n📞 {telefon}\n\nYangiliklar: {kanal}",
+  "✨ {dokon} — ishonchli ehtiyot qismlar va halol narx.\n\nYangi kelganlarni kanalda kuzatib boring: {kanal}",
+  "🛠 Mashinangizga g'amxo'rlik — vaqtida almashtirilgan detal.\n\nNimadir kerak bo'lsa, {dokon} xizmatingizda: {telefon}\nKanal: {kanal}",
+  "🆕 Yangi partiya keldi! Narxlar va rasmlar kanalimizda: {kanal}\n\nOldindan bron qilish: {telegram}",
+  "🤝 Bizni tanlaganingiz uchun rahmat!\n\n{dokon} da yangiliklar ko'p — kanalga qo'shiling: {kanal}\nTaklif va shikoyatlar: {telefon}",
+];
+
+export function nextNewsTemplate(data, step = true) {
+  if (!data.meta) data.meta = {};
+  const idx = Number(data.meta.news_rotation || 0) % NEWS_TEMPLATES.length;
+  if (step) data.meta.news_rotation = (idx + 1) % NEWS_TEMPLATES.length;
+  return { index: idx, template: NEWS_TEMPLATES[idx] };
 }
 
 // ---------- Har kungi ertalabki ish (tashqi cron orqali) ----------

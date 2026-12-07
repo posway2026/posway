@@ -85,6 +85,42 @@ export async function sendMessage(chatId, text, extra = {}) {
   return callApi('sendMessage', { chat_id: chatId, text, ...extra });
 }
 
+// Uzun matnni (4096 belgi chegarasi) bir nechta xabarga bo'lib yuboradi —
+// qatorlar o'rtasidan kesmaydi. Tugmalar (extra) faqat oxirgi bo'lakka qo'yiladi.
+export async function sendLongMessage(chatId, text, extra = {}, max = 3900) {
+  const parts = [];
+  let current = '';
+  for (const line of String(text).split('\n')) {
+    const piece = line.length > max ? line.slice(0, max) : line;
+    if (current && current.length + 1 + piece.length > max) {
+      parts.push(current);
+      current = piece;
+    } else {
+      current = current ? current + '\n' + piece : piece;
+    }
+  }
+  if (current || parts.length === 0) parts.push(current || ' ');
+  let last = null;
+  for (let i = 0; i < parts.length; i++) {
+    last = await sendMessage(chatId, parts[i], i === parts.length - 1 ? extra : {});
+  }
+  return last;
+}
+
+export async function editMessageText(chatId, messageId, text, extra = {}) {
+  return callApi('editMessageText', { chat_id: chatId, message_id: messageId, text, ...extra });
+}
+
+export async function answerCallbackQuery(callbackQueryId, text = '', showAlert = false) {
+  return callApi('answerCallbackQuery', { callback_query_id: callbackQueryId, text, show_alert: showAlert });
+}
+
+// Egasi yozgan istalgan xabarni (matn, rasm, video, ovozli, fayl...) "kimdan
+// kelgani" ko'rsatilmasdan, xuddi bot o'zi yozgandek nusxalab yuboradi.
+export async function copyMessage(chatId, fromChatId, messageId, extra = {}) {
+  return callApi('copyMessage', { chat_id: chatId, from_chat_id: fromChatId, message_id: messageId, ...extra });
+}
+
 // Server ishga tushganda: webhook manzilini Telegram'ga o'zimiz
 // ro'yxatdan o'tkazamiz — qo'lda qilish shart emas. Manzil Render'ning
 // avtomatik RENDER_EXTERNAL_URL o'zgaruvchisidan olinadi (kerak bo'lsa
@@ -128,7 +164,8 @@ export async function setupBot() {
     await callApi('setWebhook', {
       url: `${baseUrl}/api/telegram/webhook`,
       secret_token: getWebhookSecret(),
-      allowed_updates: ['message'],
+      // callback_query — xabar ostidagi tugmalar (Zakaz qilindi, Yuborish va h.k.)
+      allowed_updates: ['message', 'callback_query'],
     });
 
     // Hamma ko'radigan buyruqlar menyusi (mijozlar uchun).
@@ -147,9 +184,12 @@ export async function setupBot() {
       try {
         await callApi('setMyCommands', {
           commands: [
+            { command: 'menyu', description: 'Ega tugmalarini ochish' },
             { command: 'holat', description: "Do'konning hozirgi holati" },
+            { command: 'qarzdorlar', description: "Qarzdor mijozlar (batafsil)" },
+            { command: 'kam', description: 'Kam qolgan mahsulotlar' },
             { command: 'hisobot', description: "To'liq umumiy hisobot (PDF)" },
-            { command: 'yangilik', description: 'Hamma mijozlarga yangilik xabari' },
+            { command: 'yangilik', description: 'Mijozlarga yangilik yuborish' },
             { command: 'id', description: 'Mening Telegram ID raqamim' },
           ],
           scope: { type: 'chat', chat_id: Number(ownerId) },

@@ -1,5 +1,6 @@
 import { nextId } from '../db/store.js';
 import { getStock, locationName, removeStockClamped, addStock } from './locations.js';
+import { scheduleLowStockCheck } from './lowStock.js';
 
 // ---------------------------------------------------------------------
 // (31/32/42) UMUMIY HARAKATLAR JURNALI
@@ -64,6 +65,9 @@ export function logStockMovement(data, {
     created_at: created_at || new Date().toISOString(),
   };
   data.stock_movements.push(entry);
+  // Kam qolgan mahsulot bo'lsa — zakas guruhiga xabar (amal tugagach,
+  // alohida tekshiriladi; bu yerda hech narsa o'zgartirilmaydi).
+  scheduleLowStockCheck();
   return entry;
 }
 

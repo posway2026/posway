@@ -5,6 +5,10 @@
 // 2-bosqich (mijozlar): telefon raqam orqali ulanish, 🧾 Qarzim,
 // 🛒 Xaridlarim, 📞 Aloqa, /stop; egasi uchun /yangilik; har kungi
 // "Xayrli tong" + qarz eslatmasi (/daily, tashqi cron orqali).
+// 3-bosqich: egaga katta tugmalar (Holat, Qarzdorlar, Kam qolganlar,
+// Hisobot, Yangilik), yangilik 2 xil (tayyor aylanma matn / egasining
+// o'z matni-rasmi-videosi), zakas guruhi (/guruh) — kam qolgan mahsulot
+// xabari va «✅ Zakaz qilindi» tugmasi.
 //
 // Xavfsizlik:
 //  - Webhook faqat Telegram'ning maxfiy sarlavhasi (secret_token) bilan
@@ -17,15 +21,23 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import { readData, writeData } from '../db/store.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
-import { getWebhookSecret, isConfigured, isOwner, getOwnerIds, sendMessage, sendDocument } from '../lib/telegram.js';
+import {
+  getWebhookSecret, isConfigured, isOwner, getOwnerIds, sendMessage, sendLongMessage, sendDocument,
+  editMessageText, answerCallbackQuery,
+} from '../lib/telegram.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import {
   getBotSettings, saveBotSettings, fillTemplate, linkByPhone, unlinkChat, customersForChat,
   customerMenu, askPhoneKeyboard, buildDebtText, buildPurchasesText, buildContactText,
-  customerDebtTotal, broadcast, runDaily, linkedCustomers, tashkentToday, money as moneyText,
-  MENU_DEBT, MENU_PURCHASES, MENU_CONTACT,
+  customerDebtTotal, broadcast, broadcastCopy, runDaily, linkedCustomers, tashkentToday, money as moneyText,
+  MENU_DEBT, MENU_PURCHASES, MENU_CONTACT, NEWS_TEMPLATES, nextNewsTemplate,
 } from '../lib/customerBot.js';
+import {
+  ownerMenu, buildDebtorsList, buildDebtorDetail,
+  OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL,
+} from '../lib/ownerBot.js';
+import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProducts } from '../lib/lowStock.js';
 
 const router = Router();
 
@@ -76,10 +88,256 @@ function buildHolatText() {
   return lines.join('\n');
 }
 
+// ---------- Ega holati (yangilik yuborish oqimi) ----------
+// Server uxlab-uyg'onsa ham yo'qolmasligi uchun bazada saqlanadi.
+function getOwnerState(data, chatId) {
+  const all = (data.meta && data.meta.owner_bot_state) || {};
+  const st = all[String(chatId)];
+  if (!st) return null;
+  // 1 soatdan eski holat — eskirgan, hisobga olinmaydi.
+  if (Date.now() - Date.parse(st.at || 0) > 3600 * 1000) return null;
+  return st;
+}
+
+function setOwnerState(data, chatId, state) {
+  if (!data.meta) data.meta = {};
+  if (!data.meta.owner_bot_state) data.meta.owner_bot_state = {};
+  if (state) data.meta.owner_bot_state[String(chatId)] = { ...state, at: new Date().toISOString() };
+  else delete data.meta.owner_bot_state[String(chatId)];
+}
+
+function newsConfirmKeyboard(count, withNext) {
+  const row = [{ text: `✅ Yuborish (${count} ta mijoz)`, callback_data: 'news:send' }];
+  const rows = [row];
+  if (withNext) rows.push([{ text: '🔄 Boshqa matn', callback_data: 'news:tpl_next' }]);
+  rows.push([{ text: '❌ Bekor qilish', callback_data: 'news:cancel' }]);
+  return { reply_markup: { inline_keyboard: rows } };
+}
+
+function templatePreview(data, index) {
+  const settings = getBotSettings(data);
+  const i = ((Number(index) || 0) % NEWS_TEMPLATES.length + NEWS_TEMPLATES.length) % NEWS_TEMPLATES.length;
+  return { index: i, text: fillTemplate(NEWS_TEMPLATES[i], settings, null) };
+}
+
+async function startNewsFlow(chatId) {
+  const data = readData();
+  const count = linkedCustomers(data).length;
+  setOwnerState(data, chatId, null);
+  writeData(data);
+  if (count === 0) {
+    await sendMessage(chatId, "Hali hech bir mijoz botga ulanmagan — yuboradigan odam yo'q.", ownerMenu());
+    return;
+  }
+  await sendMessage(chatId, `📢 Yangilik yuborish — botga ${count} ta mijoz ulangan.\n\nQaysi turini tanlaysiz?`, {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🔄 Tayyor matn (har safar boshqasi)', callback_data: 'news:tpl' }],
+        [{ text: "✍️ O'zim yozaman (matn, rasm, video...)", callback_data: 'news:own' }],
+        [{ text: '❌ Bekor qilish', callback_data: 'news:cancel' }],
+      ],
+    },
+  });
+}
+
+// Yuborish uzoq davom etishi mumkin — webhook'ni ushlab turmaslik uchun
+// orqa fonda bajariladi, natija egasiga alohida xabar bo'lib keladi.
+function runBroadcastInBackground(chatId, job) {
+  sendMessage(chatId, '⏳ Yuborilmoqda...').catch(() => {});
+  Promise.resolve()
+    .then(job)
+    .then((r) => sendMessage(chatId, `✅ Yuborildi: ${r.sent} ta${r.failed ? `, yetib bormadi: ${r.failed} ta (botni bloklagan)` : ''}.`, ownerMenu()))
+    .catch((err) => sendMessage(chatId, `❌ Yuborishda xato: ${err.message}`, ownerMenu()).catch(() => {}));
+}
+
+async function sendOwnerDebtors(chatId) {
+  const { text, extra } = buildDebtorsList(readData());
+  await sendLongMessage(chatId, text, Object.keys(extra).length ? extra : ownerMenu());
+}
+
+async function sendOwnerLow(chatId) {
+  // Avval tekshiruvni yangilab olamiz (o'tkazib yuborilgan xabar bo'lsa yuboriladi).
+  await checkLowStockNow().catch(() => {});
+  const data = readData();
+  const group = getZakazGroup(data);
+  let text = buildLowListText(data);
+  text += group
+    ? `\n\n👥 Zakas guruhi: ${group.title || 'ulangan'}`
+    : '\n\nℹ️ Zakas guruhi hali ulanmagan. Botni guruhga qo\'shing va guruhda /guruh deb yozing.';
+  await sendLongMessage(chatId, text, ownerMenu());
+}
+
+async function sendOwnerReport(chatId) {
+  await sendMessage(chatId, '⏳ Umumiy hisobot tayyorlanmoqda...');
+  try {
+    const { buffer, report } = await renderFullReportPdf(readData());
+    const bad = report.checks.filter((c) => !c.ok).length;
+    await sendDocument(chatId, buffer, fullReportFileName(),
+      bad === 0 ? "✅ Barcha tekshiruvlar mos keldi." : `⚠️ ${bad} ta tekshiruvda farq bor — PDF'ning 2-bo'limiga qarang.`);
+  } catch (err) {
+    await sendMessage(chatId, `❌ Hisobotni tayyorlab bo'lmadi: ${err.message}`);
+  }
+}
+
+const OWNER_HELP =
+  "Pastdagi tugmalar:\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
+
+// ---------- Guruh (zakas guruhi) ----------
+async function handleGroupMessage(message) {
+  const chatId = message.chat.id;
+  const userId = message.from && message.from.id;
+  const text = typeof message.text === 'string' ? message.text.trim() : '';
+  const match = text.match(/^\/([A-Za-z_]+)(?:@\w+)?/);
+  const command = match ? match[1].toLowerCase() : null;
+
+  // Oddiy guruh "supergroup"ga aylanganda ID o'zgaradi — kuzatib boramiz.
+  if (message.migrate_to_chat_id) {
+    const data = readData();
+    const g = getZakazGroup(data);
+    if (g && String(g.chat_id) === String(chatId)) {
+      g.chat_id = message.migrate_to_chat_id;
+      writeData(data);
+    }
+    return;
+  }
+
+  if (command !== 'guruh' && command !== 'guruh_uzish') return;
+  if (!isOwner(userId)) {
+    await sendMessage(chatId, "Bu buyruq faqat do'kon egasi uchun.");
+    return;
+  }
+  const data = readData();
+  if (!data.meta) data.meta = {};
+  if (command === 'guruh_uzish') {
+    const g = getZakazGroup(data);
+    if (!g || String(g.chat_id) !== String(chatId)) {
+      await sendMessage(chatId, 'Bu guruh zakas guruhi sifatida ulanmagan edi.');
+      return;
+    }
+    data.meta.zakaz_group = null;
+    writeData(data);
+    await sendMessage(chatId, "✅ Guruh uzildi — kam qolgan mahsulot xabarlari endi egasiga shaxsiy keladi.");
+    return;
+  }
+  data.meta.zakaz_group = { chat_id: chatId, title: message.chat.title || '', connected_at: new Date().toISOString() };
+  writeData(data);
+  // Birinchi marta bo'lsa — hozirgi holat "boshlang'ich" deb belgilanadi.
+  await checkLowStockNow().catch(() => {});
+  const lowCount = lowProducts(readData()).length;
+  await sendMessage(
+    chatId,
+    `✅ Bu guruh zakas guruhi sifatida ulandi.\n\nBundan buyon mahsulot qoldig'i (do'kon + ombor jami) o'z chegarasiga tushganda shu yerga xabar keladi. Xabar ostidagi «✅ Zakaz qilindi» tugmasini bosing — kim va qachon zakaz qilgani yozib qo'yiladi, ikkinchi marta zakaz qilinmaydi. Tovar kelganda xabarga «📦 Keldi» qo'shiladi.` +
+      (lowCount > 0 ? `\n\nHozir allaqachon kam qolgan: ${lowCount} ta mahsulot (ro'yxat — botdagi «⚠️ Kam qolganlar» tugmasida).` : '')
+  );
+}
+
+// ---------- Tugmalar (inline) bosilganda ----------
+function personName(from) {
+  if (!from) return "Noma'lum";
+  const name = [from.first_name, from.last_name].filter(Boolean).join(' ').trim();
+  return name || (from.username ? '@' + from.username : `ID ${from.id}`);
+}
+
+async function handleCallback(cq) {
+  const data = String(cq.data || '');
+  const from = cq.from || {};
+  const msg = cq.message || {};
+  const chatId = msg.chat && msg.chat.id;
+  const [action, arg] = data.split(':');
+
+  // Zakaz tugmasi — guruhdagi istalgan a'zo bosa oladi.
+  if (action === 'zakaz' || action === 'zakaz_undo') {
+    const r = await markOrdered(arg, personName(from), action === 'zakaz_undo');
+    await answerCallbackQuery(cq.id, r.message, !r.ok);
+    return;
+  }
+
+  // Qolgan hamma tugmalar — faqat egasi uchun.
+  if (!isOwner(from.id)) {
+    await answerCallbackQuery(cq.id, "Bu tugma faqat do'kon egasi uchun.", true);
+    return;
+  }
+
+  if (action === 'qarz') {
+    await answerCallbackQuery(cq.id);
+    await sendLongMessage(chatId, buildDebtorDetail(readData(), arg), ownerMenu());
+    return;
+  }
+
+  if (action === 'news') {
+    const db = readData();
+    const count = linkedCustomers(db).length;
+    const st = getOwnerState(db, chatId);
+
+    if (arg === 'cancel') {
+      setOwnerState(db, chatId, null);
+      writeData(db);
+      await answerCallbackQuery(cq.id, 'Bekor qilindi');
+      await editMessageText(chatId, msg.message_id, '❌ Yangilik yuborish bekor qilindi.').catch(() => {});
+      return;
+    }
+
+    if (arg === 'tpl' || arg === 'tpl_next') {
+      const startIndex = arg === 'tpl_next' && st && st.step === 'confirm_template'
+        ? Number(st.index) + 1
+        : nextNewsTemplate(db, false).index;
+      const p = templatePreview(db, startIndex);
+      setOwnerState(db, chatId, { step: 'confirm_template', index: p.index });
+      writeData(db);
+      await answerCallbackQuery(cq.id);
+      await editMessageText(chatId, msg.message_id, `Mijozlarga shu matn yuboriladi:\n\n━━━━━━━━━━\n${p.text}\n━━━━━━━━━━`, newsConfirmKeyboard(count, true));
+      return;
+    }
+
+    if (arg === 'own') {
+      setOwnerState(db, chatId, { step: 'await_custom' });
+      writeData(db);
+      await answerCallbackQuery(cq.id);
+      await editMessageText(
+        chatId,
+        msg.message_id,
+        "✍️ Endi xabaringizni shu yerga yuboring: matn, rasm (izohi bilan), video, ovozli xabar yoki fayl — qanday yuborsangiz, mijozlarga xuddi shunday boradi.\n\nYuborishdan oldin yana bir bor so'rayman.",
+        { reply_markup: { inline_keyboard: [[{ text: '❌ Bekor qilish', callback_data: 'news:cancel' }]] } }
+      );
+      return;
+    }
+
+    if (arg === 'send') {
+      if (!st || (st.step !== 'confirm_template' && st.step !== 'confirm_copy' && st.step !== 'confirm_text')) {
+        await answerCallbackQuery(cq.id, "Bu so'rov eskirgan. «📢 Yangilik yuborish» ni qaytadan bosing.", true);
+        return;
+      }
+      setOwnerState(db, chatId, null);
+      let job;
+      if (st.step === 'confirm_template') {
+        const p = templatePreview(db, st.index);
+        db.meta.news_rotation = (p.index + 1) % NEWS_TEMPLATES.length;
+        job = () => broadcast(p.text);
+      } else if (st.step === 'confirm_text') {
+        job = () => broadcast(st.text);
+      } else {
+        job = () => broadcastCopy(st.from_chat_id, st.message_id);
+      }
+      writeData(db);
+      await answerCallbackQuery(cq.id, 'Yuborilmoqda...');
+      await editMessageText(chatId, msg.message_id, `${msg.text || 'Yangilik'}\n\n✅ Yuborishga berildi.`).catch(() => {});
+      runBroadcastInBackground(chatId, job);
+      return;
+    }
+  }
+
+  await answerCallbackQuery(cq.id);
+}
+
 // ---------- Buyruqlar ----------
 async function handleMessage(message) {
-  // Faqat shaxsiy suhbat: guruh/kanalda do'kon ma'lumoti chiqib ketmasin.
-  if (!message || !message.chat || message.chat.type !== 'private') return;
+  if (!message || !message.chat) return;
+  if (message.chat.type === 'group' || message.chat.type === 'supergroup') {
+    await handleGroupMessage(message);
+    return;
+  }
+  // Faqat shaxsiy suhbat: kanalda do'kon ma'lumoti chiqib ketmasin.
+  if (message.chat.type !== 'private') return;
 
   const chatId = message.chat.id;
   const userId = message.from && message.from.id;
@@ -89,8 +347,80 @@ async function handleMessage(message) {
   const match = text.match(/^\/([A-Za-z_]+)(?:@\w+)?/);
   const command = match ? match[1].toLowerCase() : null;
 
-  // ---- Mijoz o'z raqamini yubordi (kontakt) ----
-  if (message.contact && !owner) {
+  // ---- EGA ----
+  if (owner) {
+    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL].includes(text);
+    // Ega "o'zim yozaman" ni tanlagan bo'lsa — keyingi (buyruq/tugma bo'lmagan)
+    // xabari yangilik sifatida olinadi.
+    if (!command && !isMenuButton) {
+      const data = readData();
+      const st = getOwnerState(data, chatId);
+      if (st && st.step === 'await_custom') {
+        const count = linkedCustomers(data).length;
+        setOwnerState(data, chatId, { step: 'confirm_copy', from_chat_id: chatId, message_id: message.message_id });
+        writeData(data);
+        await sendMessage(chatId, `☝️ Shu xabar ${count} ta mijozga yuborilsinmi?`, {
+          ...newsConfirmKeyboard(count, false),
+          reply_to_message_id: message.message_id,
+        });
+        return;
+      }
+    }
+    // Boshqa tugma/buyruq bosilsa — chala qolgan yangilik oqimi bekor bo'ladi.
+    if (command || isMenuButton) {
+      const data = readData();
+      if (getOwnerState(data, chatId)) {
+        setOwnerState(data, chatId, null);
+        writeData(data);
+      }
+    }
+
+    if (command === 'start' || command === 'menyu' || command === 'help' || text === OWNER_CANCEL) {
+      await sendMessage(chatId, `Salom! Siz do'kon egasi sifatida tanildingiz ✅\nTelegram ID: ${userId}\n\n${OWNER_HELP}`, ownerMenu());
+      return;
+    }
+    if (command === 'id') {
+      await sendMessage(chatId, `Sizning Telegram ID raqamingiz: ${userId}`, ownerMenu());
+      return;
+    }
+    if (command === 'holat' || text === OWNER_HOLAT) {
+      await sendMessage(chatId, buildHolatText(), ownerMenu());
+      return;
+    }
+    if (command === 'qarzdorlar' || text === OWNER_DEBTORS) {
+      await sendOwnerDebtors(chatId);
+      return;
+    }
+    if (command === 'kam' || text === OWNER_LOW) {
+      await sendOwnerLow(chatId);
+      return;
+    }
+    if (command === 'hisobot' || text === OWNER_REPORT) {
+      await sendOwnerReport(chatId);
+      return;
+    }
+    if (command === 'yangilik' || text === OWNER_NEWS) {
+      const custom = command === 'yangilik' ? text.replace(/^\/yangilik(?:@\w+)?/i, '').trim() : '';
+      if (custom) {
+        // "/yangilik <matn>" — avval ko'rsatib, tasdiq so'raymiz.
+        const data = readData();
+        const count = linkedCustomers(data).length;
+        const body = fillTemplate(custom, getBotSettings(data), null);
+        setOwnerState(data, chatId, { step: 'confirm_text', text: body });
+        writeData(data);
+        await sendMessage(chatId, `Mijozlarga shu matn yuboriladi:\n\n━━━━━━━━━━\n${body}\n━━━━━━━━━━`, newsConfirmKeyboard(count, false));
+        return;
+      }
+      await startNewsFlow(chatId);
+      return;
+    }
+    await sendMessage(chatId, "Pastdagi tugmalardan birini tanlang 👇", ownerMenu());
+    return;
+  }
+
+  // ---- MIJOZ ----
+  // Mijoz o'z raqamini yubordi (kontakt)
+  if (message.contact) {
     const contact = message.contact;
     // Faqat O'Z raqami: boshqaning kontaktini yuborib, uning qarzini
     // ko'rib bo'lmasin.
@@ -128,13 +458,6 @@ async function handleMessage(message) {
   }
 
   if (command === 'start' || command === 'id') {
-    if (owner) {
-      await sendMessage(
-        chatId,
-        `Salom! Siz do'kon egasi sifatida tanildingiz ✅\n\nTelegram ID: ${userId}\n\nBuyruqlar:\n/holat — do'konning hozirgi holati\n/hisobot — to'liq umumiy hisobot (PDF)\n/yangilik — hamma mijozlarga "yangiliklar keldi" xabari\n/yangilik <matn> — o'zingiz yozgan xabar`
-      );
-      return;
-    }
     if (getOwnerIds().length === 0) {
       // Birinchi sozlash: ega o'z ID'sini bilib, Render'ga qo'yishi uchun.
       await sendMessage(
@@ -169,7 +492,7 @@ async function handleMessage(message) {
   }
 
   // ---- Mijoz menyusi ----
-  if (!owner && (command === 'qarz' || command === 'xaridlar' || command === 'aloqa' || text === MENU_DEBT || text === MENU_PURCHASES || text === MENU_CONTACT)) {
+  if (command === 'qarz' || command === 'xaridlar' || command === 'aloqa' || text === MENU_DEBT || text === MENU_PURCHASES || text === MENU_CONTACT) {
     const data = readData();
     if (command === 'aloqa' || text === MENU_CONTACT) {
       await sendMessage(chatId, buildContactText(data), customersForChat(data, chatId).length > 0 ? customerMenu() : askPhoneKeyboard());
@@ -185,7 +508,7 @@ async function handleMessage(message) {
     return;
   }
 
-  if (command === 'stop' && !owner) {
+  if (command === 'stop') {
     const data = readData();
     const n = unlinkChat(data, chatId);
     if (n > 0) writeData(data);
@@ -197,69 +520,22 @@ async function handleMessage(message) {
     return;
   }
 
-  if (command === 'yangilik') {
-    if (!owner) {
-      await sendMessage(chatId, "Bu buyruq faqat do'kon egasi uchun.");
-      return;
-    }
-    const data = readData();
-    const settings = getBotSettings(data);
-    const custom = text.replace(/^\/yangilik(?:@\w+)?/i, '').trim();
-    const body = custom ? fillTemplate(custom, settings, null) : fillTemplate(settings.news_text, settings, null);
-    const count = linkedCustomers(data).length;
-    if (count === 0) {
-      await sendMessage(chatId, "Hali hech bir mijoz botga ulanmagan.");
-      return;
-    }
-    await sendMessage(chatId, `⏳ ${count} ta mijozga yuborilmoqda...`);
-    const r = await broadcast(body);
-    await sendMessage(chatId, `✅ Yuborildi: ${r.sent} ta${r.failed ? `, yetib bormadi: ${r.failed} ta (botni bloklagan)` : ''}.`);
-    return;
-  }
-
-  if (command === 'holat') {
-    if (!owner) {
-      await sendMessage(chatId, "Bu buyruq faqat do'kon egasi uchun.");
-      return;
-    }
-    await sendMessage(chatId, buildHolatText());
-    return;
-  }
-
-  if (command === 'hisobot') {
-    if (!owner) {
-      await sendMessage(chatId, "Bu buyruq faqat do'kon egasi uchun.");
-      return;
-    }
-    await sendMessage(chatId, '⏳ Umumiy hisobot tayyorlanmoqda...');
-    try {
-      const { buffer, report } = await renderFullReportPdf(readData());
-      const bad = report.checks.filter((c) => !c.ok).length;
-      await sendDocument(chatId, buffer, fullReportFileName(),
-        bad === 0 ? "✅ Barcha tekshiruvlar mos keldi." : `⚠️ ${bad} ta tekshiruvda farq bor — PDF'ning 2-bo'limiga qarang.`);
-    } catch (err) {
-      await sendMessage(chatId, `❌ Hisobotni tayyorlab bo'lmadi: ${err.message}`);
-    }
+  if (command === 'holat' || command === 'hisobot' || command === 'yangilik' || command === 'qarzdorlar' || command === 'kam') {
+    await sendMessage(chatId, "Bu buyruq faqat do'kon egasi uchun.");
     return;
   }
 
   if (command === 'help') {
     await sendMessage(
       chatId,
-      owner
-        ? "Buyruqlar:\n/holat — do'konning hozirgi holati\n/hisobot — to'liq umumiy hisobot (PDF)\n/yangilik — hamma mijozlarga yangilik xabari\n/id — Telegram ID raqamim"
-        : "Buyruqlar:\n/start — boshlash\n/qarz — qarzim\n/xaridlar — xaridlarim\n/aloqa — do'kon bilan aloqa\n/stop — botdan uzilish",
-      owner ? {} : customersForChat(readData(), chatId).length > 0 ? customerMenu() : askPhoneKeyboard()
+      "Buyruqlar:\n/start — boshlash\n/qarz — qarzim\n/xaridlar — xaridlarim\n/aloqa — do'kon bilan aloqa\n/stop — botdan uzilish",
+      customersForChat(readData(), chatId).length > 0 ? customerMenu() : askPhoneKeyboard()
     );
     return;
   }
 
   // Noma'lum buyruq yoki oddiy matn
   if (command || text) {
-    if (owner) {
-      await sendMessage(chatId, "Tushunmadim. Buyruqlar ro'yxati: /help");
-      return;
-    }
     const linkedNow = customersForChat(readData(), chatId).length > 0;
     await sendMessage(
       chatId,
@@ -285,7 +561,8 @@ router.post('/webhook', async (req, res) => {
   }
 
   try {
-    await handleMessage(req.body && req.body.message);
+    if (req.body && req.body.callback_query) await handleCallback(req.body.callback_query);
+    else await handleMessage(req.body && req.body.message);
   } catch (err) {
     // Xatoga qaramay 200 qaytaramiz — aks holda Telegram bir xil xabarni
     // qayta-qayta yuboraveradi.
@@ -387,6 +664,12 @@ router.get('/daily', (req, res) => {
   dailyRunning = true;
   res.json({ ok: true, sent: 'started' });
   runDaily()
+    .then(async (r) => {
+      // Kunda bir marta kam qolganlar ham tekshirib qo'yiladi (o'tkazib
+      // yuborilgan xabar bo'lsa).
+      await checkLowStockNow().catch(() => {});
+      return r;
+    })
     .then((r) => console.log(`✅ Ertalabki xabarlar: salom ${r.greetings}, eslatma ${r.reminders}, xato ${r.failed}`))
     .catch((err) => console.log(`❌ Ertalabki xabarlar xatosi: ${err.message}`))
     .finally(() => { dailyRunning = false; });
