@@ -429,6 +429,46 @@ export async function notifyPayment(paymentId) {
   if (!ok) writeData(data);
 }
 
+// (2026-12-07) Dastavka: mol yo'lga chiqqanda va to'lov belgilangandan
+// keyin botga ulangan mijozga xabar.
+export async function notifyDelivery(saleId, stage) {
+  const data = readData();
+  const settings = getBotSettings(data);
+  if (!settings.notify_sales) return;
+  const sale = data.sales.find((s) => Number(s.id) === Number(saleId));
+  if (!sale || !sale.customer_id) return;
+  const customer = data.customers.find((c) => Number(c.id) === Number(sale.customer_id));
+  if (!isLinked(customer)) return;
+  const d = sale.delivery || {};
+  const items = (data.sale_items || []).filter((it) => Number(it.sale_id) === Number(sale.id));
+
+  const lines = [];
+  if (stage === 'sent') {
+    lines.push(`🚚 ${settings.shop_name} — buyurtmangiz yo'lga chiqdi!`, '', `Chek #${sale.id}, ${fmtDateTime(sale.created_at)}`);
+    for (const it of items) lines.push(itemLine(it));
+    if (Number(sale.discount_amount || 0) > 0) lines.push(`Chegirma: ${money(sale.discount_amount)}`);
+    lines.push(`Jami: ${money(sale.total_amount)}`);
+    if (d.address) lines.push(`📍 Manzil: ${d.address}`);
+    if (d.courier_name) lines.push(`🚗 Kuryer: ${d.courier_name}`);
+    lines.push('', "To'lovni mol yetib kelganda qilasiz (naqd yoki karta).");
+  } else {
+    lines.push(`✅ ${settings.shop_name} — buyurtmangiz yetkazildi`, '', `Chek #${sale.id}, jami: ${money(sale.total_amount)}`);
+    const st = sale.settlement || {};
+    const parts = [];
+    if (Number(st.naqd || 0) > 0) parts.push(`naqd ${money(st.naqd)}`);
+    if (Number(st.karta || 0) > 0) parts.push(`karta ${money(st.karta)}`);
+    if (parts.length > 0) lines.push(`To'landi: ${parts.join(', ')}`);
+    if (Number(st.nasiya || 0) > 0) {
+      lines.push(`Nasiyaga: ${money(st.nasiya)}${sale.due_date ? ` (muddat: ${fmtDay(sale.due_date)})` : ''}`);
+    }
+    const total = customerDebtTotal(data, [customer.id]);
+    if (total > 0) lines.push('', `Umumiy qarzingiz: ${money(total)}`);
+    lines.push('', 'Xaridingiz uchun rahmat!');
+  }
+  const ok = await sendToCustomer(customer, clip(lines.join('\n')), customerMenu());
+  if (!ok) writeData(data);
+}
+
 // ---------- Hammaga xabar (yangilik) ----------
 export async function broadcast(text) {
   const data = readData();

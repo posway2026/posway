@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
-import { ensureLocations, DEFAULT_LOCATIONS } from '../lib/locations.js';
+import { ensureLocations, DEFAULT_LOCATIONS, cleanWarranty } from '../lib/locations.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -66,6 +66,8 @@ function normalize(data) {
     ...product,
     sold_count: Number(product.sold_count ?? product.sales_count ?? 0) || 0,
     sales_count: Number(product.sales_count ?? product.sold_count ?? 0) || 0,
+    // Kafolat belgilanmagan mahsulotlar — 1 kun.
+    warranty_days: cleanWarranty(product.warranty_days, 1),
   }));
 
   normalized.meta = { ...(data.meta || {}) };

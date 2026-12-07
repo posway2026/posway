@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { printBarcodeLabel, downloadBarcodeLabelPdf, buildBarcodeLabelData, LABEL_SIZE_MM } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import WarrantyInput, { warrantyPayload, productWarranty } from '../components/WarrantyInput.jsx';
 import CostInput from '../components/CostInput.jsx';
 import { useLocations, stockAt, defaultKirimLocationId, LocationPicker, StockBreakdown, TransferModal, LocationsModal } from '../components/Locations.jsx';
 import { usePartTypes, partTypeMeta as partTypeMetaFrom, defaultPartTypeKey, PartTypeFilter } from '../lib/partTypes.jsx';
@@ -25,6 +26,7 @@ const UNIT_OPTIONS = [
 const empty = {
   name: '', brand: '', category: '', part_type: 'original', costPrice: 0, purchase_price: 0, sale_price: 0,
   quantity: 0, min_quantity: 2, car_models: '', payment_type: 'naqd', supplier_name: '', barcode: '',
+  warranty_days: '1',
   cost_currency: 'UZS', cost_usd: '',
   unit: 'dona', dual_mode: false, whole_label: '', whole_size: '', whole_price: '',
 };
@@ -205,6 +207,7 @@ export default function Products() {
     const baseCost = Number(p.costPrice ?? p.purchase_price ?? 0) || 0;
     setKirimForm({
       quantity: '', unit_cost: baseCost ? round2(baseCost * f) : '', payment_type: 'naqd', supplier_name: '', note: '',
+      warranty_days: '',
       cost_currency: p.cost_currency === 'USD' ? 'USD' : 'UZS',
       cost_usd: p.cost_currency === 'USD' ? String(round2((Number(p.cost_usd) || 0) * f)) : '',
       by_whole: f > 1,
@@ -225,6 +228,7 @@ export default function Products() {
         payment_type: kirimForm.payment_type,
         supplier_name: kirimForm.supplier_name,
         note: kirimForm.note,
+        warranty_days: warrantyPayload(kirimForm.warranty_days),
         location_id: kirimLocationId ?? undefined,
       });
       setKirimProduct(null);
@@ -249,6 +253,7 @@ export default function Products() {
       new_product_car_models: '',
       new_product_sale_price: '',
       new_product_min_quantity: 2,
+      warranty_days: '',
       new_product_unit: 'dona',
       new_product_dual_mode: false,
       new_product_whole_label: '',
@@ -415,6 +420,7 @@ export default function Products() {
             unit_cost: +line.unit_cost,
             cost_currency: line.cost_currency || 'UZS',
             cost_usd: line.cost_currency === 'USD' ? Number(line.cost_usd) || 0 : undefined,
+            warranty_days: warrantyPayload(line.warranty_days),
             note: line.note,
           })),
         });
@@ -470,6 +476,7 @@ export default function Products() {
           unit_cost: +line.unit_cost,
           cost_currency: line.cost_currency || 'UZS',
           cost_usd: line.cost_currency === 'USD' ? Number(line.cost_usd) || 0 : undefined,
+          warranty_days: warrantyPayload(line.warranty_days),
           note: line.note,
         })),
       });
@@ -500,6 +507,7 @@ export default function Products() {
     const kitRows = kitRowsFromProduct(p);
     setForm({
       ...base,
+      warranty_days: String(productWarranty(p)),
       costPrice: costWhole,
       purchase_price: costWhole,
       cost_usd: usdWhole,
@@ -538,6 +546,7 @@ export default function Products() {
       sale_price: Number(form.sale_price || 0),
       quantity: Number(form.quantity || 0),
       min_quantity: Number(form.min_quantity ?? 2),
+      warranty_days: warrantyPayload(form.warranty_days) ?? 1,
       unit: form.unit || 'dona',
       dual_mode: !!form.dual_mode,
       whole_label: form.dual_mode ? (form.whole_label || '').trim() || 'butun' : '',
@@ -1140,6 +1149,9 @@ export default function Products() {
                 <input type="number" value={form.min_quantity} onFocus={(e) => e.target.select()} onChange={(e) => setForm({ ...form, min_quantity: +e.target.value })} />
               </div>
             </div>
+            <div className="span-all">
+              <WarrantyInput value={form.warranty_days} fallback={1} onChange={(v) => setForm({ ...form, warranty_days: v })} />
+            </div>
             {!editingId && Number(form.quantity) > 0 && locations.length > 1 && (
               <LocationPicker locations={locations} value={formLocationId} onChange={setFormLocationId} label="Boshlang'ich qoldiq qayerda? *" />
             )}
@@ -1232,6 +1244,11 @@ export default function Products() {
                 <input required list="supplier-names-list" value={kirimForm.supplier_name} onChange={(e) => setKirimForm({ ...kirimForm, supplier_name: e.target.value })} placeholder="masalan: Mavlon aka, Timsoll" />
               </div>
             )}
+            <WarrantyInput
+              value={kirimForm.warranty_days}
+              fallback={productWarranty(kirimProduct)}
+              onChange={(v) => setKirimForm({ ...kirimForm, warranty_days: v })}
+            />
             <div className="form-row">
               <label>Izoh</label>
               <input value={kirimForm.note} onChange={(e) => setKirimForm({ ...kirimForm, note: e.target.value })} />
@@ -1430,6 +1447,11 @@ export default function Products() {
                 {line.quantity > 0 && line.unit_cost > 0 && (
                   <div style={{ fontWeight: 700, fontSize: 13 }}>Ushbu qator: {money(Number(line.quantity) * Number(line.unit_cost))}</div>
                 )}
+                <WarrantyInput
+                  value={line.warranty_days}
+                  fallback={line.isNew ? 1 : productWarranty(products.find((p) => String(p.id) === String(line.product_id)))}
+                  onChange={(v) => updateBulkKirimLine(line.key, { warranty_days: v })}
+                />
               </div>
             ))}
 

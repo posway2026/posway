@@ -146,3 +146,10 @@ export function ensureLocations(data) {
   if (!Array.isArray(data.stock_transfers)) data.stock_transfers = [];
   for (const p of data.products || []) reconcileProductStock(data, p);
 }
+
+// (2026-12-07) Kafolat (kun): mahsulotda saqlanadi, belgilanmagan bo'lsa 1 kun.
+export function cleanWarranty(value, fallback = 1) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 3650) : fallback;
+}

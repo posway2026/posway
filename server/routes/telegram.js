@@ -35,7 +35,7 @@ import {
 } from '../lib/customerBot.js';
 import {
   ownerMenu, buildDebtorsList, buildDebtorDetail,
-  OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL,
+  OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD,
 } from '../lib/ownerBot.js';
 import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProducts } from '../lib/lowStock.js';
 import bcrypt from 'bcryptjs';
@@ -202,7 +202,7 @@ async function sendPasswordMenu(chatId) {
 }
 
 const OWNER_HELP =
-  "Parolni unutdingizmi? /parol deb yozing — vaqtinchalik parol beraman.\n\nPastdagi tugmalar:\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
+  "Pastdagi tugmalar:\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
 
 // ---------- Guruh (zakas guruhi) ----------
 async function handleGroupMessage(message) {
@@ -413,7 +413,7 @@ async function handleMessage(message) {
 
   // ---- EGA ----
   if (owner) {
-    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL].includes(text);
+    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD].includes(text);
     // Ega "o'zim yozaman" ni tanlagan bo'lsa — keyingi (buyruq/tugma bo'lmagan)
     // xabari yangilik sifatida olinadi.
     if (!command && !isMenuButton) {
@@ -447,7 +447,7 @@ async function handleMessage(message) {
       await sendMessage(chatId, `Sizning Telegram ID raqamingiz: ${userId}`, ownerMenu());
       return;
     }
-    if (command === 'parol') {
+    if (command === 'parol' || text === OWNER_PASSWORD) {
       await sendPasswordMenu(chatId);
       return;
     }

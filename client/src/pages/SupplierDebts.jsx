@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { downloadReceiptPdf, buildKirimReceiptData } from '../lib/receipt.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
+import WarrantyInput, { warrantyPayload, productWarranty } from '../components/WarrantyInput.jsx';
 import CostInput from '../components/CostInput.jsx';
 import { useLocations, defaultKirimLocationId, LocationPicker } from '../components/Locations.jsx';
 import { usePartTypes, defaultPartTypeKey } from '../lib/partTypes.jsx';
@@ -40,6 +41,7 @@ function emptyKirimLine() {
     new_product_car_models: '',
     new_product_sale_price: '',
     new_product_min_quantity: 2,
+    warranty_days: '',
     // (3/c-fix3) Mahsulotlar sahifasidagi kabi o'lchov birligi va ikki
     // xil rejim (dual_mode) maydonlari — endi shu yerning o'zida yangi
     // mahsulot yaratganda ham to'liq kiritish mumkin.
@@ -354,6 +356,7 @@ export default function SupplierDebts() {
           unit_cost: +line.unit_cost,
           cost_currency: line.cost_currency || 'UZS',
           cost_usd: line.cost_currency === 'USD' ? Number(line.cost_usd) || 0 : undefined,
+          warranty_days: warrantyPayload(line.warranty_days),
           note: line.note,
         })),
       });
@@ -854,6 +857,11 @@ export default function SupplierDebts() {
                 {line.quantity > 0 && line.unit_cost > 0 && (
                   <div style={{ fontWeight: 700, fontSize: 13 }}>Ushbu qator: {money(Number(line.quantity) * Number(line.unit_cost))}</div>
                 )}
+                <WarrantyInput
+                  value={line.warranty_days}
+                  fallback={line.isNew ? 1 : productWarranty(products.find((p) => String(p.id) === String(line.product_id)))}
+                  onChange={(v) => updateKirimLine(line.key, { warranty_days: v })}
+                />
               </div>
             ))}
 

@@ -7,6 +7,7 @@ import { useLocations, stockAt } from '../components/Locations.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import { usePartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
+import { productWarranty } from '../components/WarrantyInput.jsx';
 
 // Qurilmaning o'z (Toshkent) vaqti bo'yicha YYYY-MM-DD.
 function localDayStr(d = new Date()) {
@@ -403,8 +404,9 @@ export default function Pos() {
             original_price: unitPrice,
             quantity: 1,
             max: maxQty,
-            // (37) Kafolat — ixtiyoriy, standart bo'sh (0 kun = kafolatsiz).
-            warranty_days: '',
+            // (37) Kafolat — mahsulotda belgilangan (yuk kirimida), bo'lmasa
+            // 1 kun. Savatda o'zgartirish mumkin (faqat shu sotuv uchun).
+            warranty_days: String(productWarranty(p)),
             mode: normalizedMode,
             unit: unitLabel,
             whole_size: isWhole ? Number(p.whole_size || 1) : null,

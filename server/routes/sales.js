@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
-import { saleLocationId, getStock, addStock, activeLocations, roundQty } from '../lib/locations.js';
+import { saleLocationId, getStock, addStock, activeLocations, roundQty, cleanWarranty } from '../lib/locations.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
-import { notifyLater, notifySale } from '../lib/customerBot.js';
+import { notifyLater, notifySale, notifyDelivery } from '../lib/customerBot.js';
 import { planAutoDisassembly, disassembleKit } from '../lib/kits.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost } from '../lib/returns.js';
 
@@ -217,7 +217,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       id: itemId,
       sale_id: saleId,
       product_id: it.product_id,
-      product_name: it.product_name,
+      product_name: it.product_name || p?.name || '',
       quantity: it.quantity,
       unit_price: it.unit_price,
       total_price: it.quantity * it.unit_price,
@@ -228,7 +228,8 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       // (37) "Kafolat" — savatning shu qatoriga qo'yilgan kafolat kun soni
       // (ixtiyoriy, standart 0 = kafolatsiz). Faqat chekda ko'rsatish uchun —
       // moliyaviy hisob-kitoblarga (foyda, qarz va h.k.) ta'sir qilmaydi.
-      warranty_days: Math.max(0, Math.round(Number(it.warranty_days) || 0)),
+      // Savatdan kelmasa — mahsulotda belgilangan kafolat (standart 1 kun).
+      warranty_days: cleanWarranty(it.warranty_days, cleanWarranty(p?.warranty_days, 1)),
       unit: p?.unit || 'dona',
       display_quantity: it.display_quantity != null ? Number(it.display_quantity) : it.quantity,
       display_unit: it.display_unit || p?.unit || 'dona',
@@ -247,7 +248,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     // bo'lgan edi" izini yo'qotmaydi.
     logStockMovement(data, {
       product_id: it.product_id,
-      product_name: it.product_name,
+      product_name: it.product_name || p?.name || '',
       type: 'sotuv',
       location_id: locationId,
       quantity_delta: -Number(it.quantity || 0),
@@ -277,6 +278,8 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   // Mijoz Telegram botga ulangan bo'lsa — chek haqida xabar (to'lovi
   // kutilayotgan dastavka uchun emas: unga to'lov belgilanganda boradi).
   if (customer_id && !isPending) notifyLater(() => notifySale(saleId));
+  // Dastavka: mijoz tanlangan bo'lsa — "buyurtmangiz yo'lga chiqdi".
+  if (customer_id && isPending) notifyLater(() => notifyDelivery(saleId, 'sent'));
 });
 
 router.get('/', authRequired, (req, res) => {
@@ -488,7 +491,8 @@ router.post('/:id/settle', authRequired, permRequired('sotuv'), (req, res) => {
 
   writeData(data);
   res.json({ success: true, sale });
-  if (sale.customer_id) notifyLater(() => notifySale(sale.id));
+  // Dastavka yetkazildi va to'lov belgilandi — mijozga xabar.
+  if (sale.customer_id) notifyLater(() => notifyDelivery(sale.id, 'settled'));
 });
 
 router.post('/:id/close-debt', authRequired, permRequired('qarz_yopish'), (req, res) => {

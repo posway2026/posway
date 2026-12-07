@@ -5,7 +5,7 @@ import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
 import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId, roundQty } from '../lib/locations.js';
 import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
 import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, partAvailability } from '../lib/kits.js';
-import { saleLocationId } from '../lib/locations.js';
+import { saleLocationId, cleanWarranty } from '../lib/locations.js';
 
 const router = Router();
 
@@ -469,6 +469,7 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
     stock: { [String(location_id)]: qty },
     min_quantity: parseNumber(min_quantity ?? 2),
     car_models: car_models || '',
+    warranty_days: cleanWarranty(req.body.warranty_days, 1),
     // (6) Tayyor kod bo'lsa o'shani, aks holda o'zimiz yaratgan noyob
     // shtrix-kodni saqlaymiz — hech qanday mahsulot shtrix-kodsiz qolmaydi.
     barcode: trimmedBarcode || generateBarcode(id),
@@ -615,6 +616,7 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
     quantity: oldQuantity,
     stock: { ...(oldProduct.stock || {}) },
     min_quantity: parseNumber(min_quantity ?? data.products[idx].min_quantity ?? 2),
+    warranty_days: cleanWarranty(req.body.warranty_days, cleanWarranty(data.products[idx].warranty_days, 1)),
     car_models,
     barcode: resolvedBarcode,
     unit: unitFields.unit,
@@ -793,6 +795,8 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
 
   addStock(data.products[idx], location_id, qty);
   data.products[idx] = { ...data.products[idx], updated_at: now };
+  // Kafolat — kirimda belgilansa, mahsulot uchun eslab qolinadi.
+  if (req.body.warranty_days !== undefined) data.products[idx].warranty_days = cleanWarranty(req.body.warranty_days, cleanWarranty(data.products[idx].warranty_days, 1));
   if (cost > 0) applyCostFields(data.products[idx], resolvedCost);
 
   if (isOpening) {
@@ -935,6 +939,7 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
     }
     addStock(product, location_id, row.qty);
     applyCostFields(product, row.resolvedCost);
+    product.warranty_days = cleanWarranty(row.it.warranty_days, cleanWarranty(product.warranty_days, 1));
     product.updated_at = now;
     logStockMovement(data, {
       product_id: product.id,

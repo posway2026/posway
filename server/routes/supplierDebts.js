@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
-import { resolveLocationId, addStock, kirimLocationId } from '../lib/locations.js';
+import { resolveLocationId, addStock, kirimLocationId, cleanWarranty } from '../lib/locations.js';
 import { resolveCost } from '../lib/currency.js';
 // (3/c-fix3) Yangi mahsulot shu yerning o'zida yaratilganda ham
 // Mahsulotlar sahifasidagi bilan BIR XIL o'lchov birligi/ikki xil rejim
@@ -200,6 +200,8 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
     product = data.products.find((p) => p.id == product_id);
     if (!product) return { error: 'Mahsulot topilmadi' };
     addStock(product, location_id, qty);
+    // Kafolat — kirimda belgilansa, mahsulot uchun eslab qolinadi.
+    product.warranty_days = cleanWarranty(item.warranty_days, cleanWarranty(product.warranty_days, 1));
     product.costPrice = cost;
     product.purchase_price = cost;
     // Dollar: mahsulot tannarxi dollarda yuritiladi (kurs o'zgarsa qayta hisoblanadi).
@@ -240,6 +242,7 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
       quantity: qty,
       stock: { [String(location_id)]: qty },
       min_quantity: Number(new_product_min_quantity ?? 2) || 2,
+      warranty_days: cleanWarranty(item.warranty_days, 1),
       car_models: new_product_car_models || '',
       unit: unitFields.error ? 'dona' : unitFields.unit,
       dual_mode: unitFields.error ? false : unitFields.dual_mode,

@@ -204,6 +204,7 @@ export async function setupBot() {
             { command: 'kam', description: 'Kam qolgan mahsulotlar' },
             { command: 'hisobot', description: "To'liq umumiy hisobot (PDF)" },
             { command: 'yangilik', description: 'Mijozlarga yangilik yuborish' },
+            { command: 'parol', description: 'Parolni tiklash (ega yoki xodim)' },
             { command: 'id', description: 'Mening Telegram ID raqamim' },
           ],
           scope: { type: 'chat', chat_id: Number(ownerId) },

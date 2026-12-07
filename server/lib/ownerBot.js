@@ -14,6 +14,7 @@ export const OWNER_LOW = '⚠️ Kam qolganlar';
 export const OWNER_REPORT = '📄 Hisobot (PDF)';
 export const OWNER_NEWS = '📢 Yangilik yuborish';
 export const OWNER_CANCEL = '❌ Bekor qilish';
+export const OWNER_PASSWORD = '🔑 Parol tiklash';
 
 export function ownerMenu() {
   return {
