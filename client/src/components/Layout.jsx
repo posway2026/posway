@@ -13,6 +13,7 @@ const links = [
   { to: '/kassa-yopish', label: '🔒 Kunlik kassa yopish' },
   { to: '/hisobotlar', label: '📈 Hisobotlar' },
   { to: '/xodimlar', label: '🧑‍💼 Xodimlar', adminOnly: true },
+  { to: '/sozlamalar', label: '⚙️ Sozlamalar', adminOnly: true },
 ];
 
 const SIDEBAR_COLLAPSED_KEY = 'gm0064_sidebar_collapsed';

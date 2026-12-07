@@ -4,6 +4,8 @@ import { authRequired, roleRequired } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
 import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId, roundQty } from '../lib/locations.js';
 import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
+import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, partAvailability } from '../lib/kits.js';
+import { saleLocationId } from '../lib/locations.js';
 
 const router = Router();
 
@@ -113,10 +115,164 @@ router.get('/', authRequired, (req, res) => {
         String(p.barcode || '').toLowerCase().includes(s)
     );
   }
+  // Razborka: komplektga qismlari va tannarx bo'linishi, qismga esa
+  // komplekti va kassada sotsa bo'ladigan miqdor (o'zi + komplektdan).
+  const shopLoc = saleLocationId(data);
+  rows = rows.map((p) => {
+    const raw = findProduct(data, p.id);
+    if (isKit(raw)) {
+      const alloc = allocateKitCost(data, raw);
+      return {
+        ...p,
+        is_kit: true,
+        kit_parts_info: kitParts(data, raw).map((kp) => {
+          const a = alloc.find((x) => Number(x.product_id) === Number(kp.product.id)) || {};
+          return {
+            product_id: kp.product.id,
+            name: kp.product.name,
+            qty_per: Number(kp.qty_per),
+            sale_price: Number(kp.product.sale_price || 0),
+            quantity: Number(kp.product.quantity || 0),
+            allocated_unit_cost: a.unit_cost ?? 0,
+            allocated_total_cost: a.total_cost ?? 0,
+          };
+        }),
+      };
+    }
+    if (raw && raw.kit_parent_id != null) {
+      const kit = findProduct(data, raw.kit_parent_id);
+      if (isKit(kit)) {
+        const link = kit.kit_parts.find((kp) => Number(kp.product_id) === Number(raw.id));
+        return {
+          ...p,
+          kit_parent: { id: kit.id, name: kit.name, quantity: Number(kit.quantity || 0), stock: kit.stock || {}, qty_per: Number(link?.qty_per || 0) },
+          kit_sellable_qty: partAvailability(data, raw, shopLoc),
+        };
+      }
+    }
+    return p;
+  });
   res.json([...rows].sort((a, b) => {
     if (!!a.is_deleted !== !!b.is_deleted) return a.is_deleted ? 1 : -1;
     return a.name.localeCompare(b.name);
   }));
+});
+
+// ---------- RAZBORKA: komplekt qismlari ----------
+// Qismlar ro'yxatini saqlaydi: mavjud qismlar yangilanadi, yangilari oddiy
+// mahsulot sifatida (qoldig'i 0) yaratiladi, ro'yxatdan olib tashlanganlari
+// komplektdan uziladi (qoldig'i yoki tarixi bo'lmasa — yashiriladi).
+router.put('/:id/kit', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+  const data = readData();
+  const kit = findProduct(data, req.params.id);
+  if (!kit || kit.is_deleted) return res.status(404).json({ error: 'Topilmadi' });
+  if (kit.kit_parent_id != null) return res.status(400).json({ error: "Qismning o'zi komplekt bo'la olmaydi" });
+  const incoming = Array.isArray(req.body?.parts) ? req.body.parts : [];
+
+  // Avval HAMMASINI tekshiramiz.
+  const clean = [];
+  for (const row of incoming) {
+    const name = String(row?.name || '').trim();
+    const qty_per = Number(String(row?.qty_per ?? '').replace(',', '.'));
+    const sale_price = Number(row?.sale_price) || 0;
+    if (!name && !row?.product_id) continue;
+    if (!name) return res.status(400).json({ error: 'Qism nomini kiriting' });
+    if (!(qty_per > 0)) return res.status(400).json({ error: `"${name}" — 1 komplektda nechta ekanini kiriting` });
+    if (sale_price < 0) return res.status(400).json({ error: `"${name}" narxi noto'g'ri` });
+    let existing = null;
+    if (row.product_id != null && row.product_id !== '') {
+      existing = findProduct(data, row.product_id);
+      if (!existing || existing.is_deleted) return res.status(400).json({ error: `"${name}" qismi topilmadi` });
+      if (existing.kit_parent_id != null && Number(existing.kit_parent_id) !== Number(kit.id)) {
+        return res.status(400).json({ error: `"${existing.name}" boshqa komplektning qismi` });
+      }
+      if (Number(existing.id) === Number(kit.id)) return res.status(400).json({ error: "Komplekt o'ziga qism bo'la olmaydi" });
+    }
+    clean.push({ name, qty_per: roundQty(qty_per), sale_price, existing });
+  }
+
+  const now = new Date().toISOString();
+  const keepIds = new Set();
+  const newLinks = [];
+  for (const row of clean) {
+    let part = row.existing;
+    if (part) {
+      part.name = row.name;
+      part.sale_price = row.sale_price;
+      part.kit_parent_id = kit.id;
+      part.kit_qty_per = row.qty_per;
+      part.updated_at = now;
+    } else {
+      const id = nextId(data, 'products');
+      part = {
+        id,
+        name: row.name,
+        brand: kit.brand || '',
+        category: kit.category || '',
+        part_type: kit.part_type || 'original',
+        costPrice: 0,
+        purchase_price: 0,
+        cost_currency: 'UZS',
+        cost_usd: null,
+        sold_count: 0,
+        sales_count: 0,
+        sale_price: row.sale_price,
+        quantity: 0,
+        stock: {},
+        // Qismlar uchun "kam qoldi" xabari kerak emas — ular komplektdan chiqadi.
+        min_quantity: 0,
+        car_models: kit.car_models || '',
+        barcode: generateBarcode(id),
+        unit: 'dona',
+        dual_mode: false,
+        whole_size: 0,
+        whole_price: 0,
+        whole_label: '',
+        kit_parent_id: kit.id,
+        kit_qty_per: row.qty_per,
+        created_at: now,
+        updated_at: now,
+      };
+      data.products.push(part);
+    }
+    keepIds.add(Number(part.id));
+    newLinks.push({ product_id: part.id, qty_per: row.qty_per });
+  }
+
+  // Ro'yxatdan olib tashlangan eski qismlar — komplektdan uziladi.
+  for (const old of Array.isArray(kit.kit_parts) ? kit.kit_parts : []) {
+    if (keepIds.has(Number(old.product_id))) continue;
+    const part = findProduct(data, old.product_id);
+    if (!part) continue;
+    part.kit_parent_id = null;
+    part.kit_qty_per = null;
+    const hasHistory = (data.stock_movements || []).some((m) => Number(m.product_id) === Number(part.id));
+    if (Number(part.quantity || 0) === 0 && !hasHistory) part.is_deleted = true;
+    part.updated_at = now;
+  }
+
+  kit.kit_parts = newLinks;
+  kit.updated_at = now;
+  writeData(data);
+  const alloc = allocateKitCost(data, kit);
+  res.json({ ok: true, parts: newLinks, allocation: alloc.map(({ unit_cost_exact, ...rest }) => rest) });
+});
+
+// Qo'lda razbor: N ta komplektni tanlangan joyda qismlarga ajratish.
+router.post('/:id/disassemble', authRequired, roleRequired('admin', 'omborchi'), (req, res) => {
+  const data = readData();
+  const kit = findProduct(data, req.params.id);
+  if (!kit || kit.is_deleted) return res.status(404).json({ error: 'Topilmadi' });
+  const locationId = resolveLocationId(data, req.body?.location_id);
+  if (locationId === null) return res.status(400).json({ error: "Joy (do'kon/ombor) noto'g'ri tanlangan" });
+  const result = disassembleKit(data, kit, locationId, req.body?.count, {
+    performed_by: req.user?.full_name,
+    source_type: 'manual',
+    note: String(req.body?.note || '').trim(),
+  });
+  if (result.error) return res.status(400).json({ error: result.error });
+  writeData(data);
+  res.json(result.record);
 });
 
 // ---------- DOLLAR KURSI ----------
@@ -204,7 +360,10 @@ router.get('/barcode/:code', authRequired, (req, res) => {
   const code = String(req.params.code || '').trim();
   const product = data.products.find((p) => !p.is_deleted && String(p.barcode || '').trim() === code);
   if (!product) return res.status(404).json({ error: 'Bu shtrix-kod bo\'yicha mahsulot topilmadi' });
-  res.json(normalizeProduct(product));
+  const out = normalizeProduct(product);
+  // Komplekt qismi bo'lsa — kassada komplektdan ochib sotsa bo'ladigan miqdor ham.
+  if (product.kit_parent_id != null) out.kit_sellable_qty = partAvailability(data, product, saleLocationId(data));
+  res.json(out);
 });
 
 // (yangi) Mahsulotni o'chirishdan oldin — unga bog'liq kirim tarixi

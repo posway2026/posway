@@ -5,6 +5,7 @@ import { logStockMovement } from '../lib/stockMovements.js';
 import { saleLocationId, getStock, addStock, activeLocations, roundQty } from '../lib/locations.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { notifyLater, notifySale } from '../lib/customerBot.js';
+import { planAutoDisassembly, disassembleKit } from '../lib/kits.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost } from '../lib/returns.js';
 
 const router = Router();
@@ -28,9 +29,24 @@ router.post('/', authRequired, (req, res) => {
     if (!(Number(it.quantity) > 0)) return res.status(400).json({ error: `"${p.name}" miqdori noto'g'ri` });
     neededByProduct[p.id] = roundQty((neededByProduct[p.id] || 0) + Number(it.quantity));
   }
+  // Razborka: qism do'konda yetmasa-yu, uning komplekti bo'lsa — sotuvda
+  // kerakli miqdorda komplekt avtomatik qismlarga ajratiladi. Avval faqat
+  // REJA tuziladi (hech narsa o'zgarmaydi), tekshiruvlar o'tgandan keyin
+  // bajariladi.
+  const razborPlan = planAutoDisassembly(data, neededByProduct, locationId);
+  if (razborPlan.error) return res.status(400).json({ error: razborPlan.error });
+  const razborAdds = {};
+  for (const { kit, count } of razborPlan.plan) {
+    for (const kp of kit.kit_parts) {
+      razborAdds[kp.product_id] = roundQty((razborAdds[kp.product_id] || 0) + Number(kp.qty_per) * count);
+    }
+  }
+  const razborUses = {};
+  for (const { kit, count } of razborPlan.plan) razborUses[kit.id] = (razborUses[kit.id] || 0) + count;
+
   for (const [pid, needed] of Object.entries(neededByProduct)) {
     const p = data.products.find((pp) => pp.id == pid);
-    const here = getStock(p, locationId);
+    const here = roundQty(getStock(p, locationId) + (razborAdds[p.id] || 0) - (razborUses[p.id] || 0));
     if (here + 1e-6 < needed) {
       const elsewhere = activeLocations(data)
         .filter((l) => Number(l.id) !== locationId && getStock(p, l.id) > 0)
@@ -101,6 +117,19 @@ router.post('/', authRequired, (req, res) => {
   else if (paidNaqd > 0 && paidKarta > 0) resolvedPaymentType = 'aralash';
   else if (paidKarta > 0) resolvedPaymentType = 'karta';
   else resolvedPaymentType = 'naqd';
+
+  // Razborka rejasini bajaramiz — tannarx hisoblanishidan OLDIN, chunki
+  // qismning tannarxi aynan razbor paytida komplektdan ajratiladi.
+  const upcomingSaleId = Number(data.seq?.sales || 0) + 1;
+  for (const { kit, count } of razborPlan.plan) {
+    const r = disassembleKit(data, kit, locationId, count, {
+      performed_by: req.user?.full_name,
+      source_type: 'sale',
+      source_id: upcomingSaleId,
+      note: `Kassada avtomatik razbor (Chek #${upcomingSaleId})`,
+    });
+    if (r.error) return res.status(400).json({ error: r.error });
+  }
 
   // (22) Sotuv vaqtida tan narxni "qulflab qo'yamiz" — mahsulotning
   // keyinchalik narxi o'zgarsa ham, shu sotuvning marjasi (foydasi)

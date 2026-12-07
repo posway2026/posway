@@ -5,6 +5,9 @@ import { printBarcodeLabel, downloadBarcodeLabelPdf, buildBarcodeLabelData, LABE
 import MoneyInput from '../components/MoneyInput.jsx';
 import CostInput from '../components/CostInput.jsx';
 import { useLocations, stockAt, defaultKirimLocationId, LocationPicker, StockBreakdown, TransferModal, LocationsModal } from '../components/Locations.jsx';
+import { usePartTypes, partTypeMeta as partTypeMetaFrom, defaultPartTypeKey, PartTypeFilter } from '../lib/partTypes.jsx';
+import { KitPartsEditor, RazborModal, emptyKitRow, kitRowsFromProduct } from '../components/KitEditor.jsx';
+import ProductStats from '../components/ProductStats.jsx';
 
 // (3/c) O'lchov birliklari — "dona" standart. Ikki xil rejim (dual_mode)
 // yoqilganda mahsulot HAM "butun" holda (whole_label/whole_size/whole_price),
@@ -45,15 +48,17 @@ function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
 
-// (3/c-fix) Mahsulot turi — Original/Ishlatilgan ustiga OEM (xitoy) ham
-// qo'shildi (foydalanuvchi so'rovi bo'yicha, 2026-09-20).
-const PART_TYPE_LABELS = {
-  original: { label: 'Original', color: 'green' },
-  oem: { label: 'OEM (xitoy)', color: 'blue' },
-  ishlatilgan: { label: 'Ishlatilgan', color: 'orange' },
-};
-function partTypeMeta(type) {
-  return PART_TYPE_LABELS[type] || { label: type || '-', color: '' };
+// Mahsulot turlari (GM / OEM XITOY / B/U ...) endi Sozlamalardan keladi —
+// pastda usePartTypes() orqali.
+
+// Ikki xil rejimdagi mahsulot (masalan Korzinka: 1 komplekt = 2 dona)
+// tannarxi KOMPLEKT bo'yicha kiritiladi va ko'rsatiladi; bazada esa doim
+// 1 asosiy birlik (dona) tannarxi saqlanadi = komplekt tannarxi / soni.
+function wholeFactor(p) {
+  return p && p.dual_mode && Number(p.whole_size) > 0 ? Number(p.whole_size) : 1;
+}
+function round2(x) {
+  return Math.round((Number(x) || 0) * 100) / 100;
 }
 
 // (42) Harakat turlari — mahsulot tarixida o'qish oson bo'lishi uchun.
@@ -74,6 +79,7 @@ const MOVEMENT_LABELS = {
   tuzatish: { label: "✏️ Tuzatish", color: 'orange' },
   kirim_bekor: { label: '❌ Kirim bekor qilindi', color: 'red' },
   kochirish: { label: "⇄ Ko'chirish", color: 'blue' },
+  razbor: { label: '🔧 Razbor', color: 'blue' },
 };
 
 export default function Products() {
@@ -127,6 +133,12 @@ export default function Products() {
   const [transferModal, setTransferModal] = useState(null); // { product } | null
   const [locationsModal, setLocationsModal] = useState(false);
   const [locationFilter, setLocationFilter] = useState('');
+  // Turi bo'yicha filtr (GM / OEM XITOY / B/U) va razbor oynasi.
+  const [typeFilter, setTypeFilter] = useState('');
+  const [razborProduct, setRazborProduct] = useState(null);
+  const partTypes = usePartTypes();
+  const partTypeMeta = (key) => partTypeMetaFrom(partTypes, key);
+  const validPartType = (key) => (partTypes.some((t) => t.key === key) ? key : defaultPartTypeKey(partTypes));
   const qtyOf = (p) => (locationFilter ? stockAt(p, locationFilter) : Number(p.quantity) || 0);
 
   function load(s) {
@@ -175,10 +187,15 @@ export default function Products() {
 
   function openKirim(p) {
     setKirimProduct(p);
+    // Ikki xil rejimdagi mahsulotda kirim standart holda BUTUN (komplekt)
+    // bo'yicha kiritiladi: miqdor ham, tannarx ham.
+    const f = wholeFactor(p);
+    const baseCost = Number(p.costPrice ?? p.purchase_price ?? 0) || 0;
     setKirimForm({
-      quantity: '', unit_cost: p.costPrice ?? p.purchase_price ?? '', payment_type: 'naqd', supplier_name: '', note: '',
+      quantity: '', unit_cost: baseCost ? round2(baseCost * f) : '', payment_type: 'naqd', supplier_name: '', note: '',
       cost_currency: p.cost_currency === 'USD' ? 'USD' : 'UZS',
-      cost_usd: p.cost_currency === 'USD' ? String(p.cost_usd ?? '') : '',
+      cost_usd: p.cost_currency === 'USD' ? String(round2((Number(p.cost_usd) || 0) * f)) : '',
+      by_whole: f > 1,
     });
     setKirimLocationId(defaultKirimLocationId(locations, saleLocationId));
   }
@@ -186,11 +203,13 @@ export default function Products() {
   async function handleKirimSave(e) {
     e.preventDefault();
     try {
+      // Butun (komplekt) bo'yicha kiritilgan bo'lsa — asosiy birlikka o'giramiz.
+      const f = kirimForm.by_whole ? wholeFactor(kirimProduct) : 1;
       await api.stockIn(kirimProduct.id, {
-        quantity: Number(kirimForm.quantity || 0),
-        unit_cost: Number(kirimForm.unit_cost || 0),
+        quantity: Number(kirimForm.quantity || 0) * f,
+        unit_cost: Number(kirimForm.unit_cost || 0) / f,
         cost_currency: kirimForm.cost_currency || 'UZS',
-        cost_usd: kirimForm.cost_currency === 'USD' ? Number(kirimForm.cost_usd) || 0 : undefined,
+        cost_usd: kirimForm.cost_currency === 'USD' ? (Number(kirimForm.cost_usd) || 0) / f : undefined,
         payment_type: kirimForm.payment_type,
         supplier_name: kirimForm.supplier_name,
         note: kirimForm.note,
@@ -371,7 +390,7 @@ export default function Products() {
             product_id: line.isNew ? null : line.product_id || null,
             new_product_name: line.isNew ? line.new_product_name : null,
             new_product_brand: line.isNew ? line.new_product_brand : undefined,
-            new_product_part_type: line.isNew ? line.new_product_part_type : undefined,
+            new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
             new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
             new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
             new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
@@ -426,7 +445,7 @@ export default function Products() {
           product_id: line.isNew ? null : line.product_id || null,
           new_product_name: line.isNew ? line.new_product_name : null,
           new_product_brand: line.isNew ? line.new_product_brand : undefined,
-          new_product_part_type: line.isNew ? line.new_product_part_type : undefined,
+          new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
           new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
           new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
           new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
@@ -451,7 +470,7 @@ export default function Products() {
   }
 
   function openNew() {
-    setForm(empty);
+    setForm({ ...empty, part_type: defaultPartTypeKey(partTypes), kit_enabled: false, kit_rows: [emptyKitRow()] });
     setFormLocationId(defaultKirimLocationId(locations, saleLocationId));
     setEditingId(null);
     setModalOpen(true);
@@ -461,7 +480,22 @@ export default function Products() {
     // Joylar: tahrirlashda qoldiq har bir joy uchun alohida ko'rsatiladi.
     const stockEdit = {};
     for (const l of locations) stockEdit[String(l.id)] = stockAt(p, l.id);
-    setForm({ ...normalizeProduct(p), stockEdit });
+    // Ikki xil rejimda tannarx BUTUN (komplekt) bo'yicha ko'rsatiladi.
+    const f = wholeFactor(p);
+    const base = normalizeProduct(p);
+    const costWhole = f > 1 ? round2((Number(base.costPrice) || 0) * f) : base.costPrice;
+    const usdWhole = f > 1 && base.cost_currency === 'USD' ? String(round2((Number(base.cost_usd) || 0) * f)) : base.cost_usd;
+    const kitRows = kitRowsFromProduct(p);
+    setForm({
+      ...base,
+      costPrice: costWhole,
+      purchase_price: costWhole,
+      cost_usd: usdWhole,
+      stockEdit,
+      kit_enabled: kitRows.length > 0,
+      kit_rows: kitRows.length > 0 ? kitRows : [emptyKitRow()],
+      had_kit: kitRows.length > 0,
+    });
     setEditingId(p.id);
     setModalOpen(true);
   }
@@ -478,12 +512,17 @@ export default function Products() {
       return;
     }
 
+    // Ikki xil rejimda forma tannarxni BUTUN (komplekt) uchun oladi —
+    // serverga 1 asosiy birlik (dona) tannarxi yuboriladi.
+    const costFactor = form.dual_mode && Number(form.whole_size) > 0 ? Number(form.whole_size) : 1;
+    const baseCost = (Number(form.costPrice ?? form.purchase_price ?? 0) || 0) / costFactor;
     const payload = {
       ...form,
-      costPrice: Number(form.costPrice ?? form.purchase_price ?? 0) || 0,
-      purchase_price: Number(form.costPrice ?? form.purchase_price ?? 0) || 0,
+      part_type: validPartType(form.part_type),
+      costPrice: baseCost,
+      purchase_price: baseCost,
       cost_currency: form.cost_currency === 'USD' ? 'USD' : 'UZS',
-      cost_usd: form.cost_currency === 'USD' ? Number(form.cost_usd) || 0 : null,
+      cost_usd: form.cost_currency === 'USD' ? (Number(form.cost_usd) || 0) / costFactor : null,
       sale_price: Number(form.sale_price || 0),
       quantity: Number(form.quantity || 0),
       min_quantity: Number(form.min_quantity ?? 2),
@@ -494,6 +533,21 @@ export default function Products() {
       whole_price: form.dual_mode ? Number(form.whole_price || 0) : 0,
     };
     delete payload.stockEdit;
+    delete payload.kit_rows;
+    delete payload.kit_enabled;
+    delete payload.had_kit;
+    delete payload.kit_parts_info;
+    delete payload.kit_parent;
+    delete payload.is_kit;
+    delete payload.kit_sellable_qty;
+    // Razborka: qismlar to'g'ri kiritilganini oldindan tekshiramiz.
+    const kitRows = form.kit_enabled ? (form.kit_rows || []).filter((r) => String(r.name || '').trim()) : [];
+    if (form.kit_enabled) {
+      if (kitRows.length === 0) { alert("Kamida bitta qism kiriting yoki «Qismlarga bo'lib ham sotiladi» belgisini olib tashlang"); return; }
+      for (const r of kitRows) {
+        if (!(Number(String(r.qty_per).replace(',', '.')) > 0)) { alert(`"${r.name}" — sonini kiriting`); return; }
+      }
+    }
     if (editingId && form.stockEdit && locations.length > 0) {
       // Joylar: har bir joydagi yangi miqdor alohida yuboriladi.
       payload.stock = {};
@@ -520,10 +574,20 @@ export default function Products() {
     }
 
     try {
+      let savedId = editingId;
       if (editingId) {
         await api.updateProduct(editingId, payload);
       } else {
-        await api.createProduct(payload);
+        const created = await api.createProduct(payload);
+        savedId = created?.id;
+      }
+      if (savedId && (form.kit_enabled || form.had_kit)) {
+        await api.saveProductKit(savedId, kitRows.map((r) => ({
+          product_id: r.product_id ?? undefined,
+          name: String(r.name).trim(),
+          qty_per: Number(String(r.qty_per).replace(',', '.')),
+          sale_price: Number(r.sale_price || 0),
+        })));
       }
       setModalOpen(false);
       load(search);
@@ -612,7 +676,7 @@ export default function Products() {
     totalUnits: Math.round(scopedProducts.reduce((s, p) => s + qtyOf(p), 0) * 1000) / 1000,
     costValue: scopedProducts.reduce((s, p) => s + qtyOf(p) * (Number(p.costPrice ?? p.purchase_price) || 0), 0),
     saleValue: scopedProducts.reduce((s, p) => s + qtyOf(p) * (Number(p.sale_price) || 0), 0),
-    lowStockCount: activeProducts.filter((p) => (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0)).length,
+    lowStockCount: activeProducts.filter((p) => !p.kit_parent && (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0)).length,
   };
   stats.potentialProfit = stats.saleValue - stats.costValue;
 
@@ -626,8 +690,11 @@ export default function Products() {
   // filtrlariga kirmaydi (bular faol ombor haqida savol), lekin filtr
   // yoqilmagan holatda ro'yxat oxirida xiraroq ko'rinib turadi.
   let visibleProducts = (showLowStockOnly || showStaleOnly || locationFilter) ? [...scopedProducts] : [...products];
+  if (typeFilter) visibleProducts = visibleProducts.filter((p) => p.part_type === typeFilter);
+  const typeCounts = {};
+  for (const p of activeProducts) typeCounts[p.part_type] = (typeCounts[p.part_type] || 0) + 1;
   if (showLowStockOnly) {
-    visibleProducts = visibleProducts.filter((p) => (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0));
+    visibleProducts = visibleProducts.filter((p) => !p.kit_parent && (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0));
   }
   if (showStaleOnly) {
     visibleProducts = visibleProducts.filter((p) => {
@@ -673,6 +740,10 @@ export default function Products() {
 
       {/* (27) Saralash va filtrlash */}
       <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexBasis: '100%', flexWrap: 'wrap' }}>
+          <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Turi:</label>
+          <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} counts={typeCounts} />
+        </div>
         {locations.length > 1 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Joy:</label>
@@ -815,6 +886,8 @@ export default function Products() {
                 <td className="stack-title">
                   {p.name}
                   {p.is_deleted && <span className="badge" style={{ fontSize: 10, marginLeft: 6 }}>O'chirilgan</span>}
+                  {p.is_kit && <span className="badge blue" style={{ fontSize: 11, marginLeft: 6 }} title={(p.kit_parts_info || []).map((k) => `${k.name} ×${k.qty_per}`).join(', ')}>🔧 komplekt · {(p.kit_parts_info || []).length} qism</span>}
+                  {p.kit_parent && <div style={{ fontSize: 12, color: 'var(--blue)' }}>🔧 «{p.kit_parent.name}» qismi</div>}
                   <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{p.car_models}</div>
                   {p.barcode && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>🏷️ {p.barcode}</div>}
                 </td>
@@ -827,6 +900,9 @@ export default function Products() {
                 <td data-label="Tan narx">
                   {showCostPrices ? money(p.costPrice ?? p.purchase_price ?? 0) : '••••••'}
                   {showCostPrices && p.cost_currency === 'USD' && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>${p.cost_usd}</div>}
+                  {showCostPrices && wholeFactor(p) > 1 && (
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>1 {p.whole_label || 'butun'}: {money((Number(p.costPrice) || 0) * wholeFactor(p))}</div>
+                  )}
                   {p.price_review && <div className="badge red" style={{ fontSize: 10, marginTop: 4 }}>narxni ko'ring</div>}
                 </td>
                 <td data-label="Narx">
@@ -838,7 +914,7 @@ export default function Products() {
                   ) : money(p.sale_price)}
                 </td>
                 <td data-label="Qoldiq">
-                  <span className={`badge ${p.quantity <= p.min_quantity ? 'red' : 'green'}`}>{Math.round(qtyOf(p) * 1000) / 1000} {p.unit || 'dona'}</span>
+                  <span className={`badge ${!p.kit_parent && p.quantity <= p.min_quantity ? 'red' : 'green'}`}>{Math.round(qtyOf(p) * 1000) / 1000} {p.unit || 'dona'}</span>
                   {locationFilter
                     ? <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>jami: {p.quantity}</div>
                     : <StockBreakdown product={p} locations={locations} />}
@@ -852,6 +928,9 @@ export default function Products() {
                         <button className="btn secondary" onClick={() => openKirim(p)}>📥 Kirim</button>
                         {locations.length > 1 && Number(p.quantity) > 0 && (
                           <button className="btn secondary" onClick={() => setTransferModal({ product: p })} title="Boshqa joyga ko'chirish">⇄</button>
+                        )}
+                        {p.is_kit && Number(p.quantity) > 0 && (
+                          <button className="btn secondary" onClick={() => setRazborProduct(p)} title="Komplektni qismlarga ajratish">🔧 Razbor</button>
                         )}
                         <button className="btn secondary" onClick={() => openHistory(p)}>🕘 Tarix</button>
                         <button className="btn secondary" onClick={() => openLabel(p)} title="Narx yorlig'i (shtrix-kod)">🏷️</button>
@@ -917,10 +996,8 @@ export default function Products() {
             </div>
             <div className="form-row">
               <label>Turi</label>
-              <select value={form.part_type} onChange={(e) => setForm({ ...form, part_type: e.target.value })}>
-                <option value="original">Original</option>
-                <option value="oem">OEM (xitoy)</option>
-                <option value="ishlatilgan">Ishlatilgan</option>
+              <select value={validPartType(form.part_type)} onChange={(e) => setForm({ ...form, part_type: e.target.value })}>
+                {partTypes.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
               </select>
             </div>
             {/* (3/c) O'lchov birligi — qoldiq va sotuv shu birlikda hisoblanadi
@@ -981,7 +1058,7 @@ export default function Products() {
             </div>
             <div className="span-all" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <CostInput
-                label="Tan narx"
+                label={form.dual_mode ? `Tan narx — 1 ${form.whole_label || 'butun'} uchun` : 'Tan narx'}
                 currency={form.cost_currency}
                 value={form.costPrice ?? form.purchase_price ?? 0}
                 usd={form.cost_usd}
@@ -1039,9 +1116,20 @@ export default function Products() {
                   </div>
                 )}
                 <div className="span-all" style={{ fontWeight: 700, marginBottom: 4, color: 'var(--text-dim)', fontSize: 13 }}>
-                  {form.payment_type === 'boshlangich' ? "Ombor qiymati (tannarxda, to'lovsiz)" : 'Jami'}: {money(Number(form.quantity || 0) * Number(form.costPrice ?? form.purchase_price ?? 0))}
+                  {form.payment_type === 'boshlangich' ? "Ombor qiymati (tannarxda, to'lovsiz)" : 'Jami'}: {money(Number(form.quantity || 0) * Number(form.costPrice ?? form.purchase_price ?? 0) / (form.dual_mode && Number(form.whole_size) > 0 ? Number(form.whole_size) : 1))}
                 </div>
               </>
+            )}
+            {!form.dual_mode && !form.kit_parent && (
+              <KitPartsEditor
+                enabled={!!form.kit_enabled}
+                onToggle={(v) => setForm({ ...form, kit_enabled: v })}
+                rows={form.kit_rows || [emptyKitRow()]}
+                onChange={(rows) => setForm({ ...form, kit_rows: rows })}
+                kitCost={form.cost_currency === 'USD' ? Math.round((Number(form.cost_usd) || 0) * usdRate) : Number(form.costPrice ?? form.purchase_price ?? 0)}
+                kitSalePrice={form.sale_price}
+                showCost={showCostPrices || user.role === 'admin'}
+              />
             )}
             <div className="span-all modal-actions" style={{ display: 'flex', gap: 10, marginTop: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setModalOpen(false)}>Bekor qilish</button>
@@ -1061,14 +1149,28 @@ export default function Products() {
               <StockBreakdown product={kirimProduct} locations={locations} />
             </div>
             {locations.length > 1 && <LocationPicker locations={locations} value={kirimLocationId} onChange={setKirimLocationId} />}
+            {wholeFactor(kirimProduct) > 1 && (
+              <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Qanday kiritasiz:</span>
+                <button type="button" className={`btn ${kirimForm.by_whole ? '' : 'secondary'}`} style={{ minHeight: 0, padding: '4px 12px' }}
+                  onClick={() => !kirimForm.by_whole && setKirimForm({ ...kirimForm, by_whole: true, quantity: '', unit_cost: round2((Number(kirimForm.unit_cost) || 0) * wholeFactor(kirimProduct)) || '', cost_usd: kirimForm.cost_usd ? String(round2(Number(kirimForm.cost_usd) * wholeFactor(kirimProduct))) : '' })}>
+                  {kirimProduct.whole_label || 'butun'} bo'yicha
+                </button>
+                <button type="button" className={`btn ${!kirimForm.by_whole ? '' : 'secondary'}`} style={{ minHeight: 0, padding: '4px 12px' }}
+                  onClick={() => kirimForm.by_whole && setKirimForm({ ...kirimForm, by_whole: false, quantity: '', unit_cost: round2((Number(kirimForm.unit_cost) || 0) / wholeFactor(kirimProduct)) || '', cost_usd: kirimForm.cost_usd ? String(round2(Number(kirimForm.cost_usd) / wholeFactor(kirimProduct))) : '' })}>
+                  {kirimProduct.unit || 'dona'} bo'yicha
+                </button>
+                <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>1 {kirimProduct.whole_label || 'butun'} = {kirimProduct.whole_size} {kirimProduct.unit || 'dona'}</span>
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div className="form-row">
-                <label>Qo'shiladigan miqdor ({kirimProduct.unit || 'dona'}) *</label>
+                <label>Qo'shiladigan miqdor ({kirimForm.by_whole ? (kirimProduct.whole_label || 'butun') : (kirimProduct.unit || 'dona')}) *</label>
                 <input required type="text" inputMode="decimal" value={kirimForm.quantity} onFocus={(e) => e.target.select()} onChange={(e) => setKirimForm({ ...kirimForm, quantity: e.target.value.replace(',', '.') })} />
               </div>
               <CostInput
                 required
-                label={`1 ${kirimProduct.unit || 'dona'} tan narxi *`}
+                label={`1 ${kirimForm.by_whole ? (kirimProduct.whole_label || 'butun') : (kirimProduct.unit || 'dona')} tan narxi *`}
                 currency={kirimForm.cost_currency}
                 value={kirimForm.unit_cost}
                 usd={kirimForm.cost_usd}
@@ -1199,10 +1301,8 @@ export default function Products() {
                       </div>
                       <div className="form-row">
                         <label>Turi</label>
-                        <select value={line.new_product_part_type} onChange={(e) => updateBulkKirimLine(line.key, { new_product_part_type: e.target.value })}>
-                          <option value="original">Original</option>
-                          <option value="oem">OEM (xitoy)</option>
-                          <option value="ishlatilgan">Ishlatilgan</option>
+                        <select value={validPartType(line.new_product_part_type)} onChange={(e) => updateBulkKirimLine(line.key, { new_product_part_type: e.target.value })}>
+                          {partTypes.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                         </select>
                       </div>
                     </div>
@@ -1411,10 +1511,22 @@ export default function Products() {
         </div>
       )}
 
+      {razborProduct && (
+        <RazborModal
+          product={razborProduct}
+          locations={locations}
+          defaultLocationId={saleLocationId}
+          showCost={showCostPrices || user.role === 'admin'}
+          onClose={() => setRazborProduct(null)}
+          onDone={() => { setRazborProduct(null); load(search); }}
+        />
+      )}
+
       {historyProduct && (
         <div className="modal-overlay" onClick={() => setHistoryProduct(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 720 }}>
             <h3 style={{ marginTop: 0 }}>{historyProduct.name} — harakatlar tarixi</h3>
+            {!historyLoading && <ProductStats product={historyProduct} rows={historyRows} />}
             {historyLoading ? (
               <div style={{ color: 'var(--text-dim)' }}>Yuklanmoqda...</div>
             ) : (

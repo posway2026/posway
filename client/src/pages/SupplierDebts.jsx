@@ -4,6 +4,7 @@ import { downloadReceiptPdf, buildKirimReceiptData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import CostInput from '../components/CostInput.jsx';
 import { useLocations, defaultKirimLocationId, LocationPicker } from '../components/Locations.jsx';
+import { usePartTypes, defaultPartTypeKey } from '../lib/partTypes.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -50,6 +51,9 @@ function emptyKirimLine() {
 }
 
 export default function SupplierDebts() {
+  // Mahsulot turlari Sozlamalardan (GM / OEM XITOY / B/U ...).
+  const partTypes = usePartTypes();
+  const validPartType = (key) => (partTypes.some((t) => t.key === key) ? key : defaultPartTypeKey(partTypes));
   // Joylar: yuk qayerga (do'kon/ombor) tushadi.
   const { locations, saleLocationId } = useLocations();
   const [docLocationId, setDocLocationId] = useState(null);
@@ -323,7 +327,7 @@ export default function SupplierDebts() {
           product_id: line.isNew ? null : line.product_id || null,
           new_product_name: line.isNew ? line.new_product_name : null,
           new_product_brand: line.isNew ? line.new_product_brand : undefined,
-          new_product_part_type: line.isNew ? line.new_product_part_type : undefined,
+          new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
           new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
           new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
           new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
@@ -730,10 +734,8 @@ export default function SupplierDebts() {
                       </div>
                       <div className="form-row">
                         <label>Turi</label>
-                        <select value={line.new_product_part_type} onChange={(e) => updateKirimLine(line.key, { new_product_part_type: e.target.value })}>
-                          <option value="original">Original</option>
-                          <option value="oem">OEM (xitoy)</option>
-                          <option value="ishlatilgan">Ishlatilgan</option>
+                        <select value={validPartType(line.new_product_part_type)} onChange={(e) => updateKirimLine(line.key, { new_product_part_type: e.target.value })}>
+                          {partTypes.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                         </select>
                       </div>
                     </div>

@@ -3,6 +3,13 @@ import { api } from '../api.js';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 
+function shortDate(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (x) => String(x).padStart(2, '0');
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
@@ -189,8 +196,18 @@ export default function Customers() {
         return nameMatch || phoneMatch || debtMatch;
       });
     }
+    // Ba'zi tanlovlar ro'yxatni ham toraytiradi: "qarzi yo'qlar" faqat
+    // qarzsizlarni, "eng kam qarz" va "eng eski qarz" esa faqat qarzdorlarni.
+    const debtOf = (c) => Number(c.current_debt || 0);
+    if (sortBy === 'no_debt') list = list.filter((c) => debtOf(c) <= 0);
+    if (sortBy === 'debt_asc' || sortBy === 'oldest_debt') list = list.filter((c) => debtOf(c) > 0);
+    const time = (v) => (v ? new Date(v).getTime() : 0);
     return [...list].sort((a, b) => {
       if (!!a.is_deleted !== !!b.is_deleted) return a.is_deleted ? 1 : -1;
+      if (sortBy === 'debt_asc') return debtOf(a) - debtOf(b);
+      if (sortBy === 'oldest_debt') return time(a.oldest_debt_at) - time(b.oldest_debt_at);
+      if (sortBy === 'last_purchase') return time(b.last_purchase_at) - time(a.last_purchase_at);
+      if (sortBy === 'most_purchase') return Number(b.total_purchases || 0) - Number(a.total_purchases || 0);
       if (sortBy === 'overdue') {
         if (!!a.overdue_debt !== !!b.overdue_debt) return a.overdue_debt ? -1 : 1;
         if (a.overdue_debt && b.overdue_debt) return new Date(a.nearest_due_date) - new Date(b.nearest_due_date);
@@ -297,7 +314,12 @@ export default function Customers() {
         <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} style={{ minWidth: 220 }}>
           <option value="recent">Saralash: Oxirgi qo'shilganlar</option>
           <option value="overdue">Saralash: Muddati o'tganlar avval</option>
-          <option value="debt">Saralash: Eng katta qarzdan</option>
+          <option value="debt">Saralash: Eng ko'p qarz</option>
+          <option value="debt_asc">Saralash: Eng kam qarz (faqat qarzdorlar)</option>
+          <option value="oldest_debt">Saralash: Eng eski qarz (faqat qarzdorlar)</option>
+          <option value="last_purchase">Saralash: Eng oxirgi xarid qilganlar</option>
+          <option value="most_purchase">Saralash: Eng ko'p xarid qilganlar</option>
+          <option value="no_debt">Ko'rsatish: Faqat qarzi yo'qlar</option>
           <option value="name">Saralash: Alifbo bo'yicha (A-Z)</option>
         </select>
       </div>
@@ -317,8 +339,16 @@ export default function Customers() {
                 <td>
                   <span className={`badge ${c.current_debt > 0 ? 'red' : 'green'}`}>{money(c.current_debt)}</span>
                   {c.overdue_debt && <span className="badge red" style={{ marginLeft: 4 }}>Muddati o'tgan!</span>}
+                  {sortBy === 'oldest_debt' && c.oldest_debt_at && (
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>qarz {shortDate(c.oldest_debt_at)} dan beri</div>
+                  )}
                 </td>
-                <td style={{ whiteSpace: 'nowrap' }}>{money(c.total_purchases)}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {money(c.total_purchases)}
+                  {c.last_purchase_at && (
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>oxirgi: {shortDate(c.last_purchase_at)}</div>
+                  )}
+                </td>
                 <td style={{ display: 'flex', gap: 6 }}>
                   <button className="btn secondary" onClick={() => openDetail(c)}>Tarix</button>
                   {!c.is_deleted && <button className="btn secondary" onClick={() => openEdit(c)}>Tahrirlash</button>}

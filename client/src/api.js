@@ -76,6 +76,12 @@ export const api = {
   // (hali kodsiz) mahsulotga bittasini avtomatik yaratib berish.
   getProductByBarcode: (code) => request(`/products/barcode/${encodeURIComponent(code)}`),
   generateProductBarcode: (id) => request(`/products/${id}/generate-barcode`, { method: 'POST' }),
+  // Razborka: komplekt qismlari va qo'lda qismlarga ajratish.
+  saveProductKit: (id, parts) => request(`/products/${id}/kit`, { method: 'PUT', body: JSON.stringify({ parts }) }),
+  disassembleProduct: (id, payload) => request(`/products/${id}/disassemble`, { method: 'POST', body: JSON.stringify(payload) }),
+  // Sozlamalar: mahsulot turlari (GM / OEM XITOY / B/U ...).
+  getPartTypes: () => request('/settings/part-types'),
+  savePartTypes: (types) => request('/settings/part-types', { method: 'PUT', body: JSON.stringify({ types }) }),
 
   listCustomers: () => request('/customers'),
   getCustomer: (id) => request(`/customers/${id}`),

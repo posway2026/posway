@@ -5,6 +5,7 @@ import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcod
 import MoneyInput from '../components/MoneyInput.jsx';
 import { useLocations, stockAt } from '../components/Locations.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
+import { usePartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
 
 // Qurilmaning o'z (Toshkent) vaqti bo'yicha YYYY-MM-DD.
 function localDayStr(d = new Date()) {
@@ -127,6 +128,9 @@ export default function Pos() {
   // qoldiq ko'rsatiladi (omborda bori alohida eslatiladi).
   const { locations, saleLocationId } = useLocations();
   const shopQty = (p) => (saleLocationId != null && p?.stock ? stockAt(p, saleLocationId) : Number(p?.quantity || 0));
+  // Razborka: komplekt qismini do'konda o'zi bo'lmasa ham sotsa bo'ladi —
+  // sotuvda komplekt avtomatik ochiladi (server kit_sellable_qty beradi).
+  const sellQty = (p) => (p?.kit_parent && p.kit_sellable_qty != null ? Number(p.kit_sellable_qty) : shopQty(p));
   const otherStockText = (p) => locations
     .filter((l) => Number(l.id) !== Number(saleLocationId) && stockAt(p, l.id) > 0)
     .map((l) => `${l.name}da ${Math.round(stockAt(p, l.id) * 1000) / 1000}`)
@@ -145,6 +149,9 @@ export default function Pos() {
 
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState([]);
+  // Turi bo'yicha filtr (GM / OEM XITOY / B/U).
+  const partTypes = usePartTypes();
+  const [typeFilter, setTypeFilter] = useState('');
   const [carts, setCarts] = useState(saved?.carts?.length ? saved.carts : [makeEmptyCart('Savat 1')]);
   const [activeIndex, setActiveIndex] = useState(
     saved && Number.isInteger(saved.activeIndex) && saved.activeIndex < (saved.carts || []).length ? saved.activeIndex : 0
@@ -359,7 +366,7 @@ export default function Pos() {
     const normalizedMode = p.dual_mode ? (isWhole ? 'whole' : 'measure') : null;
     const unitPrice = isWhole ? Number(p.whole_price || 0) : Number(p.sale_price || 0);
     const unitLabel = isWhole ? (p.whole_label || 'butun') : (p.unit || 'dona');
-    const maxQty = isWhole ? Math.floor(shopQty(p) / Number(p.whole_size || 1)) : shopQty(p);
+    const maxQty = isWhole ? Math.floor(shopQty(p) / Number(p.whole_size || 1)) : sellQty(p);
     updateActiveCart((c) => {
       const existing = c.cart.find((it) => it.product_id === p.id && (it.mode || null) === normalizedMode);
       if (existing) {
@@ -411,7 +418,7 @@ export default function Pos() {
     }
     try {
       const product = await api.getProductByBarcode(code);
-      if (shopQty(product) <= 0) {
+      if (sellQty(product) <= 0) {
         const elsewhere = otherStockText(product);
         setMessage(`❌ "${product.name}" do'konda qolmagan${elsewhere ? ` (${elsewhere} bor — avval ko'chiring)` : ''}`);
         return;
@@ -690,15 +697,22 @@ export default function Pos() {
             value={search}
             onChange={(e) => search_(e.target.value)}
             onKeyDown={handleSearchKeyDown}
-            style={{ marginBottom: 12 }}
+            style={{ marginBottom: 8 }}
           />
+          <div style={{ marginBottom: 10 }}>
+            <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />
+          </div>
           <div style={{ maxHeight: 420, overflowY: 'auto' }}>
             <table className="pos-product-row">
               <thead><tr><th>Nomi</th><th>Narx</th><th>Qoldiq</th><th></th></tr></thead>
               <tbody>
-                {products.map((p) => (
+                {products.filter((p) => !typeFilter || p.part_type === typeFilter).map((p) => (
                   <tr key={p.id}>
-                    <td>{p.name}</td>
+                    <td>
+                      {p.name}
+                      {p.kit_parent && <div style={{ fontSize: 11, color: 'var(--blue)' }}>🔧 «{p.kit_parent.name}» qismi</div>}
+                      {p.is_kit && <div style={{ fontSize: 11, color: 'var(--blue)' }}>🔧 komplekt (qismlarga ham sotiladi)</div>}
+                    </td>
                     <td>
                       {p.dual_mode ? (
                         <>
@@ -709,6 +723,9 @@ export default function Pos() {
                     </td>
                     <td>
                       {Math.round(shopQty(p) * 1000) / 1000} {p.unit && p.unit !== 'dona' ? p.unit : ''}
+                      {p.kit_parent && sellQty(p) > shopQty(p) && (
+                        <div style={{ fontSize: 11, color: 'var(--blue)' }}>+{Math.round((sellQty(p) - shopQty(p)) * 1000) / 1000} komplektdan</div>
+                      )}
                       {otherStockText(p) && (
                         <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{otherStockText(p)}</div>
                       )}
@@ -723,7 +740,7 @@ export default function Pos() {
                           <button className="btn secondary" disabled={shopQty(p) <= 0} onClick={() => addToCart(p, 'measure')}>+ {p.unit}</button>
                         </div>
                       ) : (
-                        <button className="btn secondary" disabled={shopQty(p) <= 0} onClick={() => addToCart(p)}>+ Qo'shish</button>
+                        <button className="btn secondary" disabled={sellQty(p) <= 0} onClick={() => addToCart(p)}>+ Qo'shish</button>
                       )}
                     </td>
                   </tr>

@@ -14,6 +14,7 @@ import StockMovements from './pages/StockMovements.jsx';
 import CashClose from './pages/CashClose.jsx';
 import Reports from './pages/Reports.jsx';
 import Users from './pages/Users.jsx';
+import Settings from './pages/Settings.jsx';
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -50,6 +51,14 @@ export default function App() {
           <Route path="harakatlar-tarixi" element={<StockMovements />} />
           <Route path="kassa-yopish" element={<CashClose />} />
           <Route path="hisobotlar" element={<Reports />} />
+          <Route
+            path="sozlamalar"
+            element={
+              <AdminRoute>
+                <Settings />
+              </AdminRoute>
+            }
+          />
           <Route
             path="xodimlar"
             element={

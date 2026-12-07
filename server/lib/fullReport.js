@@ -40,6 +40,7 @@ export const MOVEMENT_LABELS = {
   tuzatish: 'Tuzatish',
   kirim_bekor: 'Kirim bekor qilindi',
   kochirish: "Ko'chirish (joydan joyga)",
+  razbor: 'Razbor (komplekt qismlarga ajratildi)',
 };
 
 // Ta'minotchi bo'yicha qarz — routes/supplierDebts.js'dagi summarize() bilan

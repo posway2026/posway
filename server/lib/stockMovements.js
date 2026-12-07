@@ -23,7 +23,7 @@ import { scheduleLowStockCheck } from './lowStock.js';
 export function logStockMovement(data, {
   product_id,
   product_name = null,
-  type, // 'kirim' | 'sotuv' | 'qaytarish' | 'hisobdan_chiqarish' | 'tuzatish' | 'kirim_bekor' | 'kochirish'
+  type, // 'kirim' | 'sotuv' | 'qaytarish' | 'hisobdan_chiqarish' | 'tuzatish' | 'kirim_bekor' | 'kochirish' | 'razbor'
   // Joylar (do'kon/ombor): harakat AYNAN qaysi joyda sodir bo'lganini
   // bildiradi. null — joyga bog'liq bo'lmagan yozuv (masalan miqdori 0
   // bo'lgan hisobdan chiqarish izi).

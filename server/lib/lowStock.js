@@ -38,6 +38,8 @@ function qtyText(n) {
 
 export function isLow(p) {
   if (!p || p.is_deleted) return false;
+  // Komplekt qismi — komplektdan chiqadi, alohida zakaz qilinmaydi.
+  if (p.kit_parent_id != null) return false;
   return Number(p.quantity || 0) <= Number(p.min_quantity || 0);
 }
 

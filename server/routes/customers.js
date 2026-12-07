@@ -47,11 +47,31 @@ function totalPurchasesFor(data, customerId) {
     .reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
 }
 
+// Saralash uchun: oxirgi xarid sanasi, xaridlar soni va eng eski
+// to'lanmagan qarz sanasi.
+function purchaseDates(data, customerId) {
+  let last = null;
+  let count = 0;
+  let oldestDebt = null;
+  for (const s of data.sales) {
+    if (s.customer_id != customerId) continue;
+    if (!s.is_manual_debt && s.payment_status !== 'pending') {
+      count++;
+      if (!last || s.created_at > last) last = s.created_at;
+    }
+    if (Number(s.debt_remaining ?? s.debt_amount ?? 0) > 0) {
+      if (!oldestDebt || s.created_at < oldestDebt) oldestDebt = s.created_at;
+    }
+  }
+  return { last_purchase_at: last, purchase_count: count, oldest_debt_at: oldestDebt };
+}
+
 function withDebt(data, c) {
   return {
     ...c,
     current_debt: currentDebtFor(data, c.id),
     total_purchases: totalPurchasesFor(data, c.id),
+    ...purchaseDates(data, c.id),
     telegram_linked: c.telegram_chat_id != null && !c.telegram_blocked,
     ...debtDueSummary(data, c.id),
   };

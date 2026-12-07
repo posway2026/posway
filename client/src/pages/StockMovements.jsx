@@ -15,6 +15,7 @@ const MOVEMENT_LABELS = {
   tuzatish: { label: '✏️ Tuzatish', color: 'orange' },
   kirim_bekor: { label: '❌ Kirim bekor qilindi', color: 'red' },
   kochirish: { label: "⇄ Ko'chirish", color: 'blue' },
+  razbor: { label: '🔧 Razbor', color: 'blue' },
 };
 
 function todayStr() {
@@ -87,6 +88,7 @@ export default function StockMovements() {
           <option value="tuzatish">✏️ Tuzatish</option>
           <option value="kirim_bekor">❌ Kirim bekor qilindi</option>
           <option value="kochirish">⇄ Ko'chirish</option>
+          <option value="razbor">🔧 Razbor</option>
         </select>
         {locations.length > 1 && (
           <select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
