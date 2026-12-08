@@ -20,6 +20,22 @@ function todayStr() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// (2026-12-08) Tez davr tugmalari: bugun / kecha / shu oy / shu yil.
+function ymd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function periodRange(kind) {
+  const now = new Date();
+  if (kind === 'yesterday') { const y = new Date(now); y.setDate(y.getDate() - 1); return [ymd(y), ymd(y)]; }
+  if (kind === 'monthly') return [ymd(new Date(now.getFullYear(), now.getMonth(), 1)), ymd(now)];
+  if (kind === 'yearly') return [ymd(new Date(now.getFullYear(), 0, 1)), ymd(now)];
+  return [ymd(now), ymd(now)];
+}
+function fmtDay(v) {
+  const [y, m, d] = String(v).split('-');
+  return `${d}.${m}.${y}`;
+}
+
 export default function Reports() {
   // (35) Foyda va umumiy hisobot — faqat "hisobot" ruxsati borlarga;
   // qaytarish tugmasi — "qaytarish" ruxsati borlarga.
@@ -61,6 +77,14 @@ export default function Reports() {
 
   function load() {
     api.listSales(from, to).then(setSales);
+  }
+
+  // Davrni tanlab, cheklar ro'yxatini darhol yuklaydi.
+  function showPeriod(kind) {
+    const [f, t] = periodRange(kind);
+    setFrom(f);
+    setTo(t);
+    api.listSales(f, t).then(setSales);
   }
 
   function refreshReports() {
@@ -271,6 +295,12 @@ export default function Reports() {
           <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
         <button className="btn" onClick={load}>Filtrlash</button>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button type="button" className="btn secondary" onClick={() => showPeriod('daily')}>Bugun</button>
+          <button type="button" className="btn secondary" onClick={() => showPeriod('yesterday')}>Kecha</button>
+          <button type="button" className="btn secondary" onClick={() => showPeriod('monthly')}>Shu oy</button>
+          <button type="button" className="btn secondary" onClick={() => showPeriod('yearly')}>Shu yil</button>
+        </div>
       </div>
 
       {canProfit && <div className="card" style={{ marginBottom: 16 }}>
@@ -282,7 +312,7 @@ export default function Reports() {
                 key={key}
                 type="button"
                 className={`btn ${profitView === key ? '' : 'secondary'}`}
-                onClick={() => setProfitView(key)}
+                onClick={() => { setProfitView(key); showPeriod(key); }}
               >
                 {key === 'daily' ? 'Kunlik' : key === 'monthly' ? 'Oylik' : 'Yillik'}
               </button>
@@ -367,7 +397,8 @@ export default function Reports() {
       </div>
 
       <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+          <h3 style={{ margin: 0 }}>🧾 Cheklar — {from === to ? fmtDay(from) : `${fmtDay(from)} – ${fmtDay(to)}`} ({sales.length} ta)</h3>
           <ListExportButtons
             getData={() => ({
               title: 'Sotuvlar (cheklar)',
@@ -395,6 +426,8 @@ export default function Reports() {
                     {s.payment_type === 'kutilmoqda' ? "🚚 to'lov kutilmoqda" : s.payment_type}
                   </span>
                   {s.delivery && s.payment_type !== 'kutilmoqda' && <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>🚚 dastavka</div>}
+                  {s.fully_returned && <div><span className="badge red">↩️ to'liq qaytarilgan</span></div>}
+                  {!s.fully_returned && Array.isArray(s.return_history) && s.return_history.length > 0 && <div><span className="badge orange">↩️ qisman qaytarilgan</span></div>}
                   {/* (34) Aralash yoki qisman to'langan qarz sotuvlarida naqd/karta
                       ulushini ham ko'rsatamiz, shunda tarkibi shaffof bo'ladi. */}
                   {Number(s.paid_naqd) > 0 && Number(s.paid_karta) > 0 && (
@@ -413,13 +446,13 @@ export default function Reports() {
                   <button className="btn secondary" onClick={() => openViewModal(s)}>
                     Ko'rish
                   </button>
-                  {canReturn && <button className="btn danger" onClick={() => openReturnModal(s)}>
+                  {canReturn && !s.fully_returned && !s.is_manual_debt && <button className="btn danger" onClick={() => openReturnModal(s)}>
                     Qaytarish
                   </button>}
                 </td>
               </tr>
             ))}
-            {sales.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Bu davrda sotuv yo'q</td></tr>}
+            {sales.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Bu davrda chek yo'q — yuqoridagi «Kecha», «Shu oy» yoki «Shu yil» tugmasini bosing yoki sanani tanlang</td></tr>}
           </tbody>
         </table>
       </div>
@@ -613,22 +646,6 @@ export default function Reports() {
                 💰 To'lovni belgilash
               </button>
             )}
-            {viewModal.sale.return_history && viewModal.sale.return_history.length > 0 && (
-              <div style={{ marginBottom: 12 }}>
-                <h4 style={{ marginBottom: 6 }}>Qaytarishlar tarixi</h4>
-                {viewModal.sale.return_history.map((r, idx) => (
-                  <div key={idx} className="card" style={{ padding: 10, fontSize: 12, marginBottom: 6 }}>
-                    <div style={{ color: 'var(--text-dim)' }}>{new Date(r.at).toLocaleString('uz-UZ')} — {r.by}</div>
-                    <div>{r.items.map((i) => `${i.product_name} x${i.quantity}`).join(', ')}</div>
-                    <div>Qaytarilgan summa: {money(r.returnedValue)}
-                      {(Number(r.refund?.naqd) > 0 || Number(r.refund?.karta) > 0) && (
-                        <> — mijozga qaytarib berildi: {Number(r.refund.naqd) > 0 && `💵 ${money(r.refund.naqd)}`} {Number(r.refund.karta) > 0 && `💳 ${money(r.refund.karta)}`}</>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
             <div style={{ display: 'flex', gap: 8 }}>
               <button
                 type="button"
@@ -647,7 +664,7 @@ export default function Reports() {
                 ⬇️ PDF yuklab olish
               </button>
             </div>
-            {canReturn && (
+            {canReturn && !viewModal.sale.fully_returned && !viewModal.sale.is_manual_debt && (
               <button
                 type="button"
                 className="btn danger"

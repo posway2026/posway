@@ -569,7 +569,12 @@ export default function Customers() {
                   const status = dueDateStatus(s, remaining);
                   return (
                     <tr key={s.id}>
-                      <td>{new Date(s.created_at).toLocaleDateString('uz-UZ')}</td>
+                      <td>
+                        {new Date(s.created_at).toLocaleDateString('uz-UZ')}
+                        {!s.is_manual_debt && <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Chek #{s.id}</div>}
+                        {s.fully_returned && <div><span className="badge red">↩️ to'liq qaytarilgan</span></div>}
+                        {!s.fully_returned && Array.isArray(s.return_history) && s.return_history.length > 0 && <div><span className="badge orange">↩️ qisman qaytarilgan</span></div>}
+                      </td>
                       <td>{money(s.total_amount)}</td>
                       <td>{money(s.paid_amount)}</td>
                       <td>{money(remaining)}</td>
@@ -754,22 +759,6 @@ export default function Customers() {
                 </div>
               )}
             </div>
-            {viewSaleModal.sale.return_history && viewSaleModal.sale.return_history.length > 0 && (
-              <div style={{ marginBottom: 12 }}>
-                <h4 style={{ marginBottom: 6 }}>Qaytarishlar tarixi</h4>
-                {viewSaleModal.sale.return_history.map((r, idx) => (
-                  <div key={idx} className="card" style={{ padding: 10, fontSize: 12, marginBottom: 6 }}>
-                    <div style={{ color: 'var(--text-dim)' }}>{new Date(r.at).toLocaleString('uz-UZ')} — {r.by}</div>
-                    <div>{r.items.map((i) => `${i.product_name} x${i.quantity}`).join(', ')}</div>
-                    <div>Qaytarilgan summa: {money(r.returnedValue)}
-                      {(Number(r.refund?.naqd) > 0 || Number(r.refund?.karta) > 0) && (
-                        <> — mijozga qaytarib berildi: {Number(r.refund.naqd) > 0 && `💵 ${money(r.refund.naqd)}`} {Number(r.refund.karta) > 0 && `💳 ${money(r.refund.karta)}`}</>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
             <div style={{ display: 'flex', gap: 8 }}>
               <button
                 type="button"

@@ -3,6 +3,19 @@ import { logStockMovement } from './stockMovements.js';
 import { addStock, findLocation, saleLocationId } from './locations.js';
 import { liveProduct } from './productMerge.js';
 
+// (2026-12-08) Qaytgan qator chekda qanday ko'rinadi: "1 dona × 700 000".
+function lineDisplay(it, quantity) {
+  const baseQty = Number(it.quantity) || 0;
+  const dq = it.display_quantity != null ? Number(it.display_quantity) : baseQty;
+  const factor = dq > 0 && baseQty > 0 ? baseQty / dq : 1;
+  return {
+    display_quantity: Math.round((quantity / factor) * 1000) / 1000,
+    display_unit: it.display_unit || it.unit || 'dona',
+    unit_price: it.display_unit_price != null ? Number(it.display_unit_price) : Number(it.unit_price) || 0,
+    line_total: Math.round((Number(it.unit_price) || 0) * quantity),
+  };
+}
+
 function round(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
@@ -84,7 +97,7 @@ export function processReturnItems(data, {
     returnedSubtotal += lineTotal;
 
     if (!product) {
-      returnedSummary.push({ product_name: it.product_name, quantity, condition: isDefective ? 'defective' : 'sellable' });
+      returnedSummary.push({ product_name: it.product_name, quantity, condition: isDefective ? 'defective' : 'sellable', ...lineDisplay(it, quantity) });
       continue;
     }
 
@@ -139,7 +152,7 @@ export function processReturnItems(data, {
         note: writeoffNote,
       });
     }
-    returnedSummary.push({ product_name: it.product_name || product.name, quantity, condition: isDefective ? 'defective' : 'sellable' });
+    returnedSummary.push({ product_name: it.product_name || product.name, quantity, condition: isDefective ? 'defective' : 'sellable', ...lineDisplay(it, quantity) });
   }
 
   return { returnedSubtotal, returnedCost, writtenOff, returnedSummary, restockedCount, writtenOffCount };

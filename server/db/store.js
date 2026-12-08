@@ -169,6 +169,26 @@ function normalize(data) {
   // keyin omborda turganini "Ko'chirish" orqali o'tkazadi).
   ensureLocations(normalized);
 
+  // (2026-12-08) BIR MARTALIK: eski cheklardagi tiyinlar (masalan foizli
+  // chegirmadan qolgan 427 488,6) butun so'mga yaxlitlanadi. Yangi cheklar
+  // allaqachon butun so'mda yoziladi.
+  if (!normalized.meta.wholeSomMigratedV1) {
+    for (const sale of normalized.sales) {
+      for (const k of ['subtotal_amount', 'discount_amount', 'total_amount', 'paid_amount', 'paid_naqd', 'paid_karta', 'debt_amount', 'debt_remaining', 'pending_amount']) {
+        if (sale[k] != null && Number.isFinite(Number(sale[k]))) sale[k] = Math.round(Number(sale[k]));
+      }
+      // Yaxlitlashdan keyin ham jami = naqd + karta + qarz + kutilayotgan bo'lsin.
+      const split = Number(sale.paid_naqd || 0) + Number(sale.paid_karta || 0) + Number(sale.debt_amount || 0) + Number(sale.pending_amount || 0);
+      const diff = Number(sale.total_amount || 0) - split;
+      if (diff !== 0 && Math.abs(diff) <= 1) {
+        if (Number(sale.paid_naqd || 0) + diff >= 0 && Number(sale.paid_naqd || 0) > 0) { sale.paid_naqd += diff; sale.paid_amount = Number(sale.paid_amount || 0) + diff; }
+        else if (Number(sale.paid_karta || 0) + diff >= 0 && Number(sale.paid_karta || 0) > 0) { sale.paid_karta += diff; sale.paid_amount = Number(sale.paid_amount || 0) + diff; }
+      }
+      if (sale.cost_amount != null) sale.margin = Math.round((Number(sale.total_amount || 0) - Number(sale.cost_amount || 0)) * 100) / 100;
+    }
+    normalized.meta.wholeSomMigratedV1 = true;
+  }
+
   // (2026-12-08) Ta'minotchi nomlari: "Farxod" va "Farxod " bitta bo'ladi.
   normalizeSupplierNames(normalized);
   return normalized;

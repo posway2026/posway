@@ -291,6 +291,22 @@ export function buildDebtText(data, customers) {
       lines.push(`• ${fmtDateTime(p.created_at)} — ${money(p.amount)} (${p.payment_method === 'karta' ? 'karta' : 'naqd'})`);
     }
   }
+
+  // (2026-12-08) Oxirgi qaytarishlar — qarz nima uchun kamaygani ko'rinsin.
+  const returns = [];
+  for (const sl of data.sales || []) {
+    if (!ids.has(Number(sl.customer_id))) continue;
+    for (const r of sl.return_history || []) returns.push({ sale: sl, r });
+  }
+  returns.sort((a, b) => Date.parse(b.r.at) - Date.parse(a.r.at));
+  if (returns.length > 0) {
+    lines.push('', 'Oxirgi qaytarishlar:');
+    for (const { sale: sl, r } of returns.slice(0, 5)) {
+      const what = (r.items || []).map((i) => `${i.product_name} ${qtyText(i.display_quantity ?? i.quantity)} ${i.display_unit || 'dona'}`).join(', ');
+      const how = Number(r.from_debt) > 0 ? `qarzdan −${money(r.from_debt)}` : (Number(r.refund?.naqd) + Number(r.refund?.karta)) > 0 ? `pul qaytarildi ${money(Number(r.refund.naqd) + Number(r.refund.karta))}` : `−${money(r.returnedValue)}`;
+      lines.push(`• ${fmtDateTime(r.at)} — Chek #${sl.id}: ${what} (${how})`);
+    }
+  }
   return clip(lines.join('\n'));
 }
 
@@ -510,6 +526,45 @@ export async function notifyOldDebtDeleted(record) {
     total > 0 ? `Umumiy qarzingiz: ${money(total)}` : "Hozir sizda qarz yo'q.",
   ].join('\n');
   const ok = await sendToCustomer(customer, text, customerMenu(), `eski qarz bekor qilindi — ${money(record.total_amount)}`);
+  if (!ok) writeData(data);
+}
+
+// (2026-12-08) Qaytarish (to'liq/qisman) yoki "qarzni yopish" — mijozga
+// botda batafsil: qaysi chek, nima qaytdi (narxi bilan), summa qanchadan
+// qanchaga tushdi, qarzdan ayirildimi yoki pul qaytarib berildimi.
+export function buildReturnLines(sale, r) {
+  const lines = [];
+  for (const i of r.items || []) {
+    const q = i.display_quantity != null ? i.display_quantity : i.quantity;
+    const price = i.unit_price != null ? ` × ${money(i.unit_price)}` : '';
+    const total = i.line_total != null ? ` = −${money(i.line_total)}` : '';
+    lines.push(`  • ${i.product_name} — ${qtyText(q)} ${i.display_unit || 'dona'}${price}${total}`);
+  }
+  if (Number(r.discountShare) > 0) lines.push(`  Chegirma ulushi: +${money(r.discountShare)}`);
+  lines.push(`Qaytgan summa: −${money(r.returnedValue)}`);
+  if (r.total_before != null) lines.push(`Chek: ${money(r.total_before)} → ${money(r.total_after)}`);
+  if (Number(r.from_debt) > 0) lines.push(`📒 Qarzingizdan ayirildi: ${money(r.from_debt)}`);
+  if (Number(r.refund?.naqd) > 0) lines.push(`💵 Sizga naqd qaytarildi: ${money(r.refund.naqd)}`);
+  if (Number(r.refund?.karta) > 0) lines.push(`💳 Kartangizga qaytarildi: ${money(r.refund.karta)}`);
+  return lines;
+}
+
+export async function notifyReturn(saleId) {
+  const data = readData();
+  const settings = getBotSettings(data);
+  if (!settings.notify_sales) return;
+  const sale = data.sales.find((s) => Number(s.id) === Number(saleId));
+  if (!sale || !sale.customer_id) return;
+  const r = Array.isArray(sale.return_history) ? sale.return_history[sale.return_history.length - 1] : null;
+  if (!r) return;
+  const customer = data.customers.find((c) => Number(c.id) === Number(sale.customer_id));
+  if (!isLinked(customer)) return;
+  const head = r.kind === 'full_return' ? 'chek to\'liq qaytarildi' : r.kind === 'close_debt' ? 'qarz yopildi, mol qaytarib olindi' : 'mol qaytarildi';
+  const lines = [`↩️ ${settings.shop_name} — ${head}`, '', `Chek #${sale.id} (${fmtDateTime(sale.created_at)}), ${fmtDateTime(r.at)}:`];
+  lines.push(...buildReturnLines(sale, r));
+  const total = customerDebtTotal(data, [customer.id]);
+  lines.push('', total > 0 ? `Umumiy qarzingiz: ${money(total)}` : "Hozir sizda qarz yo'q.");
+  const ok = await sendToCustomer(customer, clip(lines.join('\n')), customerMenu(), `qaytarish — Chek #${sale.id}, −${money(r.returnedValue)}`);
   if (!ok) writeData(data);
 }
 

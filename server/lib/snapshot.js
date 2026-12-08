@@ -63,11 +63,11 @@ export function computeShopSnapshot(data) {
 
   // (2026-12-08) Eski qarz kiritilishi savdo emas; uning to'lovi esa
   // to'langan kunning savdosi (naqd/karta bo'yicha).
-  const todaySalesArr = currentSales.filter((s) => !s.is_manual_debt).filter((s) => {
+  const todaySalesArr = currentSales.filter((s) => !s.is_manual_debt && !s.fully_returned).filter((s) => {
     const d = new Date(s.created_at);
     return d >= todayStart && d <= todayEnd;
   });
-  const monthSalesArr = currentSales.filter((s) => !s.is_manual_debt).filter((s) => {
+  const monthSalesArr = currentSales.filter((s) => !s.is_manual_debt && !s.fully_returned).filter((s) => {
     const d = new Date(s.created_at);
     return d >= monthStart && d <= monthEnd;
   });

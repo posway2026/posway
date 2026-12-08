@@ -48,8 +48,56 @@ export function deliveryInfoLines(sale) {
   return lines;
 }
 
+// (2026-12-08) Qaytarishlar: chekda dastlab nima bor edi, nima qaytdi
+// (narxi bilan), summa qanchadan qanchaga tushdi va qaytgan pul qayerdan
+// yopildi — nasiyadan ayirildi, mijozga naqd/karta qaytarildi yoki
+// dastavkada kutilayotgan summadan ayirildi.
+const fmtQty = (n) => String(Math.round(Number(n || 0) * 1000) / 1000);
+
+export function returnInfoLines(sale) {
+  const hist = Array.isArray(sale && sale.return_history) ? sale.return_history : [];
+  if (hist.length === 0) return [];
+  const lines = [];
+  // Dastlabki chek summasi: eng birinchi qaytarishdan oldingi.
+  const first = hist[0];
+  const original = first.total_before != null
+    ? Number(first.total_before)
+    : Number(sale.total_amount || 0) + hist.reduce((s, r) => s + Number(r.returnedValue || 0), 0);
+  lines.push(`🧾 Dastlabki chek: ${money(original)}`);
+  for (const r of hist) {
+    lines.push(`↩️ ${r.kind === 'close_debt' ? 'Qarz yopildi, mol qaytdi' : r.kind === 'full_return' ? 'To\'liq qaytarildi' : 'Qaytarildi'}: ${when(r.at)}${r.by ? ` (${r.by})` : ''}`);
+    for (const i of r.items || []) {
+      const q = i.display_quantity != null ? i.display_quantity : i.quantity;
+      const unit = i.display_unit || 'dona';
+      const price = i.unit_price != null ? ` × ${money(i.unit_price)}` : '';
+      const total = i.line_total != null ? ` = −${money(i.line_total)}` : '';
+      const cond = i.condition === 'defective' ? ' (yaroqsiz — hisobdan chiqarildi)' : ' (do\'konga qaytdi)';
+      lines.push(`   − ${i.product_name} ${fmtQty(q)} ${unit}${price}${total}${cond}`);
+    }
+    if (Number(r.discountShare) > 0) lines.push(`   chegirma ulushi: +${money(r.discountShare)}`);
+    lines.push(`   Qaytgan summa: −${money(r.returnedValue)}${r.total_after != null ? ` → chek: ${money(r.total_before)} → ${money(r.total_after)}` : ''}`);
+    const refN = Number(r.refund?.naqd || 0);
+    const refK = Number(r.refund?.karta || 0);
+    if (Number(r.from_pending) > 0) lines.push(`   🚚 To'lov kutilayotgan summadan ayirildi: ${money(r.from_pending)}`);
+    if (r.from_debt != null) {
+      if (Number(r.from_debt) > 0) lines.push(`   📒 Nasiyadan (qarzdan) ayirildi: ${money(r.from_debt)}`);
+    } else {
+      const rest = Number(r.returnedValue || 0) - refN - refK;
+      if (rest > 0) lines.push(`   📒 Qarzdan / kutilayotgan summadan ayirildi: ${money(rest)}`);
+    }
+    if (refN > 0) lines.push(`   💵 Mijozga naqd qaytarib berildi: ${money(refN)}`);
+    if (refK > 0) lines.push(`   💳 Mijozga kartaga qaytarib berildi: ${money(refK)}`);
+  }
+  lines.push(`🧾 Hozirgi chek: ${money(sale.total_amount)}`);
+  return lines;
+}
+
+export function saleInfoLines(sale) {
+  return [...deliveryInfoLines(sale), ...returnInfoLines(sale)];
+}
+
 export default function SaleDeliveryInfo({ sale }) {
-  const lines = deliveryInfoLines(sale);
+  const lines = saleInfoLines(sale);
   if (lines.length === 0) return null;
   return (
     <div className="card" style={{ margin: '0 0 12px', padding: '10px 14px', borderColor: 'var(--blue)', borderWidth: 2, fontSize: 16, fontWeight: 700, lineHeight: 1.7 }}>
