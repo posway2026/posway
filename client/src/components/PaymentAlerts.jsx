@@ -54,9 +54,11 @@ export default function PaymentAlerts() {
     const t = setInterval(load, 30000);
     const onFocus = () => load();
     window.addEventListener('focus', onFocus);
+    window.addEventListener('posway:sales-changed', onFocus);
     return () => {
       clearInterval(t);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('posway:sales-changed', onFocus);
     };
   }, []);
 

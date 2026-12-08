@@ -1,3 +1,4 @@
+import { deliveryInfoLines } from '../components/SaleDeliveryInfo.jsx';
 // (40) Chek/hujjatlarni CHOP ETISH va PDF QILIB YUKLAB OLISH uchun umumiy,
 // qayta ishlatiladigan modul — Sotuv (kassa), Hisobotlar, Mijozlar/Qarz va
 // Ta'minotchilarga qarzim sahifalarining barchasida bir xil ishlaydi.
@@ -374,13 +375,10 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName } =
   const subtitleLines = [new Date(sale.created_at).toLocaleString('uz-UZ')];
   if (customerName) subtitleLines.push(`Mijoz: ${customerName}`);
   if (sellerName) subtitleLines.push(`Sotuvchi: ${sellerName}`);
-  // (Dastavka) Yetkazish ma'lumotlari.
-  const d = sale.delivery;
-  if (d) {
-    subtitleLines.push('Dastavka');
-    if (d.address) subtitleLines.push(`Manzil: ${d.address}`);
-    if (d.phone) subtitleLines.push(`Tel: ${d.phone}`);
-    if (d.courier_name) subtitleLines.push(`Kuryer: ${d.courier_name}`);
+  // (Dastavka) Yetkazish va to'lov ma'lumotlari — ekrandagi bilan bir xil
+  // (components/SaleDeliveryInfo.jsx). Chekda emoji o'rniga oddiy matn.
+  for (const line of deliveryInfoLines(sale)) {
+    subtitleLines.push(line.replace(/^[^\p{L}\p{N}(]+/u, '').trim());
   }
 
   // (3/c) `display_quantity`/`display_unit` mavjud bo'lsa ("butun" rejimida

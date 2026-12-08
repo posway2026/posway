@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import SaleDeliveryInfo from '../components/SaleDeliveryInfo.jsx';
 import { useAuth } from '../AuthContext.jsx';
 
 function shortDate(iso) {
@@ -710,6 +711,7 @@ export default function Customers() {
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 12 }}>
               {new Date(viewSaleModal.sale.created_at).toLocaleString('uz-UZ')}
             </div>
+            <SaleDeliveryInfo sale={viewSaleModal.sale} />
             <table>
               <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
               <tbody>

@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
+import SaleDeliveryInfo from '../components/SaleDeliveryInfo.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
 
@@ -540,6 +541,7 @@ export default function Reports() {
               {new Date(viewModal.sale.created_at).toLocaleString('uz-UZ')}
               {viewModal.sale.customer_name && <> — {viewModal.sale.customer_name}</>}
             </div>
+            <SaleDeliveryInfo sale={viewModal.sale} />
             <table>
               <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
               <tbody>

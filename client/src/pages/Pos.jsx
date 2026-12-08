@@ -322,6 +322,18 @@ export default function Pos() {
     api.listProducts().then(setProducts);
     api.listCustomers().then(setCustomers);
     loadTodaySales();
+    // (2026-12-08) Dastavka to'lovi boshqa joyda (sariq ogohlantirish, botdagi
+    // «✅ Pul tushdi») belgilansa — "Yo'ldagi dastavkalar" darhol yangilanadi,
+    // aks holda har 30 soniyada.
+    const refreshPending = () => api.listPendingSales().then(setPendingSales).catch(() => {});
+    window.addEventListener('posway:sales-changed', loadTodaySales);
+    window.addEventListener('focus', refreshPending);
+    const pendingTimer = setInterval(refreshPending, 30000);
+    return () => {
+      window.removeEventListener('posway:sales-changed', loadTodaySales);
+      window.removeEventListener('focus', refreshPending);
+      clearInterval(pendingTimer);
+    };
   }, []);
 
   // Har bir savat to'plami o'zgarishida saqlab boramiz — sahifadan chiqib

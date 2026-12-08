@@ -152,8 +152,19 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
           }
           : undefined,
       });
+      // (2026-12-08) Boshqa joylardagi ro'yxatlar (Sotuv → Yo'ldagi dastavkalar,
+      // tepadagi sariq ogohlantirish) darhol yangilansin.
+      window.dispatchEvent(new Event('posway:sales-changed'));
       onDone();
     } catch (e) {
+      // Boshqa oynada (yoki botda «✅ Pul tushdi» orqali) allaqachon
+      // belgilangan bo'lsa — xato emas: oynani yopib, ro'yxatni yangilaymiz.
+      if (/allaqachon belgilangan|kutilmayapti/i.test(e.message || '')) {
+        alert(`✅ Chek #${sale.id} ning to'lovi allaqachon belgilangan — ro'yxat yangilandi.`);
+        window.dispatchEvent(new Event('posway:sales-changed'));
+        onClose();
+        return;
+      }
       alert(e.message || 'Xatolik yuz berdi');
     } finally {
       setSaving(false);
