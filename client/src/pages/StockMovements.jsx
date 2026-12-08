@@ -17,6 +17,7 @@ const MOVEMENT_LABELS = {
   tuzatish: { label: '✏️ Tuzatish', color: 'orange' },
   kirim_bekor: { label: '❌ Kirim bekor qilindi', color: 'red' },
   kochirish: { label: "⇄ Ko'chirish", color: 'blue' },
+  birlashtirish: { label: "🔗 Bittasiga qo'shildi", color: 'blue' },
   razbor: { label: '🔧 Razbor', color: 'blue' },
 };
 
@@ -111,6 +112,7 @@ export default function StockMovements() {
           <option value="kirim_bekor">❌ Kirim bekor qilindi</option>
           <option value="kochirish">⇄ Ko'chirish</option>
           <option value="razbor">🔧 Razbor</option>
+          <option value="birlashtirish">🔗 Bittasiga qo'shildi</option>
         </select>
         {locations.length > 1 && (
           <select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
@@ -154,8 +156,8 @@ export default function StockMovements() {
                       {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} {unitById[m.product_id] || 'dona'}
                       {(m.unit_cost || m.unit_price) ? (
                         <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                          {m.unit_cost && showCost ? `tan narx: ${money(m.unit_cost)}` : ''}
-                          {m.unit_price ? `narx: ${money(m.unit_price)}` : ''}
+                          {m.unit_cost && showCost ? <div>tan narx: {money(m.unit_cost)}</div> : null}
+                          {m.unit_price ? <div>sotuv narx: {money(m.unit_price)}</div> : null}
                         </div>
                       ) : null}
                     </td>

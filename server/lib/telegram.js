@@ -148,6 +148,38 @@ export async function sendDocument(chatId, buffer, fileName, caption = '') {
   return data.result;
 }
 
+export async function editMessageReplyMarkup(chatId, messageId, replyMarkup = { inline_keyboard: [] }) {
+  return callApi('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: replyMarkup });
+}
+
+// (2026-12-08) Rasm yuborish — `photo` Telegram file_id (matn) yoki rasm
+// baytlari (Buffer). Buffer bo'lsa multipart so'rov ketadi.
+export async function sendPhoto(chatId, photo, caption = '', extra = {}) {
+  if (typeof photo === 'string') {
+    return callApi('sendPhoto', { chat_id: chatId, photo, caption, ...extra });
+  }
+  const token = getToken();
+  if (!token) throw new Error('Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN yo\'q)');
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  if (caption) form.append('caption', caption);
+  for (const [k, v] of Object.entries(extra || {})) {
+    form.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+  }
+  form.append('photo', new Blob([photo.buffer], { type: photo.mime || 'image/png' }), photo.fileName || 'qr.png');
+  let response;
+  try {
+    response = await fetch(`${API}/bot${token}/sendPhoto`, { method: 'POST', body: form });
+  } catch {
+    throw new Error("Telegram bilan bog'lanib bo'lmadi (sendPhoto)");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || data.ok !== true) {
+    throw new Error(`Telegram xatosi (sendPhoto): ${data && data.description ? data.description : `HTTP ${response.status}`}`);
+  }
+  return data.result;
+}
+
 export async function setupBot() {
   if (!isConfigured()) {
     console.log("ℹ️  Telegram bot o'chiq (TELEGRAM_BOT_TOKEN berilmagan)");

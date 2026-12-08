@@ -8,6 +8,8 @@ import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import { usePartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { productWarranty } from '../components/WarrantyInput.jsx';
+import { BigClock } from '../components/Clock.jsx';
+import { PayChoiceBadge } from '../components/PaymentAlerts.jsx';
 
 // Qurilmaning o'z (Toshkent) vaqti bo'yicha YYYY-MM-DD.
 function localDayStr(d = new Date()) {
@@ -561,7 +563,9 @@ export default function Pos() {
     try {
       const res = await api.createCustomer({ full_name: quickAddForm.full_name.trim(), phone: quickAddForm.phone, note: '' });
       const newCustomer = { id: res.id, full_name: quickAddForm.full_name.trim(), phone: quickAddForm.phone, current_debt: 0 };
-      setCustomers((prev) => [...prev, newCustomer]);
+      // Botdan kelgan mijoz bo'lsa — yangisi ochilmaydi, o'sha yozuv olinadi.
+      if (res.taken_over) alert(`Bu raqam bilan mijoz botdan kelgan edi («${res.previous_name}») — yangi mijoz ochilmadi, o'sha yozuv «${newCustomer.full_name}» deb qayta nomlandi.`);
+      api.listCustomers().then(setCustomers).catch(() => setCustomers((prev) => [...prev.filter((c) => c.id !== res.id), newCustomer]));
       updateActiveCart({ customerId: res.id, customerSearch: newCustomer.full_name });
       setQuickAddOpen(false);
     } catch (err) {
@@ -686,8 +690,10 @@ export default function Pos() {
 
   return (
     <div className="pos-page">
-      <div className="topbar">
+      {/* (2026-12-08) Kassa doim ochiq turadi — Bosh sahifadagidek katta soat. */}
+      <div className="topbar pos-topbar">
         <h2 style={{ margin: 0 }}>Sotuv (kassa)</h2>
+        <BigClock />
       </div>
 
       {message && (
@@ -1051,7 +1057,7 @@ export default function Pos() {
                     onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--border)')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
-                    <span>{c.full_name}</span>
+                    <span>{c.full_name}{c.telegram_blocked ? ' 📵' : c.telegram_linked ? ' 📱' : ''}</span>
                     <span style={{ color: 'var(--text-dim)', fontSize: 12 }}>{c.phone}</span>
                   </div>
                 ))}
@@ -1060,6 +1066,14 @@ export default function Pos() {
                 )}
               </div>
             )}
+            {/* (2026-12-08) Tanlangan mijozga bot xabari bormasligini oldindan aytamiz. */}
+            {(() => {
+              const sc = activeCart.customerId ? customers.find((c) => c.id == activeCart.customerId) : null;
+              if (!sc) return null;
+              if (sc.telegram_blocked) return <div className="bot-warn">📵 Mijoz botni o'chirgan — xabar bormaydi</div>;
+              if (!sc.telegram_linked) return <div className="bot-warn">📵 Botga ulanmagan — xabar bormaydi</div>;
+              return <div style={{ fontSize: 13, color: 'var(--green)', fontWeight: 700, marginTop: 4 }}>📱 Botga ulangan — chek xabari boradi</div>;
+            })()}
           </div>
 
           <div style={{ display: 'flex', gap: 8 }}>
@@ -1261,7 +1275,10 @@ export default function Pos() {
                     {s.delivery?.phone && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>📞 {s.delivery.phone}</div>}
                   </td>
                   <td>{s.delivery?.courier_name || '—'}</td>
-                  <td><b>{money(s.pending_amount)}</b></td>
+                  <td>
+                    <b>{money(s.pending_amount)}</b>
+                    {s.customer_payment && <div><PayChoiceBadge cp={s.customer_payment} /></div>}
+                  </td>
                   <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button type="button" className="btn" onClick={() => setSettleSale(s)}>💰 To'lovni belgilash</button>
                     <button type="button" className="btn secondary" onClick={() => navigate(`/hisobotlar?chek=${s.id}`)}>Ko'rish</button>

@@ -10,6 +10,7 @@ import Pos from './pages/Pos.jsx';
 import CashMovements from './pages/CashMovements.jsx';
 import Customers from './pages/Customers.jsx';
 import SupplierDebts from './pages/SupplierDebts.jsx';
+import SimilarProducts from './pages/SimilarProducts.jsx';
 import StockMovements from './pages/StockMovements.jsx';
 import CashClose from './pages/CashClose.jsx';
 import Reports from './pages/Reports.jsx';
@@ -55,16 +56,10 @@ export default function App() {
           <Route path="mijozlar" element={<Customers />} />
           <Route path="taminotchilar" element={<SupplierDebts />} />
           <Route path="harakatlar-tarixi" element={<StockMovements />} />
+          <Route path="oxshash-mahsulotlar" element={<SimilarProducts />} />
           <Route path="kassa-yopish" element={<PermRoute perm="kassa_yopish"><CashClose /></PermRoute>} />
           <Route path="hisobotlar" element={<PermRoute perm={['hisobot', 'qaytarish']}><Reports /></PermRoute>} />
-          <Route
-            path="sozlamalar"
-            element={
-              <AdminRoute>
-                <Settings />
-              </AdminRoute>
-            }
-          />
+          <Route path="sozlamalar" element={<Settings />} />
           <Route
             path="xodimlar"
             element={

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import SupplierInput from '../components/SupplierInput.jsx';
 import { downloadReceiptPdf, buildKirimReceiptData } from '../lib/receipt.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
@@ -83,6 +84,7 @@ export default function SupplierDebts() {
   const [detail, setDetail] = useState(null);
   const [oldDebtModal, setOldDebtModal] = useState(false);
   const [oldDebtSupplier, setOldDebtSupplier] = useState('');
+  const [oldDebtPhone, setOldDebtPhone] = useState('');
   const [oldDebtAmount, setOldDebtAmount] = useState('');
   const [oldDebtDate, setOldDebtDate] = useState(() => localToday());
   const [oldDebtNote, setOldDebtNote] = useState('');
@@ -159,9 +161,10 @@ export default function SupplierDebts() {
   async function handleAddOldDebt(e) {
     e.preventDefault();
     try {
-      await api.addSupplierOldDebt({ supplier_name: oldDebtSupplier, amount: +oldDebtAmount, date: canBackdate ? oldDebtDate : undefined, note: oldDebtNote });
+      await api.addSupplierOldDebt({ supplier_name: oldDebtSupplier, supplier_phone: oldDebtPhone || undefined, amount: +oldDebtAmount, date: canBackdate ? oldDebtDate : undefined, note: oldDebtNote });
       setOldDebtModal(false);
       setOldDebtSupplier('');
+      setOldDebtPhone('');
       setOldDebtAmount('');
       setOldDebtNote('');
       setOldDebtDate(localToday());
@@ -518,11 +521,12 @@ export default function SupplierDebts() {
 
       <div className="card">
         <table>
-          <thead><tr><th>Ta'minotchi</th><th>Jami olingan</th><th>Qarz</th><th>To'langan</th><th>Qoldiq qarz</th><th></th></tr></thead>
+          <thead><tr><th>Ta'minotchi</th><th>Telefon</th><th>Jami olingan</th><th>Qarz</th><th>To'langan</th><th>Qoldiq qarz</th><th></th></tr></thead>
           <tbody>
             {suppliers.map((s) => (
               <tr key={s.supplier_name}>
                 <td>{s.supplier_name}</td>
+                <td>{s.phone || <span style={{ color: 'var(--text-dim)' }}>—</span>}</td>
                 <td>{money(s.total_purchased)}</td>
                 <td>{money(s.total_debt)}</td>
                 <td>{money(s.total_paid)}</td>
@@ -570,10 +574,14 @@ export default function SupplierDebts() {
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Bu ilovadan oldingi, mahsulot xaridiga bog'lanmagan qarzlar uchun.
             </div>
-            <div className="form-row">
-              <label>Ta'minotchi nomi *</label>
-              <input required list="supplier-names-list-2" value={oldDebtSupplier} onChange={(e) => setOldDebtSupplier(e.target.value)} placeholder="Yangi yoki mavjud ta'minotchi nomi" />
-            </div>
+            <SupplierInput
+              name={oldDebtSupplier}
+              phone={oldDebtPhone}
+              onName={setOldDebtSupplier}
+              onPhone={setOldDebtPhone}
+              suppliers={suppliers}
+              listId="supplier-list-old-debt"
+            />
             <div className="form-row">
               <label>Qarz summasi *</label>
               <MoneyInput required value={oldDebtAmount} onFocus={(e) => e.target.select()} onChange={(v) => setOldDebtAmount(v)} />
@@ -601,6 +609,8 @@ export default function SupplierDebts() {
               <h3 style={{ marginTop: 0 }}>{detail.supplier_name} — tarix</h3>
               {canKirim && <button className="btn" onClick={openKirimModal}>+ Yangi kirim</button>}
             </div>
+            {/* (2026-12-08) Ta'minotchi telefoni — ikki marta yozilib qolmasligi uchun. */}
+            <SupplierPhoneRow name={detail.supplier_name} initial={(suppliers.find((x) => x.supplier_name === detail.supplier_name) || {}).phone || ''} canEdit={canKirim} onSaved={load} />
 
             <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
               <div>Jami olingan: <b>{money(detail.debts.reduce((s, d) => s + Number(d.amount || 0), 0))}</b></div>
@@ -1051,6 +1061,41 @@ export default function SupplierDebts() {
       <datalist id="existing-product-names-list-supplier">
         {products.map((p) => <option key={p.id} value={p.name} />)}
       </datalist>
+    </div>
+  );
+}
+
+function SupplierPhoneRow({ name, initial, canEdit, onSaved }) {
+  const [phone, setPhone] = React.useState(initial);
+  const [editing, setEditing] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => { setPhone(initial); }, [initial, name]);
+  async function save() {
+    setBusy(true);
+    try {
+      await api.setSupplierPhone(name, phone);
+      setEditing(false);
+      onSaved && onSaved();
+    } catch (e) {
+      alert(e.message || 'Xatolik');
+    }
+    setBusy(false);
+  }
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '0 0 12px' }}>
+      <b>📞 Telefon:</b>
+      {editing ? (
+        <>
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+998 90 123 45 67" inputMode="tel" style={{ maxWidth: 220 }} />
+          <button type="button" className="btn" disabled={busy} onClick={save}>Saqlash</button>
+          <button type="button" className="btn secondary" onClick={() => { setPhone(initial); setEditing(false); }}>Bekor</button>
+        </>
+      ) : (
+        <>
+          <span>{initial || "yozilmagan"}</span>
+          {canEdit && <button type="button" className="btn secondary" onClick={() => setEditing(true)}>{initial ? "O'zgartirish" : "Qo'shish"}</button>}
+        </>
+      )}
     </div>
   );
 }

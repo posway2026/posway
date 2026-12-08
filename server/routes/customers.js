@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
-import { notifyLater, notifyPayment, unlinkCustomer } from '../lib/customerBot.js';
+import { notifyLater, notifyPayment, notifyOldDebt, notifyOldDebtDeleted, unlinkCustomer, phoneKey } from '../lib/customerBot.js';
+import { allocateFifo } from '../lib/profit.js';
 
 const router = Router();
 
@@ -106,12 +107,49 @@ router.get('/:id', authRequired, (req, res) => {
   res.json({ customer, sales, payments });
 });
 
+// (2026-12-08) Telefon qoidalari (birlashtirish YO'Q):
+//  - raqam yozilsa, to'liq bo'lishi shart (kamida 9 raqam);
+//  - bir raqam faqat bitta mijozda — Posway'da ikkinchi marta kiritib bo'lmaydi;
+//  - mijoz avval BOTDAN kelgan bo'lsa (🤖 botdan) va siz Posway'da xuddi shu
+//    raqam bilan "Yangi mijoz" qo'shsangiz — ikkinchi yozuv ochilmaydi: o'sha
+//    yozuv olinadi va siz yozgan ism bilan qayta nomlanadi (bot ulanishi,
+//    xaridlar, qarzlar saqlanadi).
+function phoneDigits(phone) {
+  return String(phone || '').replace(/\D/g, '');
+}
+
+function phoneProblem(data, phone, selfId = null) {
+  const digits = phoneDigits(phone);
+  if (!digits) return { key: '' };
+  if (digits.length < 9) return { error: "Telefon raqam to'liq emas — kamida 9 ta raqam bo'lishi kerak (masalan 90 123 45 67)" };
+  const key = phoneKey(phone);
+  const owner = data.customers.find((c) => !c.is_deleted && c.id != selfId && phoneKey(c.phone) === key);
+  return { key, owner: owner || null };
+}
+
 router.post('/', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   const { full_name, phone, note } = req.body;
-  if (!full_name) return res.status(400).json({ error: 'Ism majburiy' });
+  if (!full_name || !String(full_name).trim()) return res.status(400).json({ error: 'Ism majburiy' });
   const data = readData();
+  const check = phoneProblem(data, phone);
+  if (check.error) return res.status(400).json({ error: check.error });
+  if (check.owner) {
+    const o = check.owner;
+    if (o.source === 'telegram') {
+      const previousName = o.full_name;
+      o.full_name = String(full_name).trim();
+      o.phone = String(phone).trim();
+      if (note) o.note = note;
+      o.source = 'posway';
+      o.taken_over_from_bot_at = new Date().toISOString();
+      o.bot_name = previousName;
+      writeData(data);
+      return res.json({ id: o.id, taken_over: true, previous_name: previousName });
+    }
+    return res.status(400).json({ error: `Bu raqam allaqachon «${o.full_name}» mijozida bor — ikkinchi marta qo'shib bo'lmaydi.` });
+  }
   const id = nextId(data, 'customers');
-  data.customers.push({ id, full_name, phone: phone || '', note: note || '', created_at: new Date().toISOString() });
+  data.customers.push({ id, full_name: String(full_name).trim(), phone: phone ? String(phone).trim() : '', note: note || '', source: 'posway', created_at: new Date().toISOString() });
   writeData(data);
   res.json({ id });
 });
@@ -122,10 +160,22 @@ router.put('/:id', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
   const { full_name, phone, note } = req.body;
   if (!full_name || !String(full_name).trim()) return res.status(400).json({ error: 'Ism majburiy' });
+  const check = phoneProblem(data, phone, data.customers[idx].id);
+  if (check.error) return res.status(400).json({ error: check.error });
+  if (check.owner) {
+    return res.status(400).json({ error: `Bu raqam allaqachon «${check.owner.full_name}»${check.owner.source === 'telegram' ? ' (🤖 botdan)' : ''} mijozida bor — bitta raqam ikki mijozda bo'lishi mumkin emas.` });
+  }
+  const current = data.customers[idx];
+  const newPhone = phone ? String(phone).trim() : '';
+  if (phoneKey(newPhone) !== phoneKey(current.phone)) {
+    if (!Array.isArray(current.phone_history)) current.phone_history = [];
+    current.phone_history.push({ old: current.phone || '', new: newPhone, at: new Date().toISOString(), via: 'posway', by: req.user?.full_name || '' });
+  }
+  // Telefonni tahrirlash bot ulanishini UZMAYDI (telegram_* maydonlari o'zgarmaydi).
   data.customers[idx] = {
-    ...data.customers[idx],
+    ...current,
     full_name: String(full_name).trim(),
-    phone: phone || '',
+    phone: newPhone,
     note: note || '',
   };
   writeData(data);
@@ -133,10 +183,25 @@ router.put('/:id', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
 });
 
 router.post('/:id/pay', authRequired, permRequired('qarz_tolov'), (req, res) => {
-  const { amount, note, payment_method } = req.body;
+  const { note, payment_method } = req.body;
+  // (2026-12-08) Butun so'mda.
+  const amount = Math.round(Number(req.body.amount) || 0);
   if (!amount || amount <= 0) return res.status(400).json({ error: "Summani to'g'ri kiriting" });
   const data = readData();
   const customerId = +req.params.id;
+
+  // (22) To'lovni mijozning eng eski qarzli sotuvidan boshlab (FIFO)
+  // taqsimlaymiz, har bir sotuvning debt_remaining qoldig'ini kamaytirib —
+  // shunda "kutilayotgan foyda" har doim aniq (faqat to'lanmagan marja
+  // qismini) ko'rsatadi. (2026-12-08) Qaysi chekka qancha tushgani to'lov
+  // yozuvining o'zida (allocations) saqlanadi — real foyda shu orqali aynan
+  // o'sha chekning foyda ulushi bilan hisoblanadi (lib/profit.js).
+  const customerSales = data.sales.filter((s) => s.customer_id == customerId && Number(s.debt_remaining || 0) > 0);
+  const { allocations, unallocated } = allocateFifo(customerSales, Number(amount));
+  for (const a of allocations) {
+    const sale = data.sales.find((s) => Number(s.id) === a.sale_id);
+    sale.debt_remaining = Math.round((Number(sale.debt_remaining || 0) - a.amount) * 100) / 100;
+  }
 
   const id = nextId(data, 'debt_payments');
   data.debt_payments.push({
@@ -145,23 +210,10 @@ router.post('/:id/pay', authRequired, permRequired('qarz_tolov'), (req, res) => 
     amount,
     note: note || '',
     payment_method: payment_method === 'karta' ? 'karta' : 'naqd',
+    allocations,
+    unallocated,
     created_at: new Date().toISOString(),
   });
-
-  // (22) To'lovni mijozning eng eski qarzli sotuvidan boshlab (FIFO)
-  // taqsimlaymiz, har bir sotuvning debt_remaining qoldig'ini kamaytirib —
-  // shunda "kutilayotgan foyda" har doim aniq (faqat to'lanmagan marja
-  // qismini) ko'rsatadi.
-  const customerSales = data.sales
-    .filter((s) => s.customer_id == customerId && Number(s.debt_remaining || 0) > 0)
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  let remaining = Number(amount);
-  for (const sale of customerSales) {
-    if (remaining <= 0) break;
-    const applied = Math.min(remaining, Number(sale.debt_remaining || 0));
-    sale.debt_remaining = Number(sale.debt_remaining || 0) - applied;
-    remaining -= applied;
-  }
 
   writeData(data);
   res.json({ success: true });
@@ -189,8 +241,22 @@ router.post('/:id/telegram-unlink', authRequired, permRequired('mijoz_tahrir'), 
 // savdo" statistikasida noto'g'ri ravishda "bugungi savdo" bo'lib
 // ko'rinmaydi.
 router.post('/:id/old-debt', authRequired, permRequired('eski_qarz'), (req, res) => {
-  const { amount, note, date, due_date } = req.body;
+  const { note, date, due_date } = req.body;
+  const amount = Math.round(Number(req.body.amount) || 0);
   if (!amount || amount <= 0) return res.status(400).json({ error: "Summani to'g'ri kiriting" });
+  // (2026-12-08) Sana tekshiruvi — 31.12.1999 kabi xato sana yozilib qolmasin.
+  if (date) {
+    const t = Date.parse(date);
+    if (!Number.isFinite(t) || t < Date.parse('2015-01-01') || t > Date.now() + 86400000) {
+      return res.status(400).json({ error: "Qarz sanasi noto'g'ri — 2015-yildan bugungacha bo'lgan sana tanlang" });
+    }
+  }
+  if (due_date) {
+    const t = Date.parse(due_date);
+    if (!Number.isFinite(t) || t < Date.parse('2015-01-01') || t > Date.now() + 3 * 365 * 86400000) {
+      return res.status(400).json({ error: "To'lov muddati noto'g'ri — 3 yildan uzoq bo'lmasin" });
+    }
+  }
   if (!ensureDateAllowed(req, res, date)) return;
   const data = readData();
   const customerId = +req.params.id;
@@ -222,6 +288,30 @@ router.post('/:id/old-debt', authRequired, permRequired('eski_qarz'), (req, res)
   });
   writeData(data);
   res.json({ success: true, id: saleId });
+  // (2026-12-08) Mijoz botga ulangan bo'lsa — eski qarzi yozilgani haqida xabar.
+  notifyLater(() => notifyOldDebt(saleId));
+});
+
+// (2026-12-08) Xato kiritilgan eski qarzni o'chirish — faqat undan HECH
+// NARSA to'lanmagan bo'lsa. Iz qoladi (meta.deleted_old_debts) — umumiy
+// hisobotda ko'rinadi. Botga ulangan mijozga xabar boradi.
+router.delete('/:id/old-debt/:saleId', authRequired, permRequired('eski_qarz'), (req, res) => {
+  const data = readData();
+  const sale = data.sales.find((s) => s.id == req.params.saleId && s.customer_id == req.params.id);
+  if (!sale || !sale.is_manual_debt) return res.status(404).json({ error: 'Eski qarz yozuvi topilmadi' });
+  const remaining = Number(sale.debt_remaining ?? sale.debt_amount ?? 0);
+  const paidIntoIt = (data.debt_payments || []).some((p) => Array.isArray(p.allocations) && p.allocations.some((a) => Number(a.sale_id) === Number(sale.id)));
+  if (sale.debt_closed_at || remaining < Number(sale.total_amount || 0) - 0.5 || paidIntoIt) {
+    return res.status(400).json({ error: "Bu eski qarzdan to'lov qilingan — o'chirib bo'lmaydi. Kerak bo'lsa «Qarzni yopish» qiling." });
+  }
+  data.sales = data.sales.filter((s) => s !== sale);
+  if (!data.meta) data.meta = {};
+  if (!Array.isArray(data.meta.deleted_old_debts)) data.meta.deleted_old_debts = [];
+  const record = { ...sale, deleted_at: new Date().toISOString(), deleted_by: req.user?.full_name || '' };
+  data.meta.deleted_old_debts.push(record);
+  writeData(data);
+  res.json({ success: true });
+  notifyLater(() => notifyOldDebtDeleted(record));
 });
 
 // (1) Har qanday qarzli sotuv (oddiy xarid ham, qo'lda kiritilgan eski

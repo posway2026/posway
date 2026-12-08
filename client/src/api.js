@@ -86,6 +86,15 @@ export const api = {
   saveProductKit: (id, parts) => request(`/products/${id}/kit`, { method: 'PUT', body: JSON.stringify({ parts }) }),
   disassembleProduct: (id, payload) => request(`/products/${id}/disassemble`, { method: 'POST', body: JSON.stringify(payload) }),
   // Sozlamalar: mahsulot turlari (GM / OEM XITOY / B/U ...).
+  // (2026-12-08) Dastavkada karta to'lovi uchun QR kod (Sozlamalar).
+  // (2026-12-08) O'xshash mahsulotlar va bittasiga qo'shish.
+  similarProducts: () => request('/products/similar'),
+  dismissSimilar: (a, b) => request('/products/similar/dismiss', { method: 'POST', body: JSON.stringify({ a, b }) }),
+  mergePreview: (payload) => request('/products/merge/preview', { method: 'POST', body: JSON.stringify(payload) }),
+  mergeProducts: (payload) => request('/products/merge', { method: 'POST', body: JSON.stringify(payload) }),
+  getPaymentQr: () => request('/settings/payment-qr'),
+  savePaymentQr: (payload) => request('/settings/payment-qr', { method: 'PUT', body: JSON.stringify(payload) }),
+  deletePaymentQr: () => request('/settings/payment-qr', { method: 'DELETE' }),
   getPartTypes: () => request('/settings/part-types'),
   savePartTypes: (types) => request('/settings/part-types', { method: 'PUT', body: JSON.stringify({ types }) }),
 
@@ -102,12 +111,14 @@ export const api = {
   restoreCustomer: (id) => request(`/customers/${id}/restore`, { method: 'POST' }),
   payDebt: (id, payload) => request(`/customers/${id}/pay`, { method: 'POST', body: JSON.stringify(payload) }),
   addOldDebt: (id, payload) => request(`/customers/${id}/old-debt`, { method: 'POST', body: JSON.stringify(payload) }),
+  deleteOldDebt: (id, saleId) => request(`/customers/${id}/old-debt/${saleId}`, { method: 'DELETE' }),
   // (1) Qarz to'lov muddatini belgilash/o'zgartirish/tozalash (due_date: null tozalaydi).
   setSaleDueDate: (customerId, saleId, due_date) =>
     request(`/customers/${customerId}/sales/${saleId}/due-date`, { method: 'PUT', body: JSON.stringify({ due_date }) }),
 
   listSupplierDebts: () => request('/supplier-debts'),
   supplierDebtEntries: (name) => request(`/supplier-debts/${encodeURIComponent(name)}/entries`),
+  setSupplierPhone: (name, phone) => request(`/supplier-debts/${encodeURIComponent(name)}/profile`, { method: 'PUT', body: JSON.stringify({ phone }) }),
   paySupplierDebt: (payload) => request('/supplier-debts/pay', { method: 'POST', body: JSON.stringify(payload) }),
   cancelSupplierDebtPayment: (id) => request(`/supplier-debts/payments/${id}/cancel`, { method: 'POST' }),
   addSupplierOldDebt: (payload) => request('/supplier-debts/debt', { method: 'POST', body: JSON.stringify(payload) }),

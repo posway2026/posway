@@ -200,10 +200,11 @@ export default function Reports() {
   // bo'lishi mumkin, shuning uchun payment_type bo'yicha filtrlash o'rniga
   // har bir sotuvning paid_naqd/paid_karta maydonlarini to'g'ridan-to'g'ri
   // yig'amiz — bu qarzga qisman to'langan upfront qismini ham to'g'ri hisoblaydi.
-  const total = sales.reduce((s, x) => s + x.total_amount, 0);
+  // (2026-12-08) Qo'lda kiritilgan eski qarz — savdo emas (to'langan kuni savdoga kiradi).
+  const total = sales.filter((x) => !x.is_manual_debt).reduce((s, x) => s + x.total_amount, 0);
   const cashTotal = sales.reduce((s, x) => s + Number(x.paid_naqd || 0), 0);
   const cardTotal = sales.reduce((s, x) => s + Number(x.paid_karta || 0), 0);
-  const debtTotal = sales.reduce((s, x) => s + Number(x.debt_amount || 0), 0);
+  const debtTotal = sales.filter((x) => !x.is_manual_debt).reduce((s, x) => s + Number(x.debt_amount || 0), 0);
 
   const maxDaily = Math.max(1, ...daily.map((d) => d.total));
 
@@ -299,11 +300,32 @@ export default function Reports() {
                 <div className="value" style={{ color: profitData.kassaFoyda >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(profitData.kassaFoyda)}</div>
               </div>
             </div>
+            {profitData.realizedMargin !== undefined && (
+              <div className="card" style={{ marginTop: 12, padding: '12px 16px' }}>
+                <div style={{ fontWeight: 800, marginBottom: 6 }}>Real foyda qanday chiqdi (shu davrda QO'LGA TUSHGAN pul bo'yicha):</div>
+                <div style={{ fontSize: 16, lineHeight: 1.8 }}>
+                  Tushgan pul <b>{money(profitData.realizedRevenue)}</b>
+                  {' '}− shu pulning tan narxi <b>{money(profitData.realizedCost)}</b>
+                  {' '}− xarajat <b>{money(profitData.totalExpenses)}</b>
+                  {' '}= <b style={{ color: profitData.kassaFoyda >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(profitData.kassaFoyda)}</b>
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
+                  Yuqoridagi "Jami savdo" va "Jami tan narx" — shu davrda yozilgan cheklar (qarzga va dastavkaga ketganlari bilan) va shu davrda to'langan eski qarzlar. Qarz qismi to'langan kuni o'z tan narxi bilan birga o'sha kunning real foydasiga o'tadi. Eski qarz to'lovi savdoga qo'shiladi, foydaga qo'shilmaydi.
+                  {' '}Shu davr cheklarining to'liq foydasi: <b>{money(profitData.periodMargin)}</b>
+                  {Number(profitData.manualDebtInPeriod || 0) > 0 && <> • Jami savdoda to'langan eski qarz (foydasiz): <b>{money(profitData.manualDebtInPeriod)}</b></>}
+                </div>
+                {profitData.check && (
+                  <div style={{ color: profitData.check.ok ? 'var(--green)' : 'var(--red)', fontWeight: 700, marginTop: 4 }}>
+                    {profitData.check.ok ? '✅' : '⚠️'} Tekshiruv (butun davr): real {money(profitData.check.realizedAllTime)} + kutilayotgan {money(profitData.check.kutilayotgan)} = jami foyda {money(profitData.check.totalMargin)}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="card" style={{ marginTop: 12, background: 'var(--panel-light)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>📒 Kutilayotgan foyda (hali qaytarilmagan qarzlardan)</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>Mijoz qarzni to'laganda, bu summa avtomatik real foydaga qo'shiladi</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>Mijoz qarzni to'laganda, to'lagan qismining foyda ulushi o'sha kuni real foydaga o'tadi</div>
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>{money(profitData.kutilayotganFoyda)}</div>
               </div>

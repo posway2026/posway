@@ -17,6 +17,7 @@ import telegramRoutes from './routes/telegram.js';
 import locationRoutes from './routes/locations.js';
 import settingsRoutes from './routes/settings.js';
 import { setupBot } from './lib/telegram.js';
+import { startPaymentWatch } from './lib/deliveryBot.js';
 
 dotenv.config();
 
@@ -50,4 +51,6 @@ app.listen(PORT, () => {
   // Telegram bot (TELEGRAM_BOT_TOKEN berilgan bo'lsagina) — webhook'ni
   // o'zi ro'yxatdan o'tkazadi. Xato bo'lsa ham server ishlashda davom etadi.
   setupBot().catch((err) => console.log(`❌ Telegram bot: ${err.message}`));
+  // (2026-12-08) Dastavka to'lovi: tanlovdan 1 soat o'tsa — eslatma.
+  startPaymentWatch();
 });

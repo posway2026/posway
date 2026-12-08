@@ -1,6 +1,7 @@
 import { nextId } from '../db/store.js';
 import { logStockMovement } from './stockMovements.js';
 import { addStock, findLocation, saleLocationId } from './locations.js';
+import { liveProduct } from './productMerge.js';
 
 function round(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
@@ -32,7 +33,8 @@ export function computeItemsValue(data, saleItems) {
   for (const it of saleItems) {
     const quantity = Number(it.quantity || 0);
     returnedSubtotal += Number(it.unit_price || 0) * quantity;
-    const product = data.products.find((p) => p.id == it.product_id);
+    // (2026-12-08) Qo'shilgan (birlashtirilgan) mahsulot bo'lsa — asosiysi.
+    const product = liveProduct(data, it.product_id);
     const hasLockedCost = it.unit_cost !== undefined && it.unit_cost !== null;
     if (product || hasLockedCost) {
       returnedCost += itemUnitCost(it, product) * quantity;
@@ -74,7 +76,8 @@ export function processReturnItems(data, {
   const restockLocationId = saleLoc && !saleLoc.is_archived ? Number(saleLoc.id) : saleLocationId(data);
 
   for (const it of saleItems) {
-    const product = data.products.find((p) => p.id == it.product_id);
+    // (2026-12-08) Qo'shilgan mahsulotning eski cheki qaytarilsa — mol asosiy mahsulotga qaytadi.
+    const product = liveProduct(data, it.product_id);
     const isDefective = itemConditions[it.id] === 'defective';
     const quantity = Number(it.quantity || 0);
     const lineTotal = Number(it.unit_price || 0) * quantity;
@@ -151,17 +154,19 @@ export function processReturnItems(data, {
 export function computeReturnFinancials(sale, returnedSubtotal, returnedCost) {
   const subtotal = Number(sale.subtotal_amount || 0);
   const discount = Number(sale.discount_amount || 0);
-  const discountShare = subtotal > 0 ? round((returnedSubtotal / subtotal) * discount) : 0;
-  const returnedValue = Math.max(0, round(returnedSubtotal - discountShare));
+  // (2026-12-08) Pul summalari butun so'mda.
+  returnedSubtotal = Math.round(returnedSubtotal);
+  const discountShare = subtotal > 0 ? Math.round((returnedSubtotal / subtotal) * discount) : 0;
+  const returnedValue = Math.max(0, Math.round(returnedSubtotal - discountShare));
   // (Dastavka) To'lovi hali kutilayotgan summa — bu pul hali olinmagan,
   // shuning uchun qaytarilgan qiymat AVVAL shundan yechiladi (mijozga hech
   // narsa qaytarib berilmaydi).
   const pendingAmount = Number(sale.pending_amount || 0);
   const amountFromPending = Math.min(returnedValue, pendingAmount);
   const debtRemaining = Number(sale.debt_remaining ?? sale.debt_amount ?? 0);
-  const amountFromDebt = Math.min(round(returnedValue - amountFromPending), debtRemaining);
-  const remainderNeedingRefund = Math.max(0, round(returnedValue - amountFromPending - amountFromDebt));
-  return { returnedSubtotal: round(returnedSubtotal), discountShare, returnedValue, amountFromPending: round(amountFromPending), amountFromDebt, remainderNeedingRefund, returnedCost: round(returnedCost) };
+  const amountFromDebt = Math.round(Math.min(returnedValue - amountFromPending, debtRemaining));
+  const remainderNeedingRefund = Math.max(0, Math.round(returnedValue - amountFromPending - amountFromDebt));
+  return { returnedSubtotal, discountShare, returnedValue, amountFromPending: Math.round(amountFromPending), amountFromDebt, remainderNeedingRefund, returnedCost: round(returnedCost) };
 }
 
 // Hisoblangan moliyaviy ta'sirni sotuvning o'zига qo'llaydi: summalarni

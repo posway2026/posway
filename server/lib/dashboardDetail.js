@@ -9,6 +9,7 @@
 // `matches` bilan o'zaro tekshiriladi.
 // ---------------------------------------------------------------------
 
+import { manualDebtCollections } from './profit.js';
 import { computeCashPosition, isRefundMovement, refundNetting } from './cashbook.js';
 import { getPeriodRange } from './snapshot.js';
 
@@ -137,7 +138,10 @@ function cashDetail(data, method) {
 function salesList(data, kind) {
   const names = customerNameMap(data);
   const { start, end } = getPeriodRange(kind === 'oy' ? 'monthly' : 'daily');
+  // (2026-12-08) Eski qarz kiritilishi savdo emas — uning o'rniga shu davrda
+  // to'langan eski qarzlar savdo qatori bo'lib chiqadi.
   const rows = (data.sales || [])
+    .filter((s) => !s.is_manual_debt)
     .filter((s) => {
       const d = new Date(s.created_at);
       return d >= start && d <= end;
@@ -151,6 +155,16 @@ function salesList(data, kind) {
       karta: Number(s.paid_karta || 0),
       debt: Number(s.debt_amount || 0),
     }))
+    .concat(manualDebtCollections(data, start, end).map((e, i) => ({
+      id: `Eski qarz to'lovi ${i + 1}`,
+      date: e.at,
+      customer: e.customer_id ? (names.get(Number(e.customer_id)) || 'Mijoz') : '',
+      total: e.amount,
+      naqd: e.method === 'karta' ? 0 : e.amount,
+      karta: e.method === 'karta' ? e.amount : 0,
+      debt: 0,
+      old_debt_payment: true,
+    })))
     .sort(byDateDesc);
   return {
     kind,

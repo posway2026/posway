@@ -10,6 +10,7 @@ import { usePartTypes, partTypeMeta as partTypeMetaFrom, defaultPartTypeKey, Par
 import { KitPartsEditor, RazborModal, emptyKitRow, kitRowsFromProduct } from '../components/KitEditor.jsx';
 import ProductStats from '../components/ProductStats.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
+import SupplierInput from '../components/SupplierInput.jsx';
 
 // (3/c) O'lchov birliklari — "dona" standart. Ikki xil rejim (dual_mode)
 // yoqilganda mahsulot HAM "butun" holda (whole_label/whole_size/whole_price),
@@ -82,6 +83,7 @@ const MOVEMENT_LABELS = {
   tuzatish: { label: "✏️ Tuzatish", color: 'orange' },
   kirim_bekor: { label: '❌ Kirim bekor qilindi', color: 'red' },
   kochirish: { label: "⇄ Ko'chirish", color: 'blue' },
+  birlashtirish: { label: "🔗 Bittasiga qo'shildi", color: 'blue' },
   razbor: { label: '🔧 Razbor', color: 'blue' },
 };
 
@@ -101,6 +103,7 @@ export default function Products() {
   const [kirimProduct, setKirimProduct] = useState(null);
   const [kirimForm, setKirimForm] = useState({ quantity: '', unit_cost: '', payment_type: 'naqd', supplier_name: '', note: '' });
   const [supplierNames, setSupplierNames] = useState([]);
+  const [supplierRows, setSupplierRows] = useState([]);
   // (2026-09-23) "Yuk kirim qilish (AI)" — Ta'minotchilarga qarzim
   // sahifasidagi bilan bir xil, bir nechta mahsulotli va AI-yordamli kirim
   // hujjati, endi Mahsulotlar sahifasidan ham to'g'ridan-to'g'ri ochiladi
@@ -196,7 +199,7 @@ export default function Products() {
   useEffect(() => {
     // (31) Ta'minotchi nomi kiritilganda mavjud nomlardan avtomatik
     // taklif (autocomplete) chiqishi uchun.
-    api.listSupplierDebts().then((rows) => setSupplierNames(rows.map((r) => r.supplier_name))).catch(() => {});
+    api.listSupplierDebts().then((rows) => { setSupplierNames(rows.map((r) => r.supplier_name)); setSupplierRows(rows); }).catch(() => {});
   }, []);
 
   function openKirim(p) {
@@ -227,6 +230,7 @@ export default function Products() {
         cost_usd: kirimForm.cost_currency === 'USD' ? (Number(kirimForm.cost_usd) || 0) / f : undefined,
         payment_type: kirimForm.payment_type,
         supplier_name: kirimForm.supplier_name,
+        supplier_phone: kirimForm.supplier_phone || undefined,
         note: kirimForm.note,
         warranty_days: warrantyPayload(kirimForm.warranty_days),
         location_id: kirimLocationId ?? undefined,
@@ -482,7 +486,7 @@ export default function Products() {
       });
       setBulkKirimModal(false);
       load(search);
-      api.listSupplierDebts().then((rows) => setSupplierNames(rows.map((r) => r.supplier_name))).catch(() => {});
+      api.listSupplierDebts().then((rows) => { setSupplierNames(rows.map((r) => r.supplier_name)); setSupplierRows(rows); }).catch(() => {});
     } catch (err) {
       alert(err.message || "Kirim qo'shishda xatolik yuz berdi");
     }
@@ -1164,10 +1168,14 @@ export default function Products() {
                   </select>
                 </div>
                 {form.payment_type !== 'boshlangich' && (
-                  <div className="form-row">
-                    <label>Ta'minotchi nomi *</label>
-                    <input required list="supplier-names-list" value={form.supplier_name} onChange={(e) => setForm({ ...form, supplier_name: e.target.value })} placeholder="masalan: Mavlon aka, Timsoll" />
-                  </div>
+                  <SupplierInput
+                    name={form.supplier_name}
+                    phone={form.supplier_phone || ''}
+                    onName={(v) => setForm((f) => ({ ...f, supplier_name: v }))}
+                    onPhone={(v) => setForm((f) => ({ ...f, supplier_phone: v }))}
+                    suppliers={supplierRows}
+                    listId="supplier-list-new-product"
+                  />
                 )}
                 <div className="span-all" style={{ fontWeight: 700, marginBottom: 4, color: 'var(--text-dim)', fontSize: 13 }}>
                   {form.payment_type === 'boshlangich' ? "Ombor qiymati (tannarxda, to'lovsiz)" : 'Jami'}: {money(Number(form.quantity || 0) * Number(form.costPrice ?? form.purchase_price ?? 0) / (form.dual_mode && Number(form.whole_size) > 0 ? Number(form.whole_size) : 1))}
@@ -1239,10 +1247,14 @@ export default function Products() {
               </select>
             </div>
             {kirimForm.payment_type !== 'boshlangich' && (
-              <div className="form-row">
-                <label>Ta'minotchi nomi *</label>
-                <input required list="supplier-names-list" value={kirimForm.supplier_name} onChange={(e) => setKirimForm({ ...kirimForm, supplier_name: e.target.value })} placeholder="masalan: Mavlon aka, Timsoll" />
-              </div>
+              <SupplierInput
+                name={kirimForm.supplier_name}
+                phone={kirimForm.supplier_phone || ''}
+                onName={(v) => setKirimForm((f) => ({ ...f, supplier_name: v }))}
+                onPhone={(v) => setKirimForm((f) => ({ ...f, supplier_phone: v }))}
+                suppliers={supplierRows}
+                listId="supplier-list-kirim"
+              />
             )}
             <WarrantyInput
               value={kirimForm.warranty_days}
@@ -1612,8 +1624,8 @@ export default function Products() {
                           {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} {historyProduct.unit || 'dona'}
                           {(m.unit_cost || m.unit_price) ? (
                             <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                              {m.unit_cost ? `tan narx: ${money(m.unit_cost)}` : ''}
-                              {m.unit_price ? `narx: ${money(m.unit_price)}` : ''}
+                              {m.unit_cost ? <div>tan narx: {money(m.unit_cost)}</div> : null}
+                              {m.unit_price ? <div>sotuv narx: {money(m.unit_price)}</div> : null}
                             </div>
                           ) : null}
                         </td>

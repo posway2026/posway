@@ -3,6 +3,7 @@ import { readData } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { computeShopSnapshot, getPeriodRange } from '../lib/snapshot.js';
 import { computeDashboardDetail } from '../lib/dashboardDetail.js';
+import { computeProfit } from '../lib/profit.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
 
 const router = Router();
@@ -39,7 +40,7 @@ router.get('/daily', authRequired, (req, res) => {
   const data = readData();
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - 14);
-  const recent = data.sales.filter((s) => new Date(s.created_at) >= cutoff);
+  const recent = data.sales.filter((s) => !s.is_manual_debt && new Date(s.created_at) >= cutoff);
   const byDay = {};
   for (const s of recent) {
     const day = s.created_at.slice(0, 10);
@@ -61,7 +62,9 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
     return saleDate >= start && saleDate <= end;
   });
 
-  const totalSales = salesInPeriod.reduce((sum, sale) => sum + Number(sale.total_amount || 0), 0);
+  // (2026-12-08) Eski qarz kiritilgan kuni savdo emas — to'langan kuni
+  // savdoga qo'shiladi (foydasiz). Pastda profit.manualCollected qo'shiladi.
+  const totalSalesReal = salesInPeriod.filter((s) => !s.is_manual_debt).reduce((sum, sale) => sum + Number(sale.total_amount || 0), 0);
   // Tan narx: har bir sotuvning O'ZIGA sotuv paytida qulflab qo'yilgan tan
   // narxidan (sale.cost_amount) olinadi — qaytarishlar bunga allaqachon
   // hisobga olingan. Avval bu yerda mahsulotning HOZIRGI narxi ishlatilardi,
@@ -79,45 +82,21 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
   });
   const totalExpenses = expensesInPeriod.reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
-  // (11) Qarzga sotilgan mahsulotning foydasi mijoz qarzni to'lamaguncha
-  // "real" hisoblanmaydi. Sotuv vaqtida faqat to'langan qism (paid_amount)
-  // real tushum hisoblanadi; qarz to'langan payt (debt_payments) o'sha
-  // davrning real foydasiga qo'shiladi, chunki tan narx allaqachon sotuv
-  // vaqtida bir marta ayirilgan.
-  // (Dastavka) To'lovi hali kutilayotgan sotuv real tushum emas. To'lovi
-  // belgilangach u oddiy naqd/karta/qarz sotuviga aylanadi.
-  const naqdKartaRevenue = salesInPeriod
-    .filter((s) => s.payment_type !== 'qarz' && s.payment_status !== 'pending')
-    .reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
-  const qarzSalesPaidNow = salesInPeriod
-    .filter((s) => s.payment_type === 'qarz')
-    .reduce((sum, s) => sum + Number(s.paid_amount || 0), 0);
-  const debtCollectedInPeriod = (data.debt_payments || [])
-    .filter((p) => {
-      const d = new Date(p.created_at || 0);
-      return d >= start && d <= end;
-    })
-    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-
-  const realizedRevenue = naqdKartaRevenue + qarzSalesPaidNow + debtCollectedInPeriod;
-  const kassaFoyda = realizedRevenue - totalCost - totalExpenses;
-
-  // (22) "Kutilayotgan foyda" — hali to'lanmagan qarzlar ichida "qulflangan"
-  // FOYDA (marja) qismi, qarzning to'liq summasi emas. Har bir sotuv o'z
-  // marjasini (margin) va qarz qoldig'ini (debt_remaining) saqlaydi;
-  // mijoz qarzni qisman to'lasa ham, mutanosib ravishda marja realizatsiya
-  // qilingan hisoblanadi (bu allaqachon debt_remaining orqali /pay
-  // endpointida hisobga olingan). Bu ko'rsatkich TANLANGAN DAVRGA
-  // BOG'LIQ EMAS — har doim joriy umumiy holatni ko'rsatadi.
-  const kutilayotganFoyda = (data.sales || []).reduce((sum, sale) => {
-    // Qarz qoldig'i + (dastavka) hali to'lovi kutilayotgan summa.
-    const debtRemaining = Number(sale.debt_remaining ?? sale.debt_amount ?? 0) + Number(sale.pending_amount || 0);
-    if (debtRemaining <= 0) return sum;
-    const totalAmount = Number(sale.total_amount || 0);
-    const margin = Number(sale.margin ?? 0);
-    if (totalAmount <= 0) return sum;
-    return sum + margin * (debtRemaining / totalAmount);
-  }, 0);
+  // (2026-12-08) Real foyda endi BITTA qoida bilan (lib/profit.js): pul
+  // qaysi kuni tushsa, o'sha kuni "tushgan pul × chekning foyda ulushi"
+  // real foydaga o'tadi. Qarzga/dastavkaga sotilgan kun minusga tushmaydi,
+  // qarz to'langanda esa butun summa emas, faqat foyda qismi qo'shiladi.
+  // Real (butun davr) + Kutilayotgan = Jami marja — har doim.
+  const profit = computeProfit(data, start, end);
+  const realizedMargin = profit.realizedMargin;
+  const kassaFoyda = Math.round((realizedMargin - totalExpenses) * 100) / 100;
+  // "Kutilayotgan foyda" — TANLANGAN DAVRGA BOG'LIQ EMAS, har doim joriy holat.
+  const kutilayotganFoyda = profit.kutilayotganFoyda;
+  // Shu davr cheklarining to'liq foydasi (savdo − tan narx), eski qarzlarsiz.
+  const periodMargin = salesInPeriod.filter((s) => !s.is_manual_debt).reduce((sum, s) => sum + Number(s.margin || 0), 0);
+  // Shu davrda to'langan eski qarzlar — Jami savdoga qo'shiladi, foydaga emas.
+  const manualDebtInPeriod = profit.manualCollected;
+  const totalSales = Math.round((totalSalesReal + manualDebtInPeriod) * 100) / 100;
 
   // Diagnostika: qarzi hali yopilmagan va tan narxdan ARZON (zarar bilan)
   // sotilgan savdolar. "Kutilayotgan foyda" manfiy chiqsa, sababi shu
@@ -149,8 +128,19 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
     netProfit,
     kassaFoyda,
     kutilayotganFoyda,
+    realizedMargin,
+    realizedRevenue: profit.realizedRevenue,
+    realizedCost: profit.realizedCost,
+    periodMargin,
+    manualDebtInPeriod,
+    check: {
+      realizedAllTime: profit.realizedAllTime,
+      kutilayotgan: profit.kutilayotganFoyda,
+      totalMargin: profit.totalMarginAll,
+      ok: Math.abs(profit.checkDiff) < 1,
+    },
     lossDebtSales,
-    salesCount: salesInPeriod.length,
+    salesCount: salesInPeriod.filter((s) => !s.is_manual_debt).length,
     expenseCount: expensesInPeriod.length,
   });
 });

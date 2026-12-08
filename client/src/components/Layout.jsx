@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
 import { MiniClock } from './Clock.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
+import PaymentAlerts from './PaymentAlerts.jsx';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
 // chap panel, faol bo'lim yorqin ko'k "tabletka" bilan ajralib turadi.
@@ -21,6 +22,7 @@ const sections = [
       { to: '/mahsulotlar', icon: '📦', label: 'Mahsulotlar' },
       { to: '/taminotchilar', icon: '🏭', label: "Ta'minotchilarga qarzim" },
       { to: '/harakatlar-tarixi', icon: '🕘', label: 'Harakatlar tarixi' },
+      { to: '/oxshash-mahsulotlar', icon: '🔍', label: "O'xshash mahsulotlar" },
     ],
   },
   {
@@ -32,11 +34,12 @@ const sections = [
     ],
   },
   {
+    // (2026-12-08) Sozlamalar hammaga ochiq: xodim u yerda faqat o'z
+    // parolini o'zgartiradi, qolgan bo'limlar faqat do'kon egasiga.
     title: 'Boshqaruv',
-    adminOnly: true,
     links: [
       { to: '/xodimlar', icon: '🧑‍💼', label: 'Xodimlar', adminOnly: true },
-      { to: '/sozlamalar', icon: '⚙️', label: 'Sozlamalar', adminOnly: true },
+      { to: '/sozlamalar', icon: '⚙️', label: 'Sozlamalar' },
     ],
   },
 ];
@@ -45,8 +48,32 @@ const ROLE_LABELS = { admin: "Do'kon egasi", kassir: 'Kassir', omborchi: 'Omborc
 
 const SIDEBAR_COLLAPSED_KEY = 'gm0064_sidebar_collapsed';
 
+// (2026-12-08) Telefonda oynadagi jadvallar kartochka ko'rinishida chiqadi —
+// har bir katakka ustun nomi (data-label) avtomatik qo'yiladi.
+function labelModalTables() {
+  document.querySelectorAll('.modal table').forEach((table) => {
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    if (heads.length === 0) return;
+    table.querySelectorAll('tbody tr').forEach((tr) => {
+      [...tr.children].forEach((td, i) => {
+        const label = heads[i] || '';
+        if (label && td.getAttribute('data-label') !== label) td.setAttribute('data-label', label);
+      });
+    });
+  });
+}
+
 export default function Layout() {
   const { user, logout, can } = useAuth();
+  useEffect(() => {
+    let t = null;
+    const obs = new MutationObserver(() => {
+      clearTimeout(t);
+      t = setTimeout(labelModalTables, 50);
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => { obs.disconnect(); clearTimeout(t); };
+  }, []);
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   // (2026-09-18) Kompyuter/kassa ekranida chap menyuni yig'ib qo'yish
@@ -191,7 +218,6 @@ export default function Layout() {
             <div className="sidebar-user-name">{user?.full_name}</div>
             <div className="sidebar-user-role">{ROLE_LABELS[user?.role] || user?.role}</div>
           </div>
-          <button type="button" className="sidebar-logout" title="Parolni o'zgartirish" onClick={() => { setOpen(false); setPwOpen(true); }}>🔑</button>
           <button type="button" className="sidebar-logout" title="Chiqish" onClick={handleLogout}>🚪</button>
         </div>
       </div>
@@ -217,6 +243,8 @@ export default function Layout() {
         )}
         {/* Vaqtinchalik parol bilan kirilgan — yangi parol qo'yilmaguncha
             sahifalar ochilmaydi (server ham boshqa so'rovlarni bajarmaydi). */}
+        {/* (2026-12-08) Mijoz botda dastavka to'lovini tanlagan — to'lov belgilanguncha turadi. */}
+        {!user?.must_change_password && can('sotuv') && <PaymentAlerts />}
         {user?.must_change_password ? null : <Outlet />}
       </div>
       {user?.must_change_password && <ChangePasswordModal forced onClose={() => {}} />}

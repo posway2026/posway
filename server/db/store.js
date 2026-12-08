@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
 import { ensureLocations, DEFAULT_LOCATIONS, cleanWarranty } from '../lib/locations.js';
+import { normalizeSupplierNames } from '../lib/suppliers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -168,6 +169,8 @@ function normalize(data) {
   // keyin omborda turganini "Ko'chirish" orqali o'tkazadi).
   ensureLocations(normalized);
 
+  // (2026-12-08) Ta'minotchi nomlari: "Farxod" va "Farxod " bitta bo'ladi.
+  normalizeSupplierNames(normalized);
   return normalized;
 }
 

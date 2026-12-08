@@ -9,7 +9,7 @@
   --panel-light: #eef3fa;
   --border: #c7d2e0;
   --text: #0b1220;
-  --text-dim: #47566b;
+  --text-dim: #34404f; /* (2026-12-08) xiraroq edi — to'qroq, o'qilishi oson */
   --accent: #0033a0;
   --accent-dark: #002878;
   --green: #16a34a;
@@ -750,6 +750,10 @@ body:has(.modal-overlay) { overflow: hidden !important; }
 .mini-clock-time { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
 .mini-clock-date { font-size: 13px; font-weight: 700; color: var(--side-dim); margin-left: auto; }
 
+/* (2026-12-08) Sotuv (kassa) sahifasi: sarlavha chapda, katta soat o'ngda. */
+.pos-topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pos-topbar .big-clock { padding: 8px 22px 10px; }
+
 @media (max-width: 768px) {
   .big-clock { width: 100%; text-align: center; }
   .big-clock-time { font-size: 48px; }
@@ -781,3 +785,105 @@ body:has(.modal-overlay) { overflow: hidden !important; }
 @media (max-width: 768px) {
   .pos-product-scroll { max-height: 60vh; min-height: 0; }
 }
+
+/* (2026-12-08) Mijoz botga ulanmagan / botni o'chirgan — ogohlantirish. */
+.bot-warn { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: #fee2e2; color: #b91c1c; font-weight: 800; font-size: 14px; }
+
+/* (2026-12-08) Dastavka: mijoz botda to'lov usulini tanladi — har sahifada
+   tepada turadigan ogohlantirish (to'lov belgilanguncha). */
+.pay-alerts { margin-bottom: 14px; border-radius: 14px; border: 2px solid #f59e0b; background: #fffbeb; padding: 10px 14px; }
+.pay-alerts-title { font-weight: 800; font-size: 16px; color: #92400e; margin-bottom: 6px; }
+.pay-alert-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid #fde68a; font-weight: 700; }
+.pay-alert-row:first-of-type { border-top: 0; }
+.pay-choice { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; background: #e0ecff; color: #1d4ed8; }
+.pay-choice.urgent { background: #fef3c7; color: #92400e; }
+.pay-choice.bad { background: #fee2e2; color: #b91c1c; }
+
+/* =====================================================================
+   (2026-12-08) OYNALAR (modal) — kattaroq, yozuvlar yirik va qalin,
+   telefonda butun ekran. Ichida jadval bo'lgan oyna (Tarix, harakatlar,
+   kirim hujjatlari...) avtomatik keng ochiladi — yonga surish kerak
+   bo'lmasin.
+   ===================================================================== */
+.modal { max-width: min(720px, 96vw); font-size: 17px; padding: 26px 28px; }
+.modal h3 { font-size: 23px; font-weight: 800; }
+.modal h4 { font-size: 19px; font-weight: 800; }
+.modal input, .modal select, .modal textarea { font-size: 17px; font-weight: 700; }
+.modal .btn { font-size: 16px; font-weight: 800; }
+.modal:has(table) { max-width: min(1180px, 96vw) !important; width: 96vw; max-height: 94vh; }
+.modal table { font-size: 16px; }
+.modal th { font-size: 15px; white-space: normal; }
+.modal td { font-weight: 700; vertical-align: middle; }
+.modal th, .modal td { padding: 10px 10px; }
+@media (max-width: 768px) {
+  .modal-overlay { padding: 0; align-items: stretch; }
+  .modal, .modal:has(table) {
+    width: 100vw !important; max-width: 100vw !important; height: 100dvh; max-height: 100dvh;
+    border-radius: 0; padding: 18px 14px 24px; font-size: 17px;
+  }
+  .modal .btn { min-height: 50px; }
+  /* Telefonda jadval qatorlari kartochka ko'rinishida — yonga surilmaydi. */
+  .modal table, .modal thead, .modal tbody, .modal tr, .modal td { display: block; width: 100%; }
+  .modal thead { display: none; }
+  .modal tr { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; background: var(--panel); }
+  .modal td { border: 0; padding: 4px 0; text-align: left !important; }
+  .modal td:empty { display: none; }
+  .modal td[data-label]::before { content: attr(data-label) ": "; color: var(--text-dim); font-weight: 700; }
+}
+
+/* (2026-12-08) Ta'minotchi maydoni ostidagi eslatmalar. */
+.supplier-hint { margin-top: 6px; font-size: 14px; font-weight: 700; color: var(--text-dim); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.supplier-hint.ok { color: var(--green); }
+.supplier-hint.warn { color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 10px; }
+.supplier-hint .btn { min-height: 0; padding: 6px 10px; font-size: 14px; }
+
+/* =====================================================================
+   (2026-12-08) MAYDA YOZUVLAR — butun ilova bo'yicha yiriklashtirildi.
+   Ko'p joyda (Harakatlar tarixi, mahsulot tarixi, jadvallardagi izohlar)
+   10–13px yozuvlar bor edi — atrofida joy ko'p bo'lsa ham o'qish qiyin.
+   ===================================================================== */
+.main-content [style*="font-size: 10px"],
+.main-content [style*="font-size: 11px"],
+.modal [style*="font-size: 10px"],
+.modal [style*="font-size: 11px"] { font-size: 14px !important; }
+.main-content [style*="font-size: 12px"],
+.modal [style*="font-size: 12px"] { font-size: 15px !important; }
+.main-content [style*="font-size: 13px"],
+.modal [style*="font-size: 13px"] { font-size: 15px !important; }
+.main-content td, .modal td { font-size: 17px; }
+.main-content td [style*="color: var(--text-dim)"] { font-weight: 700; }
+.badge { font-size: 14px; }
+
+/* =====================================================================
+   (2026-12-08) BELGILASH KATAKLARI (checkbox) — juda kichkina edi.
+   Endi katta (26px), va yonidagi yozuv bilan birga butun qator bosiladi.
+   ===================================================================== */
+input[type="checkbox"], input[type="radio"] {
+  width: 26px !important; height: 26px !important; min-width: 26px; min-height: 0 !important; padding: 0 !important; margin: 0 10px 0 0;
+  accent-color: var(--accent, #1d4ed8); cursor: pointer; vertical-align: middle;
+}
+label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
+  display: flex !important; align-items: center; gap: 4px; cursor: pointer;
+  min-height: 48px; padding: 8px 12px; border-radius: 12px;
+  border: 2px solid var(--border); background: var(--panel-light, #f3f6fc);
+  font-size: 16px !important; font-weight: 800; color: var(--text) !important;
+}
+label:has(> input[type="checkbox"]:checked), label:has(> input[type="radio"]:checked) {
+  border-color: var(--accent, #1d4ed8); background: #e0ecff;
+}
+
+/* (2026-12-08) O'xshash mahsulotlar sahifasi */
+.similar-pair { margin-bottom: 14px; }
+.similar-flags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.similar-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.similar-item { border: 2px solid var(--border); border-radius: 14px; padding: 12px 14px; font-size: 16px; line-height: 1.6; }
+.similar-name { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+.similar-dim { color: var(--text-dim); font-size: 14px; }
+@media (max-width: 768px) { .similar-grid { grid-template-columns: 1fr; } }
+/* Katak va yozuv yonma-yon (label htmlFor) bo'lgan joylar — butun blok katta tugmaday. */
+div:has(> input[type="checkbox"] + label) {
+  display: flex !important; align-items: center; min-height: 52px; padding: 8px 12px;
+  border-radius: 12px; border: 2px solid var(--border); background: var(--panel-light, #f3f6fc); cursor: pointer;
+}
+div:has(> input[type="checkbox"]:checked + label) { border-color: var(--accent, #1d4ed8); background: #e0ecff; }
+div:has(> input[type="checkbox"] + label) > label { flex: 1; cursor: pointer; font-size: 16px !important; font-weight: 800; color: var(--text) !important; margin: 0 !important; padding: 6px 0; }

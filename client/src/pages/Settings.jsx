@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { setPartTypesCache } from '../lib/partTypes.jsx';
+import { useAuth } from '../AuthContext.jsx';
+import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 
 // ---------------------------------------------------------------------
 // SOZLAMALAR (faqat admin).
@@ -17,6 +19,9 @@ const COLOR_OPTIONS = [
 ];
 
 export default function Settings() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [pwOpen, setPwOpen] = useState(false);
   const [types, setTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -34,7 +39,9 @@ export default function Settings() {
   }
 
   useEffect(() => {
-    load();
+    if (isAdmin) load();
+    else setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function update(uid, patch) {
@@ -84,6 +91,17 @@ export default function Settings() {
         <div className="card" style={{ marginBottom: 12, borderColor: message.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{message}</div>
       )}
 
+      {/* (2026-12-08) Parol — chap menyudagi 🔑 tugmasi shu yerga ko'chdi. */}
+      <div className="card" style={{ maxWidth: 720, marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h3 style={{ margin: 0 }}>🔑 Parolim</h3>
+          <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 }}>{user?.full_name} — login: <b>{user?.username}</b></div>
+        </div>
+        <button type="button" className="btn" onClick={() => setPwOpen(true)}>Parolni o'zgartirish</button>
+      </div>
+      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
+
+      {isAdmin && <>
       <div className="card" style={{ maxWidth: 720 }}>
         <h3 style={{ marginTop: 0 }}>Mahsulot turlari</h3>
         <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 12 }}>
@@ -129,6 +147,120 @@ export default function Settings() {
           </>
         )}
       </div>
+
+      <PaymentQrCard />
+      </>}
+    </div>
+  );
+}
+
+// (2026-12-08) Dastavka: mijoz botda «💳 Karta (QR)» ni tanlasa, shu rasm
+// unga yuboriladi (masalan HOLIS Paynet "Yagona QR"). Rasm yuklashdan
+// oldin kichraytiriladi (eng uzun tomoni 900px) — baza og'irlashmasin.
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Rasmni o'qib bo'lmadi"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Bu fayl rasm emas'));
+      img.onload = () => {
+        const max = 900;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        // QR uchun PNG aniqroq; juda katta chiqsa — JPEG.
+        let url = canvas.toDataURL('image/png');
+        if (url.length > 800 * 1024) url = canvas.toDataURL('image/jpeg', 0.9);
+        resolve(url);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function PaymentQrCard() {
+  const [qr, setQr] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  async function load() {
+    setLoading(true);
+    try {
+      setQr(await api.getPaymentQr());
+    } catch (e) {
+      setMsg('❌ ' + e.message);
+    }
+    setLoading(false);
+  }
+  useEffect(() => { load(); }, []);
+
+  async function onFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      const dataUrl = await shrinkImage(file);
+      await api.savePaymentQr({ data_url: dataUrl });
+      setMsg('✅ QR kod saqlandi');
+      await load();
+    } catch (err) {
+      setMsg('❌ ' + err.message);
+    }
+    setBusy(false);
+  }
+
+  async function remove() {
+    if (!confirm("QR kodni o'chirasizmi? Shundan keyin karta tanlagan mijozga QR bormaydi.")) return;
+    setBusy(true);
+    try {
+      await api.deletePaymentQr();
+      setMsg("✅ O'chirildi");
+      await load();
+    } catch (err) {
+      setMsg('❌ ' + err.message);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="card" style={{ maxWidth: 720, marginTop: 16 }}>
+      <h3 style={{ marginTop: 0 }}>💳 Karta orqali to'lov QR kodi</h3>
+      <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 12 }}>
+        Dastavka yo'lga chiqqanda mijoz Telegram botda to'lov usulini tanlaydi. «💳 Karta (QR)» ni tanlasa — shu QR rasm summa bilan birga unga yuboriladi,
+        u to'lab chek rasmini botga yuboradi, chek esa faqat sizning botingizga «✅ Pul tushdi / ❌ Pul kelmadi» tugmalari bilan keladi.
+      </div>
+      {msg && <div style={{ marginBottom: 10, fontWeight: 700, color: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}
+      {loading ? (
+        <div>Yuklanmoqda...</div>
+      ) : (
+        <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <div style={{ width: 220, height: 220, border: '2px dashed var(--border)', borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff', overflow: 'hidden' }}>
+            {qr ? <img src={qr.data_url} alt="To'lov QR" style={{ maxWidth: '100%', maxHeight: '100%' }} /> : <span style={{ color: 'var(--text-dim)', textAlign: 'center', padding: 10 }}>QR yuklanmagan</span>}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <label className="btn" style={{ cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+              {busy ? 'Yuklanmoqda...' : qr ? '🔄 Boshqa QR yuklash' : '📤 QR rasmini yuklash'}
+              <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: 'none' }} disabled={busy} onChange={onFile} />
+            </label>
+            {qr && <button type="button" className="btn secondary" disabled={busy} onClick={remove}>🗑 O'chirish</button>}
+            {qr && qr.uploaded_at && (
+              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+                Yuklangan: {new Date(qr.uploaded_at).toLocaleString('uz-UZ')}{qr.uploaded_by ? ` · ${qr.uploaded_by}` : ''}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

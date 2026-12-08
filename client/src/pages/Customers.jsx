@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
@@ -45,7 +45,15 @@ function DueDatePicker({ value, onChange }) {
           </button>
         ))}
         {value && (
-          <button type="button" className="btn secondary" style={{ fontSize: 13 }} onClick={() => onChange('')}>✕</button>
+          <button
+            type="button"
+            className="btn secondary"
+            style={{ fontSize: 13 }}
+            title="Muddatni olib tashlash (qarzning o'zi o'chmaydi)"
+            onClick={() => { if (confirm("To'lov MUDDATINI olib tashlaysizmi? (Qarzning o'zi o'chmaydi, faqat muddat bo'sh bo'ladi.)")) onChange(''); }}
+          >
+            ✕ muddat
+          </button>
         )}
       </div>
       <input type="date" value={value} onChange={(e) => onChange(e.target.value)} style={{ marginTop: 6, fontSize: 13 }} />
@@ -117,11 +125,30 @@ export default function Customers() {
     setModalOpen(true);
   }
 
+  // (2026-12-08) Telefon tekshiruvi (server ham tekshiradi): to'liq emas /
+  // boshqa mijozda bor / botdan kelgan mijoz — saqlashdan OLDIN ko'rsatiladi.
+  const phoneInfo = useMemo(() => {
+    const digits = String(form.phone || '').replace(/\D/g, '');
+    if (!digits) return null;
+    if (digits.length < 9) return { kind: 'error', text: "⚠️ Raqam to'liq emas — kamida 9 ta raqam (masalan 90 123 45 67). Bunday saqlab bo'lmaydi." };
+    const key = digits.slice(-9);
+    const other = customers.find((c) => !c.is_deleted && (!editing || c.id !== editing.id) && String(c.phone || '').replace(/\D/g, '').slice(-9) === key);
+    if (!other) return null;
+    if (!editing && other.source === 'telegram') {
+      return { kind: 'takeover', text: `🤖 Bu raqam bilan «${other.full_name}» botdan qo'shilgan. Saqlasangiz yangi mijoz OCHILMAYDI — o'sha yozuv siz yozgan ism bilan qayta nomlanadi (bot ulanishi, xarid va qarzlari saqlanadi).` };
+    }
+    return { kind: 'error', text: `⚠️ Bu raqam allaqachon «${other.full_name}» mijozida bor — ikkinchi marta yozib bo'lmaydi.` };
+  }, [form.phone, customers, editing]);
+
   async function handleSave(e) {
     e.preventDefault();
+    if (phoneInfo && phoneInfo.kind === 'error') { alert(phoneInfo.text); return; }
     try {
       if (editing) await api.updateCustomer(editing.id, form);
-      else await api.createCustomer(form);
+      else {
+        const res = await api.createCustomer(form);
+        if (res && res.taken_over) alert(`✅ Botdan kelgan «${res.previous_name}» yozuvi «${form.full_name}» deb qayta nomlandi — ikkinchi mijoz ochilmadi.`);
+      }
       setModalOpen(false);
       setEditing(null);
       setForm({ full_name: '', phone: '', note: '' });
@@ -137,6 +164,17 @@ export default function Customers() {
     try {
       await api.unlinkCustomerTelegram(editing.id);
       setEditing({ ...editing, telegram_linked: false, telegram_chat_id: null });
+      load();
+    } catch (err) {
+      alert(err.message || 'Xatolik yuz berdi');
+    }
+  }
+
+  async function handleDeleteOldDebt(s) {
+    if (!confirm(`Eski qarz ${money(s.total_amount)} (${new Date(s.created_at).toLocaleDateString('uz-UZ')}) xato kiritilganmi?\n\nU butunlay o'chiriladi (hisobotda "o'chirilgan eski qarz" deb iz qoladi). Mijoz botga ulangan bo'lsa, unga xabar boradi.`)) return;
+    try {
+      await api.deleteOldDebt(detail.customer.id, s.id);
+      await openDetail(detail.customer);
       load();
     } catch (err) {
       alert(err.message || 'Xatolik yuz berdi');
@@ -374,6 +412,8 @@ export default function Customers() {
                 <td>
                   {c.full_name}
                   {c.telegram_linked && <span className="badge blue" style={{ fontSize: 11, marginLeft: 6 }} title="Telegram botga ulangan">📱 Bot</span>}
+                  {c.telegram_blocked && c.telegram_chat_id != null && <span className="badge red" style={{ fontSize: 11, marginLeft: 6 }} title="Mijoz botni o'chirgan yoki bloklagan — xabarlar bormaydi. /start bossa qayta ulanadi.">📵 Bot o'chirgan</span>}
+                  {c.source === 'telegram' && <span className="badge" style={{ fontSize: 11, marginLeft: 6, background: '#ede9fe', color: '#6d28d9' }} title="Mijoz o'zi botga raqam yuborib qo'shilgan">🤖 botdan</span>}
                   {c.is_deleted && <span className="badge" style={{ fontSize: 10, marginLeft: 6 }}>O'chirilgan</span>}
                 </td>
                 <td>{c.phone}</td>
@@ -432,6 +472,12 @@ export default function Customers() {
             <h3 style={{ marginTop: 0 }}>{editing ? 'Mijozni tahrirlash' : 'Yangi mijoz'}</h3>
             <div className="form-row"><label>Ism familiya *</label><input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></div>
             <div className="form-row"><label>Telefon</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+998 90 123 45 67" /></div>
+            {phoneInfo && (
+              <div style={{ marginTop: -4, marginBottom: 10, padding: '8px 10px', borderRadius: 8, fontWeight: 700, fontSize: 14,
+                background: phoneInfo.kind === 'error' ? '#fee2e2' : '#ede9fe', color: phoneInfo.kind === 'error' ? '#b91c1c' : '#5b21b6' }}>
+                {phoneInfo.text}
+              </div>
+            )}
             <div className="form-row"><label>Izoh</label><textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} rows={3} /></div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Telefon raqam yozilsa, mijoz Telegram botga o'z raqamini yuborganda shu yozuvga avtomatik ulanadi.
@@ -444,7 +490,7 @@ export default function Customers() {
             )}
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setModalOpen(false)}>Bekor qilish</button>
-              <button className="btn" style={{ flex: 1 }}>Saqlash</button>
+              <button className="btn" style={{ flex: 1 }} disabled={!!(phoneInfo && phoneInfo.kind === 'error')}>Saqlash</button>
             </div>
           </form>
         </div>
@@ -540,7 +586,13 @@ export default function Customers() {
                         )}
                       </td>
                       <td style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        {s.is_manual_debt && <span className="badge" style={{ fontSize: 10 }}>Eski qarz</span>}
+                        {s.is_manual_debt && <span className="badge" style={{ fontSize: 12 }}>Eski qarz</span>}
+                        {/* (2026-12-08) Xato kiritilgan eski qarz — hech narsa to'lanmagan bo'lsa o'chirish mumkin. */}
+                        {s.is_manual_debt && canOldDebt && Number(s.debt_remaining ?? s.debt_amount ?? 0) >= Number(s.total_amount || 0) - 0.5 && !s.debt_closed_at && (
+                          <button className="btn secondary" style={{ fontSize: 12, padding: '4px 8px', color: 'var(--red)' }} onClick={() => handleDeleteOldDebt(s)}>
+                            🗑 Xato — o'chirish
+                          </button>
+                        )}
                         {!s.is_manual_debt && (
                           <button className="btn secondary" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => openViewSale(s)}>
                             Ko'rish

@@ -38,6 +38,8 @@ import {
   OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD,
 } from '../lib/ownerBot.js';
 import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProducts } from '../lib/lowStock.js';
+import { handleCustomerPayCallback, handleCustomerReceipt, handleOwnerPayCallback } from '../lib/deliveryBot.js';
+import { notifyOwners } from '../lib/customerBot.js';
 import bcrypt from 'bcryptjs';
 import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 
@@ -274,9 +276,26 @@ async function handleCallback(cq) {
     return;
   }
 
+  if (action === 'noop') {
+    await answerCallbackQuery(cq.id);
+    return;
+  }
+
+  // (2026-12-08) Dastavka: mijoz to'lov usulini tanlaydi (o'z chekiga).
+  if (action === 'dp' || action === 'dpd') {
+    await handleCustomerPayCallback(cq);
+    return;
+  }
+
   // Qolgan hamma tugmalar — faqat egasi uchun.
   if (!isOwner(from.id)) {
     await answerCallbackQuery(cq.id, "Bu tugma faqat do'kon egasi uchun.", true);
+    return;
+  }
+
+  // (2026-12-08) Ega: mijoz yuborgan karta chekini tasdiqlash / rad etish.
+  if (action === 'dpok' || action === 'dpno') {
+    await handleOwnerPayCallback(cq);
     return;
   }
 
@@ -487,6 +506,11 @@ async function handleMessage(message) {
   }
 
   // ---- MIJOZ ----
+  // (2026-12-08) Karta bilan to'lagan mijoz chek rasmini yubordi.
+  if (!command && (message.photo || message.document)) {
+    if (await handleCustomerReceipt(message)) return;
+  }
+
   // Mijoz o'z raqamini yubordi (kontakt)
   if (message.contact) {
     const contact = message.contact;
@@ -510,6 +534,10 @@ async function handleMessage(message) {
       return;
     }
     writeData(data);
+    if (result.phoneChange) {
+      const pc = result.phoneChange;
+      await notifyOwners(`📱 ${pc.name} raqamini almashtirdi: ${pc.old || '—'} → ${pc.new}\n\nMijoz o'sha Telegram'dan yangi raqamini yubordi — yozuvdagi raqam yangilandi, yangi mijoz ochilmadi.`);
+    }
     const settings = getBotSettings(data);
     const debt = customerDebtTotal(data, result.customers.map((c) => c.id));
     const name = result.customers[0].full_name;
@@ -522,6 +550,8 @@ async function handleMessage(message) {
     ];
     if (settings.channel_url) lines.push('', `📢 Yangiliklar kanalimiz: ${settings.channel_url}`);
     await sendMessage(chatId, lines.join('\n'), customerMenu());
+    // (2026-12-08) Qarzi bo'lsa — to'liq ro'yxat (eski qarz + har bir chek).
+    if (debt > 0) await sendMessage(chatId, buildDebtText(data, result.customers), customerMenu());
     return;
   }
 

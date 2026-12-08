@@ -9,6 +9,9 @@ import { resolveCost } from '../lib/currency.js';
 // tekshiruvidan foydalanish uchun — ikki joyda mantiq takrorlanmasin.
 import { validateUnitFields } from './products.js';
 
+import { resolveSupplierName, setSupplierPhone } from '../lib/suppliers.js';
+import { liveProduct } from '../lib/productMerge.js';
+
 const router = Router();
 
 // Ta'minotchilarga qarzim — do'kon ularga to'lashi kerak bo'lgan pul
@@ -24,7 +27,7 @@ function isDebtBearing(entry) {
 function summarize(data) {
   const debts = data.supplier_debts || [];
   const payments = (data.supplier_debt_payments || []).filter((p) => !p.cancelled);
-  const names = new Set([...debts.map((d) => d.supplier_name), ...(data.supplier_debt_payments || []).map((p) => p.supplier_name)]);
+  const names = new Set([...debts.map((d) => d.supplier_name), ...(data.supplier_debt_payments || []).map((p) => p.supplier_name), ...Object.keys(data.meta?.supplier_profiles || {})]);
 
   return [...names].map((name) => {
     const supplierDebts = debts.filter((d) => d.supplier_name === name);
@@ -33,6 +36,7 @@ function summarize(data) {
     const totalPaid = payments.filter((p) => p.supplier_name === name).reduce((s, p) => s + Number(p.amount || 0), 0);
     return {
       supplier_name: name,
+      phone: (data.meta?.supplier_profiles?.[name]?.phone) || '',
       total_purchased: totalPurchased,
       total_debt: totalDebt,
       total_paid: totalPaid,
@@ -76,6 +80,17 @@ function groupIntoDocuments(data, debts) {
   }
   return Object.values(docsById).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 }
+
+// (2026-12-08) Ta'minotchi telefoni.
+router.put('/:supplier_name/profile', authRequired, permRequired('kirim'), (req, res) => {
+  const data = readData();
+  const name = resolveSupplierName(data, decodeURIComponent(req.params.supplier_name));
+  if (!name) return res.status(400).json({ error: "Ta'minotchi topilmadi" });
+  const r = setSupplierPhone(data, name, req.body?.phone);
+  if (r.error) return res.status(400).json({ error: r.error });
+  writeData(data);
+  res.json({ success: true, supplier_name: name });
+});
 
 router.get('/:supplier_name/entries', authRequired, (req, res) => {
   const data = readData();
@@ -318,8 +333,9 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
 
 router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, res) => {
   if (!ensureDateAllowed(req, res, req.body?.date)) return;
-  const supplier_name = decodeURIComponent(req.params.supplier_name);
   const data = readData();
+  const supplier_name = resolveSupplierName(data, decodeURIComponent(req.params.supplier_name));
+  if (!supplier_name) return res.status(400).json({ error: "Ta'minotchi nomini kiriting" });
   const now = new Date().toISOString();
   const performed_by = req.user?.full_name;
 
@@ -459,7 +475,7 @@ router.put('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res) =>
 
   // Mahsulotga bog'liq yozuv bo'lsa — miqdor/narx farqini qoldiqqa qo'llaymiz.
   if (entry.product_id) {
-    const product = data.products.find((p) => p.id === entry.product_id);
+    const product = liveProduct(data, entry.product_id); // qo'shilgan bo'lsa — asosiysi
     const newQty = quantity !== undefined ? Number(quantity) || 0 : entry.quantity;
     const newCost = unit_cost !== undefined ? Number(unit_cost) || 0 : entry.unit_cost;
     if (product) {
@@ -544,7 +560,7 @@ router.delete('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res)
   if (!entry) return res.status(404).json({ error: 'Yozuv topilmadi' });
 
   if (entry.product_id) {
-    const product = data.products.find((p) => p.id === entry.product_id);
+    const product = liveProduct(data, entry.product_id); // qo'shilgan bo'lsa — asosiysi
     if (product) {
       product.updated_at = new Date().toISOString();
       removeStockAndLog(data, product, kirimLocationId(data, entry), Number(entry.quantity) || 0, {
@@ -590,7 +606,7 @@ router.delete('/kirim-document/:id', authRequired, permRequired('kirim_bekor'), 
   const lines = (data.supplier_debts || []).filter((d) => d.kirim_document_id === docId);
   for (const entry of lines) {
     if (entry.product_id) {
-      const product = data.products.find((p) => p.id === entry.product_id);
+      const product = liveProduct(data, entry.product_id); // qo'shilgan bo'lsa — asosiysi
       if (product) {
         product.updated_at = new Date().toISOString();
         removeStockAndLog(data, product, kirimLocationId(data, entry), Number(entry.quantity) || 0, {
@@ -621,12 +637,17 @@ router.delete('/kirim-document/:id', authRequired, permRequired('kirim_bekor'), 
 // (30) Ilovadan oldingi eski ta'minotchi qarzlarini qo'lda kiritish —
 // mahsulot xaridiga bog'liq bo'lmagan, alohida qarz yozuvi sifatida.
 router.post('/debt', authRequired, permRequired('kirim'), (req, res) => {
-  const { supplier_name, amount, note, date } = req.body;
+  const { amount, note, date } = req.body;
   if (!ensureDateAllowed(req, res, date)) return;
+  const data = readData();
+  const supplier_name = resolveSupplierName(data, req.body.supplier_name, req.body.supplier_phone);
   if (!supplier_name || !amount || amount <= 0) {
     return res.status(400).json({ error: "Ta'minotchi va summani to'g'ri kiriting" });
   }
-  const data = readData();
+  if (req.body.supplier_phone) {
+    const ph = setSupplierPhone(data, supplier_name, req.body.supplier_phone);
+    if (ph.error) return res.status(400).json({ error: ph.error });
+  }
   if (!Array.isArray(data.supplier_debts)) data.supplier_debts = [];
   const id = nextId(data, 'supplier_debts');
   data.supplier_debts.push({
@@ -645,11 +666,12 @@ router.post('/debt', authRequired, permRequired('kirim'), (req, res) => {
 });
 
 router.post('/pay', authRequired, permRequired('taminotchi_tolov'), (req, res) => {
-  const { supplier_name, amount, note, payment_method } = req.body;
+  const { amount, note, payment_method } = req.body;
+  const data = readData();
+  const supplier_name = resolveSupplierName(data, req.body.supplier_name);
   if (!supplier_name || !amount || amount <= 0) {
     return res.status(400).json({ error: "Ta'minotchi va summani to'g'ri kiriting" });
   }
-  const data = readData();
   if (!Array.isArray(data.supplier_debt_payments)) data.supplier_debt_payments = [];
   const id = nextId(data, 'supplier_debt_payments');
   data.supplier_debt_payments.push({

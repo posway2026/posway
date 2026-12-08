@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------
 
 import { computeCashPosition } from './cashbook.js';
+import { manualDebtCollections } from './profit.js';
 
 // Do'kon Toshkentda joylashgan (UTC+5, yozgi vaqtga o'tish yo'q).
 // Render kabi hosting serverlari odatda UTC vaqt zonasida ishlaydi, shuning
@@ -60,11 +61,13 @@ export function computeShopSnapshot(data) {
   const currentSaleItems = Array.isArray(data.sale_items) ? data.sale_items : [];
   const currentSaleIds = new Set(currentSales.map((s) => Number(s.id)));
 
-  const todaySalesArr = currentSales.filter((s) => {
+  // (2026-12-08) Eski qarz kiritilishi savdo emas; uning to'lovi esa
+  // to'langan kunning savdosi (naqd/karta bo'yicha).
+  const todaySalesArr = currentSales.filter((s) => !s.is_manual_debt).filter((s) => {
     const d = new Date(s.created_at);
     return d >= todayStart && d <= todayEnd;
   });
-  const monthSalesArr = currentSales.filter((s) => {
+  const monthSalesArr = currentSales.filter((s) => !s.is_manual_debt).filter((s) => {
     const d = new Date(s.created_at);
     return d >= monthStart && d <= monthEnd;
   });
@@ -95,8 +98,11 @@ export function computeShopSnapshot(data) {
 
   // (34) Aralash to'lov: har bir sotuvning paid_naqd/paid_karta maydonlarini
   // to'g'ridan-to'g'ri yig'amiz.
-  const todayCash = todaySalesArr.reduce((s, x) => s + Number(x.paid_naqd || 0), 0);
-  const todayCard = todaySalesArr.reduce((s, x) => s + Number(x.paid_karta || 0), 0);
+  const todayOld = manualDebtCollections(data, todayStart, todayEnd);
+  const monthOld = manualDebtCollections(data, monthStart, monthEnd);
+  const sumOld = (list, method) => list.filter((e) => !method || e.method === method).reduce((s, e) => s + e.amount, 0);
+  const todayCash = todaySalesArr.reduce((s, x) => s + Number(x.paid_naqd || 0), 0) + sumOld(todayOld, 'naqd');
+  const todayCard = todaySalesArr.reduce((s, x) => s + Number(x.paid_karta || 0), 0) + sumOld(todayOld, 'karta');
   const todayDebt = todaySalesArr.reduce((s, x) => s + Number(x.debt_amount || 0), 0);
 
   // (17/28) Kassada real qancha naqt/karta pul borligi — barcha davr
@@ -104,11 +110,11 @@ export function computeShopSnapshot(data) {
   const { cashOnHand, cardOnHand } = computeCashPosition(data);
 
   return {
-    todaySales: { total: todaySalesArr.reduce((s, x) => s + Number(x.total_amount || 0), 0), count: todaySalesArr.length },
+    todaySales: { total: todaySalesArr.reduce((s, x) => s + Number(x.total_amount || 0), 0) + sumOld(todayOld), count: todaySalesArr.length, oldDebtCollected: sumOld(todayOld) },
     todayBreakdown: { naqd: todayCash, karta: todayCard, qarz: todayDebt },
     cashOnHand,
     cardOnHand,
-    monthSales: { total: monthSalesArr.reduce((s, x) => s + Number(x.total_amount || 0), 0), count: monthSalesArr.length },
+    monthSales: { total: monthSalesArr.reduce((s, x) => s + Number(x.total_amount || 0), 0) + sumOld(monthOld), count: monthSalesArr.length, oldDebtCollected: sumOld(monthOld) },
     totalDebt,
     lowStockCount,
     productTypeCount: activeProducts.length,

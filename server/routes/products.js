@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { cleanSupplierName, resolveSupplierName, setSupplierPhone } from '../lib/suppliers.js';
+import { findSimilarProducts, dismissPair, planMerge, applyMerge } from '../lib/productMerge.js';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
@@ -8,6 +10,36 @@ import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, partAvai
 import { saleLocationId, cleanWarranty } from '../lib/locations.js';
 
 const router = Router();
+
+// (2026-12-08) O'xshash mahsulotlar va "Bittasiga qo'shish" (lib/productMerge.js).
+router.get('/similar', authRequired, (req, res) => {
+  res.json(findSimilarProducts(readData()));
+});
+
+router.post('/similar/dismiss', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
+  const { a, b } = req.body || {};
+  if (!a || !b) return res.status(400).json({ error: "Juftlik noto'g'ri" });
+  const data = readData();
+  dismissPair(data, a, b);
+  writeData(data);
+  res.json({ success: true });
+});
+
+router.post('/merge/preview', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
+  const { keep_id, merge_id, sale_price_from, cost_from } = req.body || {};
+  const r = planMerge(readData(), keep_id, merge_id, { salePriceFrom: sale_price_from, costFrom: cost_from });
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ ...r.plan, need_cost_choice: !!r.needCostChoice });
+});
+
+router.post('/merge', authRequired, permRequired('mahsulot_tahrir'), permRequired('mahsulot_ochirish'), (req, res) => {
+  const { keep_id, merge_id, sale_price_from, cost_from } = req.body || {};
+  const data = readData();
+  const r = applyMerge(data, keep_id, merge_id, { salePriceFrom: sale_price_from, costFrom: cost_from, by: req.user?.full_name || "Noma'lum" });
+  if (r.error) return res.status(400).json({ error: r.error });
+  writeData(data);
+  res.json({ success: true, plan: r.plan });
+});
 
 // (3/c) Ruxsat etilgan o'lchov birliklari — "dona" standart, qolganlari
 // kasr (0.5, 1.25 va h.k.) miqdorda sotilishi mumkin.
@@ -80,7 +112,7 @@ function generateBarcode(id) {
 function barcodeTaken(data, code, excludeId) {
   const c = String(code || '').trim();
   if (!c) return false;
-  return data.products.some((p) => !p.is_deleted && p.id != excludeId && String(p.barcode || '').trim() === c);
+  return data.products.some((p) => !p.is_deleted && p.id != excludeId && (String(p.barcode || '').trim() === c || (p.alt_barcodes || []).includes(c)));
 }
 
 // (yangi) Bu mahsulotga tegishli barcha kirim/qarz yozuvlari — mahsulotni
@@ -112,7 +144,8 @@ router.get('/', authRequired, (req, res) => {
         // raqamlarni "yozadi" — shuning uchun oddiy qidiruv ham shtrix-kod
         // bo'yicha moslikni topishi kerak (skaner uchun aniq mos yozuv
         // Pos.jsx'da alohida /products/barcode/:code orqali tekshiriladi).
-        String(p.barcode || '').toLowerCase().includes(s)
+        String(p.barcode || '').toLowerCase().includes(s) ||
+        (p.alt_barcodes || []).some((b) => String(b).toLowerCase().includes(s))
     );
   }
   // Razborka: komplektga qismlari va tannarx bo'linishi, qismga esa
@@ -358,7 +391,8 @@ router.get('/low-stock', authRequired, (req, res) => {
 router.get('/barcode/:code', authRequired, (req, res) => {
   const data = readData();
   const code = String(req.params.code || '').trim();
-  const product = data.products.find((p) => !p.is_deleted && String(p.barcode || '').trim() === code);
+  // (2026-12-08) Qo'shilgan mahsulotning eski shtrix-kodi ham (alt_barcodes).
+  const product = data.products.find((p) => !p.is_deleted && (String(p.barcode || '').trim() === code || (p.alt_barcodes || []).includes(code)));
   if (!product) return res.status(404).json({ error: 'Bu shtrix-kod bo\'yicha mahsulot topilmadi' });
   const out = normalizeProduct(product);
   // Komplekt qismi bo'lsa — kassada komplektdan ochib sotsa bo'ladigan miqdor ham.
@@ -404,7 +438,7 @@ router.get('/:id/movements', authRequired, (req, res) => {
 // bo'lsa) — xuddi mavjud mahsulotga kirim qilingandagi kabi, chunki bu ham
 // aylanma mablag' sarfi.
 router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
-  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, payment_type, supplier_name, note, barcode, location_id: rawLocationId, cost_currency, cost_usd } = req.body;
+  const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, payment_type, supplier_name: rawSupplierName, note, barcode, location_id: rawLocationId, cost_currency, cost_usd } = req.body;
   if (!name || !part_type) return res.status(400).json({ error: 'Nomi va turi majburiy' });
   const qty = parseNumber(quantity);
   let normalizedCostPrice = parseNumber(costPrice ?? purchase_price);
@@ -430,12 +464,18 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
     if (!['naqd', 'karta', 'nasiya', 'boshlangich'].includes(payment_type)) {
       return res.status(400).json({ error: "To'lov turini tanlang" });
     }
-    if (!supplier_name && !isOpening) {
+    if (!cleanSupplierName(rawSupplierName) && !isOpening) {
       return res.status(400).json({ error: "Ta'minotchi nomini kiriting" });
     }
   }
 
   const data = readData();
+  // (2026-12-08) Ta'minotchi nomi tozalanadi / telefon bo'yicha aniqlanadi.
+  const supplier_name = resolveSupplierName(data, rawSupplierName, req.body.supplier_phone);
+  if (req.body.supplier_phone && supplier_name) {
+    const ph = setSupplierPhone(data, supplier_name, req.body.supplier_phone);
+    if (ph.error) return res.status(400).json({ error: ph.error });
+  }
 
   // Dollar tanlangan bo'lsa — so'mdagi tannarx joriy kursdan hisoblanadi.
   const resolvedCost = resolveCost(data, { cost_currency, cost_usd, costPrice: normalizedCostPrice });
@@ -764,7 +804,7 @@ router.post('/:id/restore', authRequired, permRequired('mahsulot_ochirish'), (re
 // ikki marta ayirilmasligi uchun, chunki tan narx allaqachon har bir
 // sotuvda hisoblanadi); nasiya bo'lsa "Ta'minotchilarga qarzim" bo'limiga yoziladi.
 router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
-  const { quantity, unit_cost, payment_type, supplier_name, note, location_id: rawLocationId, cost_currency, cost_usd } = req.body;
+  const { quantity, unit_cost, payment_type, supplier_name: rawSupplierName, note, location_id: rawLocationId, cost_currency, cost_usd } = req.body;
   const qty = parseNumber(quantity);
   // "Oldindan bor edi" — kassaga ham, ta'minotchiga ham ta'sir qilmaydi.
   const isOpening = payment_type === 'boshlangich';
@@ -773,11 +813,17 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
   if (!['naqd', 'karta', 'nasiya', 'boshlangich'].includes(payment_type)) {
     return res.status(400).json({ error: "To'lov turini tanlang" });
   }
-  if (!supplier_name && !isOpening) {
+  if (!cleanSupplierName(rawSupplierName) && !isOpening) {
     return res.status(400).json({ error: "Ta'minotchi nomini kiriting" });
   }
 
   const data = readData();
+  // (2026-12-08) Ta'minotchi nomi tozalanadi / telefon bo'yicha aniqlanadi.
+  const supplier_name = resolveSupplierName(data, rawSupplierName, req.body.supplier_phone);
+  if (req.body.supplier_phone && supplier_name) {
+    const ph = setSupplierPhone(data, supplier_name, req.body.supplier_phone);
+    if (ph.error) return res.status(400).json({ error: ph.error });
+  }
   const idx = data.products.findIndex((p) => p.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
 

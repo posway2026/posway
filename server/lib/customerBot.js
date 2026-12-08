@@ -19,7 +19,7 @@
 // ---------------------------------------------------------------------
 
 import { readData, writeData, nextId } from '../db/store.js';
-import { isConfigured, sendMessage, copyMessage } from './telegram.js';
+import { isConfigured, sendMessage, copyMessage, getOwnerIds } from './telegram.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 
 // ---------- Sozlamalar (ilovadagi "Telegram bot" oynasidan o'zgartiriladi) ----------
@@ -147,17 +147,32 @@ export function linkByPhone(data, { chatId, userId, phone, firstName, lastName, 
   const key = phoneKey(phone);
   if (!key) return { customers: [], created: false, error: "Telefon raqamni o'qib bo'lmadi" };
 
-  // Shu chat avval boshqa raqamga ulangan bo'lsa — uzib qo'yamiz (raqam
-  // almashgan bo'lishi mumkin).
-  for (const c of data.customers) {
-    if (c.telegram_chat_id != null && String(c.telegram_chat_id) === String(chatId) && phoneKey(c.phone) !== key) {
+  const now = new Date().toISOString();
+  let phoneChange = null;
+  let matches = data.customers.filter((c) => !c.is_deleted && phoneKey(c.phone) === key);
+
+  // (2026-12-08) Shu Telegram avval BOSHQA raqam bilan ulangan bo'lsa —
+  // mijoz raqamini almashtirgan. Yangi raqam bazada hech kimda yo'q bo'lsa,
+  // yangi mijoz ochilmaydi: o'sha yozuvning raqami yangilanadi va egasiga
+  // "raqamini almashtirdi: eski → yangi" xabari boradi.
+  const linkedBefore = data.customers.filter(
+    (c) => !c.is_deleted && c.telegram_chat_id != null && String(c.telegram_chat_id) === String(chatId) && phoneKey(c.phone) !== key
+  );
+  if (linkedBefore.length > 0 && matches.length === 0) {
+    const c = linkedBefore[0];
+    phoneChange = { customer_id: c.id, name: c.full_name, old: c.phone || '', new: prettyPhone(phone) };
+    if (!Array.isArray(c.phone_history)) c.phone_history = [];
+    c.phone_history.push({ old: c.phone || '', new: prettyPhone(phone), at: now, via: 'telegram' });
+    c.phone = prettyPhone(phone);
+    matches = [c];
+  } else {
+    // Yangi raqam boshqa (mavjud) mijozniki — eski ulanish uziladi.
+    for (const c of linkedBefore) {
       c.telegram_chat_id = null;
       c.telegram_user_id = null;
     }
   }
 
-  const now = new Date().toISOString();
-  let matches = data.customers.filter((c) => !c.is_deleted && phoneKey(c.phone) === key);
   let created = false;
   if (matches.length === 0) {
     const fullName = [firstName, lastName].filter(Boolean).join(' ').trim() || 'Telegram mijoz';
@@ -180,9 +195,10 @@ export function linkByPhone(data, { chatId, userId, phone, firstName, lastName, 
     c.telegram_user_id = userId != null ? Number(userId) : null;
     c.telegram_username = username || null;
     c.telegram_blocked = false;
+    c.telegram_blocked_at = null;
     if (!c.telegram_linked_at || created) c.telegram_linked_at = now;
   }
-  return { customers: matches, created };
+  return { customers: matches, created, phoneChange };
 }
 
 export function unlinkChat(data, chatId) {
@@ -333,9 +349,30 @@ function isBlockedError(err) {
   return m.includes('blocked') || m.includes('deactivated') || m.includes('chat not found') || m.includes('forbidden');
 }
 
-// Bitta mijozga xabar. Mijoz botni bloklagan bo'lsa — belgilab qo'yamiz,
-// keyingi safar unga urinmaymiz (u /start bosib qaytsa, qayta ochiladi).
-async function sendToCustomer(customer, text, extra = {}) {
+// Egasiga (TELEGRAM_OWNER_IDS) xabar. Xato bo'lsa — jim o'tamiz.
+export async function notifyOwners(text, extra = {}) {
+  let sent = 0;
+  for (const ownerId of getOwnerIds()) {
+    try {
+      await sendMessage(ownerId, text, extra);
+      sent++;
+    } catch (err) {
+      console.log(`⚠️ Telegram: egaga (${ownerId}) xabar yuborilmadi: ${err.message}`);
+    }
+  }
+  return sent;
+}
+
+function customerLabel(c) {
+  return `${c.full_name || 'Mijoz'}${c.phone ? ` (${c.phone})` : ''}`;
+}
+
+// Bitta mijozga xabar. Mijoz botni bloklagan/o'chirgan bo'lsa — belgilab
+// qo'yamiz (Mijozlarda qizil "📵 Bot o'chirgan" belgisi), keyingi safar
+// unga urinmaymiz (u /start bosib qaytsa, qayta ochiladi). `context` berilsa
+// (qaysi chek/nasiya xabari edi) — egasiga "xabar yetmadi" ogohlantirishi
+// boradi, shunda u mijozga boshqa yo'l bilan (telefon) yetkazadi.
+async function sendToCustomer(customer, text, extra = {}, context = '') {
   try {
     await sendMessage(customer.telegram_chat_id, text, extra);
     return true;
@@ -343,11 +380,18 @@ async function sendToCustomer(customer, text, extra = {}) {
     if (isBlockedError(err)) {
       customer.telegram_blocked = true;
       customer.telegram_blocked_at = new Date().toISOString();
+      if (context) {
+        await notifyOwners(
+          `📵 Xabar yetmadi: ${customerLabel(customer)} botni o'chirgan yoki bloklagan.\n\nYetmagan xabar: ${context}\n\nIltimos, mijozga telefon orqali yetkazing. Mijoz /start bossa, bot qayta ulanadi.`
+        );
+      }
     }
     console.log(`⚠️ Telegram: mijoz #${customer.id} ga xabar yuborilmadi: ${err.message}`);
     return false;
   }
 }
+
+export { sendToCustomer };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -404,7 +448,8 @@ export async function notifySale(saleId) {
   const total = customerDebtTotal(data, [customer.id]);
   if (total > 0) lines.push('', `Umumiy qarzingiz: ${money(total)}`);
 
-  const ok = await sendToCustomer(customer, clip(lines.join('\n')), customerMenu());
+  const ctx = `Chek #${sale.id} (${money(sale.total_amount)}${Number(sale.debt_amount || 0) > 0 ? `, nasiya ${money(sale.debt_amount)}` : ''})`;
+  const ok = await sendToCustomer(customer, clip(lines.join('\n')), customerMenu(), ctx);
   if (!ok) writeData(data);
 }
 
@@ -425,12 +470,110 @@ export async function notifyPayment(paymentId) {
     '',
     'Rahmat!',
   ].join('\n');
-  const ok = await sendToCustomer(customer, text, customerMenu());
+  const ok = await sendToCustomer(customer, text, customerMenu(), `qarz to'lovi qabul qilindi — ${money(payment.amount)}`);
+  if (!ok) writeData(data);
+}
+
+// (2026-12-08) Eski qarz (Posway'dan oldingi) kiritildi — mijozga xabar.
+export async function notifyOldDebt(saleId) {
+  const data = readData();
+  const settings = getBotSettings(data);
+  const sale = data.sales.find((s) => Number(s.id) === Number(saleId));
+  if (!sale || !sale.customer_id) return;
+  const customer = data.customers.find((c) => Number(c.id) === Number(sale.customer_id));
+  if (!isLinked(customer)) return;
+  const total = customerDebtTotal(data, [customer.id]);
+  const lines = [
+    `📒 ${settings.shop_name} — eski qarzingiz yozildi`,
+    '',
+    `Eski qarz: ${money(sale.total_amount)}${sale.due_date ? ` (muddat: ${fmtDay(sale.due_date)})` : ''}`,
+  ];
+  if (sale.note && sale.note !== 'Ilovadan oldingi eski qarz') lines.push(`Izoh: ${sale.note}`);
+  lines.push('', `Umumiy qarzingiz: ${money(total)}`, '', "Bundan keyingi xaridlar va to'lovlaringiz ham shu yerda ko'rinib boradi («🧾 Qarzim»).");
+  if (settings.contact_phone || settings.contact_telegram) {
+    lines.push('', `Savol bo'lsa: ${[settings.contact_phone, settings.contact_telegram].filter(Boolean).join(' / ')}`);
+  }
+  const ok = await sendToCustomer(customer, lines.join('\n'), customerMenu(), `eski qarz yozildi — ${money(sale.total_amount)}`);
+  if (!ok) writeData(data);
+}
+
+export async function notifyOldDebtDeleted(record) {
+  const data = readData();
+  const settings = getBotSettings(data);
+  const customer = data.customers.find((c) => Number(c.id) === Number(record.customer_id));
+  if (!isLinked(customer)) return;
+  const total = customerDebtTotal(data, [customer.id]);
+  const text = [
+    `✏️ ${settings.shop_name} — tuzatish`,
+    '',
+    `Xato yozilgan eski qarz (${money(record.total_amount)}) bekor qilindi.`,
+    total > 0 ? `Umumiy qarzingiz: ${money(total)}` : "Hozir sizda qarz yo'q.",
+  ].join('\n');
+  const ok = await sendToCustomer(customer, text, customerMenu(), `eski qarz bekor qilindi — ${money(record.total_amount)}`);
   if (!ok) writeData(data);
 }
 
 // (2026-12-07) Dastavka: mol yo'lga chiqqanda va to'lov belgilangandan
 // keyin botga ulangan mijozga xabar.
+// (2026-12-08) "Yo'lga chiqdi" xabari ostida to'lov usuli tugmalari:
+// 💵 Naqd / 💳 Karta (QR) / 📒 Nasiya — tanlov lib/deliveryBot.js'da.
+// To'lov belgilangach — mijozga YAKUNIY HISOB: nima qaytdi, qaysi narx
+// o'zgardi, chegirma, "dastlab → hisoblandi", naqd/karta/nasiya.
+export function deliveryPayKeyboard(saleId) {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '💵 Naqd', callback_data: `dp:${saleId}:naqd` }, { text: '💳 Karta (QR)', callback_data: `dp:${saleId}:karta` }],
+        [{ text: '📒 Nasiya', callback_data: `dp:${saleId}:nasiya` }],
+      ],
+    },
+  };
+}
+
+function displayLine(name, q, unit, price) {
+  return `  • ${name} — ${qtyText(q)} ${unit} × ${money(price)} = ${money(Number(q) * Number(price))}`;
+}
+
+export function buildSettledText(data, sale) {
+  const settings = getBotSettings(data);
+  const st = sale.settlement || {};
+  const adj = st.adjustment || null;
+  const items = (data.sale_items || []).filter((it) => Number(it.sale_id) === Number(sale.id));
+  const lines = [`✅ ${settings.shop_name} — buyurtmangiz yetkazildi`, '', `Chek #${sale.id} — yakuniy hisob:`];
+
+  if (adj) {
+    const beforeById = new Map((adj.before.items || []).map((b) => [Number(b.id), b]));
+    for (const a of adj.after.items || []) {
+      const b = beforeById.get(Number(a.id)) || {};
+      if (Number(a.display_quantity) > 0) {
+        lines.push(displayLine(a.product_name, a.display_quantity, a.display_unit, a.display_unit_price));
+      }
+      if (Number(a.returned_display_quantity) > 0) {
+        lines.push(`    ↩️ qaytdi: ${qtyText(a.returned_display_quantity)} ${a.display_unit}${Number(a.display_quantity) <= 0 ? ' (hammasi)' : ''}`);
+      }
+      if (b.display_unit_price != null && Math.abs(Number(b.display_unit_price) - Number(a.display_unit_price)) > 0.5) {
+        lines.push(`    ✏️ narx o'zgardi: ${money(b.display_unit_price)} → ${money(a.display_unit_price)}`);
+      }
+    }
+    if (Number(adj.after.discount || 0) > 0 || Number(adj.before.discount || 0) > 0) {
+      lines.push(`Chegirma: ${Number(adj.before.discount || 0) !== Number(adj.after.discount || 0) ? `${money(adj.before.discount)} → ` : ''}${money(adj.after.discount)}`);
+    }
+    lines.push('', `Dastlab: ${money(adj.before.total)}`, `Hisoblandi: ${money(adj.after.total)}`);
+  } else {
+    for (const it of items) lines.push(itemLine(it));
+    if (Number(sale.discount_amount || 0) > 0) lines.push(`Chegirma: ${money(sale.discount_amount)}`);
+    lines.push(`Jami: ${money(sale.total_amount)}`);
+  }
+
+  lines.push('');
+  if (Number(st.naqd || 0) > 0) lines.push(`💵 Naqd: ${money(st.naqd)}`);
+  if (Number(st.karta || 0) > 0) lines.push(`💳 Karta: ${money(st.karta)}`);
+  if (Number(st.nasiya || 0) > 0) {
+    lines.push(`📒 Nasiya: ${money(st.nasiya)}${sale.due_date ? ` (muddat: ${fmtDay(sale.due_date)})` : ''}`);
+  }
+  return lines;
+}
+
 export async function notifyDelivery(saleId, stage) {
   const data = readData();
   const settings = getBotSettings(data);
@@ -442,7 +585,9 @@ export async function notifyDelivery(saleId, stage) {
   const d = sale.delivery || {};
   const items = (data.sale_items || []).filter((it) => Number(it.sale_id) === Number(sale.id));
 
-  const lines = [];
+  let lines = [];
+  let extra = customerMenu();
+  let ctx;
   if (stage === 'sent') {
     lines.push(`🚚 ${settings.shop_name} — buyurtmangiz yo'lga chiqdi!`, '', `Chek #${sale.id}, ${fmtDateTime(sale.created_at)}`);
     for (const it of items) lines.push(itemLine(it));
@@ -450,22 +595,43 @@ export async function notifyDelivery(saleId, stage) {
     lines.push(`Jami: ${money(sale.total_amount)}`);
     if (d.address) lines.push(`📍 Manzil: ${d.address}`);
     if (d.courier_name) lines.push(`🚗 Kuryer: ${d.courier_name}`);
-    lines.push('', "To'lovni mol yetib kelganda qilasiz (naqd yoki karta).");
-  } else {
-    lines.push(`✅ ${settings.shop_name} — buyurtmangiz yetkazildi`, '', `Chek #${sale.id}, jami: ${money(sale.total_amount)}`);
-    const st = sale.settlement || {};
-    const parts = [];
-    if (Number(st.naqd || 0) > 0) parts.push(`naqd ${money(st.naqd)}`);
-    if (Number(st.karta || 0) > 0) parts.push(`karta ${money(st.karta)}`);
-    if (parts.length > 0) lines.push(`To'landi: ${parts.join(', ')}`);
-    if (Number(st.nasiya || 0) > 0) {
-      lines.push(`Nasiyaga: ${money(st.nasiya)}${sale.due_date ? ` (muddat: ${fmtDay(sale.due_date)})` : ''}`);
+    if (sale.payment_status === 'pending') {
+      lines.push('', "💰 Qanday to'laysiz? Pastdagi tugmalardan birini tanlang 👇");
+      extra = deliveryPayKeyboard(sale.id);
     }
+    ctx = `dastavka yo'lga chiqdi — Chek #${sale.id}, ${money(sale.total_amount)}`;
+  } else {
+    lines = buildSettledText(data, sale);
     const total = customerDebtTotal(data, [customer.id]);
     if (total > 0) lines.push('', `Umumiy qarzingiz: ${money(total)}`);
     lines.push('', 'Xaridingiz uchun rahmat!');
+    ctx = `dastavka yakuniy hisobi — Chek #${sale.id}, ${money(sale.total_amount)}${Number(sale.settlement?.nasiya || 0) > 0 ? `, nasiya ${money(sale.settlement.nasiya)}` : ''}`;
   }
-  const ok = await sendToCustomer(customer, clip(lines.join('\n')), customerMenu());
+  const ok = await sendToCustomer(customer, clip(lines.join('\n')), extra, ctx);
+  if (!ok) writeData(data);
+}
+
+// (2026-12-08) Yo'ldagi dastavka bekor qilindi (chek «Qaytarish» orqali
+// to'liq qaytarildi) yoki undan mol qaytdi.
+export async function notifyDeliveryCancelled(snapshot, partialSummary = null) {
+  const data = readData();
+  const settings = getBotSettings(data);
+  if (!settings.notify_sales) return;
+  const customer = data.customers.find((c) => Number(c.id) === Number(snapshot.customer_id));
+  if (!isLinked(customer)) return;
+  const lines = [];
+  if (!partialSummary) {
+    lines.push(`❌ ${settings.shop_name} — buyurtmangiz bekor qilindi`, '', `Chek #${snapshot.id} (${money(snapshot.total_amount)}) bekor qilindi. Siz hech narsa to'lamaysiz.`);
+  } else {
+    lines.push(`↩️ ${settings.shop_name} — buyurtmangizdan mol qaytdi`, '', `Chek #${snapshot.id}:`);
+    for (const r of partialSummary) lines.push(`  • ${r.product_name} — ${qtyText(r.quantity)}`);
+    const sale = data.sales.find((s) => Number(s.id) === Number(snapshot.id));
+    if (sale) lines.push('', `Yangi summa: ${money(sale.total_amount)}`);
+  }
+  if (settings.contact_phone || settings.contact_telegram) {
+    lines.push('', `Savol bo'lsa: ${[settings.contact_phone, settings.contact_telegram].filter(Boolean).join(' / ')}`);
+  }
+  const ok = await sendToCustomer(customer, lines.join('\n'), customerMenu(), `dastavka bekor qilindi — Chek #${snapshot.id}`);
   if (!ok) writeData(data);
 }
 
@@ -574,20 +740,12 @@ export async function runDaily() {
   for (const c of targets) {
     const chatCustomers = customersForChat(data, c.telegram_chat_id);
 
-    if (settings.greeting_enabled && settings.greeting_text) {
-      const ok = await sendToCustomer(c, fillTemplate(settings.greeting_text, settings, c), customerMenu());
-      if (ok) result.greetings++;
-      else {
-        result.failed++;
-        continue; // bloklagan bo'lsa eslatmaga ham urinmaymiz
-      }
-      await sleep(60);
-    }
-
+    // Eslatiladigan qarzlar (oldindan) — xabar yetmasa egasi bilsin.
+    let due = [];
     if (settings.reminders_enabled) {
       const ids = new Set(chatCustomers.map((x) => Number(x.id)));
       const now = Date.now();
-      const due = (data.sales || []).filter((s) => {
+      due = (data.sales || []).filter((s) => {
         if (!ids.has(Number(s.customer_id)) || saleDebt(s) <= 0 || !s.due_date) return false;
         if (s.due_date < today) {
           const last = s.tg_overdue_reminder_at ? Date.parse(s.tg_overdue_reminder_at) : 0;
@@ -597,22 +755,35 @@ export async function runDaily() {
         if (s.due_date <= tomorrow) return s.tg_due_reminder_for !== s.due_date;
         return false;
       }).sort((a, b) => (a.due_date < b.due_date ? -1 : 1));
+    }
+    const dueCtx = due.length > 0
+      ? `qarz eslatmasi — ${due.map((s) => `${s.is_manual_debt ? 'Eski qarz' : `Chek #${s.id}`}: ${money(saleDebt(s))}, muddat ${fmtDay(s.due_date)}`).join('; ')}`
+      : '';
 
-      if (due.length > 0) {
-        const ok = await sendToCustomer(c, buildReminderText(data, c, due, today), customerMenu());
-        if (ok) {
-          const stamp = new Date().toISOString();
-          for (const s of due) {
-            if (s.due_date < today) s.tg_overdue_reminder_at = stamp;
-            else {
-              s.tg_due_reminder_at = stamp;
-              s.tg_due_reminder_for = s.due_date;
-            }
-          }
-          result.reminders++;
-        } else result.failed++;
-        await sleep(60);
+    if (settings.greeting_enabled && settings.greeting_text) {
+      const ok = await sendToCustomer(c, fillTemplate(settings.greeting_text, settings, c), customerMenu(), dueCtx);
+      if (ok) result.greetings++;
+      else {
+        result.failed++;
+        continue; // bloklagan bo'lsa eslatmaga ham urinmaymiz
       }
+      await sleep(60);
+    }
+
+    if (due.length > 0) {
+      const ok = await sendToCustomer(c, buildReminderText(data, c, due, today), customerMenu(), dueCtx);
+      if (ok) {
+        const stamp = new Date().toISOString();
+        for (const s of due) {
+          if (s.due_date < today) s.tg_overdue_reminder_at = stamp;
+          else {
+            s.tg_due_reminder_at = stamp;
+            s.tg_due_reminder_for = s.due_date;
+          }
+        }
+        result.reminders++;
+      } else result.failed++;
+      await sleep(60);
     }
   }
 

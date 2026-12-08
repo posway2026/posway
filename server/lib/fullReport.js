@@ -17,6 +17,7 @@
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeCashPosition, refundNetting, isRefundMovement } from './cashbook.js';
 import { getStock } from './locations.js';
+import { computeProfit } from './profit.js';
 
 const EPS = 0.01;
 const num = (v) => Number(v || 0) || 0;
@@ -40,6 +41,7 @@ export const MOVEMENT_LABELS = {
   tuzatish: 'Tuzatish',
   kirim_bekor: 'Kirim bekor qilindi',
   kochirish: "Ko'chirish (joydan joyga)",
+  birlashtirish: "Bittasiga qo'shildi (bir xil tovar)",
   razbor: 'Razbor (komplekt qismlarga ajratildi)',
 };
 
@@ -292,6 +294,22 @@ export function buildFullReport(data) {
   };
   const naqdLines = cashLines('naqd');
   const kartaLines = cashLines('karta');
+  // (2026-12-08) Tiyinli (kasr) summa — hamma pul butun so'mda bo'lishi kerak.
+  {
+    const frac = (v) => Math.abs(num(v) - Math.round(num(v))) > 0.001;
+    const fracSales = sales.filter((s) => ['total_amount', 'paid_naqd', 'paid_karta', 'debt_amount', 'debt_remaining', 'pending_amount'].some((k) => frac(s[k])));
+    checks.push({
+      title: "Tiyinli (kasr) summa bor cheklar",
+      ok: fracSales.length === 0, expected: 0, actual: fracSales.length, diff: fracSales.length, count: true,
+      note: fracSales.length === 0 ? '' : `Cheklar: ${fracSales.map((s) => '#' + s.id).join(', ')} — eski chegirma/qaytarishdan qolgan tiyinlar.`,
+    });
+  }
+  // (2026-12-08) Foyda: real (butun davr) + kutilayotgan = jami foyda (savdo − tan narx).
+  {
+    const pr = computeProfit(data);
+    addCheck("Foyda: real + kutilayotgan = jami foyda (savdo − tan narx)", Math.round(pr.totalMarginAll), Math.round(pr.totalMarginAll + pr.checkDiff),
+      "Qaysidir chekda pul tushishi va qarz qoldig'i bir-biriga mos emas.");
+  }
   addCheck('Kassadagi naqd: qatorlar yig\'indisi = Bosh sahifa', snapshot.cashOnHand, naqdLines.reduce((s, l) => s + l.amount, 0));
   addCheck('Kartadagi pul: qatorlar yig\'indisi = Bosh sahifa', snapshot.cardOnHand, kartaLines.reduce((s, l) => s + l.amount, 0));
 
