@@ -39,6 +39,17 @@ export const LABEL_NUDGE_ELEMENTS = [
 // yoqish/o'chirish va ixtiyoriy jadval (sana oralig'i, hafta kunlari).
 // Chek chiqayotganda shu kuni yoqilgan va jadvaliga mos keladiganlardan
 // bittasi tanlanadi (bir nechta bo'lsa — tasodifiy).
+export const RECEIPT_SIZE_PARTS = [
+  { key: 'shop', label: "Do'kon nomi" },
+  { key: 'header', label: 'Telefonlar va qatorlar' },
+  { key: 'promo', label: 'Aksiya' },
+  { key: 'info', label: "Chek ma'lumoti (raqam, sana, mijoz, sotuvchi)" },
+  { key: 'items', label: 'Mahsulotlar jadvali' },
+  { key: 'totals', label: 'Jami summalar' },
+  { key: 'footer', label: 'Pastki yozuv' },
+  { key: 'ad', label: 'Reklama matni' },
+];
+
 export const MAX_ADS = 10;
 export const WEEKDAYS = [
   { d: 1, label: 'Du' },
@@ -94,6 +105,8 @@ export const DEFAULT_RECEIPT_DESIGN = {
   ads: [], // reklamalar ro'yxati (newAd)
   promos: [], // aksiyalar ro'yxati (newAd('promo'), rasmsiz)
   fontScale: 100, // % — hamma yozuvlar
+  // (2026-12-09) Har bir qism alohida (%): umumiy kattalik ustiga qo'shimcha.
+  sizes: { shop: 100, header: 100, promo: 100, info: 100, items: 100, totals: 100, footer: 100, ad: 100 },
   showSeller: true,
   showCustomer: true,
 };
@@ -132,6 +145,7 @@ function merge(raw) {
   if (promos.length === 0 && String(rr.promoText || '').trim()) {
     promos = [{ ...newAd('promo'), id: 'promo_old', name: 'Aksiya 1', text: rr.promoText }];
   }
+  receipt.sizes = { ...DEFAULT_RECEIPT_DESIGN.sizes, ...(rr.sizes || {}) };
   receipt.ads = ads;
   receipt.promos = promos;
   delete receipt.adText;

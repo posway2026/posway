@@ -206,12 +206,18 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
   const isSale = data.kind === 'sale';
   const k = Math.max(60, Math.min(160, Number(design.fontScale) || 100)) / 100;
   const px = (n) => `${Math.round(n * k * 10) / 10}px`;
+  // (2026-12-09) Har bir qism uchun alohida kattalik (%, umumiy kattalik ustiga).
+  const sz = design.sizes || {};
+  const pxs = (n, part) => {
+    const p = Math.max(50, Math.min(250, Number(sz[part]) || 100)) / 100;
+    return `${Math.round(n * k * p * 10) / 10}px`;
+  };
   const rowNotes = data.rowNotes || [];
   const rowsHtml = (data.rows || [])
     .map((r, i) => {
       const note = rowNotes[i];
       const noteHtml = note
-        ? `<tr><td colspan="${r.length}" style="border-bottom:1px dashed #000; padding:0 2px 4px; font-size:${px(11)}; color:#000;">${data.rowNoteIcon ?? '🛡️ '}${escapeHtml(note)}</td></tr>`
+        ? `<tr><td colspan="${r.length}" style="border-bottom:1px dashed #000; padding:0 2px 4px; font-size:${pxs(11, 'items')}; color:#000;">${data.rowNoteIcon ?? '🛡️ '}${escapeHtml(note)}</td></tr>`
         : '';
       return `<tr>${r
         .map((c, ci) => `<td style="${ci === 0 ? '' : 'text-align:right'}${note ? ';border-bottom:none' : ''}">${escapeHtml(c)}</td>`)
@@ -233,7 +239,7 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
   const brandHtml = isSale
     ? `${design.logo ? `<div class="logo"><img src="${design.logo}" style="width:${logoW}mm" alt=""></div>` : ''}
        ${design.shopName ? `<div class="shop">${escapeHtml(design.shopName)}</div>` : ''}
-       ${lines(design.headerText).map((l) => `<div class="sub">${escapeHtml(l)}</div>`).join('')}
+       ${lines(design.headerText).map((l) => `<div class="hdr">${escapeHtml(l)}</div>`).join('')}
        ${chosen.promo && lines(chosen.promo.text).length ? `<div class="promo">${lines(chosen.promo.text).map(escapeHtml).join('<br>')}</div>` : ''}
        ${design.logo || design.shopName || lines(design.headerText).length || chosen.promo ? '<div class="sep"></div>' : ''}`
     : '';
@@ -250,22 +256,24 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
          kulrang rang termo qog'ozda xira yoki umuman chiqmaydi. */
       @page{ margin: 0; }
       html{ margin:0; padding:0; background:#fff; }
-      body{font-family: Arial, sans-serif; padding:3mm 3mm 4mm; margin:0; width:100%; box-sizing:border-box; font-size:${px(13)}; font-weight:600; color:#000; background:#fff;}
+      body{font-family: Arial, sans-serif; padding:3mm 3mm 4mm; margin:0; width:100%; box-sizing:border-box; font-size:${px(13)}; font-weight:600; color:#000; background:#fff; overflow-wrap:anywhere; word-break:break-word;}
       .logo{ text-align:center; margin-bottom:4px; }
       .logo img{ max-width:100%; height:auto; filter: grayscale(1) contrast(1.4); }
-      .shop{ text-align:center; font-size:${px(20)}; font-weight:900; margin-bottom:2px; }
-      .promo{ border:2px solid #000; border-radius:4px; padding:4px 6px; margin:6px 0 2px; text-align:center; font-weight:800; font-size:${px(13)}; }
+      .shop{ text-align:center; font-size:${pxs(20, 'shop')}; font-weight:900; margin-bottom:2px; }
+      .promo{ border:2px solid #000; border-radius:4px; padding:4px 6px; margin:6px 0 2px; text-align:center; font-weight:800; font-size:${pxs(13, 'promo')}; }
       .sep{ border-top:2px solid #000; margin:6px 0; }
-      h2{margin:0 0 4px 0; font-size:${px(18)}; font-weight:800; text-align:center;}
+      h2{margin:0 0 4px 0; font-size:${pxs(18, 'info')}; font-weight:800; text-align:center;}
       .barcode{ text-align:center; margin-top:10px; }
       .barcode svg{ max-width:100%; height:auto; }
-      .sub{color:#000; font-size:${px(12)}; margin-bottom:4px; text-align:center;}
+      .sub{color:#000; font-size:${pxs(12, 'info')}; margin-bottom:4px; text-align:center;}
+      .hdr{color:#000; font-size:${pxs(12, 'header')}; margin-bottom:3px; text-align:center; font-weight:700;}
+      .totals{ font-size:${pxs(13, 'totals')}; }
       table{width:100%; border-collapse:collapse; margin:12px 0 10px;}
-      th,td{text-align:left; padding:4px 2px; border-bottom:1px dashed #000; font-size:${px(12)}; color:#000;}
+      th,td{text-align:left; padding:4px 2px; border-bottom:1px dashed #000; font-size:${pxs(12, 'items')}; color:#000;}
       th{font-weight:800;}
       .totals{border-top:2px solid #000; padding-top:6px; margin-top:6px;}
-      .footer{margin-top:12px; font-size:${px(12)}; font-weight:700; color:#000; text-align:center;}
-      .ad{ margin-top:12px; padding-top:8px; border-top:1px dashed #000; text-align:center; font-size:${px(11)}; }
+      .footer{margin-top:12px; font-size:${pxs(12, 'footer')}; font-weight:700; color:#000; text-align:center;}
+      .ad{ margin-top:12px; padding-top:8px; border-top:1px dashed #000; text-align:center; font-size:${pxs(11, 'ad')}; }
       .ad img{ max-width:100%; height:auto; display:block; margin:0 auto 4px; filter: grayscale(1) contrast(1.4); }
     </style></head><body>
       ${brandHtml}

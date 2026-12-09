@@ -6,6 +6,7 @@ import {
   DEFAULT_LABEL_DESIGN,
   DEFAULT_RECEIPT_DESIGN,
   MAX_ADS,
+  RECEIPT_SIZE_PARTS,
   WEEKDAYS,
   newAd,
   isAdActiveOn,
@@ -511,7 +512,23 @@ export default function PrintDesignSettings({ section = 'label' }) {
               <label>Pastki yozuv</label>
               <textarea rows={2} maxLength={200} value={receipt.footerText} onChange={(e) => rc({ footerText: e.target.value })} />
             </div>
-            <Num label="Yozuvlar kattaligi" value={receipt.fontScale} min={60} max={160} step={5} unit="%" onChange={(v) => rc({ fontScale: v })} />
+            <Num label="Hamma yozuvlar (umumiy)" value={receipt.fontScale} min={60} max={160} step={5} unit="%" onChange={(v) => rc({ fontScale: v })} />
+            <div style={{ fontWeight: 800, margin: '10px 0 6px' }}>🔠 Har bir qism alohida:</div>
+            {/* Ixcham satrlar — o'zgartirayotganda o'ngdagi chek ko'rinib turadi. */}
+            <div style={{ border: '2px solid var(--border, #d6dbe6)', borderRadius: 10, overflow: 'hidden', marginBottom: 10 }}>
+              {RECEIPT_SIZE_PARTS.map((p, i) => {
+                const v = receipt.sizes?.[p.key] ?? 100;
+                const setV = (n) => rc({ sizes: { ...(receipt.sizes || {}), [p.key]: Math.max(50, Math.min(250, n)) } });
+                return (
+                  <div key={p.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderTop: i ? '1px solid var(--border, #e3e7ef)' : 'none' }}>
+                    <span style={{ flex: 1, fontWeight: 700, fontSize: 14 }}>{p.label}</span>
+                    <button type="button" className="btn secondary" style={{ minWidth: 44, padding: '4px 0' }} onClick={() => setV(v - 10)}>−</button>
+                    <b style={{ minWidth: 52, textAlign: 'center', color: v === 100 ? 'inherit' : 'var(--accent)' }}>{v}%</b>
+                    <button type="button" className="btn secondary" style={{ minWidth: 44, padding: '4px 0' }} onClick={() => setV(v + 10)}>+</button>
+                  </div>
+                );
+              })}
+            </div>
             <Check label="Kim sotgani (sotuvchi) chiqsin" checked={receipt.showSeller} onChange={(v) => rc({ showSeller: v })} />
             <Check label="Mijoz ismi chiqsin" checked={receipt.showCustomer} onChange={(v) => rc({ showCustomer: v })} />
             <div style={{ fontSize: 13, margin: '8px 0' }}>

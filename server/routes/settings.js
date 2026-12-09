@@ -235,6 +235,7 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
       ads: ads.value,
       promos: promos.value,
       fontScale: num(rc.fontScale, 60, 160, 100),
+      sizes: Object.fromEntries(['shop', 'header', 'promo', 'info', 'items', 'totals', 'footer', 'ad'].map((k) => [k, num(rc.sizes?.[k], 50, 250, 100)])),
       showSeller: rc.showSeller !== false,
       showCustomer: rc.showCustomer !== false,
     },
