@@ -907,3 +907,17 @@ div:has(> input[type="checkbox"] + label) > label { flex: 1; cursor: pointer; fo
 }
 @media print { .kassa-fab { display: none; } }
 .main-content { padding-bottom: 96px; }
+
+/* (2026-12-09) Sozlamalar — telefon sozlamalaridek ro'yxat. */
+.settings-row {
+  display: flex; align-items: center; gap: 14px; width: 100%;
+  padding: 16px 18px; background: transparent; border: none; border-bottom: 1px solid var(--border, #e3e7ef);
+  text-align: left; cursor: pointer; color: inherit; font: inherit;
+}
+.settings-row:last-child { border-bottom: none; }
+.settings-row:hover { background: rgba(0, 51, 160, 0.06); }
+.settings-row-icon { font-size: 26px; width: 36px; text-align: center; flex: 0 0 auto; }
+.settings-row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.settings-row-title { font-size: 17px; font-weight: 800; }
+.settings-row-hint { font-size: 13px; color: var(--text-dim, #5b6476); margin-top: 2px; }
+.settings-row-arrow { font-size: 28px; color: var(--text-dim, #5b6476); flex: 0 0 auto; }

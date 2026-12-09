@@ -24,6 +24,14 @@ export default function Settings() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [pwOpen, setPwOpen] = useState(false);
+  const [section, setSection] = useState(null);
+  function openSection(key) {
+    setSection(key);
+    setTimeout(() => {
+      window.scrollTo(0, 0);
+      document.querySelector('.main-content')?.scrollTo?.(0, 0);
+    }, 0);
+  }
   const [types, setTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -83,31 +91,63 @@ export default function Settings() {
     setSaving(false);
   }
 
+  // (2026-12-09) Telefon sozlamalaridek: avval yopiq RO'YXAT, bo'lim
+  // bosilganda batafsili ochiladi, "‹ Orqaga" bilan ro'yxatga qaytiladi.
+  const SECTIONS = [
+    { key: 'password', icon: '🔑', title: 'Parolim', hint: `${user?.full_name || ''} — login: ${user?.username || ''}` },
+    { key: 'printer', icon: '🖨️', title: 'Posway printer', hint: 'Shu kompyuterdagi chek va etiketka printerlari' },
+    { key: 'label', icon: '🏷️', title: 'Etiketka dizayni', hint: "Nom, narx, shtrix-kod — tartibi, kattaligi, joyi", admin: true },
+    { key: 'receipt', icon: '🧾', title: 'Chek dizayni', hint: "Do'kon nomi, logo, telefonlar, yozuvlar", admin: true },
+    { key: 'promos', icon: '🎁', title: 'Aksiyalar', hint: '10 tagacha aksiya — yoqish, jadval, tasodifiy', admin: true },
+    { key: 'ads', icon: '📢', title: 'Reklamalar', hint: '10 tagacha reklama — yoqish, jadval, hisoblagich', admin: true },
+    { key: 'types', icon: '🗂️', title: 'Mahsulot turlari', hint: 'GM / OEM XITOY / B/U va boshqalar', admin: true },
+    { key: 'qr', icon: '💳', title: "Karta orqali to'lov QR kodi", hint: 'Dastavkada mijozga yuboriladigan QR', admin: true },
+  ].filter((x) => !x.admin || isAdmin);
+  const current = SECTIONS.find((x) => x.key === section) || null;
+
   return (
     <div>
       <div className="topbar">
-        <h2 style={{ margin: 0 }}>⚙️ Sozlamalar</h2>
+        <h2 style={{ margin: 0 }}>⚙️ Sozlamalar{current ? ` — ${current.title}` : ''}</h2>
       </div>
 
       {message && (
         <div className="card" style={{ marginBottom: 12, borderColor: message.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{message}</div>
       )}
 
-      {/* (2026-12-08) Parol — chap menyudagi 🔑 tugmasi shu yerga ko'chdi. */}
-      <div className="card" style={{ maxWidth: 720, marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h3 style={{ margin: 0 }}>🔑 Parolim</h3>
-          <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 }}>{user?.full_name} — login: <b>{user?.username}</b></div>
+      {!current && (
+        <div className="card settings-list" style={{ maxWidth: 720, padding: 0, overflow: 'hidden' }}>
+          {SECTIONS.map((x) => (
+            <button key={x.key} type="button" className="settings-row" onClick={() => openSection(x.key)}>
+              <span className="settings-row-icon">{x.icon}</span>
+              <span className="settings-row-text">
+                <span className="settings-row-title">{x.title}</span>
+                <span className="settings-row-hint">{x.hint}</span>
+              </span>
+              <span className="settings-row-arrow">›</span>
+            </button>
+          ))}
         </div>
-        <button type="button" className="btn" onClick={() => setPwOpen(true)}>Parolni o'zgartirish</button>
-      </div>
+      )}
+
+      {current && (
+        <button type="button" className="btn secondary" style={{ marginBottom: 12 }} onClick={() => openSection(null)}>‹ Orqaga — Sozlamalar</button>
+      )}
+
+      {section === 'password' && (
+        <div className="card" style={{ maxWidth: 720, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <h3 style={{ margin: 0 }}>🔑 Parolim</h3>
+            <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 }}>{user?.full_name} — login: <b>{user?.username}</b></div>
+          </div>
+          <button type="button" className="btn" onClick={() => setPwOpen(true)}>Parolni o'zgartirish</button>
+        </div>
+      )}
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
 
-      {/* (2026-12-09) Shu kompyuterdagi printerlar — har bir xodim uchun ham */}
-      <PrinterHelperSettings />
+      {section === 'printer' && <PrinterHelperSettings />}
 
-
-      {isAdmin && <>
+      {isAdmin && section === 'types' && (
       <div className="card" style={{ maxWidth: 720 }}>
         <h3 style={{ marginTop: 0 }}>Mahsulot turlari</h3>
         <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 12 }}>
@@ -153,18 +193,13 @@ export default function Settings() {
           </>
         )}
       </div>
-
-      <PaymentQrCard />
-      {/* (2026-12-09) Etiketka va chek dizayni */}
-      <PrintDesignSettings />
-      </>}
+      )}
+      {isAdmin && section === 'qr' && <PaymentQrCard />}
+      {isAdmin && ['label', 'receipt', 'promos', 'ads'].includes(section) && <PrintDesignSettings key={section} section={section} />}
     </div>
   );
 }
 
-// (2026-12-08) Dastavka: mijoz botda «💳 Karta (QR)» ni tanlasa, shu rasm
-// unga yuboriladi (masalan HOLIS Paynet "Yagona QR"). Rasm yuklashdan
-// oldin kichraytiriladi (eng uzun tomoni 900px) — baza og'irlashmasin.
 function shrinkImage(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

@@ -147,8 +147,59 @@ function image(v, what) {
 }
 
 router.get('/print-design', authRequired, (req, res) => {
-  res.json(readData().meta?.print_design || null);
+  const meta = readData().meta || {};
+  const d = meta.print_design || null;
+  // counts — har reklama/aksiya necha chekda chiqqani.
+  res.json(d ? { ...d, counts: meta.ad_counts || {} } : { counts: meta.ad_counts || {} });
 });
+
+// (2026-12-09) Chek chiqqanda qaysi reklama/aksiya chiqqanini sanaymiz.
+router.post('/print-design/shown', authRequired, (req, res) => {
+  const ids = [req.body?.ad_id, req.body?.promo_id].filter((x) => typeof x === 'string' && x && x.length <= 60);
+  if (ids.length === 0) return res.json({ success: true });
+  const data = readData();
+  if (!data.meta) data.meta = {};
+  if (!data.meta.ad_counts || typeof data.meta.ad_counts !== 'object') data.meta.ad_counts = {};
+  for (const id of ids) data.meta.ad_counts[id] = (Number(data.meta.ad_counts[id]) || 0) + 1;
+  writeData(data);
+  res.json({ success: true });
+});
+
+const MAX_ADS = 10;
+function adList(list, kind) {
+  if (!Array.isArray(list)) return { value: [] };
+  if (list.length > MAX_ADS) return { error: `${kind === 'promo' ? 'Aksiya' : 'Reklama'} ko'pi bilan ${MAX_ADS} ta bo'lishi mumkin` };
+  const out = [];
+  const seen = new Set();
+  for (const a of list) {
+    let id = String(a?.id || '').slice(0, 60);
+    if (!id || seen.has(id)) id = `${kind}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    seen.add(id);
+    const img = kind === 'promo' ? { value: null } : image(a?.image, `Reklama rasmi (${a?.name || id})`);
+    if (img.error) return { error: img.error };
+    const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+    out.push({
+      id,
+      name: text(a?.name, 40),
+      text: text(a?.text, 400),
+      image: img.value,
+      imageWidth: num(a?.imageWidth, 10, 70, 50),
+      enabled: a?.enabled !== false,
+      dateFrom: day(a?.dateFrom),
+      dateTo: day(a?.dateTo),
+      weekdays: Array.isArray(a?.weekdays) ? [...new Set(a.weekdays.map(Number).filter((d) => d >= 0 && d <= 6))] : [],
+    });
+  }
+  return { value: out };
+}
+function offsets(o) {
+  const out = {};
+  for (const k of ['name', 'price', 'barcode', 'code']) {
+    const v = (o && o[k]) || {};
+    out[k] = { x: num(v.x, -10, 10, 0), y: num(v.y, -10, 10, 0) };
+  }
+  return out;
+}
 
 router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
   const lb = req.body?.label || {};
@@ -157,8 +208,10 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
   for (const k of LABEL_KEYS) if (!order.includes(k)) order.push(k);
   const logo = image(rc.logo, 'Logo');
   if (logo.error) return res.status(400).json({ error: logo.error });
-  const adImage = image(rc.adImage, 'Reklama rasmi');
-  if (adImage.error) return res.status(400).json({ error: adImage.error });
+  const ads = adList(rc.ads, 'ad');
+  if (ads.error) return res.status(400).json({ error: ads.error });
+  const promos = adList(rc.promos, 'promo');
+  if (promos.error) return res.status(400).json({ error: promos.error });
 
   const design = {
     label: {
@@ -171,17 +224,16 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
       showCostCode: lb.showCostCode !== false,
       costCodeSize: num(lb.costCodeSize, 4, 12, 5.5),
       costCodePos: CODE_POS.includes(lb.costCodePos) ? lb.costCodePos : 'bottom-right',
+      offsets: offsets(lb.offsets),
     },
     receipt: {
       shopName: text(rc.shopName, 60),
       logo: logo.value,
       logoWidth: num(rc.logoWidth, 10, 70, 40),
       headerText: text(rc.headerText, 300),
-      promoText: text(rc.promoText, 300),
       footerText: text(rc.footerText, 200),
-      adText: text(rc.adText, 400),
-      adImage: adImage.value,
-      adImageWidth: num(rc.adImageWidth, 10, 70, 50),
+      ads: ads.value,
+      promos: promos.value,
       fontScale: num(rc.fontScale, 60, 160, 100),
       showSeller: rc.showSeller !== false,
       showCustomer: rc.showCustomer !== false,
@@ -193,7 +245,7 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
   if (!data.meta) data.meta = {};
   data.meta.print_design = design;
   writeData(data);
-  res.json(design);
+  res.json({ ...design, counts: data.meta.ad_counts || {} });
 });
 
 export default router;

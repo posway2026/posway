@@ -96,11 +96,17 @@ export default function Layout() {
   // pastki o'ng burchakdagi "🛒 Kassa" tugmasi yoki klaviaturada F2.
   // Kassada turganda F2 — kursorni skaner/qidiruv maydoniga qaytaradi.
   function goKassa() {
-    if (location.pathname === '/sotuv') {
-      window.dispatchEvent(new Event('posway:focus-scan'));
-    } else {
-      navigate('/sotuv');
-    }
+    if (location.pathname !== '/sotuv') navigate('/sotuv');
+    // (2026-12-09) Kassa doim ENG TEPADAN ochiladi (qidiruv, savat ko'rinib
+    // turadi) — avval oldingi sahifaning pastki holati qolib ketardi.
+    const toTop = () => {
+      window.scrollTo(0, 0);
+      document.scrollingElement?.scrollTo?.(0, 0);
+      document.querySelector('.main-content')?.scrollTo?.(0, 0);
+    };
+    toTop();
+    setTimeout(() => { toTop(); window.dispatchEvent(new Event('posway:focus-scan')); }, 60);
+    setTimeout(toTop, 250);
   }
   // (2026-12-09) Chek/etiketka dizaynini oldindan yuklab qo'yamiz — birinchi
   // chop etish kutib qolmasligi uchun.

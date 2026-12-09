@@ -24,18 +24,75 @@ export const DEFAULT_LABEL_DESIGN = {
   showCostCode: true, // yashirin tannarx kodi
   costCodeSize: 5.5, // pt
   costCodePos: 'bottom-right', // bottom-right | bottom-left | top-right | top-left
+  // (2026-12-09) Har bir narsani ozgina surish (mm): x + o'ngga, y + pastga.
+  offsets: { name: { x: 0, y: 0 }, price: { x: 0, y: 0 }, barcode: { x: 0, y: 0 }, code: { x: 0, y: 0 } },
 };
+
+export const LABEL_NUDGE_ELEMENTS = [
+  { key: 'name', label: 'Nom' },
+  { key: 'price', label: 'Narx' },
+  { key: 'barcode', label: 'Shtrix-kod' },
+  { key: 'code', label: 'Yashirin kod' },
+];
+
+// (2026-12-09) Reklama va aksiyalar — 10 tagacha saqlanadi. Har birida
+// yoqish/o'chirish va ixtiyoriy jadval (sana oralig'i, hafta kunlari).
+// Chek chiqayotganda shu kuni yoqilgan va jadvaliga mos keladiganlardan
+// bittasi tanlanadi (bir nechta bo'lsa — tasodifiy).
+export const MAX_ADS = 10;
+export const WEEKDAYS = [
+  { d: 1, label: 'Du' },
+  { d: 2, label: 'Se' },
+  { d: 3, label: 'Chor' },
+  { d: 4, label: 'Pay' },
+  { d: 5, label: 'Ju' },
+  { d: 6, label: 'Sha' },
+  { d: 0, label: 'Yak' },
+];
+
+export function newAd(kind = 'ad') {
+  return {
+    id: `${kind}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    name: '',
+    text: '',
+    image: null,
+    imageWidth: 50,
+    enabled: true,
+    dateFrom: '',
+    dateTo: '',
+    weekdays: [],
+  };
+}
+
+function localYmd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Bugun chiqishi mumkinmi (yoqilgan + jadvalga mos + bo'sh emas).
+export function isAdActiveOn(ad, date = new Date()) {
+  if (!ad || !ad.enabled) return false;
+  if (!String(ad.text || '').trim() && !ad.image) return false;
+  const day = localYmd(date);
+  if (ad.dateFrom && day < ad.dateFrom) return false;
+  if (ad.dateTo && day > ad.dateTo) return false;
+  if (Array.isArray(ad.weekdays) && ad.weekdays.length > 0 && !ad.weekdays.includes(date.getDay())) return false;
+  return true;
+}
+
+export function pickAd(list, date = new Date()) {
+  const active = (list || []).filter((a) => isAdActiveOn(a, date));
+  if (active.length === 0) return null;
+  return active[Math.floor(Math.random() * active.length)];
+}
 
 export const DEFAULT_RECEIPT_DESIGN = {
   shopName: '',
   logo: null, // data:image/... (oq-qora, oddiy logo yaxshi chiqadi)
   logoWidth: 40, // mm
   headerText: '', // manzil, telefon va h.k. (bir necha qator)
-  promoText: '', // aksiya haqida — ramkada, qalin
   footerText: 'Xaridingiz uchun rahmat!',
-  adText: '', // reklama (hamkor firmalar)
-  adImage: null,
-  adImageWidth: 50, // mm — reklama rasmi eni
+  ads: [], // reklamalar ro'yxati (newAd)
+  promos: [], // aksiyalar ro'yxati (newAd('promo'), rasmsiz)
   fontScale: 100, // % — hamma yozuvlar
   showSeller: true,
   showCustomer: true,
@@ -44,13 +101,44 @@ export const DEFAULT_RECEIPT_DESIGN = {
 let cache = null;
 let loadPromise = null;
 
+function normOffsets(o) {
+  const out = {};
+  for (const e of LABEL_NUDGE_ELEMENTS) {
+    const v = (o && o[e.key]) || {};
+    out[e.key] = { x: Number(v.x) || 0, y: Number(v.y) || 0 };
+  }
+  return out;
+}
+
+function normList(list, kind) {
+  return (Array.isArray(list) ? list : []).slice(0, MAX_ADS).map((a) => ({ ...newAd(kind), ...a, weekdays: Array.isArray(a?.weekdays) ? a.weekdays : [] }));
+}
+
 function merge(raw) {
   const label = { ...DEFAULT_LABEL_DESIGN, ...(raw?.label || {}) };
+  label.offsets = normOffsets(label.offsets);
   const order = Array.isArray(label.order) ? label.order.filter((k) => LABEL_ELEMENTS.some((e) => e.key === k)) : [];
   for (const e of LABEL_ELEMENTS) if (!order.includes(e.key)) order.push(e.key);
   label.order = order;
-  const receipt = { ...DEFAULT_RECEIPT_DESIGN, ...(raw?.receipt || {}) };
-  return { label, receipt };
+  const rr = raw?.receipt || {};
+  const receipt = { ...DEFAULT_RECEIPT_DESIGN, ...rr };
+  // Eski (bitta) reklama/aksiya — ro'yxatning birinchi elementiga aylanadi,
+  // hech narsa yo'qolmaydi.
+  let ads = normList(rr.ads, 'ad');
+  if (ads.length === 0 && (String(rr.adText || '').trim() || rr.adImage)) {
+    ads = [{ ...newAd('ad'), id: 'ad_old', name: 'Reklama 1', text: rr.adText || '', image: rr.adImage || null, imageWidth: Number(rr.adImageWidth) || 50 }];
+  }
+  let promos = normList(rr.promos, 'promo');
+  if (promos.length === 0 && String(rr.promoText || '').trim()) {
+    promos = [{ ...newAd('promo'), id: 'promo_old', name: 'Aksiya 1', text: rr.promoText }];
+  }
+  receipt.ads = ads;
+  receipt.promos = promos;
+  delete receipt.adText;
+  delete receipt.adImage;
+  delete receipt.adImageWidth;
+  delete receipt.promoText;
+  return { label, receipt, counts: raw?.counts || {} };
 }
 
 // Sinxron — hozir xotirada bor dizayn (hali yuklanmagan bo'lsa — standart).
@@ -89,4 +177,11 @@ export async function ensurePrintDesign() {
       });
   }
   return loadPromise;
+}
+
+// Chek chiqqanda qaysi reklama/aksiya chiqqanini serverga yozib qo'yamiz
+// (hisoblagich — "N ta chekda chiqdi"). Xato bo'lsa ham chop etish to'xtamaydi.
+export function reportAdShown(adId, promoId) {
+  if (!adId && !promoId) return;
+  api.reportAdShown({ ad_id: adId || null, promo_id: promoId || null }).catch(() => {});
 }

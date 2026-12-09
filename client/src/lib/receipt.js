@@ -10,7 +10,7 @@ import { saleInfoLines } from '../components/SaleDeliveryInfo.jsx';
 // muharriri orqali qo'lda joylashda katta lockfile faylini almashtirish
 // shart bo'lmaydi).
 
-import { getPrintDesign, ensurePrintDesign } from './printDesign.js';
+import { getPrintDesign, ensurePrintDesign, pickAd, reportAdShown } from './printDesign.js';
 import { getHelperConfig, printViaHelper } from './printHelper.js';
 
 function money(n) {
@@ -199,7 +199,10 @@ export const RECEIPT_PAPER_WIDTH_MM = 72;
 // ekranda ko'rgan narsangiz qog'ozda ham xuddi shunday chiqadi.
 // Do'kon nomi, logo, aksiya va reklama faqat SOTUV chekida (data.kind ===
 // 'sale') chiqadi — kirim hujjati ichki hujjat.
-export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign().receipt) {
+// picks — { ad, promo }: qaysi reklama/aksiya chiqishi. Berilmasa — bugungi
+// faollaridan tasodifiy tanlanadi.
+export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign().receipt, picks) {
+  const chosen = picks || { ad: pickAd(design.ads), promo: pickAd(design.promos) };
   const isSale = data.kind === 'sale';
   const k = Math.max(60, Math.min(160, Number(design.fontScale) || 100)) / 100;
   const px = (n) => `${Math.round(n * k * 10) / 10}px`;
@@ -231,13 +234,14 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
     ? `${design.logo ? `<div class="logo"><img src="${design.logo}" style="width:${logoW}mm" alt=""></div>` : ''}
        ${design.shopName ? `<div class="shop">${escapeHtml(design.shopName)}</div>` : ''}
        ${lines(design.headerText).map((l) => `<div class="sub">${escapeHtml(l)}</div>`).join('')}
-       ${lines(design.promoText).length ? `<div class="promo">${lines(design.promoText).map(escapeHtml).join('<br>')}</div>` : ''}
-       ${design.logo || design.shopName || lines(design.headerText).length ? '<div class="sep"></div>' : ''}`
+       ${chosen.promo && lines(chosen.promo.text).length ? `<div class="promo">${lines(chosen.promo.text).map(escapeHtml).join('<br>')}</div>` : ''}
+       ${design.logo || design.shopName || lines(design.headerText).length || chosen.promo ? '<div class="sep"></div>' : ''}`
     : '';
   const footer = isSale ? lines(design.footerText) : data.footerLines || [];
-  const adW = Math.max(10, Math.min(70, Number(design.adImageWidth) || 50));
-  const adHtml = isSale && (lines(design.adText).length || design.adImage)
-    ? `<div class="ad">${design.adImage ? `<img src="${design.adImage}" style="width:${adW}mm" alt="">` : ''}${lines(design.adText).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>`
+  const ad = chosen.ad;
+  const adW = Math.max(10, Math.min(70, Number(ad?.imageWidth) || 50));
+  const adHtml = isSale && ad && (lines(ad.text).length || ad.image)
+    ? `<div class="ad">${ad.image ? `<img src="${ad.image}" style="width:${adW}mm" alt="">` : ''}${lines(ad.text).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>`
     : '';
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.title)}</title>
     <style>
@@ -292,10 +296,12 @@ export async function receiptBarcodeSvg(data) {
   }
 }
 
-export async function printReceipt(data) {
+export async function printReceipt(data, picks) {
   const design = (await ensurePrintDesign()).receipt;
   const barcodeSvg = await receiptBarcodeSvg(data);
-  const html = buildReceiptHtml(data, barcodeSvg, design);
+  const chosen = picks || (data.kind === 'sale' ? { ad: pickAd(design.ads), promo: pickAd(design.promos) } : { ad: null, promo: null });
+  const html = buildReceiptHtml(data, barcodeSvg, design, chosen);
+  if (data.kind === 'sale' && !data.isSample) reportAdShown(chosen.ad?.id, chosen.promo?.id);
   printHtmlSilently(html, { thermalWidthMm: RECEIPT_PAPER_WIDTH_MM, kind: 'chek' });
 }
 
@@ -625,17 +631,25 @@ export function buildLabelHtml(data, svgString, design = getPrintDesign().label,
   const codeSize = clamp(design.costCodeSize, 4, 12, 5.5);
   const pos = String(design.costCodePos || 'bottom-right');
   const posCss = `${pos.startsWith('top') ? 'top: 0.6mm;' : 'bottom: 0.6mm;'} ${pos.endsWith('left') ? 'left: 1.2mm;' : 'right: 1.2mm;'}`;
+  // (2026-12-09) Har bir narsani ozgina surish (mm) — Sozlamalardagi ◀ ▶ ▲ ▼.
+  const off = design.offsets || {};
+  const mv = (k) => {
+    const o = off[k] || {};
+    const x = Math.max(-10, Math.min(10, Number(o.x) || 0));
+    const y = Math.max(-10, Math.min(10, Number(o.y) || 0));
+    return x || y ? ` style="transform: translate(${x}mm, ${y}mm)"` : '';
+  };
   const parts = {
-    name: `<div class="name">${escapeHtml(data.name)}</div>`,
-    price: `<div class="price">${escapeHtml(data.price)}</div>`,
-    barcode: `<div class="bc">${svgString || ''}</div>`,
+    name: `<div class="name"${mv('name')}>${escapeHtml(data.name)}</div>`,
+    price: `<div class="price"${mv('price')}>${escapeHtml(data.price)}</div>`,
+    barcode: `<div class="bc"${mv('barcode')}>${svgString || ''}</div>`,
   };
   const order = (design.order || ['name', 'price', 'barcode']).filter((k) => parts[k]);
   const showCode = design.showCostCode !== false && data.costCode;
   const one = `
       <div class="label">
         ${order.map((k) => parts[k]).join('')}
-        ${showCode ? `<div class="code">${escapeHtml(data.costCode)}</div>` : ''}
+        ${showCode ? `<div class="code"${mv('code')}>${escapeHtml(data.costCode)}</div>` : ''}
       </div>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Narx yorlig'i</title>
     <style>

@@ -2,8 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import {
   LABEL_ELEMENTS,
+  LABEL_NUDGE_ELEMENTS,
   DEFAULT_LABEL_DESIGN,
   DEFAULT_RECEIPT_DESIGN,
+  MAX_ADS,
+  WEEKDAYS,
+  newAd,
+  isAdActiveOn,
   setPrintDesignCache,
   ensurePrintDesign,
 } from '../lib/printDesign.js';
@@ -19,14 +24,15 @@ import {
 } from '../lib/receipt.js';
 
 // ---------------------------------------------------------------------
-// (2026-12-09) SOZLAMALAR → Etiketka dizayni va Chek dizayni.
-// O'ng tomonda JONLI ko'rinish — chop etiladigan HTML'ning o'zi, shuning
-// uchun ekrandagi bilan qog'ozdagi bir xil chiqadi.
+// (2026-12-09) SOZLAMALAR → Etiketka dizayni / Chek dizayni / Reklamalar /
+// Aksiyalar. `section` — qaysi bo'lim ko'rsatiladi. O'ng tomonda JONLI
+// ko'rinish — chop etiladigan HTML'ning o'zi.
 // ---------------------------------------------------------------------
 
 const SAMPLE_LABEL = { name: 'Damas sharavoy', price: "50,000 so'm", barcode: '2000000000534', costCode: '00130XYE' };
 const SAMPLE_RECEIPT = {
   kind: 'sale',
+  isSample: true,
   title: 'Chek #125',
   subtitleLines: ['09.12.2026, 21:40:12', 'Mijoz: Ali', 'Sotuvchi: SHERZOD'],
   columns: ['Mahsulot', 'Miqdor', 'Summa'],
@@ -50,8 +56,7 @@ const POS_OPTIONS = [
   { value: 'top-left', label: 'Tepada chapda' },
 ];
 
-// Rasmni chek eniga (576 nuqta) kichraytirib, PNG qilib oladi — server
-// chegarasi (400 KB) dan oshmasligi uchun.
+// Rasmni chek eniga (576 nuqta) kichraytirib, PNG qilib oladi.
 function readImage(file, maxW = 576) {
   return new Promise((resolve, reject) => {
     if (!file) return resolve(null);
@@ -59,7 +64,7 @@ function readImage(file, maxW = 576) {
     reader.onerror = () => reject(new Error("Rasmni o'qib bo'lmadi"));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Rasm formati noto\'g\'ri'));
+      img.onerror = () => reject(new Error("Rasm formati noto'g'ri"));
       img.onload = () => {
         const scale = Math.min(1, maxW / img.width);
         const c = document.createElement('canvas');
@@ -101,17 +106,104 @@ function Check({ label, checked, onChange }) {
   );
 }
 
-export default function PrintDesignSettings() {
+function fmtDay(v) {
+  if (!v) return '';
+  const [y, m, d] = v.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+function scheduleText(a) {
+  const parts = [];
+  if (a.dateFrom || a.dateTo) parts.push(`${a.dateFrom ? fmtDay(a.dateFrom) : '…'} – ${a.dateTo ? fmtDay(a.dateTo) : '…'}`);
+  if (a.weekdays?.length) parts.push(WEEKDAYS.filter((w) => a.weekdays.includes(w.d)).map((w) => w.label).join(', '));
+  return parts.length ? parts.join(' • ') : 'Har kuni';
+}
+
+// Bitta reklama/aksiya — yopiq satr, bosilsa tahrirlash ochiladi.
+function AdItem({ ad, kind, count, open, onToggle, onChange, onRemove, onImage }) {
+  const today = isAdActiveOn(ad);
+  const set = (patch) => onChange({ ...ad, ...patch });
+  const toggleDay = (d) => set({ weekdays: ad.weekdays.includes(d) ? ad.weekdays.filter((x) => x !== d) : [...ad.weekdays, d] });
+  return (
+    <div style={{ border: '2px solid var(--border, #d6dbe6)', borderRadius: 10, marginBottom: 10, background: open ? 'rgba(0,51,160,0.04)' : 'transparent' }}>
+      <div onClick={onToggle} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', cursor: 'pointer', flexWrap: 'wrap' }}>
+        <input
+          type="checkbox"
+          checked={ad.enabled}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => set({ enabled: e.target.checked })}
+          style={{ width: 26, height: 26 }}
+          title="Yoqish / o'chirish"
+        />
+        <div style={{ flex: 1, minWidth: 160 }}>
+          <div style={{ fontWeight: 800 }}>{ad.name || (kind === 'promo' ? 'Nomsiz aksiya' : 'Nomsiz reklama')}</div>
+          <div style={{ fontSize: 12 }}>{scheduleText(ad)}</div>
+        </div>
+        <span className={`badge ${today ? 'green' : ad.enabled ? 'orange' : 'red'}`}>{today ? '✅ Bugun chiqadi' : ad.enabled ? '⏸ Bugun chiqmaydi' : "O'chirilgan"}</span>
+        <span style={{ fontSize: 13, fontWeight: 700, minWidth: 110, textAlign: 'right' }}>🧾 {count || 0} ta chekda</span>
+        <span style={{ fontSize: 20 }}>{open ? '▾' : '›'}</span>
+      </div>
+      {open && (
+        <div style={{ padding: '0 12px 12px' }}>
+          <div className="form-row">
+            <label>Nomi (o'zingiz uchun)</label>
+            <input value={ad.name} maxLength={40} placeholder={kind === 'promo' ? 'masalan: Dekabr chegirmasi' : 'masalan: Posway, Avto Servis'} onChange={(e) => set({ name: e.target.value })} />
+          </div>
+          <div className="form-row">
+            <label>Matn</label>
+            <textarea rows={3} maxLength={400} value={ad.text} onChange={(e) => set({ text: e.target.value })}
+              placeholder={kind === 'promo' ? 'masalan: Dekabrda moy filtrlarga 10% chegirma!' : "masalan: «Avto Servis» — moy almashtirish, tel: ..."} />
+          </div>
+          {kind !== 'promo' && (
+            <>
+              <div className="form-row">
+                <label>Rasm (logo)</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onImage} />
+                  {ad.image && <button type="button" className="btn danger" onClick={() => set({ image: null })}>Rasmni olib tashlash</button>}
+                </div>
+              </div>
+              {ad.image && <Num label="Rasm eni" value={ad.imageWidth ?? 50} min={10} max={70} step={2} unit=" mm" onChange={(v) => set({ imageWidth: v })} />}
+            </>
+          )}
+          <div style={{ fontWeight: 800, margin: '8px 0 4px' }}>📅 Jadval (bo'sh qoldirsangiz — har kuni)</div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <div className="form-row" style={{ flex: '1 1 160px' }}>
+              <label>Qaysi kundan</label>
+              <input type="date" value={ad.dateFrom} onChange={(e) => set({ dateFrom: e.target.value })} />
+            </div>
+            <div className="form-row" style={{ flex: '1 1 160px' }}>
+              <label>Qaysi kungacha</label>
+              <input type="date" value={ad.dateTo} onChange={(e) => set({ dateTo: e.target.value })} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+            {WEEKDAYS.map((w) => (
+              <button key={w.d} type="button" className={`btn ${ad.weekdays.includes(w.d) ? '' : 'secondary'}`} style={{ minWidth: 64 }} onClick={() => toggleDay(w.d)}>
+                {w.label}
+              </button>
+            ))}
+            {ad.weekdays.length > 0 && <button type="button" className="btn secondary" onClick={() => set({ weekdays: [] })}>Har kuni</button>}
+          </div>
+          <button type="button" className="btn danger" onClick={onRemove}>🗑 {kind === 'promo' ? "Aksiyani o'chirish" : "Reklamani o'chirish"}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function PrintDesignSettings({ section = 'label' }) {
   const [label, setLabel] = useState(DEFAULT_LABEL_DESIGN);
   const [receipt, setReceipt] = useState(DEFAULT_RECEIPT_DESIGN);
+  const [counts, setCounts] = useState({});
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [labelHtml, setLabelHtml] = useState('');
   const [receiptHtml, setReceiptHtml] = useState('');
   const [labelOverflow, setLabelOverflow] = useState(false);
-  // Saqlangan dizayn — sinov chop etishdan keyin xotiraga qaytariladi
-  // (saqlanmagan o'zgarishlar boshqa cheklarga tushib qolmasligi uchun).
+  const [openId, setOpenId] = useState(null);
+  // Saqlangan dizayn — sinov chop etishdan keyin xotiraga qaytariladi.
   const savedRef = useRef(null);
   async function testPrint(fn) {
     setPrintDesignCache({ label, receipt });
@@ -122,20 +214,33 @@ export default function PrintDesignSettings() {
     }
   }
 
+  function apply(raw) {
+    savedRef.current = raw;
+    const d = setPrintDesignCache(raw);
+    setLabel(d.label);
+    setReceipt(d.receipt);
+    setCounts(d.counts || {});
+  }
+
   useEffect(() => {
     api
       .getPrintDesign()
-      .then((raw) => {
-        savedRef.current = raw;
-        const d = setPrintDesignCache(raw);
-        setLabel(d.label);
-        setReceipt(d.receipt);
-      })
-      .catch(() => ensurePrintDesign().then((d) => { savedRef.current = d; setLabel(d.label); setReceipt(d.receipt); }))
+      .then(apply)
+      .catch(() => ensurePrintDesign().then(apply))
       .finally(() => setLoaded(true));
   }, []);
 
-  // Jonli ko'rinish — har o'zgarishda qayta chiziladi.
+  const listKey = section === 'promos' ? 'promos' : 'ads';
+  const list = receipt[listKey] || [];
+  // Ko'rinishda qaysi reklama/aksiya chiqadi: ochiq turgani, bo'lmasa bugungi
+  // faollardan birinchisi.
+  const firstActive = (arr) => (arr || []).find((a) => isAdActiveOn(a)) || null;
+  const previewPicks = useMemo(() => {
+    const openAd = (receipt.ads || []).find((a) => a.id === openId);
+    const openPromo = (receipt.promos || []).find((a) => a.id === openId);
+    return { ad: openAd || firstActive(receipt.ads), promo: openPromo || firstActive(receipt.promos) };
+  }, [receipt, openId]);
+
   useEffect(() => {
     let alive = true;
     labelBarcodeSvg(SAMPLE_LABEL, label)
@@ -153,10 +258,10 @@ export default function PrintDesignSettings() {
           (l) => !(l.startsWith('Mijoz') && !receipt.showCustomer) && !(l.startsWith('Sotuvchi') && !receipt.showSeller)
         ),
       };
-      setReceiptHtml(buildReceiptHtml(sample, svg, receipt));
+      setReceiptHtml(buildReceiptHtml(sample, svg, receipt, previewPicks));
     });
     return () => { alive = false; };
-  }, [receipt]);
+  }, [receipt, previewPicks]);
 
   const lb = (patch) => setLabel((d) => ({ ...d, ...patch }));
   const rc = (patch) => setReceipt((d) => ({ ...d, ...patch }));
@@ -172,12 +277,44 @@ export default function PrintDesignSettings() {
     });
   }
 
-  async function pickImage(e, field) {
+  function nudge(key, dx, dy) {
+    setLabel((d) => {
+      const cur = d.offsets?.[key] || { x: 0, y: 0 };
+      const clamp = (v) => Math.max(-10, Math.min(10, Math.round(v * 10) / 10));
+      return { ...d, offsets: { ...d.offsets, [key]: { x: clamp(cur.x + dx), y: clamp(cur.y + dy) } } };
+    });
+  }
+
+  async function pickLogo(e) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      rc({ [field]: await readImage(file) });
+      rc({ logo: await readImage(file) });
+    } catch (err) {
+      setMsg('❌ ' + err.message);
+    }
+  }
+
+  function setItem(item) {
+    rc({ [listKey]: list.map((a) => (a.id === item.id ? item : a)) });
+  }
+  function addItem() {
+    if (list.length >= MAX_ADS) return;
+    const item = { ...newAd(section === 'promos' ? 'promo' : 'ad'), name: `${section === 'promos' ? 'Aksiya' : 'Reklama'} ${list.length + 1}` };
+    rc({ [listKey]: [...list, item] });
+    setOpenId(item.id);
+  }
+  function removeItem(id) {
+    if (!window.confirm("O'chirilsinmi? (Saqlash bosilgandan keyin butunlay o'chadi)")) return;
+    rc({ [listKey]: list.filter((a) => a.id !== id) });
+  }
+  async function itemImage(e, item) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      setItem({ ...item, image: await readImage(file) });
     } catch (err) {
       setMsg('❌ ' + err.message);
     }
@@ -188,9 +325,8 @@ export default function PrintDesignSettings() {
     setMsg('');
     try {
       const saved = await api.savePrintDesign({ label, receipt });
-      savedRef.current = saved;
-      setPrintDesignCache(saved);
-      setMsg('✅ Dizayn saqlandi — endi hamma etiketka va cheklar shunday chiqadi');
+      apply(saved);
+      setMsg('✅ Saqlandi — endi hamma etiketka va cheklar shunday chiqadi');
     } catch (err) {
       setMsg('❌ ' + err.message);
     }
@@ -198,22 +334,55 @@ export default function PrintDesignSettings() {
   }
 
   const labelScale = 3;
-  // Yuqoriga yaxlitlaymiz — aks holda 40 mm (151.2 px) ramkaga sig'may, aylantirish chiziqlari chiqardi.
   const labelPx = useMemo(() => ({ w: Math.ceil((LABEL_SIZE_MM.width / 25.4) * 96), h: Math.ceil((LABEL_SIZE_MM.height / 25.4) * 96) }), []);
   const receiptW = Math.round((RECEIPT_PAPER_WIDTH_MM / 25.4) * 96);
 
-  if (!loaded) return <div className="card" style={{ maxWidth: 1100, marginTop: 16 }}>Yuklanmoqda...</div>;
+  if (!loaded) return <div className="card" style={{ maxWidth: 1100 }}>Yuklanmoqda...</div>;
 
   const saveBar = (
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
-      <button type="button" className="btn" onClick={save} disabled={saving}>{saving ? 'Saqlanmoqda...' : '💾 Dizaynni saqlash'}</button>
+      <button type="button" className="btn" onClick={save} disabled={saving}>{saving ? 'Saqlanmoqda...' : '💾 Saqlash'}</button>
       {msg && <span style={{ fontWeight: 700, color: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</span>}
     </div>
   );
 
-  return (
-    <>
-      <div className="card" style={{ maxWidth: 1100, marginTop: 16 }}>
+  // O'ng tomondagi chek ko'rinishi — butunligicha, kulrang fonda.
+  const receiptPreview = (
+    <div style={{ flex: `0 0 ${receiptW + 28}px`, maxWidth: '100%' }}>
+      <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (namuna chek — butunligicha):</div>
+      <div style={{ background: '#9aa3b2', padding: 12, borderRadius: 10, width: receiptW + 28 }}>
+        <div style={{ width: receiptW + 4, boxShadow: '0 0 0 2px #1f2937', borderRadius: 4, overflow: 'hidden', background: '#fff' }}>
+          <iframe
+            title="Chek ko'rinishi"
+            srcDoc={receiptHtml}
+            scrolling="no"
+            onLoad={(e) => {
+              const f = e.currentTarget;
+              const fit = () => {
+                try {
+                  const h = f.contentDocument.documentElement.scrollHeight;
+                  if (h > 0) f.style.height = `${h}px`;
+                } catch {
+                  // o'lchab bo'lmasa — oldingi balandlik qoladi
+                }
+              };
+              fit();
+              Array.from(f.contentDocument?.images || []).forEach((im) => { if (!im.complete) im.addEventListener('load', fit); });
+              setTimeout(fit, 300);
+            }}
+            style={{ width: receiptW, height: 640, border: 0, display: 'block', overflow: 'hidden' }}
+          />
+        </div>
+      </div>
+      <button type="button" className="btn secondary" style={{ marginTop: 10, width: '100%' }} onClick={() => testPrint(() => printReceipt(SAMPLE_RECEIPT, previewPicks))}>
+        🖨️ Sinov chekini chop etish
+      </button>
+    </div>
+  );
+
+  if (section === 'label') {
+    return (
+      <div className="card" style={{ maxWidth: 1100 }}>
         <h3 style={{ marginTop: 0 }}>🏷️ Etiketka dizayni ({LABEL_SIZE_MM.width}×{LABEL_SIZE_MM.height} mm)</h3>
         <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 340px', minWidth: 280 }}>
@@ -242,11 +411,27 @@ export default function PrintDesignSettings() {
                 </div>
               </>
             )}
-            <button type="button" className="btn secondary" onClick={() => setLabel(DEFAULT_LABEL_DESIGN)}>↺ Boshlang'ich holatga qaytarish</button>
+
+            <div style={{ fontWeight: 800, margin: '12px 0 6px' }}>↔ Ozgina surish (har bosishda 0.5 mm):</div>
+            {LABEL_NUDGE_ELEMENTS.filter((e) => e.key !== 'code' || label.showCostCode).map((e) => {
+              const o = label.offsets?.[e.key] || { x: 0, y: 0 };
+              return (
+                <div key={e.key} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 700, minWidth: 100 }}>{e.label}</span>
+                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="Chapga" onClick={() => nudge(e.key, -0.5, 0)}>◀</button>
+                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="O'ngga" onClick={() => nudge(e.key, 0.5, 0)}>▶</button>
+                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="Tepaga" onClick={() => nudge(e.key, 0, -0.5)}>▲</button>
+                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="Pastga" onClick={() => nudge(e.key, 0, 0.5)}>▼</button>
+                  <span style={{ fontSize: 13, minWidth: 110 }}>{o.x || o.y ? `${o.x > 0 ? '+' : ''}${o.x} / ${o.y > 0 ? '+' : ''}${o.y} mm` : 'joyida'}</span>
+                  {(o.x || o.y) ? <button type="button" className="btn secondary" onClick={() => nudge(e.key, -o.x, -o.y)}>↺</button> : null}
+                </div>
+              );
+            })}
+
+            <button type="button" className="btn secondary" style={{ marginTop: 8 }} onClick={() => setLabel(DEFAULT_LABEL_DESIGN)}>↺ Boshlang'ich holatga qaytarish</button>
           </div>
           <div style={{ flex: `0 0 ${labelPx.w * labelScale + 32}px`, maxWidth: '100%' }}>
             <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (haqiqiy o'lchamdan {labelScale} barobar katta):</div>
-            {/* Kulrang fon ustida oq etiketka — chegarasi aniq ko'rinadi. */}
             <div style={{ background: '#9aa3b2', padding: 16, borderRadius: 10, display: 'inline-block' }}>
               <div style={{ width: labelPx.w * labelScale, height: labelPx.h * labelScale, overflow: 'hidden', background: '#fff', borderRadius: 6, boxShadow: '0 0 0 2px #1f2937' }}>
                 <iframe
@@ -266,35 +451,34 @@ export default function PrintDesignSettings() {
               </div>
             </div>
             {labelOverflow && (
-              <div style={{ color: 'var(--red)', fontWeight: 800, marginTop: 8, maxWidth: labelPx.w * labelScale + 32 }}>
+              <div style={{ color: 'var(--red)', fontWeight: 800, marginTop: 8 }}>
                 ⚠️ Hammasi etiketkaga sig'mayapti — nom, narx yoki shtrix-kod kattaligini kichraytiring.
               </div>
             )}
-            <button
-              type="button"
-              className="btn secondary"
-              style={{ marginTop: 10, width: '100%' }}
-              onClick={() => testPrint(() => printBarcodeLabel(SAMPLE_LABEL, 1))}
-            >
+            <button type="button" className="btn secondary" style={{ marginTop: 10, width: '100%' }} onClick={() => testPrint(() => printBarcodeLabel(SAMPLE_LABEL, 1))}>
               🖨️ Sinov etiketkasini chop etish
             </button>
           </div>
         </div>
         {saveBar}
       </div>
+    );
+  }
 
-      <div className="card" style={{ maxWidth: 1100, marginTop: 16 }}>
+  if (section === 'receipt') {
+    return (
+      <div className="card" style={{ maxWidth: 1100 }}>
         <h3 style={{ marginTop: 0 }}>🧾 Sotuv cheki dizayni</h3>
         <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 380px', minWidth: 300 }}>
+          <div style={{ flex: '1 1 340px', minWidth: 280 }}>
             <div className="form-row">
               <label>Do'kon nomi (chek tepasida, katta)</label>
-              <input value={receipt.shopName} maxLength={60} placeholder="masalan: GM_0064 avto ehtiyot qismlar" onChange={(e) => rc({ shopName: e.target.value })} />
+              <input value={receipt.shopName} maxLength={60} placeholder="masalan: GM_0064 avto qismlar" onChange={(e) => rc({ shopName: e.target.value })} />
             </div>
             <div className="form-row">
               <label>Logo (oq-qora, oddiy logo yaxshi chiqadi)</label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => pickImage(e, 'logo')} />
+                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={pickLogo} />
                 {receipt.logo && <button type="button" className="btn danger" onClick={() => rc({ logo: null })}>Logoni olib tashlash</button>}
               </div>
             </div>
@@ -304,67 +488,59 @@ export default function PrintDesignSettings() {
               <textarea rows={3} maxLength={300} value={receipt.headerText} placeholder={"Urgut, avto bozor\nTel: +998 90 112 00 78"} onChange={(e) => rc({ headerText: e.target.value })} />
             </div>
             <div className="form-row">
-              <label>🎁 Aksiya (ramkada, qalin) — bo'sh qoldirsangiz chiqmaydi</label>
-              <textarea rows={2} maxLength={300} value={receipt.promoText} placeholder="masalan: Dekabr oyida moy filtrlarga 10% chegirma!" onChange={(e) => rc({ promoText: e.target.value })} />
-            </div>
-            <div className="form-row">
               <label>Pastki yozuv</label>
               <textarea rows={2} maxLength={200} value={receipt.footerText} onChange={(e) => rc({ footerText: e.target.value })} />
             </div>
-            <div className="form-row">
-              <label>📢 Reklama (eng pastda — hamkor firmalar uchun)</label>
-              <textarea rows={3} maxLength={400} value={receipt.adText} placeholder="masalan: «Avto Servis» — moy almashtirish, tel: ..." onChange={(e) => rc({ adText: e.target.value })} />
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
-                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => pickImage(e, 'adImage')} />
-                {receipt.adImage && <button type="button" className="btn danger" onClick={() => rc({ adImage: null })}>Reklama rasmini olib tashlash</button>}
-              </div>
-            </div>
-            {receipt.adImage && <Num label="Reklama rasmi eni" value={receipt.adImageWidth ?? 50} min={10} max={70} step={2} unit=" mm" onChange={(v) => rc({ adImageWidth: v })} />}
             <Num label="Yozuvlar kattaligi" value={receipt.fontScale} min={60} max={160} step={5} unit="%" onChange={(v) => rc({ fontScale: v })} />
             <Check label="Kim sotgani (sotuvchi) chiqsin" checked={receipt.showSeller} onChange={(v) => rc({ showSeller: v })} />
             <Check label="Mijoz ismi chiqsin" checked={receipt.showCustomer} onChange={(v) => rc({ showCustomer: v })} />
-            <button type="button" className="btn secondary" onClick={() => setReceipt(DEFAULT_RECEIPT_DESIGN)}>↺ Boshlang'ich holatga qaytarish</button>
-          </div>
-          <div style={{ flex: `0 0 ${receiptW + 28}px`, maxWidth: '100%' }}>
-            <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (namuna chek — butunligicha):</div>
-            <div style={{ background: '#9aa3b2', padding: 12, borderRadius: 10, width: receiptW + 24 + 4 }}>
-            <div style={{ width: receiptW + 4, boxShadow: '0 0 0 2px #1f2937', borderRadius: 4, overflow: 'hidden', background: '#fff' }}>
-              {/* Chek butunligicha ko'rinadi — balandlik mazmunga qarab o'zi o'zgaradi. */}
-              <iframe
-                title="Chek ko'rinishi"
-                srcDoc={receiptHtml}
-                scrolling="no"
-                onLoad={(e) => {
-                  const f = e.currentTarget;
-                  const fit = () => {
-                    try {
-                      const h = f.contentDocument.documentElement.scrollHeight;
-                      if (h > 0) f.style.height = `${h}px`;
-                    } catch {
-                      // o'lchab bo'lmasa — oldingi balandlik qoladi
-                    }
-                  };
-                  fit();
-                  // Rasmlar keyinroq yuklansa — yana o'lchaymiz.
-                  Array.from(f.contentDocument?.images || []).forEach((im) => { if (!im.complete) im.addEventListener('load', fit); });
-                  setTimeout(fit, 300);
-                }}
-                style={{ width: receiptW, height: 640, border: 0, display: 'block', overflow: 'hidden' }}
-              />
+            <div style={{ fontSize: 13, margin: '8px 0' }}>
+              🎁 Aksiyalar va 📢 reklamalar — Sozlamalardagi alohida bo'limlarda. Ko'rinishda bugun chiqadiganlaridan biri ko'rsatilgan.
             </div>
-            </div>
-            <button
-              type="button"
-              className="btn secondary"
-              style={{ marginTop: 10, width: '100%' }}
-              onClick={() => testPrint(() => printReceipt(SAMPLE_RECEIPT))}
-            >
-              🖨️ Sinov chekini chop etish
-            </button>
+            <button type="button" className="btn secondary" onClick={() => setReceipt((r) => ({ ...DEFAULT_RECEIPT_DESIGN, ads: r.ads, promos: r.promos }))}>↺ Boshlang'ich holatga qaytarish</button>
           </div>
+          {receiptPreview}
         </div>
         {saveBar}
       </div>
-    </>
+    );
+  }
+
+  // Reklamalar yoki aksiyalar ro'yxati
+  const isPromo = section === 'promos';
+  const activeToday = list.filter((a) => isAdActiveOn(a)).length;
+  return (
+    <div className="card" style={{ maxWidth: 1100 }}>
+      <h3 style={{ marginTop: 0 }}>{isPromo ? '🎁 Aksiyalar' : '📢 Reklamalar'} ({list.length} / {MAX_ADS})</h3>
+      <div style={{ fontSize: 14, marginBottom: 12 }}>
+        {isPromo ? 'Aksiya chek tepasida ramkada chiqadi.' : 'Reklama chekning eng pastida chiqadi.'}{' '}
+        Har chekda <b>yoqilgan va jadvali bugunga mos</b> bo'lganlardan bittasi chiqadi: bittasi bo'lsa — o'sha, bir nechta bo'lsa — tasodifiy.
+        Kerak bo'lmaganini o'chirib qo'ying (✔ belgisini olib tashlang) — matni va rasmi saqlanib turadi.
+        <div style={{ marginTop: 6, fontWeight: 800 }}>Bugun chiqadigan: {activeToday} ta{activeToday > 1 ? ' (tasodifiy almashib turadi)' : ''}</div>
+      </div>
+      <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 340px', minWidth: 280 }}>
+          {list.length === 0 && <div style={{ padding: 12, fontWeight: 700 }}>Hali {isPromo ? 'aksiya' : 'reklama'} yo'q.</div>}
+          {list.map((a) => (
+            <AdItem
+              key={a.id}
+              ad={a}
+              kind={isPromo ? 'promo' : 'ad'}
+              count={counts[a.id]}
+              open={openId === a.id}
+              onToggle={() => setOpenId(openId === a.id ? null : a.id)}
+              onChange={setItem}
+              onRemove={() => removeItem(a.id)}
+              onImage={(e) => itemImage(e, a)}
+            />
+          ))}
+          <button type="button" className="btn secondary" disabled={list.length >= MAX_ADS} onClick={addItem}>
+            + Yangi {isPromo ? 'aksiya' : 'reklama'}
+          </button>
+        </div>
+        {receiptPreview}
+      </div>
+      {saveBar}
+    </div>
   );
 }
