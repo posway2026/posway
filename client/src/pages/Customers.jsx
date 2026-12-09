@@ -728,7 +728,7 @@ export default function Customers() {
                     <td>{money(it.total_price)}</td>
                   </tr>
                 ))}
-                {viewSaleModal.items.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--text-dim)' }}>Mahsulot yo'q</td></tr>}
+                {viewSaleModal.items.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--text-dim)', fontWeight: 700 }}>{viewSaleModal.sale?.is_manual_debt ? "Mahsulot yo'q (qo'lda kiritilgan qarz)" : "↩️ Barcha mahsulotlar qaytarilgan"}</td></tr>}
               </tbody>
             </table>
             <div className="card" style={{ background: 'var(--panel-light)', padding: 12, margin: '12px 0' }}>

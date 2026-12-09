@@ -153,7 +153,8 @@ export const api = {
   dashboard: () => request('/reports/dashboard'),
   dashboardDetail: (kind) => request(`/reports/dashboard-detail/${encodeURIComponent(kind)}`),
   dailyReport: () => request('/reports/daily'),
-  profitReport: (period = 'daily') => request(`/reports/profit?period=${encodeURIComponent(period)}`),
+  // (2026-12-09) Foyda hisoboti sahifadagi Dan/Gacha sanalari bo'yicha.
+  profitReport: (from, to) => request(`/reports/profit?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   // Umumiy (to'liq) hisobot — server PDF tayyorlab beradi, biz uni faylga
   // saqlaymiz. JSON emas, fayl qaytgani uchun request() o'rniga alohida.
   downloadFullReport: async () => {

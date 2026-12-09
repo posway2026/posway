@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
 import { MiniClock } from './Clock.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
@@ -89,6 +89,30 @@ export default function Layout() {
     }
   });
   const navigate = useNavigate();
+  const location = useLocation();
+  const onKassa = location.pathname === '/sotuv';
+  // (2026-12-09) Istalgan sahifadan BITTA bosish bilan kassaga qaytish:
+  // pastki o'ng burchakdagi "🛒 Kassa" tugmasi yoki klaviaturada F2.
+  // Kassada turganda F2 — kursorni skaner/qidiruv maydoniga qaytaradi.
+  function goKassa() {
+    if (location.pathname === '/sotuv') {
+      window.dispatchEvent(new Event('posway:focus-scan'));
+    } else {
+      navigate('/sotuv');
+    }
+  }
+  const goKassaRef = useRef(goKassa);
+  goKassaRef.current = goKassa;
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        goKassaRef.current();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const sidebarRef = useRef(null);
   const toggleRef = useRef(null);
   const touchStartX = useRef(null);
@@ -247,6 +271,11 @@ export default function Layout() {
         {!user?.must_change_password && can('sotuv') && <PaymentAlerts />}
         {user?.must_change_password ? null : <Outlet />}
       </div>
+      {!user?.must_change_password && can('sotuv') && !onKassa && (
+        <button type="button" className="kassa-fab" onClick={goKassa} title="Kassaga qaytish (F2)">
+          🛒 Kassa <span className="kassa-fab-key">F2</span>
+        </button>
+      )}
       {user?.must_change_password && <ChangePasswordModal forced onClose={() => {}} />}
       {pwOpen && !user?.must_change_password && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
     </div>

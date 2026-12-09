@@ -569,6 +569,13 @@ router.post('/:id/close-debt', authRequired, permRequired('qarz_yopish'), (req, 
   sale.debt_remaining = 0;
   sale.debt_closed_at = now;
   sale.debt_closed_by = req.user.id;
+  // (2026-12-09) Qarz yopilib, chekdagi HAMMA mol qaytgan bo'lsa — chek
+  // "to'liq qaytarilgan" (oddiy qaytarishdagi kabi). Aks holda chekda
+  // "qo'lda kiritilgan qarz" deb noto'g'ri ko'rinib, Qaytarish tugmasi qolardi.
+  if (!sale.is_manual_debt && returnedSummary.length > 0) {
+    sale.fully_returned = true;
+    sale.fully_returned_at = now;
+  }
   sale.debt_resolution = writtenOffCount > 0 && restockedCount > 0
     ? 'mixed'
     : writtenOffCount > 0

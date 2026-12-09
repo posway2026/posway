@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { readData } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
-import { computeShopSnapshot, getPeriodRange } from '../lib/snapshot.js';
+import { computeShopSnapshot, getPeriodRange, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { computeDashboardDetail } from '../lib/dashboardDetail.js';
 import { computeProfit } from '../lib/profit.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
@@ -53,9 +53,23 @@ router.get('/daily', authRequired, (req, res) => {
 });
 
 router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
-  const { period = 'daily' } = req.query;
+  const { period = 'daily', from, to } = req.query;
   const data = readData();
-  const { start, end } = getPeriodRange(period);
+  // (2026-12-09) Hisobotlar sahifasidagi BITTA sana filtri (Dan/Gacha) endi
+  // foyda hisobotiga ham ta'sir qiladi: from/to — Toshkent kunlari
+  // (YYYY-MM-DD). Berilmasa — eski period (daily/monthly/yearly) ishlaydi.
+  let range;
+  const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (isDay(from) && isDay(to)) {
+    const [a, b] = from <= to ? [from, to] : [to, from];
+    range = {
+      start: new Date(new Date(`${a}T00:00:00.000Z`).getTime() - TASHKENT_OFFSET_MS),
+      end: new Date(new Date(`${b}T23:59:59.999Z`).getTime() - TASHKENT_OFFSET_MS),
+    };
+  } else {
+    range = getPeriodRange(period);
+  }
+  const { start, end } = range;
 
   const salesInPeriod = (data.sales || []).filter((sale) => {
     const saleDate = new Date(sale.created_at);
@@ -96,7 +110,24 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
   const periodMargin = salesInPeriod.filter((s) => !s.is_manual_debt).reduce((sum, s) => sum + Number(s.margin || 0), 0);
   // Shu davrda to'langan eski qarzlar — Jami savdoga qo'shiladi, foydaga emas.
   const manualDebtInPeriod = profit.manualCollected;
-  const totalSales = Math.round((totalSalesReal + manualDebtInPeriod) * 100) / 100;
+  // (2026-12-09) "Jami savdo" endi sahifaning boshqa joylaridagi bilan BIR
+  // XIL: faqat shu davrda yozilgan cheklar. To'langan eski qarz alohida
+  // (manualDebtInPeriod) ko'rsatiladi — avval Jami savdoga qo'shilib,
+  // pastdagi "Jami savdo" bilan farq qilib chalg'itardi.
+  const totalSales = Math.round(totalSalesReal * 100) / 100;
+  const totalSalesWithOldDebt = Math.round((totalSalesReal + manualDebtInPeriod) * 100) / 100;
+  // "Jami xarajat" qaysi yozuvlardan iboratligi — bosilganda ro'yxat ochiladi.
+  const expenses = expensesInPeriod
+    .map((m) => ({
+      id: m.id,
+      date_time: m.date_time || m.created_at,
+      category: m.category || '',
+      description: m.description || '',
+      payment_method: m.payment_method || 'naqd',
+      recorded_by: m.recorded_by || '',
+      amount: Number(m.amount || 0),
+    }))
+    .sort((x, y) => new Date(y.date_time) - new Date(x.date_time));
 
   // Diagnostika: qarzi hali yopilmagan va tan narxdan ARZON (zarar bilan)
   // sotilgan savdolar. "Kutilayotgan foyda" manfiy chiqsa, sababi shu
@@ -142,6 +173,8 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
     lossDebtSales,
     salesCount: salesInPeriod.filter((s) => !s.is_manual_debt).length,
     expenseCount: expensesInPeriod.length,
+    expenses,
+    totalSalesWithOldDebt,
   });
 });
 

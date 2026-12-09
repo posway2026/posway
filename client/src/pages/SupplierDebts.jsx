@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import SupplierInput from '../components/SupplierInput.jsx';
-import { downloadReceiptPdf, buildKirimReceiptData } from '../lib/receipt.js';
+import { downloadReceiptPdf, buildKirimReceiptData, printReceipt } from '../lib/receipt.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 import WarrantyInput, { warrantyPayload, productWarranty } from '../components/WarrantyInput.jsx';
@@ -374,42 +374,10 @@ export default function SupplierDebts() {
     }
   }
 
-  // (14) Kirim hujjatini chek/invoys ko'rinishida chop etish — yangi
-  // oynada oddiy HTML sifatida ochiladi va avtomatik chop etish
-  // dialogini chiqaradi.
+  // (14) Kirim hujjatini chek printeriga chop etish — sotuv cheki bilan
+  // bir xil usulda (72 mm lenta, qog'oz uzunligi mazmunga qarab, oyna ochilmaydi).
   function printKirimDocument(doc) {
-    const w = window.open('', '_blank', 'width=420,height=640');
-    if (!w) return;
-    const rows = doc.items.map((it) => `
-      <tr>
-        <td>${it.product_name || 'Eski qarz'}</td>
-        <td style="text-align:center">${it.quantity ?? '-'}</td>
-        <td style="text-align:right">${money(it.unit_cost || 0)}</td>
-        <td style="text-align:right">${money(it.amount)}</td>
-        <td style="text-align:center">${it.payment_type || ''}</td>
-      </tr>`).join('');
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Kirim hujjati</title>
-      <style>
-        body { font-family: Arial, sans-serif; font-size: 13px; padding: 16px; color: #111; }
-        h2 { margin: 0 0 4px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { border-bottom: 1px solid #ccc; padding: 6px 4px; text-align: left; }
-        .total { font-weight: bold; margin-top: 12px; text-align: right; font-size: 15px; }
-      </style></head>
-      <body>
-        <h2>Kirim hujjati</h2>
-        <div>Ta'minotchi: <b>${doc.supplier_name}</b></div>
-        <div>Sana: ${new Date(doc.date).toLocaleDateString('uz-UZ')}</div>
-        ${doc.note ? `<div>Izoh: ${doc.note}</div>` : ''}
-        ${doc.payment ? `<div>To'lov: ${[doc.payment.naqd > 0 ? `Naqd ${money(doc.payment.naqd)}` : '', doc.payment.karta > 0 ? `Karta ${money(doc.payment.karta)}` : '', doc.payment.nasiya > 0 ? `Nasiya ${money(doc.payment.nasiya)}` : ''].filter(Boolean).join(', ')}</div>` : ''}
-        <table>
-          <thead><tr><th>Mahsulot</th><th>Soni</th><th>Narx</th><th>Summa</th><th>To'lov</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-        <div class="total">Jami: ${money(doc.total)}</div>
-        <script>window.onload = function() { window.print(); };</script>
-      </body></html>`);
-    w.document.close();
+    printReceipt(buildKirimReceiptData(doc));
   }
 
   async function openDocView(docSummaryRow) {

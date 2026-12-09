@@ -31,6 +31,17 @@ function periodRange(kind) {
   if (kind === 'yearly') return [ymd(new Date(now.getFullYear(), 0, 1)), ymd(now)];
   return [ymd(now), ymd(now)];
 }
+// (2026-12-09) Chekdagi hamma mol qaytganmi — eski cheklarda (qarz yopish
+// orqali qaytgan) fully_returned belgisi bo'lmasligi mumkin, shuning uchun
+// qaytarish tarixidan ham tekshiramiz.
+function isFullyReturned(s) {
+  if (!s) return false;
+  if (s.fully_returned) return true;
+  if (s.is_manual_debt) return false;
+  const hist = Array.isArray(s.return_history) ? s.return_history : [];
+  return Number(s.total_amount || 0) === 0 && hist.some((h) => Array.isArray(h.items) && h.items.length > 0);
+}
+
 function fmtDay(v) {
   const [y, m, d] = String(v).split('-');
   return `${d}.${m}.${y}`;
@@ -46,8 +57,11 @@ export default function Reports() {
   const [to, setTo] = useState(todayStr());
   const [sales, setSales] = useState([]);
   const [daily, setDaily] = useState([]);
-  const [profitView, setProfitView] = useState('daily');
   const [profitData, setProfitData] = useState(null);
+  // "Jami xarajat" bosilganda — qaysi yozuvlardan iboratligi.
+  const [showExpenses, setShowExpenses] = useState(false);
+  // Hozir ekranda ko'rsatilayotgan davr (Filtrlash bosilganda yangilanadi).
+  const [shownRange, setShownRange] = useState([todayStr(), todayStr()]);
 
   // (29/33/39) Qaytarish oynasi — sotuvni "qaytarish" bosilganda ochiladi.
   // Endi har bir mahsulotni ALOHIDA qaytarish/qaytarmaslikni (selected) va
@@ -75,22 +89,30 @@ export default function Reports() {
     }
   }
 
+  // (2026-12-09) BITTA davr butun sahifaga: foyda hisoboti, savdo kartalari
+  // va cheklar ro'yxati hammasi shu Dan/Gacha bo'yicha.
+  function loadRange(f, t) {
+    setShownRange([f, t]);
+    api.listSales(f, t).then(setSales);
+    if (canProfit) api.profitReport(f, t).then(setProfitData).catch(() => setProfitData(null));
+  }
   function load() {
-    api.listSales(from, to).then(setSales);
+    loadRange(from, to);
   }
 
-  // Davrni tanlab, cheklar ro'yxatini darhol yuklaydi.
+  // Davrni tanlab, butun sahifani darhol yuklaydi.
+  const [activePeriod, setActivePeriod] = useState('daily');
   function showPeriod(kind) {
     const [f, t] = periodRange(kind);
     setFrom(f);
     setTo(t);
-    api.listSales(f, t).then(setSales);
+    setActivePeriod(kind);
+    loadRange(f, t);
   }
 
   function refreshReports() {
     load();
     api.dailyReport().then(setDaily);
-    if (canProfit) api.profitReport(profitView).then(setProfitData).catch(() => setProfitData(null));
   }
 
   useEffect(() => {
@@ -123,10 +145,6 @@ export default function Reports() {
     }
     openViewModal({ id });
   }
-
-  useEffect(() => {
-    if (canProfit) api.profitReport(profitView).then(setProfitData).catch(() => setProfitData(null));
-  }, [profitView, canProfit]);
 
   async function openReturnModal(sale) {
     try {
@@ -294,30 +312,20 @@ export default function Reports() {
           <label>Gacha</label>
           <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
-        <button className="btn" onClick={load}>Filtrlash</button>
+        <button className="btn" onClick={() => { setActivePeriod(''); load(); }}>Filtrlash</button>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button type="button" className="btn secondary" onClick={() => showPeriod('daily')}>Bugun</button>
-          <button type="button" className="btn secondary" onClick={() => showPeriod('yesterday')}>Kecha</button>
-          <button type="button" className="btn secondary" onClick={() => showPeriod('monthly')}>Shu oy</button>
-          <button type="button" className="btn secondary" onClick={() => showPeriod('yearly')}>Shu yil</button>
+          {[['daily', 'Bugun'], ['yesterday', 'Kecha'], ['monthly', 'Shu oy'], ['yearly', 'Shu yil']].map(([k, label]) => (
+            <button key={k} type="button" className={`btn ${activePeriod === k ? '' : 'secondary'}`} onClick={() => showPeriod(k)}>{label}</button>
+          ))}
+        </div>
+        <div style={{ width: '100%', fontWeight: 700, color: 'var(--accent)' }}>
+          📅 Ko'rsatilayotgan davr: {shownRange[0] === shownRange[1] ? fmtDay(shownRange[0]) : `${fmtDay(shownRange[0])} – ${fmtDay(shownRange[1])}`} — pastdagi hamma raqamlar shu davr uchun
         </div>
       </div>
 
       {canProfit && <div className="card" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <h3 style={{ margin: 0 }}>Foyda hisoboti</h3>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {['daily', 'monthly', 'yearly'].map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={`btn ${profitView === key ? '' : 'secondary'}`}
-                onClick={() => { setProfitView(key); showPeriod(key); }}
-              >
-                {key === 'daily' ? 'Kunlik' : key === 'monthly' ? 'Oylik' : 'Yillik'}
-              </button>
-            ))}
-          </div>
         </div>
 
         {profitData && (
@@ -325,7 +333,16 @@ export default function Reports() {
             <div className="stat-grid" style={{ marginTop: 16 }}>
               <div className="stat-card"><div className="label">Jami savdo</div><div className="value">{money(profitData.totalSales)}</div></div>
               <div className="stat-card"><div className="label">Jami tan narx</div><div className="value">{money(profitData.totalCost)}</div></div>
-              <div className="stat-card"><div className="label">Jami xarajat</div><div className="value" style={{ color: 'var(--red)' }}>{money(profitData.totalExpenses)}</div></div>
+              <div
+                className="stat-card"
+                role="button"
+                title="Bosing — qaysi xarajatlardan iboratligini ko'rish"
+                style={{ cursor: 'pointer' }}
+                onClick={() => setShowExpenses(true)}
+              >
+                <div className="label">Jami xarajat <span style={{ fontSize: 12 }}>({(profitData.expenses || []).length} ta) — 🔍 ko'rish</span></div>
+                <div className="value" style={{ color: 'var(--red)' }}>{money(profitData.totalExpenses)}</div>
+              </div>
               <div className="stat-card">
                 <div className="label">Real (kassa) foyda</div>
                 <div className="value" style={{ color: profitData.kassaFoyda >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(profitData.kassaFoyda)}</div>
@@ -341,9 +358,9 @@ export default function Reports() {
                   {' '}= <b style={{ color: profitData.kassaFoyda >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(profitData.kassaFoyda)}</b>
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
-                  Yuqoridagi "Jami savdo" va "Jami tan narx" — shu davrda yozilgan cheklar (qarzga va dastavkaga ketganlari bilan) va shu davrda to'langan eski qarzlar. Qarz qismi to'langan kuni o'z tan narxi bilan birga o'sha kunning real foydasiga o'tadi. Eski qarz to'lovi savdoga qo'shiladi, foydaga qo'shilmaydi.
+                  Yuqoridagi "Jami savdo" va "Jami tan narx" — shu davrda yozilgan cheklar (qarzga va dastavkaga ketganlari bilan), pastdagi "Jami savdo" bilan bir xil. Qarz qismi to'langan kuni o'z tan narxi bilan birga o'sha kunning real foydasiga o'tadi.
                   {' '}Shu davr cheklarining to'liq foydasi: <b>{money(profitData.periodMargin)}</b>
-                  {Number(profitData.manualDebtInPeriod || 0) > 0 && <> • Jami savdoda to'langan eski qarz (foydasiz): <b>{money(profitData.manualDebtInPeriod)}</b></>}
+                  {Number(profitData.manualDebtInPeriod || 0) > 0 && <> • Shu davrda to'langan eski (Posway'dan oldingi) qarz — savdoga qo'shilmagan, foydasiz: <b>{money(profitData.manualDebtInPeriod)}</b></>}
                 </div>
                 {profitData.check && (
                   <div style={{ color: profitData.check.ok ? 'var(--green)' : 'var(--red)', fontWeight: 700, marginTop: 4 }}>
@@ -426,8 +443,8 @@ export default function Reports() {
                     {s.payment_type === 'kutilmoqda' ? "🚚 to'lov kutilmoqda" : s.payment_type}
                   </span>
                   {s.delivery && s.payment_type !== 'kutilmoqda' && <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>🚚 dastavka</div>}
-                  {s.fully_returned && <div><span className="badge red">↩️ to'liq qaytarilgan</span></div>}
-                  {!s.fully_returned && Array.isArray(s.return_history) && s.return_history.length > 0 && <div><span className="badge orange">↩️ qisman qaytarilgan</span></div>}
+                  {isFullyReturned(s) && <div><span className="badge red">↩️ to'liq qaytarilgan</span></div>}
+                  {!isFullyReturned(s) && Array.isArray(s.return_history) && s.return_history.length > 0 && <div><span className="badge orange">↩️ qisman qaytarilgan</span></div>}
                   {/* (34) Aralash yoki qisman to'langan qarz sotuvlarida naqd/karta
                       ulushini ham ko'rsatamiz, shunda tarkibi shaffof bo'ladi. */}
                   {Number(s.paid_naqd) > 0 && Number(s.paid_karta) > 0 && (
@@ -446,7 +463,7 @@ export default function Reports() {
                   <button className="btn secondary" onClick={() => openViewModal(s)}>
                     Ko'rish
                   </button>
-                  {canReturn && !s.fully_returned && !s.is_manual_debt && <button className="btn danger" onClick={() => openReturnModal(s)}>
+                  {canReturn && !isFullyReturned(s) && !s.is_manual_debt && <button className="btn danger" onClick={() => openReturnModal(s)}>
                     Qaytarish
                   </button>}
                 </td>
@@ -566,6 +583,45 @@ export default function Reports() {
         );
       })()}
 
+      {showExpenses && profitData && (
+        <div className="modal-overlay" onClick={() => setShowExpenses(false)}>
+          <div className="modal" style={{ maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0 }}>
+              Jami xarajat — {shownRange[0] === shownRange[1] ? fmtDay(shownRange[0]) : `${fmtDay(shownRange[0])} – ${fmtDay(shownRange[1])}`}
+            </h3>
+            <div style={{ fontSize: 13, marginBottom: 10 }}>
+              Bu yerda "Kassa harakati"da qo'lda yozilgan chiqimlar (maosh, ijara, kommunal va h.k.). Tovar kirimi uchun to'lovlar xarajat emas — ular tan narx orqali hisoblanadi.
+              Ro'yxatda xarajat bo'lmagan yozuv bo'lsa, uni "Kassa harakati" sahifasidan tuzating.
+            </div>
+            {(profitData.expenses || []).length === 0 ? (
+              <div style={{ padding: 12, fontWeight: 700 }}>Bu davrda xarajat yo'q.</div>
+            ) : (
+              <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+                <table>
+                  <thead><tr><th>Sana</th><th>Kategoriya</th><th>Izoh</th><th>Usul</th><th>Kim</th><th style={{ textAlign: 'right' }}>Summa</th></tr></thead>
+                  <tbody>
+                    {profitData.expenses.map((e) => (
+                      <tr key={e.id}>
+                        <td>{new Date(e.date_time).toLocaleString('uz-UZ')}</td>
+                        <td>{e.category}</td>
+                        <td>{e.description}</td>
+                        <td>{e.payment_method}</td>
+                        <td>{e.recorded_by}</td>
+                        <td style={{ textAlign: 'right', color: 'var(--red)' }}>{money(e.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, fontWeight: 800 }}>
+              <span>Jami:</span><span style={{ color: 'var(--red)' }}>{money(profitData.totalExpenses)}</span>
+            </div>
+            <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setShowExpenses(false)}>Yopish</button>
+          </div>
+        </div>
+      )}
+
       {viewModal && (
         <div className="modal-overlay" onClick={() => setViewModal(null)}>
           <div className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
@@ -586,7 +642,7 @@ export default function Reports() {
                     <td>{money(it.total_price)}</td>
                   </tr>
                 ))}
-                {viewModal.items.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--text-dim)' }}>Mahsulot yo'q (qo'lda kiritilgan qarz)</td></tr>}
+                {viewModal.items.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--text-dim)', fontWeight: 700 }}>{viewModal.sale.is_manual_debt ? "Mahsulot yo'q (qo'lda kiritilgan qarz)" : "↩️ Barcha mahsulotlar qaytarilgan — tafsiloti yuqorida"}</td></tr>}
               </tbody>
             </table>
             <div className="card" style={{ background: 'var(--panel-light)', padding: 12, margin: '12px 0' }}>
@@ -664,7 +720,7 @@ export default function Reports() {
                 ⬇️ PDF yuklab olish
               </button>
             </div>
-            {canReturn && !viewModal.sale.fully_returned && !viewModal.sale.is_manual_debt && (
+            {canReturn && !isFullyReturned(viewModal.sale) && !viewModal.sale.is_manual_debt && viewModal.items.length > 0 && (
               <button
                 type="button"
                 className="btn danger"

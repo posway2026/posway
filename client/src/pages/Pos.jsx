@@ -559,9 +559,12 @@ export default function Pos() {
   }, []);
 
   // Kassa ochilishi bilan kursor qidiruv/skaner maydonida turadi.
+  // (2026-12-09) Kassada F2 bosilsa ham kursor shu maydonga qaytadi.
   useEffect(() => {
     const t = setTimeout(() => searchRef.current?.focus(), 100);
-    return () => clearTimeout(t);
+    const focusScan = () => searchRef.current?.focus();
+    window.addEventListener('posway:focus-scan', focusScan);
+    return () => { clearTimeout(t); window.removeEventListener('posway:focus-scan', focusScan); };
   }, []);
 
   // (2026-09-21) Miqdorni to'g'ridan-to'g'ri (masalan tashqi hodisadan)

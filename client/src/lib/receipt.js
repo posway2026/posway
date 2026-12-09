@@ -121,10 +121,18 @@ export function parseSaleBarcode(code) {
 // ko'rinmas ramka (iframe) orqali — popup bloklanmaydi, ortidan ochiq oyna
 // qolib ketmaydi, va Chrome "--kiosk-printing" bilan ishga tushirilgan
 // bo'lsa, chek hech qanday oynasiz darhol printerga ketadi.
-export function printHtmlSilently(html) {
+// (2026-12-09) opts.thermalWidthMm berilsa (chek printeri lentasi eni),
+// sahifa balandligi chek MAZMUNIGA qarab o'lchanadi — aks holda printer
+// drayveri har chekni 297 mm (A4 bo'yi) qilib, ostida uzun bo'sh qog'oz
+// chiqarardi. @page margin:0 — Chrome tepaga/pastga sana va "about:blank"
+// yozuvlarini qo'shmaydi.
+export function printHtmlSilently(html, opts = {}) {
+  const thermalW = Number(opts.thermalWidthMm) || 0;
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
-  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  iframe.style.cssText = thermalW
+    ? `position:fixed;left:-10000px;top:0;width:${thermalW}mm;height:50px;border:0;visibility:hidden;`
+    : 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
   document.body.appendChild(iframe);
   const cleanup = () => { setTimeout(() => iframe.remove(), 1000); };
   const doc = iframe.contentWindow.document;
@@ -133,6 +141,14 @@ export function printHtmlSilently(html) {
   doc.close();
   const run = () => {
     try {
+      if (thermalW) {
+        const body = doc.body;
+        const px = Math.max(body.scrollHeight, body.offsetHeight, doc.documentElement.scrollHeight);
+        const heightMm = Math.ceil((px * 25.4) / 96) + 8;
+        const st = doc.createElement('style');
+        st.textContent = `@page { size: ${thermalW}mm ${Math.max(40, heightMm)}mm; margin: 0; }`;
+        doc.head.appendChild(st);
+      }
       iframe.contentWindow.addEventListener('afterprint', cleanup);
       iframe.contentWindow.focus();
       iframe.contentWindow.print();
@@ -145,6 +161,9 @@ export function printHtmlSilently(html) {
   // Rasm/SVG chizilib bo'lishi uchun bir lahza kutamiz.
   setTimeout(run, 150);
 }
+
+// Chek printeri (Xprinter XP-890K, 80 mm lenta) chop eta oladigan eni.
+export const RECEIPT_PAPER_WIDTH_MM = 72;
 
 export async function printReceipt(data) {
   let barcodeSvg = '';
@@ -162,7 +181,7 @@ export async function printReceipt(data) {
     .map((r, i) => {
       const note = rowNotes[i];
       const noteHtml = note
-        ? `<tr><td colspan="${r.length}" style="border-bottom:1px dashed #000; padding:0 2px 4px; font-size:10px; color:#000;">🛡️ ${escapeHtml(note)}</td></tr>`
+        ? `<tr><td colspan="${r.length}" style="border-bottom:1px dashed #000; padding:0 2px 4px; font-size:11px; color:#000;">${data.rowNoteIcon ?? '🛡️ '}${escapeHtml(note)}</td></tr>`
         : '';
       return `<tr>${r
         .map((c, ci) => `<td style="${ci === 0 ? '' : 'text-align:right'}${note ? ';border-bottom:none' : ''}">${escapeHtml(c)}</td>`)
@@ -184,8 +203,9 @@ export async function printReceipt(data) {
       /* (2026-12-09) Termoprinter (Xprinter XP-890K, 80 mm lenta, chop
          etiladigan eni ~72 mm) uchun: hamma yozuv to'liq QORA va qalinroq —
          kulrang rang termo qog'ozda xira yoki umuman chiqmaydi. */
-      @page{ margin: 2mm; }
-      body{font-family: Arial, sans-serif; padding:2px; margin:0 auto; width:72mm; max-width:100%; font-size:13px; font-weight:600; color:#000;}
+      @page{ margin: 0; }
+      html{ margin:0; padding:0; }
+      body{font-family: Arial, sans-serif; padding:3mm 3mm 4mm; margin:0; width:100%; box-sizing:border-box; font-size:13px; font-weight:600; color:#000;}
       h2{margin:0 0 4px 0; font-size:18px; font-weight:800; text-align:center;}
       .barcode{ text-align:center; margin-top:10px; }
       .barcode svg{ max-width:100%; height:auto; }
@@ -209,7 +229,7 @@ export async function printReceipt(data) {
       ${barcodeSvg ? `<div class="barcode">${barcodeSvg}</div>` : ''}
       ${(data.footerLines || []).map((l) => `<div class="footer">${escapeHtml(l)}</div>`).join('')}
     </body></html>`;
-  printHtmlSilently(html);
+  printHtmlSilently(html, { thermalWidthMm: RECEIPT_PAPER_WIDTH_MM });
 }
 
 export async function downloadReceiptPdf(data, filename) {
@@ -336,7 +356,7 @@ export async function downloadReceiptPdf(data, filename) {
         doc.setFont('DejaVuSans', 'normal');
         doc.setFontSize(7.5);
         doc.setTextColor(0, 51, 160);
-        doc.text('🛡 ' + String(note), leftX, y - 3);
+        doc.text((data.rowNoteIcon === '' ? '' : '🛡 ') + String(note), leftX, y - 3);
         doc.setTextColor(0, 0, 0);
         doc.setFontSize(9);
         y += noteLineHeight - 3;
@@ -429,17 +449,36 @@ export function buildKirimReceiptData(doc) {
   const subtitleLines = [`Ta'minotchi: ${doc.supplier_name || ''}`, new Date(doc.date || doc.created_at).toLocaleDateString('uz-UZ')];
   if (doc.note) subtitleLines.push(`Izoh: ${doc.note}`);
 
-  const rows = (doc.items || []).map((it) => [
+  if (doc.payment) {
+    const parts = [
+      doc.payment.naqd > 0 ? `Naqd ${money(doc.payment.naqd)}` : '',
+      doc.payment.karta > 0 ? `Karta ${money(doc.payment.karta)}` : '',
+      doc.payment.nasiya > 0 ? `Nasiya ${money(doc.payment.nasiya)}` : '',
+    ].filter(Boolean);
+    if (parts.length) subtitleLines.push(`To'lov: ${parts.join(', ')}`);
+  }
+
+  const items = doc.items || [];
+  const rows = items.map((it) => [
     it.product_name || 'Eski qarz',
     it.quantity != null ? String(it.quantity) : '-',
     money(it.amount),
   ]);
+  // Har qator ostida: dona narxi va to'lov turi (chek eniga 5 ustun sig'maydi).
+  const rowNotes = items.map((it) => {
+    const parts = [];
+    if (it.unit_cost) parts.push(`1 ta: ${money(it.unit_cost)}`);
+    if (it.payment_type) parts.push(it.payment_type);
+    return parts.join(' · ');
+  });
 
   return {
     title: 'Kirim hujjati',
     subtitleLines,
     columns: ['Mahsulot', 'Soni', 'Summa'],
     rows,
+    rowNotes,
+    rowNoteIcon: '',
     totals: [{ label: 'Jami', value: money(doc.total), bold: true }],
   };
 }
