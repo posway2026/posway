@@ -122,4 +122,77 @@ router.delete('/payment-qr', authRequired, roleRequired('admin'), (req, res) => 
   res.json({ success: true });
 });
 
+// ---------------------------------------------------------------------
+// (2026-12-09) CHOP ETISH DIZAYNI — etiketka va sotuv cheki.
+// O'qish — hamma xodimga (chop etish uchun kerak), o'zgartirish — faqat admin.
+// ---------------------------------------------------------------------
+const IMG_MAX_BYTES = 400 * 1024;
+const LABEL_KEYS = ['name', 'price', 'barcode'];
+const CODE_POS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'];
+
+function num(v, lo, hi, d) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d;
+}
+function text(v, max) {
+  return String(v ?? '').slice(0, max);
+}
+function image(v, what) {
+  if (v == null || v === '') return { value: null };
+  const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(v));
+  if (!m) return { error: `${what}: rasm PNG, JPG yoki WEBP bo'lishi kerak` };
+  const bytes = Math.floor((m[2].length * 3) / 4);
+  if (bytes > IMG_MAX_BYTES) return { error: `${what}: rasm juda katta (${Math.round(bytes / 1024)} KB) — 400 KB dan oshmasin` };
+  return { value: String(v) };
+}
+
+router.get('/print-design', authRequired, (req, res) => {
+  res.json(readData().meta?.print_design || null);
+});
+
+router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
+  const lb = req.body?.label || {};
+  const rc = req.body?.receipt || {};
+  const order = Array.isArray(lb.order) ? lb.order.filter((k) => LABEL_KEYS.includes(k)) : [];
+  for (const k of LABEL_KEYS) if (!order.includes(k)) order.push(k);
+  const logo = image(rc.logo, 'Logo');
+  if (logo.error) return res.status(400).json({ error: logo.error });
+  const adImage = image(rc.adImage, 'Reklama rasmi');
+  if (adImage.error) return res.status(400).json({ error: adImage.error });
+
+  const design = {
+    label: {
+      order,
+      nameSize: num(lb.nameSize, 5, 20, 8),
+      priceSize: num(lb.priceSize, 6, 28, 11),
+      barcodeHeight: num(lb.barcodeHeight, 10, 60, 24),
+      showBarcodeText: lb.showBarcodeText !== false,
+      barcodeTextSize: num(lb.barcodeTextSize, 6, 16, 10),
+      showCostCode: lb.showCostCode !== false,
+      costCodeSize: num(lb.costCodeSize, 4, 12, 5.5),
+      costCodePos: CODE_POS.includes(lb.costCodePos) ? lb.costCodePos : 'bottom-right',
+    },
+    receipt: {
+      shopName: text(rc.shopName, 60),
+      logo: logo.value,
+      logoWidth: num(rc.logoWidth, 10, 70, 40),
+      headerText: text(rc.headerText, 300),
+      promoText: text(rc.promoText, 300),
+      footerText: text(rc.footerText, 200),
+      adText: text(rc.adText, 400),
+      adImage: adImage.value,
+      fontScale: num(rc.fontScale, 60, 160, 100),
+      showSeller: rc.showSeller !== false,
+      showCustomer: rc.showCustomer !== false,
+    },
+    updated_at: new Date().toISOString(),
+    updated_by: req.user?.full_name || '',
+  };
+  const data = readData();
+  if (!data.meta) data.meta = {};
+  data.meta.print_design = design;
+  writeData(data);
+  res.json(design);
+});
+
 export default router;

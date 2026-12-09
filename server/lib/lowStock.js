@@ -137,6 +137,41 @@ async function sendAlert(data, p) {
   return true;
 }
 
+// (2026-12-09) TUGADI — qoldiq 0 ga tushganda ALOHIDA xabar (kam qoldi
+// xabaridan tashqari). Qoldiq yana 0 dan oshmaguncha qayta yuborilmaydi.
+function isOut(p) {
+  if (!p || p.is_deleted) return false;
+  if (p.kit_parent_id != null) return false;
+  return Number(p.quantity || 0) <= 0;
+}
+
+async function sendOutAlert(data, p) {
+  const group = getZakazGroup(data);
+  const targets = group ? [group.chat_id] : getOwnerIds();
+  if (targets.length === 0) return false;
+  const unit = p.unit || 'dona';
+  const low = p.low_alert_id != null ? (data.low_stock_alerts || []).find((a) => Number(a.id) === Number(p.low_alert_id)) : null;
+  const lines = [
+    '⛔ TUGADI',
+    '',
+    `📦 ${productTitle(p)}`,
+    `Qoldiq: 0 ${unit}`,
+    `🕒 ${fmtNow()}`,
+  ];
+  if (low && low.ordered_at) lines.push('', `✅ Zakaz qilingan: ${low.ordered_by || "Noma'lum"}, ${fmtNow(low.ordered_at)}`);
+  else lines.push('', '❗ Hali zakaz qilinmagan');
+  let sent = false;
+  for (const chatId of targets) {
+    try {
+      await sendMessage(chatId, lines.join('\n'));
+      sent = true;
+    } catch (err) {
+      console.log(`⚠️ Tugadi xabari ${chatId} ga yuborilmadi: ${err.message}`);
+    }
+  }
+  return sent;
+}
+
 // Xabarni hamma joyda (guruh / egalar) yangilaydi.
 export async function refreshAlertMessages(data, alert) {
   const { text, extra } = renderAlert(data, alert);
@@ -183,13 +218,38 @@ export async function checkLowStockNow() {
       return result;
     }
 
+    // (2026-12-09) TUGADI xabari birinchi marta yoqilganda — hozir
+    // allaqachon 0 bo'lganlarga xabar yog'dirmaymiz.
+    if (!data.meta.out_stock_baseline_at) {
+      for (const p of data.products || []) if (isOut(p)) p.out_alert_active = true;
+      data.meta.out_stock_baseline_at = new Date().toISOString();
+      changed = true;
+    }
+
     for (const p of data.products || []) {
       const low = isLow(p);
+      const out = isOut(p);
       if (low && !p.low_alert_active) {
         if (await sendAlert(data, p)) {
           result.sent++;
           changed = true;
+          // Kam qoldi xabari 0 da yuborilgan bo'lsa — u o'zi "⛔ TUGADI" deb
+          // chiqadi, ikkinchi xabar kerak emas.
+          if (out) p.out_alert_active = true;
         }
+      }
+      if (out && !p.out_alert_active) {
+        if (await sendOutAlert(data, p)) {
+          p.out_alert_active = true;
+          result.sent++;
+          changed = true;
+        }
+      } else if (!out && p.out_alert_active) {
+        p.out_alert_active = false;
+        changed = true;
+      }
+      if (low) {
+        // kam qolgan — yuqorida ko'rildi
       } else if (!low && p.low_alert_active) {
         p.low_alert_active = false;
         changed = true;

@@ -4,6 +4,7 @@ import { useAuth } from '../AuthContext.jsx';
 import { MiniClock } from './Clock.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import PaymentAlerts from './PaymentAlerts.jsx';
+import { ensurePrintDesign } from '../lib/printDesign.js';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
 // chap panel, faol bo'lim yorqin ko'k "tabletka" bilan ajralib turadi.
@@ -101,6 +102,9 @@ export default function Layout() {
       navigate('/sotuv');
     }
   }
+  // (2026-12-09) Chek/etiketka dizaynini oldindan yuklab qo'yamiz — birinchi
+  // chop etish kutib qolmasligi uchun.
+  useEffect(() => { ensurePrintDesign(); }, []);
   const goKassaRef = useRef(goKassa);
   goKassaRef.current = goKassa;
   useEffect(() => {

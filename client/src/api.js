@@ -95,6 +95,8 @@ export const api = {
   getPaymentQr: () => request('/settings/payment-qr'),
   savePaymentQr: (payload) => request('/settings/payment-qr', { method: 'PUT', body: JSON.stringify(payload) }),
   deletePaymentQr: () => request('/settings/payment-qr', { method: 'DELETE' }),
+  getPrintDesign: () => request('/settings/print-design'),
+  savePrintDesign: (design) => request('/settings/print-design', { method: 'PUT', body: JSON.stringify(design) }),
   getPartTypes: () => request('/settings/part-types'),
   savePartTypes: (types) => request('/settings/part-types', { method: 'PUT', body: JSON.stringify({ types }) }),
 

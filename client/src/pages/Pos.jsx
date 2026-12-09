@@ -129,7 +129,7 @@ export default function Pos() {
   const saved = useMemo(() => normalizeCarts(loadSavedCarts()), []);
   const navigate = useNavigate();
   // (35) Xodim ruxsatlari: chegirma, nasiya, yangi mijoz, qaytarish.
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const canDiscount = can('chegirma');
   const canNasiya = can('nasiya');
   const canAddCustomer = can('mijoz_tahrir');
@@ -218,7 +218,8 @@ export default function Pos() {
   // Chrome "--kiosk-printing" bilan ochilgan bo'lsa, chek hech qanday
   // oynasiz to'g'ridan-to'g'ri printerga ketadi.
   function lastReceiptData(r) {
-    return buildSaleReceiptData(r.sale, r.items, { customerName: r.customerName });
+    // (2026-12-09) Yangi chekda ham kim sotgani yoziladi.
+    return buildSaleReceiptData(r.sale, r.items, { customerName: r.customerName, sellerName: r.sellerName || user?.full_name });
   }
   function printLastReceiptAndClose() {
     if (!lastReceipt) return;
@@ -230,7 +231,7 @@ export default function Pos() {
   async function reprintSale(s) {
     try {
       const d = await api.getSale(s.id);
-      printReceipt(buildSaleReceiptData(d.sale, d.items, { customerName: s.customer_name || d.sale?.customer_name }));
+      printReceipt(buildSaleReceiptData(d.sale, d.items, { customerName: s.customer_name || d.sale?.customer_name, sellerName: d.sale?.seller_name || s.seller_name }));
     } catch (e) {
       setMessage('❌ ' + (e.message || "Chekni ochib bo'lmadi"));
     }
@@ -495,6 +496,15 @@ export default function Pos() {
   // 35 ms dan kam) va oxirida Enter. Agar skan boshqa maydonga (masalan
   // narx yoki miqdor) yozilib qolgan bo'lsa, o'sha maydonning avvalgi
   // qiymati qaytariladi va Enter u yerda hech narsa qilmaydi.
+  // (2026-12-09) Faqat "shtrix-kodli mahsulot topilmadi" xabari 10 soniyadan
+  // keyin o'zi yo'qoladi (boshqa xabarlar avvalgidek turadi).
+  useEffect(() => {
+    if (!String(message || '').includes('shtrix-kodli mahsulot topilmadi')) return undefined;
+    const shown = message;
+    const t = setTimeout(() => setMessage((m) => (m === shown ? '' : m)), 10000);
+    return () => clearTimeout(t);
+  }, [message]);
+
   const scanHandlerRef = useRef(processScannedCode);
   scanHandlerRef.current = processScannedCode;
   const closeReceiptRef = useRef(null);

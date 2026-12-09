@@ -1,0 +1,129 @@
+// ---------------------------------------------------------------------
+// POSWAY PRINTER (2026-12-09) — do'kon kompyuteridagi kichik yordamchi
+// dastur (printer/PoswayPrinter.ps1) bilan aloqa.
+//
+// Yordamchi ishlayotgan va Sozlamalarda printerlar tanlangan bo'lsa:
+//   chek     → chek printeriga,
+//   etiketka → etiketka printeriga
+// HECH QANDAY OYNASIZ ketadi. Yordamchi bo'lmasa (yoki xato bersa) —
+// avvalgidek Chrome'ning chop etish oynasi ochiladi, ya'ni chop etish
+// hech qachon to'xtab qolmaydi.
+//
+// Printer tanlovi SHU KOMPYUTERGA tegishli (har kompyuterda printer har xil),
+// shuning uchun brauzer xotirasida (localStorage) saqlanadi.
+// ---------------------------------------------------------------------
+
+export const HELPER_URL = 'http://localhost:17890';
+const CFG_KEY = 'posway_printer_helper';
+// Termoprinterlar aniqligi: 203 nuqta/dyuym. Rasmni aynan shu aniqlikda
+// chizamiz — shunda shtrix-kod chiziqlari xiralashmaydi.
+const PRINTER_DPI = 203;
+
+export function getHelperConfig() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
+    if (c && typeof c === 'object') return { enabled: !!c.enabled, chekPrinter: c.chekPrinter || '', labelPrinter: c.labelPrinter || '' };
+  } catch {
+    // localStorage ishlamasa — yordamchisiz
+  }
+  return { enabled: false, chekPrinter: '', labelPrinter: '' };
+}
+
+export function setHelperConfig(cfg) {
+  try {
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  } catch {
+    // saqlab bo'lmasa — oddiy chop etish ishlayveradi
+  }
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+}
+
+export async function helperStatus() {
+  try {
+    const r = await withTimeout(fetch(`${HELPER_URL}/status`, { cache: 'no-store' }), 2500);
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && j.ok ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+const H2C_URL = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+
+function loadScriptInto(win, src) {
+  return new Promise((resolve, reject) => {
+    if (win.html2canvas) return resolve(win.html2canvas);
+    const s = win.document.createElement('script');
+    s.src = src;
+    s.onload = () => (win.html2canvas ? resolve(win.html2canvas) : reject(new Error('html2canvas yuklanmadi')));
+    s.onerror = () => reject(new Error('html2canvas yuklanmadi'));
+    win.document.head.appendChild(s);
+  });
+}
+
+// HTML'ni ko'rinmas ramkada chizib, PNG qiladi.
+async function renderHtmlToPng(html, { widthMm, selector }) {
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${widthMm}mm;height:200px;border:0;visibility:hidden;`;
+  document.body.appendChild(iframe);
+  try {
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+    // Rasm (logo) va SVG chizilib bo'lishini kutamiz.
+    await new Promise((r) => setTimeout(r, 150));
+    const imgs = Array.from(doc.images || []);
+    await Promise.all(imgs.map((im) => (im.complete ? null : new Promise((r) => { im.onload = r; im.onerror = r; }))));
+    const h2c = await withTimeout(loadScriptInto(iframe.contentWindow, H2C_URL), 8000);
+    const el = (selector && doc.querySelector(selector)) || doc.body;
+    // Juda uzun ro'yxat (3 metrdan ortiq) rasmga sig'maydi — oddiy usulga.
+    if ((el.scrollHeight * 25.4) / 96 > 3000) throw new Error('juda uzun');
+    const scale = PRINTER_DPI / 96;
+    const canvas = await withTimeout(
+      h2c(el, { scale, backgroundColor: '#ffffff', logging: false, useCORS: true, windowWidth: el.scrollWidth }),
+      10000
+    );
+    const mmPerPx = 25.4 / PRINTER_DPI;
+    return { dataUrl: canvas.toDataURL('image/png'), heightMm: canvas.height * mmPerPx, widthMm: canvas.width * mmPerPx };
+  } finally {
+    iframe.remove();
+  }
+}
+
+// true — yordamchi orqali chop etildi; false — oddiy usulga o'tish kerak.
+export async function printViaHelper(html, { kind = 'chek', widthMm, copies = 1 } = {}) {
+  const cfg = getHelperConfig();
+  if (!cfg.enabled) return false;
+  const printer = kind === 'label' ? cfg.labelPrinter : cfg.chekPrinter;
+  if (!printer) return false;
+  try {
+    const isLabel = kind === 'label';
+    const img = await renderHtmlToPng(html, { widthMm, selector: isLabel ? '.label' : null });
+    const job = {
+      kind,
+      printer,
+      image: img.dataUrl,
+      widthMm,
+      // Etiketka — drayverdagi qog'oz (40×30); chek — mazmuniga qarab uzunlik.
+      heightMm: isLabel ? 0 : Math.max(widthMm + 10, Math.ceil(img.heightMm) + 6),
+      copies: Math.max(1, Math.min(200, Math.round(Number(copies) || 1))),
+    };
+    const r = await withTimeout(
+      fetch(`${HELPER_URL}/print`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(job) }),
+      20000
+    );
+    const j = await r.json().catch(() => null);
+    if (r.ok && j && j.ok) return true;
+    console.warn('Posway printer xatosi:', j && j.error);
+    return false;
+  } catch (e) {
+    console.warn('Posway printer bilan bog\'lanib bo\'lmadi:', e && e.message);
+    return false;
+  }
+}

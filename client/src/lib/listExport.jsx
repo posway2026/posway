@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { loadJsPdf, registerPdfFonts, printHtmlSilently } from './receipt.js';
+import { loadJsPdf, registerPdfFonts, printHtmlSilently, RECEIPT_PAPER_WIDTH_MM } from './receipt.js';
 
 // ---------------------------------------------------------------------
 // (40) HAR QANDAY RO'YXATNI CHOP ETISH VA PDF QILIB SAQLASH.
@@ -63,18 +63,20 @@ export function printList(data) {
   const totalsHtml = data.totals ? `<div class="tot">${block(data.totals, null)}</div>` : '';
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(data.title)}</title>
 <style>
-  @page { margin: 3mm; }
-  body { font-family: Arial, sans-serif; margin: 0 auto; padding: 4px; max-width: 76mm; font-size: 12px; color: #000; }
-  h2 { margin: 0 0 3px; font-size: 16px; text-align: center; }
-  .sub { text-align: center; font-size: 11px; color: #333; margin-bottom: 2px; }
-  .row { border-bottom: 1px dashed #777; padding: 4px 0; page-break-inside: avoid; }
-  .t { font-weight: 700; font-size: 12.5px; }
+  /* (2026-12-09) Chek printeri (72 mm) uchun — hamma yozuv qora, chetga sig'adi. */
+  @page { margin: 0; }
+  html { margin: 0; padding: 0; background: #fff; }
+  body { font-family: Arial, sans-serif; margin: 0; padding: 3mm; width: 100%; box-sizing: border-box; font-size: 12px; font-weight: 600; color: #000; background: #fff; }
+  h2 { margin: 0 0 3px; font-size: 16px; font-weight: 800; text-align: center; }
+  .sub { text-align: center; font-size: 11px; color: #000; margin-bottom: 2px; }
+  .row { border-bottom: 1px dashed #000; padding: 4px 0; page-break-inside: avoid; }
+  .t { font-weight: 800; font-size: 12.5px; }
   .kv { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; }
-  .kv span { color: #333; }
+  .kv span { color: #000; }
   .kv b { text-align: right; }
   .tot { border-top: 2px solid #000; margin-top: 4px; }
   .tot .row { border-bottom: none; }
-  .foot { text-align: center; font-size: 10px; color: #555; margin-top: 8px; }
+  .foot { text-align: center; font-size: 10px; color: #000; margin-top: 8px; }
 </style></head><body>
 <h2>${esc(data.title)}</h2>
 ${data.subtitle ? `<div class="sub">${esc(data.subtitle)}</div>` : ''}
@@ -83,7 +85,7 @@ ${rowsHtml}
 ${totalsHtml}
 <div class="foot">Posway</div>
 </body></html>`;
-  printHtmlSilently(html);
+  printHtmlSilently(html, { kind: 'chek', thermalWidthMm: RECEIPT_PAPER_WIDTH_MM });
 }
 
 export async function downloadListPdf(data) {

@@ -3,6 +3,8 @@ import { api } from '../api.js';
 import { setPartTypesCache } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
+import PrintDesignSettings from '../components/PrintDesignSettings.jsx';
+import PrinterHelperSettings from '../components/PrinterHelperSettings.jsx';
 
 // ---------------------------------------------------------------------
 // SOZLAMALAR (faqat admin).
@@ -101,6 +103,10 @@ export default function Settings() {
       </div>
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
 
+      {/* (2026-12-09) Shu kompyuterdagi printerlar — har bir xodim uchun ham */}
+      <PrinterHelperSettings />
+
+
       {isAdmin && <>
       <div className="card" style={{ maxWidth: 720 }}>
         <h3 style={{ marginTop: 0 }}>Mahsulot turlari</h3>
@@ -149,6 +155,8 @@ export default function Settings() {
       </div>
 
       <PaymentQrCard />
+      {/* (2026-12-09) Etiketka va chek dizayni */}
+      <PrintDesignSettings />
       </>}
     </div>
   );

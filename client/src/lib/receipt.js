@@ -10,6 +10,9 @@ import { saleInfoLines } from '../components/SaleDeliveryInfo.jsx';
 // muharriri orqali qo'lda joylashda katta lockfile faylini almashtirish
 // shart bo'lmaydi).
 
+import { getPrintDesign, ensurePrintDesign } from './printDesign.js';
+import { getHelperConfig, printViaHelper } from './printHelper.js';
+
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
@@ -126,7 +129,23 @@ export function parseSaleBarcode(code) {
 // drayveri har chekni 297 mm (A4 bo'yi) qilib, ostida uzun bo'sh qog'oz
 // chiqarardi. @page margin:0 — Chrome tepaga/pastga sana va "about:blank"
 // yozuvlarini qo'shmaydi.
+// (2026-12-09) Avval "Posway printer" yordamchisi orqali (oynasiz, to'g'ri
+// printerga) urinadi; u bo'lmasa yoki xato bersa — Chrome oynasi orqali.
 export function printHtmlSilently(html, opts = {}) {
+  // Faqat chek va etiketka yordamchiga ketadi; ro'yxatlar (A4) — oddiy usulda.
+  const kind = opts.kind;
+  const cfg = getHelperConfig();
+  if ((kind === 'chek' || kind === 'label') && cfg.enabled && (kind === 'label' ? cfg.labelPrinter : cfg.chekPrinter)) {
+    const widthMm = kind === 'label' ? LABEL_SIZE_MM.width : Number(opts.thermalWidthMm) || RECEIPT_PAPER_WIDTH_MM;
+    printViaHelper(html, { kind, widthMm, copies: opts.copies || 1 }).then((ok) => {
+      if (!ok) printViaIframe(html, opts);
+    });
+    return;
+  }
+  printViaIframe(html, opts);
+}
+
+function printViaIframe(html, opts = {}) {
   const thermalW = Number(opts.thermalWidthMm) || 0;
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
@@ -146,7 +165,9 @@ export function printHtmlSilently(html, opts = {}) {
         const px = Math.max(body.scrollHeight, body.offsetHeight, doc.documentElement.scrollHeight);
         const heightMm = Math.ceil((px * 25.4) / 96) + 8;
         const st = doc.createElement('style');
-        st.textContent = `@page { size: ${thermalW}mm ${Math.max(40, heightMm)}mm; margin: 0; }`;
+        // Bo'yi enidan kalta bo'lsa, Chrome varaqni yotiq deb 90° burib yuboradi —
+        // shuning uchun bo'yi har doim enidan kamida 10 mm uzun.
+        st.textContent = `@page { size: ${thermalW}mm ${Math.max(thermalW + 10, heightMm)}mm; margin: 0; }`;
         doc.head.appendChild(st);
       }
       iframe.contentWindow.addEventListener('afterprint', cleanup);
@@ -165,23 +186,21 @@ export function printHtmlSilently(html, opts = {}) {
 // Chek printeri (Xprinter XP-890K, 80 mm lenta) chop eta oladigan eni.
 export const RECEIPT_PAPER_WIDTH_MM = 72;
 
-export async function printReceipt(data) {
-  let barcodeSvg = '';
-  if (data.barcode) {
-    try {
-      barcodeSvg = await renderBarcodeSvgString(data.barcode, { height: 44, fontSize: 12 });
-    } catch {
-      // Internet bo'lmasa shtrix-kod kutubxonasi yuklanmaydi — chek
-      // baribir shtrix-kodsiz chop etiladi (sotuv to'xtab qolmasligi uchun).
-      barcodeSvg = '';
-    }
-  }
+// (2026-12-09) Chek HTML'i alohida — Sozlamalardagi "Chek dizayni"
+// oldindan ko'rinishi ham aynan shu funksiyadan foydalanadi, shuning uchun
+// ekranda ko'rgan narsangiz qog'ozda ham xuddi shunday chiqadi.
+// Do'kon nomi, logo, aksiya va reklama faqat SOTUV chekida (data.kind ===
+// 'sale') chiqadi — kirim hujjati ichki hujjat.
+export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign().receipt) {
+  const isSale = data.kind === 'sale';
+  const k = Math.max(60, Math.min(160, Number(design.fontScale) || 100)) / 100;
+  const px = (n) => `${Math.round(n * k * 10) / 10}px`;
   const rowNotes = data.rowNotes || [];
   const rowsHtml = (data.rows || [])
     .map((r, i) => {
       const note = rowNotes[i];
       const noteHtml = note
-        ? `<tr><td colspan="${r.length}" style="border-bottom:1px dashed #000; padding:0 2px 4px; font-size:11px; color:#000;">${data.rowNoteIcon ?? '🛡️ '}${escapeHtml(note)}</td></tr>`
+        ? `<tr><td colspan="${r.length}" style="border-bottom:1px dashed #000; padding:0 2px 4px; font-size:${px(11)}; color:#000;">${data.rowNoteIcon ?? '🛡️ '}${escapeHtml(note)}</td></tr>`
         : '';
       return `<tr>${r
         .map((c, ci) => `<td style="${ci === 0 ? '' : 'text-align:right'}${note ? ';border-bottom:none' : ''}">${escapeHtml(c)}</td>`)
@@ -191,31 +210,52 @@ export async function printReceipt(data) {
   const totalsHtml = (data.totals || [])
     .map(
       (t) => `
-      <div style="display:flex;justify-content:space-between;margin:2px 0;${t.bold ? 'font-weight:700;' : ''}${
+      <div style="display:flex;justify-content:space-between;margin:2px 0;${t.bold ? 'font-weight:800;' : ''}${
         t.danger ? 'text-decoration:underline;' : ''
       }">
         <span>${escapeHtml(t.label)}</span><span>${escapeHtml(t.value)}</span>
       </div>`
     )
     .join('');
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.title)}</title>
+  const lines = (txt) => String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const logoW = Math.max(10, Math.min(70, Number(design.logoWidth) || 40));
+  const brandHtml = isSale
+    ? `${design.logo ? `<div class="logo"><img src="${design.logo}" style="width:${logoW}mm" alt=""></div>` : ''}
+       ${design.shopName ? `<div class="shop">${escapeHtml(design.shopName)}</div>` : ''}
+       ${lines(design.headerText).map((l) => `<div class="sub">${escapeHtml(l)}</div>`).join('')}
+       ${lines(design.promoText).length ? `<div class="promo">${lines(design.promoText).map(escapeHtml).join('<br>')}</div>` : ''}
+       ${design.logo || design.shopName || lines(design.headerText).length ? '<div class="sep"></div>' : ''}`
+    : '';
+  const footer = isSale ? lines(design.footerText) : data.footerLines || [];
+  const adHtml = isSale && (lines(design.adText).length || design.adImage)
+    ? `<div class="ad">${design.adImage ? `<img src="${design.adImage}" alt="">` : ''}${lines(design.adText).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>`
+    : '';
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.title)}</title>
     <style>
       /* (2026-12-09) Termoprinter (Xprinter XP-890K, 80 mm lenta, chop
          etiladigan eni ~72 mm) uchun: hamma yozuv to'liq QORA va qalinroq —
          kulrang rang termo qog'ozda xira yoki umuman chiqmaydi. */
       @page{ margin: 0; }
-      html{ margin:0; padding:0; }
-      body{font-family: Arial, sans-serif; padding:3mm 3mm 4mm; margin:0; width:100%; box-sizing:border-box; font-size:13px; font-weight:600; color:#000;}
-      h2{margin:0 0 4px 0; font-size:18px; font-weight:800; text-align:center;}
+      html{ margin:0; padding:0; background:#fff; }
+      body{font-family: Arial, sans-serif; padding:3mm 3mm 4mm; margin:0; width:100%; box-sizing:border-box; font-size:${px(13)}; font-weight:600; color:#000; background:#fff;}
+      .logo{ text-align:center; margin-bottom:4px; }
+      .logo img{ max-width:100%; height:auto; filter: grayscale(1) contrast(1.4); }
+      .shop{ text-align:center; font-size:${px(20)}; font-weight:900; margin-bottom:2px; }
+      .promo{ border:2px solid #000; border-radius:4px; padding:4px 6px; margin:6px 0 2px; text-align:center; font-weight:800; font-size:${px(13)}; }
+      .sep{ border-top:2px solid #000; margin:6px 0; }
+      h2{margin:0 0 4px 0; font-size:${px(18)}; font-weight:800; text-align:center;}
       .barcode{ text-align:center; margin-top:10px; }
       .barcode svg{ max-width:100%; height:auto; }
-      .sub{color:#000; font-size:12px; margin-bottom:4px; text-align:center;}
+      .sub{color:#000; font-size:${px(12)}; margin-bottom:4px; text-align:center;}
       table{width:100%; border-collapse:collapse; margin:12px 0 10px;}
-      th,td{text-align:left; padding:4px 2px; border-bottom:1px dashed #000; font-size:12px; color:#000;}
+      th,td{text-align:left; padding:4px 2px; border-bottom:1px dashed #000; font-size:${px(12)}; color:#000;}
       th{font-weight:800;}
       .totals{border-top:2px solid #000; padding-top:6px; margin-top:6px;}
-      .footer{margin-top:14px; font-size:11px; color:#000; text-align:center;}
+      .footer{margin-top:12px; font-size:${px(12)}; font-weight:700; color:#000; text-align:center;}
+      .ad{ margin-top:12px; padding-top:8px; border-top:1px dashed #000; text-align:center; font-size:${px(11)}; }
+      .ad img{ max-width:100%; height:auto; display:block; margin:0 auto 4px; filter: grayscale(1) contrast(1.4); }
     </style></head><body>
+      ${brandHtml}
       <h2>${escapeHtml(data.title)}</h2>
       ${(data.subtitleLines || []).map((l) => `<div class="sub">${escapeHtml(l)}</div>`).join('')}
       ${
@@ -227,9 +267,27 @@ export async function printReceipt(data) {
       }
       <div class="totals">${totalsHtml}</div>
       ${barcodeSvg ? `<div class="barcode">${barcodeSvg}</div>` : ''}
-      ${(data.footerLines || []).map((l) => `<div class="footer">${escapeHtml(l)}</div>`).join('')}
+      ${footer.map((l) => `<div class="footer">${escapeHtml(l)}</div>`).join('')}
+      ${adHtml}
     </body></html>`;
-  printHtmlSilently(html, { thermalWidthMm: RECEIPT_PAPER_WIDTH_MM });
+}
+
+export async function receiptBarcodeSvg(data) {
+  if (!data.barcode) return '';
+  try {
+    return await renderBarcodeSvgString(data.barcode, { height: 44, fontSize: 12 });
+  } catch {
+    // Internet bo'lmasa shtrix-kod kutubxonasi yuklanmaydi — chek
+    // baribir shtrix-kodsiz chop etiladi (sotuv to'xtab qolmasligi uchun).
+    return '';
+  }
+}
+
+export async function printReceipt(data) {
+  const design = (await ensurePrintDesign()).receipt;
+  const barcodeSvg = await receiptBarcodeSvg(data);
+  const html = buildReceiptHtml(data, barcodeSvg, design);
+  printHtmlSilently(html, { thermalWidthMm: RECEIPT_PAPER_WIDTH_MM, kind: 'chek' });
 }
 
 export async function downloadReceiptPdf(data, filename) {
@@ -395,10 +453,13 @@ export async function downloadReceiptPdf(data, filename) {
 }
 
 // Bitta sotuv (chek) uchun receipt.js formatiga mos ma'lumot tayyorlaydi.
-export function buildSaleReceiptData(sale, items, { customerName, sellerName } = {}) {
+export function buildSaleReceiptData(sale, items, { customerName, sellerName: sellerNameArg } = {}) {
+  // (2026-12-09) Sotuvchi har doim yoziladi — berilmasa, sotuvning o'zidan olinadi.
+  const sellerName = sellerNameArg || sale?.seller_name || '';
+  const rd = getPrintDesign().receipt;
   const subtitleLines = [new Date(sale.created_at).toLocaleString('uz-UZ')];
-  if (customerName) subtitleLines.push(`Mijoz: ${customerName}`);
-  if (sellerName) subtitleLines.push(`Sotuvchi: ${sellerName}`);
+  if (customerName && rd.showCustomer !== false) subtitleLines.push(`Mijoz: ${customerName}`);
+  if (sellerName && rd.showSeller !== false) subtitleLines.push(`Sotuvchi: ${sellerName}`);
   // (Dastavka) Yetkazish va to'lov ma'lumotlari — ekrandagi bilan bir xil
   // (components/SaleDeliveryInfo.jsx). Chekda emoji o'rniga oddiy matn.
   for (const line of saleInfoLines(sale)) {
@@ -432,6 +493,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName } =
   if (Number(sale.pending_amount) > 0) totals.push({ label: "To'lanadi (yetkazilganda)", value: money(sale.pending_amount), bold: true });
 
   return {
+    kind: 'sale',
     title: `Chek #${sale.id ?? ''}`,
     subtitleLines,
     columns: ['Mahsulot', 'Miqdor', 'Summa'],
@@ -542,42 +604,74 @@ async function renderBarcodeSvgString(code, { height = 40, fontSize = 14, width 
 // Narx yorlig'ini chop etish. `copies` — nechta yorliq (har biri alohida
 // sahifa = alohida etiketka). Chek kabi sahifa ichidagi ko'rinmas ramka
 // orqali chop etiladi (popup ochilmaydi).
+// (2026-12-09) Etiketka HTML'i — Sozlamalardagi "Etiketka dizayni" bo'yicha:
+// nom / narx / shtrix-kod tartibi (tepadan pastga), kattaliklar va yashirin
+// kod joyi. O'lcham (40×30) o'zgarmaydi.
+export function buildLabelHtml(data, svgString, design = getPrintDesign().label, copies = 1) {
+  const { width, height } = LABEL_SIZE_MM;
+  const n = Math.max(1, Math.min(200, Math.round(Number(copies) || 1)));
+  const clamp = (v, lo, hi, d) => Math.max(lo, Math.min(hi, Number(v) || d));
+  const nameSize = clamp(design.nameSize, 5, 20, 8);
+  const priceSize = clamp(design.priceSize, 6, 28, 11);
+  const codeSize = clamp(design.costCodeSize, 4, 12, 5.5);
+  const pos = String(design.costCodePos || 'bottom-right');
+  const posCss = `${pos.startsWith('top') ? 'top: 0.6mm;' : 'bottom: 0.6mm;'} ${pos.endsWith('left') ? 'left: 1.2mm;' : 'right: 1.2mm;'}`;
+  const parts = {
+    name: `<div class="name">${escapeHtml(data.name)}</div>`,
+    price: `<div class="price">${escapeHtml(data.price)}</div>`,
+    barcode: `<div class="bc">${svgString || ''}</div>`,
+  };
+  const order = (design.order || ['name', 'price', 'barcode']).filter((k) => parts[k]);
+  const showCode = design.showCostCode !== false && data.costCode;
+  const one = `
+      <div class="label">
+        ${order.map((k) => parts[k]).join('')}
+        ${showCode ? `<div class="code">${escapeHtml(data.costCode)}</div>` : ''}
+      </div>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Narx yorlig'i</title>
+    <style>
+      @page { size: ${width}mm ${height}mm; margin: 0; }
+      html, body { margin: 0; padding: 0; background: #fff; }
+      body { font-family: Arial, sans-serif; color: #000; }
+      .label { width: ${width}mm; height: ${height}mm; box-sizing: border-box; padding: 1.2mm 1.5mm; position: relative; background: #fff;
+               display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; page-break-after: always; break-after: page; }
+      .label:last-child { page-break-after: auto; break-after: auto; }
+      .name { font-size: ${nameSize}pt; font-weight: 700; line-height: 1.1; text-align: center; max-height: 2.2em; overflow: hidden; width: 100%; }
+      .price { font-size: ${priceSize}pt; font-weight: 800; margin: 0.4mm 0; line-height: 1.05; white-space: nowrap; }
+      .bc { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden; min-height: 0; }
+      .bc svg { max-width: 100%; max-height: 100%; height: auto; }
+      .code { position: absolute; ${posCss} font-size: ${codeSize}pt; color: #000; }
+    </style></head><body>${Array.from({ length: n }, () => one).join('')}</body></html>`;
+}
+
+export async function labelBarcodeSvg(data, design) {
+  const h = Math.max(10, Math.min(60, Number(design.barcodeHeight) || 24));
+  return renderBarcodeSvgString(data.barcode, {
+    height: h,
+    fontSize: Math.max(6, Math.min(16, Number(design.barcodeTextSize) || 10)),
+    width: 1.4,
+    displayValue: design.showBarcodeText !== false,
+  });
+}
+
+// Narx yorlig'ini chop etish. `copies` — nechta yorliq (har biri alohida
+// sahifa = alohida etiketka). Chek kabi sahifa ichidagi ko'rinmas ramka
+// orqali chop etiladi (popup ochilmaydi).
 export async function printBarcodeLabel(data, copies = 1) {
   if (!data.barcode) {
     alert("Bu mahsulotda shtrix-kod yo'q");
     return;
   }
+  const design = (await ensurePrintDesign()).label;
   let svgString;
   try {
-    svgString = await renderBarcodeSvgString(data.barcode, { height: 24, fontSize: 10, width: 1.4 });
+    svgString = await labelBarcodeSvg(data, design);
   } catch (e) {
     alert(e.message || "Shtrix-kodni chizib bo'lmadi");
     return;
   }
-  const { width, height } = LABEL_SIZE_MM;
-  const n = Math.max(1, Math.min(200, Math.round(Number(copies) || 1)));
-  const one = `
-      <div class="label">
-        <div class="name">${escapeHtml(data.name)}</div>
-        <div class="price">${escapeHtml(data.price)}</div>
-        <div class="bc">${svgString}</div>
-        ${data.costCode ? `<div class="code">${escapeHtml(data.costCode)}</div>` : ''}
-      </div>`;
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Narx yorlig'i</title>
-    <style>
-      @page { size: ${width}mm ${height}mm; margin: 0; }
-      html, body { margin: 0; padding: 0; }
-      body { font-family: Arial, sans-serif; }
-      .label { width: ${width}mm; height: ${height}mm; box-sizing: border-box; padding: 1.2mm 1.5mm; position: relative;
-               display: flex; flex-direction: column; align-items: center; overflow: hidden; page-break-after: always; break-after: page; }
-      .label:last-child { page-break-after: auto; break-after: auto; }
-      .name { font-size: 8pt; font-weight: 700; line-height: 1.1; text-align: center; max-height: 2.2em; overflow: hidden; width: 100%; }
-      .price { font-size: 11pt; font-weight: 800; margin: 0.4mm 0; }
-      .bc { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden; }
-      .bc svg { max-width: 100%; max-height: 100%; height: auto; }
-      .code { position: absolute; right: 1.2mm; bottom: 0.6mm; font-size: 5.5pt; color: #000; }
-    </style></head><body>${Array.from({ length: n }, () => one).join('')}</body></html>`;
-  printHtmlSilently(html);
+  const html = buildLabelHtml(data, svgString, design, copies);
+  printHtmlSilently(html, { kind: 'label', copies });
 }
 
 export async function downloadBarcodeLabelPdf(data, filename, copies = 1) {
