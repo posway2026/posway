@@ -35,6 +35,7 @@ export const DEFAULT_RECEIPT_DESIGN = {
   footerText: 'Xaridingiz uchun rahmat!',
   adText: '', // reklama (hamkor firmalar)
   adImage: null,
+  adImageWidth: 50, // mm — reklama rasmi eni
   fontScale: 100, // % — hamma yozuvlar
   showSeller: true,
   showCustomer: true,

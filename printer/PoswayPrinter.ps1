@@ -15,7 +15,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.0.0'
+$Version = '1.1.0'
 Add-Type -AssemblyName System.Drawing
 
 $InstallDir = Join-Path $env:LOCALAPPDATA 'PoswayPrinter'
@@ -55,7 +55,12 @@ if ($Install) {
   $lnk.WindowStyle = 7
   $lnk.Description = 'Posway printer'
   $lnk.Save()
-  if (-not (Test-Running)) { Start-Hidden; Start-Sleep -Seconds 2 }
+  # Eski versiya ishlayotgan bo'lsa - to'xtatib, yangisini ishga tushiramiz.
+  if (Test-Running) {
+    try { Invoke-WebRequest -Uri "http://localhost:$Port/stop" -Method POST -UseBasicParsing -TimeoutSec 2 | Out-Null } catch { }
+    Start-Sleep -Seconds 2
+  }
+  if (-not (Test-Running)) { Start-Hidden; Start-Sleep -Seconds 3 }
   if (Test-Running) {
     Write-Host ''
     Write-Host '  TAYYOR! Posway printer ishlayapti.' -ForegroundColor Green
@@ -93,7 +98,8 @@ function Get-DefaultPrinter {
 #  heightMm - 0 bo'lsa printer drayveridagi qog'oz o'lchami ishlatiladi
 #             (etiketka - drayverda 40x30 sozlangan); aks holda shu
 #             uzunlikdagi qog'oz (chek - mazmuniga qarab).
-function Invoke-PrintImage([string]$printerName, [byte[]]$bytes, [double]$widthMm, [double]$heightMm, [int]$copies) {
+#  offsetXMm/offsetYMm - qo'lda nozik siljitish (Sozlamalardan), mm
+function Invoke-PrintImage([string]$printerName, [byte[]]$bytes, [double]$widthMm, [double]$heightMm, [int]$copies, [double]$offsetXMm, [double]$offsetYMm) {
   $ms = New-Object System.IO.MemoryStream(, $bytes)
   $img = [System.Drawing.Image]::FromStream($ms)
   $doc = New-Object System.Drawing.Printing.PrintDocument
@@ -113,6 +119,8 @@ function Invoke-PrintImage([string]$printerName, [byte[]]$bytes, [double]$widthM
     $script:pwImg = $img
     $script:pwWidthMm = $widthMm
     $script:pwLeft = $copies
+    $script:pwOffX = $offsetXMm
+    $script:pwOffY = $offsetYMm
     $doc.add_PrintPage({
       param($s, $e)
       $g = $e.Graphics
@@ -120,6 +128,12 @@ function Invoke-PrintImage([string]$printerName, [byte[]]$bytes, [double]$widthM
       $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
       $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
       $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
+      # Grafika (0,0) - printer chop eta oladigan joyning burchagi (qattiq
+      # chekka). Uni olib tashlaymiz, shunda rasm qog'ozning aynan chetidan
+      # boshlanadi (Chrome'dagi "Polya: Net" bilan bir xil) + qo'lda siljitish.
+      $hx = [double]$e.PageSettings.HardMarginX * 0.254
+      $hy = [double]$e.PageSettings.HardMarginY * 0.254
+      $g.TranslateTransform([single](-$hx + $script:pwOffX), [single](-$hy + $script:pwOffY))
       $drawW = [single]$script:pwWidthMm
       $drawH = [single]($script:pwImg.Height * $script:pwWidthMm / $script:pwImg.Width)
       $g.DrawImage($script:pwImg, [single]0, [single]0, $drawW, $drawH)
@@ -185,7 +199,10 @@ while ($running -and $listener.IsListening) {
       $b64 = [string]$job.image
       if ($b64.StartsWith('data:')) { $b64 = $b64.Substring($b64.IndexOf(',') + 1) }
       $bytes = [Convert]::FromBase64String($b64)
-      Invoke-PrintImage ([string]$job.printer) $bytes ([double]$job.widthMm) ([double]$job.heightMm) ([int]$job.copies)
+      $ox = 0.0; $oy = 0.0
+      if ($job.offsetXMm -ne $null) { $ox = [double]$job.offsetXMm }
+      if ($job.offsetYMm -ne $null) { $oy = [double]$job.offsetYMm }
+      Invoke-PrintImage ([string]$job.printer) $bytes ([double]$job.widthMm) ([double]$job.heightMm) ([int]$job.copies) $ox $oy
       Write-Log ("Chop etildi: " + $job.kind + " -> " + $job.printer + " x" + $job.copies)
       Send-Json $res 200 @{ ok = $true }
     } elseif ($path -eq '/stop' -and $req.HttpMethod -eq 'POST') {

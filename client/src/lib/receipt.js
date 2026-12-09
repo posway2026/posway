@@ -158,12 +158,20 @@ function printViaIframe(html, opts = {}) {
   doc.open();
   doc.write(html);
   doc.close();
-  const run = () => {
+  const run = async () => {
+    // (2026-12-09) Rasmlar (logo, reklama) to'liq yuklanmaguncha balandlikni
+    // o'lchamaymiz — aks holda qog'oz kalta chiqib, oxirgi yozuvlar qirqilardi.
+    try {
+      const imgs = Array.from(doc.images || []);
+      await Promise.all(imgs.map((im) => (im.complete ? null : new Promise((r) => { im.onload = r; im.onerror = r; }))));
+    } catch {
+      // rasm kutib bo'lmasa ham davom etamiz
+    }
     try {
       if (thermalW) {
         const body = doc.body;
         const px = Math.max(body.scrollHeight, body.offsetHeight, doc.documentElement.scrollHeight);
-        const heightMm = Math.ceil((px * 25.4) / 96) + 8;
+        const heightMm = Math.ceil((px * 25.4) / 96) + 15;
         const st = doc.createElement('style');
         // Bo'yi enidan kalta bo'lsa, Chrome varaqni yotiq deb 90° burib yuboradi —
         // shuning uchun bo'yi har doim enidan kamida 10 mm uzun.
@@ -227,8 +235,9 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
        ${design.logo || design.shopName || lines(design.headerText).length ? '<div class="sep"></div>' : ''}`
     : '';
   const footer = isSale ? lines(design.footerText) : data.footerLines || [];
+  const adW = Math.max(10, Math.min(70, Number(design.adImageWidth) || 50));
   const adHtml = isSale && (lines(design.adText).length || design.adImage)
-    ? `<div class="ad">${design.adImage ? `<img src="${design.adImage}" alt="">` : ''}${lines(design.adText).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>`
+    ? `<div class="ad">${design.adImage ? `<img src="${design.adImage}" style="width:${adW}mm" alt="">` : ''}${lines(design.adText).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>`
     : '';
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.title)}</title>
     <style>
@@ -631,7 +640,7 @@ export function buildLabelHtml(data, svgString, design = getPrintDesign().label,
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Narx yorlig'i</title>
     <style>
       @page { size: ${width}mm ${height}mm; margin: 0; }
-      html, body { margin: 0; padding: 0; background: #fff; }
+      html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; }
       body { font-family: Arial, sans-serif; color: #000; }
       .label { width: ${width}mm; height: ${height}mm; box-sizing: border-box; padding: 1.2mm 1.5mm; position: relative; background: #fff;
                display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; page-break-after: always; break-after: page; }

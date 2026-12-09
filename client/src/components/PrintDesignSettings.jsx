@@ -109,6 +109,7 @@ export default function PrintDesignSettings() {
   const [msg, setMsg] = useState('');
   const [labelHtml, setLabelHtml] = useState('');
   const [receiptHtml, setReceiptHtml] = useState('');
+  const [labelOverflow, setLabelOverflow] = useState(false);
   // Saqlangan dizayn — sinov chop etishdan keyin xotiraga qaytariladi
   // (saqlanmagan o'zgarishlar boshqa cheklarga tushib qolmasligi uchun).
   const savedRef = useRef(null);
@@ -197,7 +198,8 @@ export default function PrintDesignSettings() {
   }
 
   const labelScale = 3;
-  const labelPx = useMemo(() => ({ w: Math.round((LABEL_SIZE_MM.width / 25.4) * 96), h: Math.round((LABEL_SIZE_MM.height / 25.4) * 96) }), []);
+  // Yuqoriga yaxlitlaymiz — aks holda 40 mm (151.2 px) ramkaga sig'may, aylantirish chiziqlari chiqardi.
+  const labelPx = useMemo(() => ({ w: Math.ceil((LABEL_SIZE_MM.width / 25.4) * 96), h: Math.ceil((LABEL_SIZE_MM.height / 25.4) * 96) }), []);
   const receiptW = Math.round((RECEIPT_PAPER_WIDTH_MM / 25.4) * 96);
 
   if (!loaded) return <div className="card" style={{ maxWidth: 1100, marginTop: 16 }}>Yuklanmoqda...</div>;
@@ -214,7 +216,7 @@ export default function PrintDesignSettings() {
       <div className="card" style={{ maxWidth: 1100, marginTop: 16 }}>
         <h3 style={{ marginTop: 0 }}>🏷️ Etiketka dizayni ({LABEL_SIZE_MM.width}×{LABEL_SIZE_MM.height} mm)</h3>
         <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 380px', minWidth: 300 }}>
+          <div style={{ flex: '1 1 340px', minWidth: 280 }}>
             <div style={{ fontWeight: 800, marginBottom: 6 }}>Tartib (tepadan pastga):</div>
             {label.order.map((key, i) => (
               <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
@@ -242,15 +244,32 @@ export default function PrintDesignSettings() {
             )}
             <button type="button" className="btn secondary" onClick={() => setLabel(DEFAULT_LABEL_DESIGN)}>↺ Boshlang'ich holatga qaytarish</button>
           </div>
-          <div style={{ flex: '0 0 auto' }}>
-            <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi:</div>
-            <div style={{ width: labelPx.w * labelScale, height: labelPx.h * labelScale, border: '2px solid var(--border, #ccc)', borderRadius: 8, overflow: 'hidden', background: '#fff' }}>
-              <iframe
-                title="Etiketka ko'rinishi"
-                srcDoc={labelHtml}
-                style={{ width: labelPx.w, height: labelPx.h, border: 0, transform: `scale(${labelScale})`, transformOrigin: '0 0', pointerEvents: 'none' }}
-              />
+          <div style={{ flex: `0 0 ${labelPx.w * labelScale + 32}px`, maxWidth: '100%' }}>
+            <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (haqiqiy o'lchamdan {labelScale} barobar katta):</div>
+            {/* Kulrang fon ustida oq etiketka — chegarasi aniq ko'rinadi. */}
+            <div style={{ background: '#9aa3b2', padding: 16, borderRadius: 10, display: 'inline-block' }}>
+              <div style={{ width: labelPx.w * labelScale, height: labelPx.h * labelScale, overflow: 'hidden', background: '#fff', borderRadius: 6, boxShadow: '0 0 0 2px #1f2937' }}>
+                <iframe
+                  title="Etiketka ko'rinishi"
+                  srcDoc={labelHtml}
+                  scrolling="no"
+                  onLoad={(e) => {
+                    try {
+                      const el = e.currentTarget.contentDocument.querySelector('.label');
+                      setLabelOverflow(!!el && el.scrollHeight > el.clientHeight + 1);
+                    } catch {
+                      setLabelOverflow(false);
+                    }
+                  }}
+                  style={{ width: labelPx.w, height: labelPx.h, border: 0, display: 'block', overflow: 'hidden', transform: `scale(${labelScale})`, transformOrigin: '0 0', pointerEvents: 'none' }}
+                />
+              </div>
             </div>
+            {labelOverflow && (
+              <div style={{ color: 'var(--red)', fontWeight: 800, marginTop: 8, maxWidth: labelPx.w * labelScale + 32 }}>
+                ⚠️ Hammasi etiketkaga sig'mayapti — nom, narx yoki shtrix-kod kattaligini kichraytiring.
+              </div>
+            )}
             <button
               type="button"
               className="btn secondary"
@@ -300,19 +319,39 @@ export default function PrintDesignSettings() {
                 {receipt.adImage && <button type="button" className="btn danger" onClick={() => rc({ adImage: null })}>Reklama rasmini olib tashlash</button>}
               </div>
             </div>
+            {receipt.adImage && <Num label="Reklama rasmi eni" value={receipt.adImageWidth ?? 50} min={10} max={70} step={2} unit=" mm" onChange={(v) => rc({ adImageWidth: v })} />}
             <Num label="Yozuvlar kattaligi" value={receipt.fontScale} min={60} max={160} step={5} unit="%" onChange={(v) => rc({ fontScale: v })} />
             <Check label="Kim sotgani (sotuvchi) chiqsin" checked={receipt.showSeller} onChange={(v) => rc({ showSeller: v })} />
             <Check label="Mijoz ismi chiqsin" checked={receipt.showCustomer} onChange={(v) => rc({ showCustomer: v })} />
             <button type="button" className="btn secondary" onClick={() => setReceipt(DEFAULT_RECEIPT_DESIGN)}>↺ Boshlang'ich holatga qaytarish</button>
           </div>
-          <div style={{ flex: '0 0 auto' }}>
-            <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (namuna chek):</div>
-            <div style={{ width: receiptW + 4, border: '2px solid var(--border, #ccc)', borderRadius: 8, overflow: 'hidden', background: '#fff' }}>
+          <div style={{ flex: `0 0 ${receiptW + 28}px`, maxWidth: '100%' }}>
+            <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (namuna chek — butunligicha):</div>
+            <div style={{ background: '#9aa3b2', padding: 12, borderRadius: 10, width: receiptW + 24 + 4 }}>
+            <div style={{ width: receiptW + 4, boxShadow: '0 0 0 2px #1f2937', borderRadius: 4, overflow: 'hidden', background: '#fff' }}>
+              {/* Chek butunligicha ko'rinadi — balandlik mazmunga qarab o'zi o'zgaradi. */}
               <iframe
                 title="Chek ko'rinishi"
                 srcDoc={receiptHtml}
-                style={{ width: receiptW, height: 640, border: 0, display: 'block' }}
+                scrolling="no"
+                onLoad={(e) => {
+                  const f = e.currentTarget;
+                  const fit = () => {
+                    try {
+                      const h = f.contentDocument.documentElement.scrollHeight;
+                      if (h > 0) f.style.height = `${h}px`;
+                    } catch {
+                      // o'lchab bo'lmasa — oldingi balandlik qoladi
+                    }
+                  };
+                  fit();
+                  // Rasmlar keyinroq yuklansa — yana o'lchaymiz.
+                  Array.from(f.contentDocument?.images || []).forEach((im) => { if (!im.complete) im.addEventListener('load', fit); });
+                  setTimeout(fit, 300);
+                }}
+                style={{ width: receiptW, height: 640, border: 0, display: 'block', overflow: 'hidden' }}
               />
+            </div>
             </div>
             <button
               type="button"

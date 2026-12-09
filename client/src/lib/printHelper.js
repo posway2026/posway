@@ -22,11 +22,20 @@ const PRINTER_DPI = 203;
 export function getHelperConfig() {
   try {
     const c = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
-    if (c && typeof c === 'object') return { enabled: !!c.enabled, chekPrinter: c.chekPrinter || '', labelPrinter: c.labelPrinter || '' };
+    if (c && typeof c === 'object') {
+      return {
+        enabled: !!c.enabled,
+        chekPrinter: c.chekPrinter || '',
+        labelPrinter: c.labelPrinter || '',
+        // Etiketkani qo'lda nozik siljitish (mm): + o'ngga / pastga, − chapga / tepaga.
+        labelOffsetX: Number(c.labelOffsetX) || 0,
+        labelOffsetY: Number(c.labelOffsetY) || 0,
+      };
+    }
   } catch {
     // localStorage ishlamasa — yordamchisiz
   }
-  return { enabled: false, chekPrinter: '', labelPrinter: '' };
+  return { enabled: false, chekPrinter: '', labelPrinter: '', labelOffsetX: 0, labelOffsetY: 0 };
 }
 
 export function setHelperConfig(cfg) {
@@ -111,8 +120,11 @@ export async function printViaHelper(html, { kind = 'chek', widthMm, copies = 1 
       image: img.dataUrl,
       widthMm,
       // Etiketka — drayverdagi qog'oz (40×30); chek — mazmuniga qarab uzunlik.
-      heightMm: isLabel ? 0 : Math.max(widthMm + 10, Math.ceil(img.heightMm) + 6),
+      // +15 mm zaxira: printerning tepa/past chekka bo'shliqlari oxirgi qatorlarni yeb qo'ymasligi uchun.
+      heightMm: isLabel ? 0 : Math.max(widthMm + 10, Math.ceil(img.heightMm) + 15),
       copies: Math.max(1, Math.min(200, Math.round(Number(copies) || 1))),
+      offsetXMm: isLabel ? cfg.labelOffsetX : 0,
+      offsetYMm: isLabel ? cfg.labelOffsetY : 0,
     };
     const r = await withTimeout(
       fetch(`${HELPER_URL}/print`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(job) }),

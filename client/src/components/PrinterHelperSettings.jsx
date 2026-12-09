@@ -19,6 +19,19 @@ const TEST_CHEK = {
 };
 const TEST_LABEL = { name: 'Sinov etiketka', price: "1,000 so'm", barcode: '2000000000015', costCode: '0011ABC' };
 
+function Nudge({ label, value, onChange }) {
+  const v = Number(value) || 0;
+  const set = (n) => onChange(Math.max(-8, Math.min(8, Math.round(n * 10) / 10)));
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <span style={{ fontWeight: 700, minWidth: 150 }}>{label}</span>
+      <button type="button" className="btn secondary" style={{ minWidth: 48 }} onClick={() => set(v - 0.5)}>−</button>
+      <b style={{ minWidth: 56, textAlign: 'center' }}>{v > 0 ? '+' : ''}{v} mm</b>
+      <button type="button" className="btn secondary" style={{ minWidth: 48 }} onClick={() => set(v + 0.5)}>+</button>
+    </div>
+  );
+}
+
 export default function PrinterHelperSettings() {
   const [cfg, setCfg] = useState(getHelperConfig());
   const [status, setStatus] = useState(undefined); // undefined — tekshirilmoqda, null — topilmadi
@@ -82,6 +95,14 @@ export default function PrinterHelperSettings() {
           {cfg.labelPrinter && !printers.includes(cfg.labelPrinter) && <option value={cfg.labelPrinter}>{cfg.labelPrinter}</option>}
           {printers.map((p) => <option key={p} value={p}>{p}</option>)}
         </select>
+      </div>
+
+      <div className="form-row">
+        <label>🏷️ Etiketka joyini to'g'rilash (agar chetga surilib chiqsa) — mm</label>
+        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Nudge label="Chapga ◀ ▶ O'ngga" value={cfg.labelOffsetX} onChange={(v) => update({ labelOffsetX: v })} />
+          <Nudge label="Tepaga ▲ ▼ Pastga" value={cfg.labelOffsetY} onChange={(v) => update({ labelOffsetY: v })} />
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>

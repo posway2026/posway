@@ -181,6 +181,7 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
       footerText: text(rc.footerText, 200),
       adText: text(rc.adText, 400),
       adImage: adImage.value,
+      adImageWidth: num(rc.adImageWidth, 10, 70, 50),
       fontScale: num(rc.fontScale, 60, 160, 100),
       showSeller: rc.showSeller !== false,
       showCustomer: rc.showCustomer !== false,
