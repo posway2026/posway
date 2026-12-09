@@ -319,7 +319,7 @@ export default function Pos() {
   const cart = activeCart.cart;
 
   useEffect(() => {
-    api.listProducts().then(setProducts);
+    loadProducts();
     api.listCustomers().then(setCustomers);
     loadTodaySales();
     // (2026-12-08) Dastavka to'lovi boshqa joyda (sariq ogohlantirish, botdagi
@@ -353,9 +353,20 @@ export default function Pos() {
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, []);
 
+  // (2026-12-09) Skaner har bir raqamni alohida "harf" qilib yozadi — har
+  // biri uchun serverga so'rov ketadi va javoblar aralash tartibda kelishi
+  // mumkin. Faqat ENG OXIRGI so'rovning javobi ro'yxatga yoziladi, aks
+  // holda tozalangandan keyin ham eski (yarim kod bo'yicha) ro'yxat qolardi.
+  const productReqSeq = useRef(0);
+  function loadProducts(s = '') {
+    const seq = ++productReqSeq.current;
+    return api.listProducts(s).then((list) => {
+      if (seq === productReqSeq.current) setProducts(list);
+    });
+  }
   function search_(s) {
     setSearch(s);
-    api.listProducts(s).then(setProducts);
+    loadProducts(s);
   }
 
   // (36) Faqat FAOL savatning bir qismini yangilash uchun umumiy
@@ -431,13 +442,19 @@ export default function Pos() {
   }
 
   // (6) Shtrix-kod skaneri odatda klaviaturaga juda tez raqam terib, oxirida
-  // Enter yuboradi. Qidiruv maydoniga Enter bosilganda avval ANIQ mos
-  // shtrix-kodni tekshiramiz; topilsa to'g'ridan-to'g'ri savatga qo'shamiz
-  // va qidiruvni tozalaymiz; topilmasa — oddiy matn qidiruvi allaqachon
-  // ishlagani uchun hech narsa qilinmaydi.
-  async function handleSearchKeyDown(e) {
-    if (e.key !== 'Enter') return;
-    const code = search.trim();
+  // Enter yuboradi. Skanerlangan (yoki qidiruvga qo'lda yozilib Enter
+  // bosilgan) kodni shu funksiya ishlaydi.
+  //   fromScanner=true — skaner: natija qanday bo'lishidan qat'iy nazar
+  //     (qo'shildi / qolmagan / topilmadi) qidiruv maydoni TOZALANADI, keyingi
+  //     skan oldingisiga qo'shilib ketmaydi.
+  //   fromScanner=false — qo'lda yozilgan matn: aniq kod topilmasa, bu oddiy
+  //     matn qidiruvi, shuning uchun yozilgan narsa o'z joyida qoladi.
+  function clearSearchForNextScan() {
+    setSearch('');
+    loadProducts('');
+  }
+  async function processScannedCode(rawCode, fromScanner) {
+    const code = String(rawCode || '').trim();
     if (!code) return;
     // (Chek skaneri) Chekdagi shtrix-kod skanerlansa — o'sha chek darhol
     // ochiladi (Hisobotlar sahifasida, u yerdan qaytarish mumkin). Savat
@@ -448,22 +465,104 @@ export default function Pos() {
       navigate(`/hisobotlar?chek=${saleId}`);
       return;
     }
+    if (fromScanner) clearSearchForNextScan();
+    let product;
     try {
-      const product = await api.getProductByBarcode(code);
-      if (sellQty(product) <= 0) {
-        const elsewhere = otherStockText(product);
-        setMessage(`❌ "${product.name}" do'konda qolmagan${elsewhere ? ` (${elsewhere} bor — avval ko'chiring)` : ''}`);
+      product = await api.getProductByBarcode(code);
+    } catch {
+      if (fromScanner) setMessage(`❌ "${code}" — bu shtrix-kodli mahsulot topilmadi`);
+      // Qo'lda yozilganda — oddiy matn qidiruvi, hech qanday xatolik yo'q.
+      return;
+    }
+    if (!fromScanner) clearSearchForNextScan();
+    if (sellQty(product) <= 0) {
+      const elsewhere = otherStockText(product);
+      setMessage(`❌ "${product.name}" do'konda qolmagan${elsewhere ? ` (${elsewhere} bor — avval ko'chiring)` : ''}`);
+      return;
+    }
+    addToCart(product);
+    setMessage(`✅ "${product.name}" savatga qo'shildi (shtrix-kod)`);
+  }
+  async function handleSearchKeyDown(e) {
+    if (e.key !== 'Enter') return;
+    processScannedCode(search, false);
+  }
+
+  // (2026-12-09) Skaner butun sahifada ishlaydi: kursor qidiruv maydonida
+  // bo'lmasa ham (boshqa maydonda, tugmada yoki hech qayerda) skanerlangan
+  // mahsulot savatga tushadi. Skanerni odam yozishidan TEZLIGI bilan
+  // ajratamiz: kamida 6 ta belgi, har biri oldingisidan juda tez (o'rtacha
+  // 35 ms dan kam) va oxirida Enter. Agar skan boshqa maydonga (masalan
+  // narx yoki miqdor) yozilib qolgan bo'lsa, o'sha maydonning avvalgi
+  // qiymati qaytariladi va Enter u yerda hech narsa qilmaydi.
+  const scanHandlerRef = useRef(processScannedCode);
+  scanHandlerRef.current = processScannedCode;
+  const closeReceiptRef = useRef(null);
+  closeReceiptRef.current = lastReceipt ? () => setLastReceipt(null) : null;
+  useEffect(() => {
+    const SCAN_MIN_LEN = 6;
+    const SCAN_MAX_GAP = 60; // ms — ikki belgi orasidagi eng katta oraliq
+    const SCAN_MAX_AVG = 35; // ms — o'rtacha oraliq
+    const st = { buf: '', start: 0, last: 0, target: null, before: null };
+    const reset = () => { st.buf = ''; st.target = null; st.before = null; };
+    const isTextField = (el) =>
+      el && ((el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(el.type)) || el.tagName === 'TEXTAREA');
+    function restoreField(el, value) {
+      if (!el || !el.isConnected) return;
+      const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (!setter) return;
+      setter.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    function onKey(e) {
+      if (e.ctrlKey || e.altKey || e.metaKey) { reset(); return; }
+      const now = performance.now();
+      if (e.key === 'Enter' || e.code === 'NumpadEnter') {
+        const len = st.buf.length;
+        const avg = len > 1 ? (st.last - st.start) / (len - 1) : Infinity;
+        const isScan = len >= SCAN_MIN_LEN && avg <= SCAN_MAX_AVG && now - st.last <= 150;
+        if (isScan) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          const code = st.buf;
+          const target = st.target;
+          const before = st.before;
+          reset();
+          if (target && target !== searchRef.current && before !== null) restoreField(target, before);
+          // Chek oynasi ochiq bo'lsa — kassir keyingi xaridorga o'tdi, yopamiz.
+          if (closeReceiptRef.current) closeReceiptRef.current();
+          const active = document.activeElement;
+          if (!active || active === document.body || active.tagName === 'BUTTON') {
+            setTimeout(() => searchRef.current?.focus(), 0);
+          }
+          scanHandlerRef.current(code, true);
+        } else {
+          reset();
+        }
         return;
       }
-      addToCart(product);
-      setMessage(`✅ "${product.name}" savatga qo'shildi (shtrix-kod)`);
-      setSearch('');
-      api.listProducts('').then(setProducts);
-    } catch {
-      // Aniq shtrix-kod topilmadi — bu oddiy matn qidiruvi bo'lishi ham
-      // mumkin, shuning uchun hech qanday xatolik ko'rsatilmaydi.
+      if (e.key === 'Shift' || e.key === 'CapsLock') return; // skaner katta harf uchun Shift yuborishi mumkin
+      if (!e.key || e.key.length !== 1) { reset(); return; }
+      if (st.buf && now - st.last > SCAN_MAX_GAP) reset();
+      if (!st.buf) {
+        st.start = now;
+        st.target = e.target;
+        st.before = isTextField(e.target) ? e.target.value : null;
+      }
+      st.buf += e.key;
+      st.last = now;
     }
-  }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  // Kassa ochilishi bilan kursor qidiruv/skaner maydonida turadi.
+  useEffect(() => {
+    const t = setTimeout(() => searchRef.current?.focus(), 100);
+    return () => clearTimeout(t);
+  }, []);
 
   // (2026-09-21) Miqdorni to'g'ridan-to'g'ri (masalan tashqi hodisadan)
   // o'rnatish uchun — endi asosiy qo'lda kiritish maydoni buni ChAQIRMAYDI
@@ -693,7 +792,7 @@ export default function Pos() {
         deliveryNote: '',
       }));
       setCartDrawerOpen(false);
-      api.listProducts(search).then(setProducts);
+      loadProducts(search);
       loadTodaySales();
     } catch (e) {
       setMessage('❌ ' + e.message);

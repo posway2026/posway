@@ -162,7 +162,7 @@ export async function printReceipt(data) {
     .map((r, i) => {
       const note = rowNotes[i];
       const noteHtml = note
-        ? `<tr><td colspan="${r.length}" style="border-bottom:1px solid #eee; padding:0 2px 4px; font-size:10px; color:#0033a0;">🛡️ ${escapeHtml(note)}</td></tr>`
+        ? `<tr><td colspan="${r.length}" style="border-bottom:1px dashed #000; padding:0 2px 4px; font-size:10px; color:#000;">🛡️ ${escapeHtml(note)}</td></tr>`
         : '';
       return `<tr>${r
         .map((c, ci) => `<td style="${ci === 0 ? '' : 'text-align:right'}${note ? ';border-bottom:none' : ''}">${escapeHtml(c)}</td>`)
@@ -173,7 +173,7 @@ export async function printReceipt(data) {
     .map(
       (t) => `
       <div style="display:flex;justify-content:space-between;margin:2px 0;${t.bold ? 'font-weight:700;' : ''}${
-        t.danger ? 'color:#c0392b;' : ''
+        t.danger ? 'text-decoration:underline;' : ''
       }">
         <span>${escapeHtml(t.label)}</span><span>${escapeHtml(t.value)}</span>
       </div>`
@@ -181,16 +181,20 @@ export async function printReceipt(data) {
     .join('');
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.title)}</title>
     <style>
-      @page{ margin: 3mm; }
-      body{font-family: Arial, sans-serif; padding:6px; margin:0 auto; max-width:76mm; font-size:13px; color:#111;}
-      h2{margin:0 0 4px 0; font-size:18px; text-align:center;}
+      /* (2026-12-09) Termoprinter (Xprinter XP-890K, 80 mm lenta, chop
+         etiladigan eni ~72 mm) uchun: hamma yozuv to'liq QORA va qalinroq —
+         kulrang rang termo qog'ozda xira yoki umuman chiqmaydi. */
+      @page{ margin: 2mm; }
+      body{font-family: Arial, sans-serif; padding:2px; margin:0 auto; width:72mm; max-width:100%; font-size:13px; font-weight:600; color:#000;}
+      h2{margin:0 0 4px 0; font-size:18px; font-weight:800; text-align:center;}
       .barcode{ text-align:center; margin-top:10px; }
       .barcode svg{ max-width:100%; height:auto; }
-      .sub{color:#555; font-size:12px; margin-bottom:4px; text-align:center;}
+      .sub{color:#000; font-size:12px; margin-bottom:4px; text-align:center;}
       table{width:100%; border-collapse:collapse; margin:12px 0 10px;}
-      th,td{text-align:left; padding:4px 2px; border-bottom:1px solid #eee; font-size:12px;}
-      .totals{border-top:1px solid #333; padding-top:6px; margin-top:6px;}
-      .footer{margin-top:14px; font-size:11px; color:#777; text-align:center;}
+      th,td{text-align:left; padding:4px 2px; border-bottom:1px dashed #000; font-size:12px; color:#000;}
+      th{font-weight:800;}
+      .totals{border-top:2px solid #000; padding-top:6px; margin-top:6px;}
+      .footer{margin-top:14px; font-size:11px; color:#000; text-align:center;}
     </style></head><body>
       <h2>${escapeHtml(data.title)}</h2>
       ${(data.subtitleLines || []).map((l) => `<div class="sub">${escapeHtml(l)}</div>`).join('')}
@@ -532,7 +536,7 @@ export async function printBarcodeLabel(data, copies = 1) {
       .price { font-size: 11pt; font-weight: 800; margin: 0.4mm 0; }
       .bc { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden; }
       .bc svg { max-width: 100%; max-height: 100%; height: auto; }
-      .code { position: absolute; right: 1.2mm; bottom: 0.6mm; font-size: 5.5pt; color: #333; }
+      .code { position: absolute; right: 1.2mm; bottom: 0.6mm; font-size: 5.5pt; color: #000; }
     </style></head><body>${Array.from({ length: n }, () => one).join('')}</body></html>`;
   printHtmlSilently(html);
 }
