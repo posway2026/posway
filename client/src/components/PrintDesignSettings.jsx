@@ -22,6 +22,7 @@ import {
   printBarcodeLabel,
   printReceipt,
 } from '../lib/receipt.js';
+import { setGuard, clearGuard } from '../lib/unsavedGuard.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-09) SOZLAMALAR → Etiketka dizayni / Chek dizayni / Reklamalar /
@@ -214,13 +215,27 @@ export default function PrintDesignSettings({ section = 'label' }) {
     }
   }
 
+  // Oxirgi saqlangan holat (taqqoslash uchun) — farq bo'lsa, chiqishda so'raladi.
+  const snapshotRef = useRef('');
   function apply(raw) {
     savedRef.current = raw;
     const d = setPrintDesignCache(raw);
     setLabel(d.label);
     setReceipt(d.receipt);
     setCounts(d.counts || {});
+    snapshotRef.current = JSON.stringify({ label: d.label, receipt: d.receipt });
   }
+  const latest = useRef({ label, receipt });
+  latest.current = { label, receipt };
+  const saveRef = useRef(null);
+  useEffect(() => {
+    const g = {
+      isDirty: () => !!snapshotRef.current && JSON.stringify(latest.current) !== snapshotRef.current,
+      save: () => saveRef.current(),
+    };
+    setGuard(g);
+    return () => clearGuard(g);
+  }, []);
 
   useEffect(() => {
     api
@@ -323,15 +338,20 @@ export default function PrintDesignSettings({ section = 'label' }) {
   async function save() {
     setSaving(true);
     setMsg('');
+    let ok = true;
     try {
-      const saved = await api.savePrintDesign({ label, receipt });
+      const saved = await api.savePrintDesign(latest.current);
       apply(saved);
       setMsg('✅ Saqlandi — endi hamma etiketka va cheklar shunday chiqadi');
     } catch (err) {
       setMsg('❌ ' + err.message);
+      alert('Saqlab bo\'lmadi: ' + err.message);
+      ok = false;
     }
     setSaving(false);
+    return ok;
   }
+  saveRef.current = save;
 
   const labelScale = 3;
   const labelPx = useMemo(() => ({ w: Math.ceil((LABEL_SIZE_MM.width / 25.4) * 96), h: Math.ceil((LABEL_SIZE_MM.height / 25.4) * 96) }), []);
@@ -412,25 +432,9 @@ export default function PrintDesignSettings({ section = 'label' }) {
               </>
             )}
 
-            <div style={{ fontWeight: 800, margin: '12px 0 6px' }}>↔ Ozgina surish (har bosishda 0.5 mm):</div>
-            {LABEL_NUDGE_ELEMENTS.filter((e) => e.key !== 'code' || label.showCostCode).map((e) => {
-              const o = label.offsets?.[e.key] || { x: 0, y: 0 };
-              return (
-                <div key={e.key} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 700, minWidth: 100 }}>{e.label}</span>
-                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="Chapga" onClick={() => nudge(e.key, -0.5, 0)}>◀</button>
-                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="O'ngga" onClick={() => nudge(e.key, 0.5, 0)}>▶</button>
-                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="Tepaga" onClick={() => nudge(e.key, 0, -0.5)}>▲</button>
-                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="Pastga" onClick={() => nudge(e.key, 0, 0.5)}>▼</button>
-                  <span style={{ fontSize: 13, minWidth: 110 }}>{o.x || o.y ? `${o.x > 0 ? '+' : ''}${o.x} / ${o.y > 0 ? '+' : ''}${o.y} mm` : 'joyida'}</span>
-                  {(o.x || o.y) ? <button type="button" className="btn secondary" onClick={() => nudge(e.key, -o.x, -o.y)}>↺</button> : null}
-                </div>
-              );
-            })}
-
             <button type="button" className="btn secondary" style={{ marginTop: 8 }} onClick={() => setLabel(DEFAULT_LABEL_DESIGN)}>↺ Boshlang'ich holatga qaytarish</button>
           </div>
-          <div style={{ flex: `0 0 ${labelPx.w * labelScale + 32}px`, maxWidth: '100%' }}>
+          <div style={{ flex: `0 0 ${labelPx.w * labelScale + 32}px`, maxWidth: '100%', position: 'sticky', top: 10, alignSelf: 'flex-start' }}>
             <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (haqiqiy o'lchamdan {labelScale} barobar katta):</div>
             <div style={{ background: '#9aa3b2', padding: 16, borderRadius: 10, display: 'inline-block' }}>
               <div style={{ width: labelPx.w * labelScale, height: labelPx.h * labelScale, overflow: 'hidden', background: '#fff', borderRadius: 6, boxShadow: '0 0 0 2px #1f2937' }}>
@@ -458,6 +462,22 @@ export default function PrintDesignSettings({ section = 'label' }) {
             <button type="button" className="btn secondary" style={{ marginTop: 10, width: '100%' }} onClick={() => testPrint(() => printBarcodeLabel(SAMPLE_LABEL, 1))}>
               🖨️ Sinov etiketkasini chop etish
             </button>
+            {/* (2026-12-09) Surish tugmalari ko'rinishning tagida — surganda natija darrov ko'rinadi. */}
+            <div style={{ fontWeight: 800, margin: '16px 0 6px' }}>↔ Ozgina surish (har bosishda 0.5 mm):</div>
+            {LABEL_NUDGE_ELEMENTS.filter((e) => e.key !== 'code' || label.showCostCode).map((e) => {
+              const o = label.offsets?.[e.key] || { x: 0, y: 0 };
+              return (
+                <div key={e.key} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 700, minWidth: 100 }}>{e.label}</span>
+                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="Chapga" onClick={() => nudge(e.key, -0.5, 0)}>◀</button>
+                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="O'ngga" onClick={() => nudge(e.key, 0.5, 0)}>▶</button>
+                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="Tepaga" onClick={() => nudge(e.key, 0, -0.5)}>▲</button>
+                  <button type="button" className="btn secondary" style={{ minWidth: 48 }} title="Pastga" onClick={() => nudge(e.key, 0, 0.5)}>▼</button>
+                  <span style={{ fontSize: 13, minWidth: 110 }}>{o.x || o.y ? `${o.x > 0 ? '+' : ''}${o.x} / ${o.y > 0 ? '+' : ''}${o.y} mm` : 'joyida'}</span>
+                  {(o.x || o.y) ? <button type="button" className="btn secondary" onClick={() => nudge(e.key, -o.x, -o.y)}>↺</button> : null}
+                </div>
+              );
+            })}
           </div>
         </div>
         {saveBar}

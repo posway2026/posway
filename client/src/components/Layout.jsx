@@ -5,6 +5,7 @@ import { MiniClock } from './Clock.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import PaymentAlerts from './PaymentAlerts.jsx';
 import { ensurePrintDesign } from '../lib/printDesign.js';
+import { confirmLeave, hasUnsaved, setAskHandler } from '../lib/unsavedGuard.js';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
 // chap panel, faol bo'lim yorqin ko'k "tabletka" bilan ajralib turadi.
@@ -95,7 +96,27 @@ export default function Layout() {
   // (2026-12-09) Istalgan sahifadan BITTA bosish bilan kassaga qaytish:
   // pastki o'ng burchakdagi "🛒 Kassa" tugmasi yoki klaviaturada F2.
   // Kassada turganda F2 — kursorni skaner/qidiruv maydoniga qaytaradi.
-  function goKassa() {
+  // (2026-12-09) Saqlanmagan sozlamalar bo'lsa — chiqishdan oldin so'raymiz.
+  const [askLeave, setAskLeave] = useState(null); // resolve funksiyasi
+  useEffect(() => {
+    setAskHandler(() => new Promise((resolve) => setAskLeave(() => resolve)));
+    const onUnload = (e) => {
+      if (hasUnsaved()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => { setAskHandler(null); window.removeEventListener('beforeunload', onUnload); };
+  }, []);
+  function answerLeave(a) {
+    const r = askLeave;
+    setAskLeave(null);
+    if (r) r(a);
+  }
+
+  async function goKassa() {
+    if (!(await confirmLeave())) return;
     if (location.pathname !== '/sotuv') navigate('/sotuv');
     // (2026-12-09) Kassa doim ENG TEPADAN ochiladi (qidiruv, savat ko'rinib
     // turadi) — avval oldingi sahifaning pastki holati qolib ketardi.
@@ -187,7 +208,8 @@ export default function Layout() {
     touchStartX.current = null;
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    if (!(await confirmLeave())) return;
     logout();
     navigate('/login');
   }
@@ -229,7 +251,12 @@ export default function Layout() {
                       to={l.to}
                       end={l.end}
                       className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                      onClick={() => setOpen(false)}
+                      onClick={async (e) => {
+                        setOpen(false);
+                        if (!hasUnsaved()) return;
+                        e.preventDefault();
+                        if (await confirmLeave()) navigate(l.to);
+                      }}
                     >
                       <span className="nav-icon">{l.icon}</span>
                       <span>{l.label}</span>
@@ -285,6 +312,19 @@ export default function Layout() {
         <button type="button" className="kassa-fab" onClick={goKassa} title="Kassaga qaytish (F2)">
           🛒 Kassa <span className="kassa-fab-key">F2</span>
         </button>
+      )}
+      {askLeave && (
+        <div className="modal-overlay" style={{ zIndex: 200 }}>
+          <div className="modal" style={{ maxWidth: 440 }}>
+            <h3 style={{ marginTop: 0 }}>💾 Saqlanmagan o'zgarishlar bor</h3>
+            <div style={{ marginBottom: 16, fontWeight: 600 }}>Sozlamalar saqlansinmi?</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button type="button" className="btn" onClick={() => answerLeave('save')}>✅ Ha, saqlash</button>
+              <button type="button" className="btn danger" onClick={() => answerLeave('discard')}>❌ Yo'q, saqlamasdan chiqish</button>
+              <button type="button" className="btn secondary" onClick={() => answerLeave('stay')}>↩ Qolish (davom etish)</button>
+            </div>
+          </div>
+        </div>
       )}
       {user?.must_change_password && <ChangePasswordModal forced onClose={() => {}} />}
       {pwOpen && !user?.must_change_password && <ChangePasswordModal onClose={() => setPwOpen(false)} />}

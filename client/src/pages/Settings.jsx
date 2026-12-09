@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { setPartTypesCache } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 import PrintDesignSettings from '../components/PrintDesignSettings.jsx';
 import PrinterHelperSettings from '../components/PrinterHelperSettings.jsx';
+import { confirmLeave, setGuard, clearGuard } from '../lib/unsavedGuard.js';
 
 // ---------------------------------------------------------------------
 // SOZLAMALAR (faqat admin).
@@ -25,7 +26,9 @@ export default function Settings() {
   const isAdmin = user?.role === 'admin';
   const [pwOpen, setPwOpen] = useState(false);
   const [section, setSection] = useState(null);
-  function openSection(key) {
+  async function openSection(key) {
+    // Saqlanmagan o'zgarish bo'lsa — avval so'raymiz.
+    if (!(await confirmLeave())) return;
     setSection(key);
     setTimeout(() => {
       window.scrollTo(0, 0);
@@ -42,6 +45,7 @@ export default function Settings() {
     try {
       const list = await api.getPartTypes();
       setTypes(list.map((t) => ({ ...t, uid: t.key })));
+      typesSnap.current = JSON.stringify(list.map((t) => [t.key, t.label, t.color]));
     } catch (e) {
       setMessage('❌ ' + e.message);
     }
@@ -80,16 +84,36 @@ export default function Settings() {
   async function save() {
     setSaving(true);
     setMessage('');
+    let ok = true;
     try {
-      const saved = await api.savePartTypes(types.map((t) => ({ key: t.key, label: t.label, color: t.color })));
+      const saved = await api.savePartTypes(typesRef.current.map((t) => ({ key: t.key, label: t.label, color: t.color })));
       setPartTypesCache(saved);
       setMessage('✅ Saqlandi');
       await load();
     } catch (e) {
       setMessage('❌ ' + e.message);
+      ok = false;
     }
     setSaving(false);
+    return ok;
   }
+
+  // (2026-12-09) Mahsulot turlari ochiq va saqlanmagan o'zgarish bo'lsa —
+  // chiqishda "Saqlansinmi?" so'raladi.
+  const typesSnap = useRef('');
+  const typesRef = useRef(types);
+  typesRef.current = types;
+  const saveTypesRef = useRef(save);
+  saveTypesRef.current = save;
+  useEffect(() => {
+    if (section !== 'types') return undefined;
+    const g = {
+      isDirty: () => !!typesSnap.current && JSON.stringify(typesRef.current.map((t) => [t.key, t.label, t.color])) !== typesSnap.current,
+      save: () => saveTypesRef.current(),
+    };
+    setGuard(g);
+    return () => clearGuard(g);
+  }, [section]);
 
   // (2026-12-09) Telefon sozlamalaridek: avval yopiq RO'YXAT, bo'lim
   // bosilganda batafsili ochiladi, "‹ Orqaga" bilan ro'yxatga qaytiladi.
