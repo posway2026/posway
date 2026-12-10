@@ -490,7 +490,7 @@ export default function PrintDesignSettings({ section = 'label' }) {
 
             <button type="button" className="btn secondary" style={{ marginTop: 8 }} onClick={() => setLabel(DEFAULT_LABEL_DESIGN)}>↺ Boshlang'ich holatga qaytarish</button>
           </div>
-          <div style={{ flex: `0 0 ${labelPx.w * labelScale + 32}px`, maxWidth: '100%', position: 'sticky', top: 10, alignSelf: 'flex-start' }}>
+          <div className="label-preview-sticky" style={{ flex: `0 0 ${labelPx.w * labelScale + 32}px`, maxWidth: '100%', position: 'sticky', top: 10, alignSelf: 'flex-start' }}>
             <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (haqiqiy o'lchamdan {labelScale} barobar katta):</div>
             <div style={{ background: '#9aa3b2', padding: 16, borderRadius: 10, display: 'inline-block' }}>
               <div style={{ width: labelPx.w * labelScale, height: labelPx.h * labelScale, overflow: 'hidden', background: '#fff', borderRadius: 6, boxShadow: '0 0 0 2px #1f2937' }}>

@@ -132,8 +132,13 @@ export default function Settings() {
 
   return (
     <div>
-      <div className="topbar">
+      {/* (2026-12-11) Sarlavha va "Orqaga" tepada qotib turadi — pastga
+          tushganda ham qaysi bo'limda turgani va chiqish tugmasi ko'rinadi. */}
+      <div className={`topbar${current ? ' settings-sticky-head' : ''}`}>
         <h2 style={{ margin: 0 }}>⚙️ Sozlamalar{current ? ` — ${current.title}` : ''}</h2>
+        {current && (
+          <button type="button" className="btn secondary" onClick={() => openSection(null)}>‹ Orqaga — Sozlamalar</button>
+        )}
       </div>
 
       {message && (
@@ -155,9 +160,6 @@ export default function Settings() {
         </div>
       )}
 
-      {current && (
-        <button type="button" className="btn secondary" style={{ marginBottom: 12 }} onClick={() => openSection(null)}>‹ Orqaga — Sozlamalar</button>
-      )}
 
       {section === 'password' && (
         <div className="card" style={{ maxWidth: 720, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

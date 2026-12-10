@@ -1029,3 +1029,18 @@ th { font-size: 17px; color: #334155; }
 @media (max-width: 768px) {
   .receipt-preview-sticky { position: static !important; max-height: none !important; overflow: visible !important; }
 }
+
+/* (2026-12-11) Sozlamalar bo'limi ichida: sarlavha + "‹ Orqaga" tepada qotib
+   turadi; o'ngdagi chek/etiketka ko'rinishi esa uning ostidan boshlanadi. */
+.settings-sticky-head {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--bg); margin: -24px -24px 16px; padding: 14px 24px;
+  box-shadow: 0 2px 10px rgba(15, 35, 80, 0.10);
+}
+@media (min-width: 769px) {
+  .receipt-preview-sticky, .label-preview-sticky { top: 96px !important; }
+  .receipt-preview-sticky { max-height: calc(100vh - 106px) !important; }
+}
+@media (max-width: 768px) {
+  .main-content .topbar.settings-sticky-head { margin: 0 -14px 12px; padding: 8px 14px; }
+}
