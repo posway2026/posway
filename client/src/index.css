@@ -1044,3 +1044,8 @@ th { font-size: 17px; color: #334155; }
 @media (max-width: 768px) {
   .main-content .topbar.settings-sticky-head { margin: 0 -14px 12px; padding: 8px 14px; }
 }
+/* (2026-12-11) Sarlavha ustidan pastdagi yozuvlar ko'rinmasin — sarlavha
+   aylanadigan qismning eng chetiga (padding ham hisobga olinib) yopishadi. */
+@media (min-width: 769px) {
+  .settings-sticky-head { top: -24px; padding-top: 22px; }
+}
