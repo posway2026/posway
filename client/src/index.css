@@ -1014,3 +1014,13 @@ th { font-size: 17px; color: #334155; }
     padding: 6px 14px 8px; margin-bottom: 12px;
   }
 }
+
+/* (2026-12-11) Savatda narx / kafolat tahrirlash — alohida, nomli qator. */
+.cart-edit-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+  background: #eef4ff; border: 2px solid var(--accent);
+}
+.cart-edit-row label { font-weight: 800; font-size: 17px; margin: 0; }
+.cart-edit-row input { flex: 1 1 140px; min-width: 0; font-size: 18px; }
+.cart-edit-row--warranty { background: #fff7ed; border-color: #ea580c; }

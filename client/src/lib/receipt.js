@@ -588,7 +588,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     .filter((it) => it.warranty_days !== undefined && it.warranty_days !== null && it.warranty_days !== '' && Number(it.warranty_days) === 0)
     .map((it) => it.product_name);
   const warningLines = noWarranty.length
-    ? [`⚠️ KAFOLATSIZ TOVAR: ${[...new Set(noWarranty)].join(', ')}.`, "Iltimos, sotib olgan narsangizni tekshirib oling — kafolat yo'q, qaytarib olinmaydi."]
+    ? ["⚠️ KAFOLATSIZ TOVAR.", "Iltimos, sotib olgan narsangizni tekshirib oling — kafolat yo'q, qaytarib olinmaydi."]
     : [];
   // (2026-12-11) Kafolatli tovar bo'lsa — chek pastida qisqa eslatma:
   // har bir tovarning kafolat muddati + "faqat chek bilan" qoidasi.
@@ -598,8 +598,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     if (d > 0 && !withWarranty.some((w) => w.name === it.product_name && w.d === d)) withWarranty.push({ name: it.product_name, d });
   });
   if (withWarranty.length) {
-    withWarranty.forEach((w) => warningLines.push(`Kafolat: ${w.name} — ${w.d} kun.`));
-    warningLines.push("Kafolat faqat chek bilan beriladi. Chek bo'lmasa — kafolat yo'q.");
+    warningLines.push("Kafolat faqat chek bilan beriladi. Chek bo'lmasa — kafolat berilmaydi.");
   }
 
   const totals = [];

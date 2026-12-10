@@ -1016,27 +1016,7 @@ export default function Pos() {
                     />
                   )}
 
-                  {isEditingPrice ? (
-                    <MoneyInput
-                      autoFocus
-                      style={{ width: 90 }}
-                      defaultValue={it.unit_price}
-                      onFocus={(e) => e.target.select()}
-                      onBlur={(digits) => { updateItemPrice(it.line_id, digits); setEditingField(null); }}
-                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                    />
-                  ) : isEditingWarranty ? (
-                    <input
-                      type="number"
-                      autoFocus
-                      style={{ width: 90 }}
-                      placeholder="Kafolat, kun"
-                      defaultValue={it.warranty_days || ''}
-                      onFocus={(e) => e.target.select()}
-                      onBlur={(e) => { updateItemWarranty(it.line_id, e.target.value); setEditingField(null); }}
-                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                    />
-                  ) : (
+                  {(
                     <div style={{ width: 90, fontSize: 13, textAlign: 'right' }}>
                       {isDiscounted && (
                         <div style={{ textDecoration: 'line-through', color: 'var(--text-dim)', fontSize: 11 }}>
@@ -1080,6 +1060,35 @@ export default function Pos() {
 
                   <button className="btn danger" style={{ padding: '6px 10px' }} onClick={() => removeItem(it.line_id)}>✕</button>
                 </div>
+                {/* (2026-12-11) Narx va kafolat ALOHIDA, nomi yozilgan qatorda
+                    tahrirlanadi — bitta katakda almashib chalkashtirmasin. */}
+                {isEditingPrice && (
+                  <div className="cart-edit-row">
+                    <label>✏️ Narx (1 {it.display_unit || it.unit || 'dona'}), so'm:</label>
+                    <MoneyInput
+                      autoFocus
+                      defaultValue={it.unit_price}
+                      onFocus={(e) => e.target.select()}
+                      onBlur={(digits) => { updateItemPrice(it.line_id, digits); setEditingField(null); }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                    />
+                  </div>
+                )}
+                {isEditingWarranty && (
+                  <div className="cart-edit-row cart-edit-row--warranty">
+                    <label>🛡️ Kafolat, kun:</label>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      autoFocus
+                      placeholder="0 = kafolatsiz"
+                      defaultValue={it.warranty_days ?? ''}
+                      onFocus={(e) => e.target.select()}
+                      onBlur={(e) => { updateItemWarranty(it.line_id, e.target.value); setEditingField(null); }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                    />
+                  </div>
+                )}
                 {isDiscounted && !isEditingPrice && (
                   <div style={{ textAlign: 'right', marginTop: 2 }}>
                     <button type="button" className="btn secondary" style={{ fontSize: 11, padding: '2px 8px' }} onClick={() => resetItemPrice(it.line_id)}>
