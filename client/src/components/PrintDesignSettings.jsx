@@ -402,7 +402,9 @@ export default function PrintDesignSettings({ section = 'label' }) {
 
   // O'ng tomondagi chek ko'rinishi — butunligicha, kulrang fonda.
   const receiptPreview = (
-    <div style={{ flex: `0 0 ${receiptW + 28}px`, maxWidth: '100%' }}>
+    // (2026-12-11) Etiketka kabi — chek o'ng tomonda qotib turadi, sozlamalar
+    // aylanadi. Chek ekrandan uzun bo'lsa, o'zi ichida aylanadi.
+    <div className="receipt-preview-sticky" style={{ flex: `0 0 ${receiptW + 44}px`, maxWidth: '100%', position: 'sticky', top: 10, alignSelf: 'flex-start', maxHeight: 'calc(100vh - 20px)', overflowY: 'auto', overscrollBehavior: 'contain', paddingRight: 6 }}>
       <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (namuna chek — butunligicha):</div>
       <div style={{ background: '#9aa3b2', padding: 12, borderRadius: 10, width: receiptW + 28 }}>
         <div style={{ width: receiptW + 4, boxShadow: '0 0 0 2px #1f2937', borderRadius: 4, overflow: 'hidden', background: '#fff' }}>

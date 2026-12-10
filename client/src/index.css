@@ -1024,3 +1024,8 @@ th { font-size: 17px; color: #334155; }
 .cart-edit-row label { font-weight: 800; font-size: 17px; margin: 0; }
 .cart-edit-row input { flex: 1 1 140px; min-width: 0; font-size: 18px; }
 .cart-edit-row--warranty { background: #fff7ed; border-color: #ea580c; }
+
+/* (2026-12-11) Telefonda chek ko'rinishi qotmaydi — oddiy tartibda chiqadi. */
+@media (max-width: 768px) {
+  .receipt-preview-sticky { position: static !important; max-height: none !important; overflow: visible !important; }
+}
