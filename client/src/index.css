@@ -924,3 +924,40 @@ div:has(> input[type="checkbox"] + label) > label { flex: 1; cursor: pointer; fo
 
 /* (2026-12-10) Bosiladigan jadval qatori (Ta'minotchilar ro'yxati). */
 tr.row-click:hover td { background: rgba(37, 99, 235, 0.07); }
+
+/* ------------------------------------------------------------------
+   (2026-12-10) AMAL OYNALARI KATTAROQ VA TINIQROQ + mayda yozuvlar.
+   Kirim, mahsulot, mijoz va boshqa oynalar ekranning deyarli hammasini
+   egallaydi (chetlari ozgina ochiq), yozuvlar/katakchalar kattaroq,
+   har bir mahsulot bo'limi aniq ramka bilan ajraladi. Chek, etiketka va
+   dizayner ko'rinishlari bunga tegmaydi (ular alohida hujjat/iframe).
+   ------------------------------------------------------------------ */
+.modal-overlay { padding: 10px; }
+.modal { max-width: min(820px, 96vw); padding: 26px 30px; font-size: 18px; }
+.modal.modal--wide { max-width: 98vw; width: 98vw; max-height: 96vh; }
+.modal h3 { font-size: 26px; font-weight: 800; }
+.modal h4 { font-size: 21px; font-weight: 800; }
+.modal .form-row { margin-bottom: 16px; }
+.modal .form-row label { font-size: 18px; font-weight: 800; color: var(--text); }
+.modal input:not([type=checkbox]):not([type=radio]):not([type=file]), .modal select, .modal textarea {
+  font-size: 19px; min-height: 52px; font-weight: 700;
+}
+.modal .btn { font-size: 18px; min-height: 50px; }
+.modal th { font-size: 16px; }
+.modal td { font-size: 18px; }
+.modal .card { font-size: 17px; }
+
+/* Kirimdagi har bir mahsulot — aniq ajralgan bo'lim */
+.kirim-line { border-width: 3px !important; border-left-width: 8px !important; padding: 20px !important; margin-bottom: 22px !important; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08); }
+.kirim-line:nth-child(even) { background: #f5f8ff !important; }
+
+/* Butun dastur: mayda yozuvlar yana kattaroq (kartochka nomlari, jadval
+   sarlavhalari, rangli belgilar, izohlar). */
+.stat-card .label { font-size: 18px; color: var(--text); }
+th { font-size: 17px; color: #334155; }
+.badge { font-size: 16px; font-weight: 800; }
+[style*="font-size: 10px"], [style*="font-size: 11px"], [style*="font-size: 12px"] { font-size: 15px !important; font-weight: 700; }
+[style*="font-size: 13px"] { font-size: 16px !important; }
+[style*="font-size: 14px"] { font-size: 16px !important; }
+.badge[style*="font-size"] { font-size: 15px !important; }
+.form-row label { font-size: 17px; }

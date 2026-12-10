@@ -5,6 +5,7 @@ import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/r
 import MoneyInput from '../components/MoneyInput.jsx';
 import SaleDeliveryInfo from '../components/SaleDeliveryInfo.jsx';
 import { useAuth } from '../AuthContext.jsx';
+import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 
 function shortDate(iso) {
   const d = new Date(iso);
@@ -114,13 +115,43 @@ export default function Customers() {
   }
   useEffect(load, []);
 
+  // (2026-12-10) Tugallanmagan ish (F2 → kassa → qaytish): mijoz formasi va eski qarz.
+  const [restored, setRestored] = useState({});
+  const formDirty = modalOpen && (!!editing || !!String(form.full_name || '').trim() || !!String(form.phone || '').trim());
+  useDraftAutosave('customer_form', formDirty, { form, editing });
+  const oldDebtDirty = !!oldDebtModal && (!!oldDebtAmount || !!String(oldDebtNote || '').trim());
+  useDraftAutosave('customer_old_debt', oldDebtDirty, { customer: oldDebtModal, oldDebtAmount, oldDebtDate, oldDebtNote, oldDebtDueDate });
+  useEffect(() => {
+    const f = loadDraft('customer_form');
+    if (f && f.form) {
+      setEditing(f.editing || null);
+      setForm(f.form);
+      setRestored({ form: true });
+      setModalOpen(true);
+      return;
+    }
+    const d = loadDraft('customer_old_debt');
+    if (d && d.customer) {
+      setOldDebtAmount(d.oldDebtAmount || '');
+      setOldDebtDate(d.oldDebtDate || localToday());
+      setOldDebtNote(d.oldDebtNote || '');
+      setOldDebtDueDate(d.oldDebtDueDate || '');
+      setRestored({ oldDebt: true });
+      setOldDebtModal(d.customer);
+    }
+  }, []);
+  function closeCustomerForm() { clearDraft('customer_form'); setRestored({}); setModalOpen(false); }
+  function closeOldDebt() { clearDraft('customer_old_debt'); setRestored({}); setOldDebtModal(null); }
+
   function openCreate() {
+    setRestored({});
     setEditing(null);
     setForm({ full_name: '', phone: '', note: '' });
     setModalOpen(true);
   }
 
   function openEdit(c) {
+    setRestored({});
     setEditing(c);
     setForm({ full_name: c.full_name || '', phone: c.phone || '', note: c.note || '' });
     setModalOpen(true);
@@ -150,7 +181,7 @@ export default function Customers() {
         const res = await api.createCustomer(form);
         if (res && res.taken_over) alert(`✅ Botdan kelgan «${res.previous_name}» yozuvi «${form.full_name}» deb qayta nomlandi — ikkinchi mijoz ochilmadi.`);
       }
-      setModalOpen(false);
+      closeCustomerForm();
       setEditing(null);
       setForm({ full_name: '', phone: '', note: '' });
       load();
@@ -204,7 +235,7 @@ export default function Customers() {
     e.preventDefault();
     try {
       await api.addOldDebt(oldDebtModal.id, { amount: +oldDebtAmount, date: canBackdate ? oldDebtDate : undefined, note: oldDebtNote, due_date: oldDebtDueDate || null });
-      setOldDebtModal(null);
+      closeOldDebt();
       setOldDebtAmount('');
       setOldDebtNote('');
       setOldDebtDate(localToday());
@@ -439,7 +470,7 @@ export default function Customers() {
                   ) : (
                     <>
                       {canPay && c.current_debt > 0 && <button className="btn" onClick={() => { setPayModal(c); setPayMethod('naqd'); }}>To'lov qabul qilish</button>}
-                      {canOldDebt && <button className="btn secondary" onClick={() => setOldDebtModal(c)}>Eski qarz qo'shish</button>}
+                      {canOldDebt && <button className="btn secondary" onClick={() => { setRestored({}); setOldDebtModal(c); }}>Eski qarz qo'shish</button>}
                       {canCloseDebt && <button
                         className="btn danger"
                         onClick={async () => {
@@ -468,9 +499,10 @@ export default function Customers() {
       </div>
 
       {modalOpen && (
-        <div className="modal-overlay" onClick={() => setModalOpen(false)}>
+        <div className="modal-overlay">
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleSave}>
             <h3 style={{ marginTop: 0 }}>{editing ? 'Mijozni tahrirlash' : 'Yangi mijoz'}</h3>
+            {restored.form && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan ish — yozganlaringiz saqlangan, davom eting.</div>}
             <div className="form-row"><label>Ism familiya *</label><input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></div>
             <div className="form-row"><label>Telefon</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+998 90 123 45 67" /></div>
             {phoneInfo && (
@@ -490,7 +522,7 @@ export default function Customers() {
               </div>
             )}
             <div style={{ display: 'flex', gap: 10 }}>
-              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setModalOpen(false)}>Bekor qilish</button>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={closeCustomerForm}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }} disabled={!!(phoneInfo && phoneInfo.kind === 'error')}>Saqlash</button>
             </div>
           </form>
@@ -525,9 +557,10 @@ export default function Customers() {
       )}
 
       {oldDebtModal && (
-        <div className="modal-overlay" onClick={() => setOldDebtModal(null)}>
+        <div className="modal-overlay">
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleAddOldDebt}>
             <h3 style={{ marginTop: 0 }}>{oldDebtModal.full_name} — eski qarz qo'shish</h3>
+            {restored.oldDebt && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan ish — yozganlaringiz saqlangan, davom eting.</div>}
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Bu ilovadan oldingi (mahsulot bog'lanmagan) qarzlar uchun. Tan narxi noma'lum bo'lgani uchun bu qarzning foydasi hisobotlarga qo'shilmaydi — faqat qarz sifatida kuzatiladi.
             </div>
@@ -549,7 +582,7 @@ export default function Customers() {
               <input value={oldDebtNote} onChange={(e) => setOldDebtNote(e.target.value)} placeholder="Masalan: ilovadan oldingi qarz" />
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
-              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setOldDebtModal(null)}>Bekor qilish</button>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={closeOldDebt}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }}>Qo'shish</button>
             </div>
           </form>

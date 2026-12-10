@@ -977,6 +977,10 @@ export default function Pos() {
                     {hasWarranty && !isEditingWarranty && (
                       <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 500 }}>🛡️ {it.warranty_days} kun</div>
                     )}
+                    {/* (2026-12-10) Kafolat "Yo'q" — sotuvchi ko'rsin, chekda ham ogohlantirish chiqadi. */}
+                    {!hasWarranty && !isEditingWarranty && (
+                      <div style={{ fontSize: 12, color: 'var(--red)', fontWeight: 800 }}>⚠️ kafolatsiz</div>
+                    )}
                   </div>
 
                   {/* (20) Kiosk rejimida katta +/- tugmalari, aks holda

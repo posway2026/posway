@@ -41,6 +41,7 @@ import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProd
 import { handleCustomerPayCallback, handleCustomerReceipt, handleOwnerPayCallback } from '../lib/deliveryBot.js';
 import { notifyOwners } from '../lib/customerBot.js';
 import bcrypt from 'bcryptjs';
+import { buildSearchText } from '../lib/productSearch.js';
 import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 
 const router = Router();
@@ -204,7 +205,7 @@ async function sendPasswordMenu(chatId) {
 }
 
 const OWNER_HELP =
-  "Pastdagi tugmalar:\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
+  "🔍 Mahsulot qidirish: istalgan payt mahsulot nomini yozib yuboring (masalan: balon) — qoldig'i, narxi va tan narxi chiqadi. Noto'g'ri yozilsa ham yaqinlarini topadi.\n\nPastdagi tugmalar:\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
 
 // ---------- Guruh (zakas guruhi) ----------
 async function handleGroupMessage(message) {
@@ -501,7 +502,17 @@ async function handleMessage(message) {
       await startNewsFlow(chatId);
       return;
     }
-    await sendMessage(chatId, "Pastdagi tugmalardan birini tanlang 👇", ownerMenu());
+    // (2026-12-10) Oddiy matn — mahsulot qidirish (masalan: "balon").
+    if (command === 'qidir' || (!command && text)) {
+      const query = command === 'qidir' ? text.replace(/^\/qidir(?:@\w+)?/i, '').trim() : text;
+      if (!query) {
+        await sendMessage(chatId, "Mahsulot nomini yozing, masalan: /qidir balon yoki shunchaki «balon»", ownerMenu());
+        return;
+      }
+      await sendLongMessage(chatId, buildSearchText(readData(), query), ownerMenu());
+      return;
+    }
+    await sendMessage(chatId, "Pastdagi tugmalardan birini tanlang 👇 yoki mahsulot nomini yozing 🔍", ownerMenu());
     return;
   }
 

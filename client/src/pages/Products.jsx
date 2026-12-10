@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { printBarcodeLabel, downloadBarcodeLabelPdf, buildBarcodeLabelData, LABEL_SIZE_MM } from '../lib/receipt.js';
@@ -13,6 +13,12 @@ import { ListExportButtons } from '../lib/listExport.jsx';
 import SupplierInput from '../components/SupplierInput.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
+import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
+
+// (2026-12-10) Tugallanmagan ish qoralamalari (F2 → kassa → qaytish).
+const DRAFT_FORM = 'product_form';
+const DRAFT_KIRIM = 'product_kirim';
+const DRAFT_BULK = 'bulk_kirim';
 import { AdjustStockModal, LossesModal } from '../components/StockLossModals.jsx';
 
 // (3/c) O'lchov birliklari — "dona" standart. Ikki xil rejim (dual_mode)
@@ -174,6 +180,61 @@ export default function Products() {
   const validPartType = (key) => (partTypes.some((t) => t.key === key) ? key : defaultPartTypeKey(partTypes));
   const qtyOf = (p) => (locationFilter ? stockAt(p, locationFilter) : Number(p.quantity) || 0);
 
+  // ---- (2026-12-10) Qoralamalar ----
+  const [restored, setRestored] = useState({}); // { form, kirim, bulk }
+  const formDirty = modalOpen && (editingId != null || !!String(form.name || '').trim() || !!form.sale_price);
+  useDraftAutosave(DRAFT_FORM, formDirty, { form, editingId, formLocationId });
+  const kirimDirty = !!kirimProduct && (!!kirimForm.quantity || !!String(kirimForm.note || '').trim() || !!String(kirimForm.supplier_name || '').trim());
+  useDraftAutosave(DRAFT_KIRIM, kirimDirty, { productId: kirimProduct?.id, kirimForm, kirimLocationId });
+  const bulkDirty = bulkKirimModal && (bulkKirimLines.some((l) => l.product_id || String(l.new_product_name || '').trim() || l.quantity || l.unit_cost) || !!String(bulkKirimSupplier || '').trim());
+  useDraftAutosave(DRAFT_BULK, bulkDirty, {
+    bulkKirimSupplier, bulkDocDate, bulkDocNote, bulkKirimLines, bulkPaymentMode, bulkMixedOpen, bulkMixedNaqd, bulkMixedKarta, bulkMixedNasiya, bulkLocationId,
+  });
+  const draftsChecked = useRef(false);
+  useEffect(() => {
+    if (draftsChecked.current || products.length === 0) return;
+    draftsChecked.current = true;
+    const f = loadDraft(DRAFT_FORM);
+    if (f && f.form) {
+      setForm(f.form);
+      setEditingId(f.editingId ?? null);
+      if (f.formLocationId != null) setFormLocationId(f.formLocationId);
+      setRestored((r) => ({ ...r, form: true }));
+      setModalOpen(true);
+      return; // bir vaqtda bitta oyna
+    }
+    const b = loadDraft(DRAFT_BULK);
+    if (b && Array.isArray(b.bulkKirimLines)) {
+      setBulkKirimSupplier(b.bulkKirimSupplier || '');
+      setBulkDocDate(b.bulkDocDate || localTodayStr());
+      setBulkDocNote(b.bulkDocNote || '');
+      setBulkKirimLines(b.bulkKirimLines);
+      setBulkPaymentMode(b.bulkPaymentMode || 'naqd');
+      setBulkMixedOpen(!!b.bulkMixedOpen);
+      setBulkMixedNaqd(b.bulkMixedNaqd || '');
+      setBulkMixedKarta(b.bulkMixedKarta || '');
+      setBulkMixedNasiya(b.bulkMixedNasiya || '');
+      if (b.bulkLocationId != null) setBulkLocationId(b.bulkLocationId);
+      setRestored((r) => ({ ...r, bulk: true }));
+      setBulkKirimModal(true);
+      return;
+    }
+    const k = loadDraft(DRAFT_KIRIM);
+    if (k && k.productId != null) {
+      const p = products.find((x) => String(x.id) === String(k.productId));
+      if (p) {
+        setKirimProduct(p);
+        setKirimForm(k.kirimForm || {});
+        if (k.kirimLocationId != null) setKirimLocationId(k.kirimLocationId);
+        setRestored((r) => ({ ...r, kirim: true }));
+      } else clearDraft(DRAFT_KIRIM);
+    }
+  }, [products]);
+  function closeForm() { clearDraft(DRAFT_FORM); setRestored((r) => ({ ...r, form: false })); setModalOpen(false); }
+  function closeKirim() { clearDraft(DRAFT_KIRIM); setRestored((r) => ({ ...r, kirim: false })); setKirimProduct(null); }
+  function closeBulk() { clearDraft(DRAFT_BULK); setRestored((r) => ({ ...r, bulk: false })); setBulkKirimModal(false); }
+  const askDiscard = (dirty) => !dirty || confirm("Yozilganlar o'chib ketadi. Bekor qilinsinmi?");
+
   function load(s) {
     // (yangi) O'chirilgan mahsulotlar ham ko'rinsin (xiraroq) — shu bilan
     // xato bosilgan o'chirishni "Tiklash" orqali qaytarish mumkin bo'ladi.
@@ -219,6 +280,7 @@ export default function Products() {
   }, []);
 
   function openKirim(p) {
+    setRestored((r) => ({ ...r, kirim: false }));
     setKirimProduct(p);
     // Ikki xil rejimdagi mahsulotda kirim standart holda BUTUN (komplekt)
     // bo'yicha kiritiladi: miqdor ham, tannarx ham.
@@ -251,7 +313,7 @@ export default function Products() {
         warranty_days: warrantyPayload(kirimForm.warranty_days),
         location_id: kirimLocationId ?? undefined,
       });
-      setKirimProduct(null);
+      closeKirim();
       load(search);
     } catch (err) {
       alert(err.message || 'Kirim qilishda xatolik yuz berdi');
@@ -288,6 +350,7 @@ export default function Products() {
   }
 
   function openBulkKirimModal() {
+    setRestored((r) => ({ ...r, bulk: false }));
     setBulkKirimSupplier('');
     setBulkDocDate(localTodayStr());
     setBulkDocNote('');
@@ -447,7 +510,7 @@ export default function Products() {
             note: line.note,
           })),
         });
-        setBulkKirimModal(false);
+        closeBulk();
         load(search);
       } catch (err) {
         alert(err.message || "Saqlashda xatolik yuz berdi");
@@ -503,7 +566,7 @@ export default function Products() {
           note: line.note,
         })),
       });
-      setBulkKirimModal(false);
+      closeBulk();
       load(search);
       if (saved && saved.document_id) setLabelsDocId(saved.document_id);
       api.listSupplierDebts().then((rows) => { setSupplierNames(rows.map((r) => r.supplier_name)); setSupplierRows(rows); }).catch(() => {});
@@ -513,6 +576,7 @@ export default function Products() {
   }
 
   function openNew() {
+    setRestored((r) => ({ ...r, form: false }));
     setForm({ ...empty, part_type: defaultPartTypeKey(partTypes), kit_enabled: false, kit_rows: [emptyKitRow()] });
     setFormLocationId(defaultKirimLocationId(locations, saleLocationId));
     setEditingId(null);
@@ -541,6 +605,7 @@ export default function Products() {
       had_kit: kitRows.length > 0,
     });
     setEditingId(p.id);
+    setRestored((r) => ({ ...r, form: false }));
     setModalOpen(true);
   }
 
@@ -634,7 +699,7 @@ export default function Products() {
           sale_price: Number(r.sale_price || 0),
         })));
       }
-      setModalOpen(false);
+      closeForm();
       load(search);
     } catch (err) {
       alert(err.message || 'Saqlashda xatolik yuz berdi');
@@ -1032,6 +1097,7 @@ export default function Products() {
         <div className="modal-overlay">
           <form className="modal modal--wide form-grid2" onClick={(e) => e.stopPropagation()} onSubmit={handleSave}>
             <h3 style={{ marginTop: 0 }}>{editingId ? 'Mahsulotni tahrirlash' : 'Yangi mahsulot'}</h3>
+            {restored.form && <div className="span-all" style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan ish — yozganlaringiz saqlangan, davom eting.</div>}
             <div className="form-row">
               <label>Nomi *</label>
               {/* (14b) Mavjud mahsulotlar nomidan tavsiya — xuddi shunga o'xshash
@@ -1054,7 +1120,7 @@ export default function Products() {
                         type="button"
                         className="btn secondary"
                         style={{ fontSize: 12, padding: '4px 10px' }}
-                        onClick={() => { setModalOpen(false); openKirim(match); }}
+                        onClick={() => { closeForm(); openKirim(match); }}
                       >
                         📥 "{match.name}"ga Kirim qilish
                       </button>
@@ -1216,7 +1282,7 @@ export default function Products() {
               />
             )}
             <div className="span-all modal-actions" style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setModalOpen(false)}>Bekor qilish</button>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => { if (askDiscard(formDirty && editingId == null)) closeForm(); }}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }}>Saqlash</button>
             </div>
           </form>
@@ -1228,6 +1294,7 @@ export default function Products() {
         <div className="modal-overlay">
           <form className="modal modal--wide" onClick={(e) => e.stopPropagation()} onSubmit={handleKirimSave} style={{ maxWidth: 760 }}>
             <h3 style={{ marginTop: 0 }}>Kirim: {kirimProduct.name}</h3>
+            {restored.kirim && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Hozirgi qoldiq: {kirimProduct.quantity} {kirimProduct.unit || 'dona'}
               <StockBreakdown product={kirimProduct} locations={locations} />
@@ -1291,7 +1358,7 @@ export default function Products() {
               {kirimForm.payment_type === 'boshlangich' ? "Ombor qiymati (tannarxda, to'lovsiz)" : 'Jami'}: {money(Number(kirimForm.quantity || 0) * Number(kirimForm.unit_cost || 0))}
             </div>
             <div className="modal-actions" style={{ display: 'flex', gap: 10 }}>
-              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setKirimProduct(null)}>Bekor qilish</button>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => { if (askDiscard(kirimDirty)) closeKirim(); }}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }}>Saqlash</button>
             </div>
           </form>
@@ -1307,6 +1374,7 @@ export default function Products() {
         <div className="modal-overlay">
           <form className="modal modal--wide" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim}>
             <h3 style={{ marginTop: 0 }}>Yuk kirim qilish</h3>
+            {restored.bulk && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
 
             {locations.length > 1 && <LocationPicker locations={locations} value={bulkLocationId} onChange={setBulkLocationId} label="Yuk qayerga tushadi? *" />}
 
@@ -1343,7 +1411,7 @@ export default function Products() {
             </div>
 
             {bulkKirimLines.map((line, idx) => (
-              <div key={line.key} style={{ border: '2px solid var(--border, #333)', borderLeft: '5px solid var(--accent, #4a7dff)', borderRadius: 10, padding: 16, marginBottom: 16, background: 'var(--panel)' }}>
+              <div key={line.key} className="kirim-line" style={{ border: '2px solid var(--border, #333)', borderLeft: '5px solid var(--accent, #4a7dff)', borderRadius: 10, padding: 16, marginBottom: 16, background: 'var(--panel)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={{
@@ -1479,7 +1547,7 @@ export default function Products() {
                   />
                 </div>
                 {line.quantity > 0 && line.unit_cost > 0 && (
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>Ushbu qator: {money(Number(line.quantity) * Number(line.unit_cost))}</div>
+                  <div style={{ fontWeight: 800, fontSize: 16 }}>Shu mahsulot jami: {Number(line.quantity)} × {money(line.unit_cost)} = {money(Number(line.quantity) * Number(line.unit_cost))}</div>
                 )}
                 {!line.isNew && line.product_id && (
                   <KirimCostHint
@@ -1579,7 +1647,7 @@ export default function Products() {
             </div>
 
             <div className="modal-actions" style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setBulkKirimModal(false)}>Bekor qilish</button>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => { if (askDiscard(bulkDirty)) closeBulk(); }}>Bekor qilish</button>
               <button
                 className="btn"
                 style={{ flex: 1 }}

@@ -12,6 +12,9 @@ import { useAuth } from '../AuthContext.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import { KitPartsEditor, emptyKitRow } from '../components/KitEditor.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
+import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
+
+const KIRIM_DRAFT = 'supplier_kirim';
 
 // Bugungi sana qurilma (Toshkent) vaqti bo'yicha — UTC emas.
 function localToday() {
@@ -135,6 +138,42 @@ export default function SupplierDebts() {
     setDetail(d);
   }
 
+  // (2026-12-10) Tugallanmagan kirim — F2 bilan kassaga chiqib qaytganda
+  // oyna yozilgan hamma narsasi bilan qayta ochiladi.
+  const [draftRestored, setDraftRestored] = useState(false);
+  const kirimDirty = kirimLines.some((l) => l.product_id || String(l.new_product_name || '').trim() || l.quantity || l.unit_cost) || !!docNote.trim();
+  useDraftAutosave(KIRIM_DRAFT, kirimModal && !!detail && kirimDirty, {
+    supplier_name: detail?.supplier_name,
+    docDate, docNote, kirimLines, docPaymentMode, docMixedOpen, docMixedNaqd, docMixedKarta, docMixedNasiya, docLocationId,
+  });
+  useEffect(() => {
+    const d = loadDraft(KIRIM_DRAFT);
+    if (!d || !d.supplier_name || !Array.isArray(d.kirimLines)) return;
+    (async () => {
+      try {
+        await openDetail({ supplier_name: d.supplier_name });
+        setDocDate(d.docDate || localToday());
+        setDocNote(d.docNote || '');
+        setKirimLines(d.kirimLines.length ? d.kirimLines : [emptyKirimLine()]);
+        setDocPaymentMode(d.docPaymentMode || 'naqd');
+        setDocMixedOpen(!!d.docMixedOpen);
+        setDocMixedNaqd(d.docMixedNaqd || '');
+        setDocMixedKarta(d.docMixedKarta || '');
+        setDocMixedNasiya(d.docMixedNasiya || '');
+        if (d.docLocationId != null) setDocLocationId(d.docLocationId);
+        setDraftRestored(true);
+        setKirimModal(true);
+      } catch {
+        clearDraft(KIRIM_DRAFT);
+      }
+    })();
+  }, []);
+  function closeKirimModal() {
+    clearDraft(KIRIM_DRAFT);
+    setDraftRestored(false);
+    setKirimModal(false);
+  }
+
   async function refreshDetail() {
     if (detail) {
       const d = await api.supplierDebtEntries(detail.supplier_name);
@@ -202,6 +241,7 @@ export default function SupplierDebts() {
     setDocMixedKarta('');
     setDocMixedNasiya('');
     setDocLocationId(defaultKirimLocationId(locations, saleLocationId));
+    setDraftRestored(false);
     setKirimModal(true);
   }
 
@@ -392,7 +432,7 @@ export default function SupplierDebts() {
           note: line.note,
         })),
       });
-      setKirimModal(false);
+      closeKirimModal();
       setKirimLines([emptyKirimLine()]);
       setDocNote('');
       await refreshDetail();
@@ -762,6 +802,7 @@ export default function SupplierDebts() {
         <div className="modal-overlay">
           <form className="modal modal--wide" onClick={(e) => e.stopPropagation()} onSubmit={handleAddKirim}>
             <h3 style={{ marginTop: 0 }}>{detail.supplier_name} — yangi kirim hujjati</h3>
+            {draftRestored && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
             {locations.length > 1 && <LocationPicker locations={locations} value={docLocationId} onChange={setDocLocationId} label="Yuk qayerga tushadi? *" />}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 8 }}>
@@ -796,7 +837,7 @@ export default function SupplierDebts() {
               // sifatida — chapda katta, qalin raqam bilan ("1", "2", "3"...),
               // shunda uzun ro'yxatda qaysi mahsulot nechinchi ekani darrov
               // ko'rinib turadi.
-              <div key={line.key} style={{ border: '2px solid var(--border, #333)', borderLeft: '5px solid var(--accent, #4a7dff)', borderRadius: 10, padding: 16, marginBottom: 16, background: 'var(--panel)' }}>
+              <div key={line.key} className="kirim-line" style={{ border: '2px solid var(--border, #333)', borderLeft: '5px solid var(--accent, #4a7dff)', borderRadius: 10, padding: 16, marginBottom: 16, background: 'var(--panel)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={{
@@ -944,7 +985,7 @@ export default function SupplierDebts() {
                   />
                 </div>
                 {line.quantity > 0 && line.unit_cost > 0 && (
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>Ushbu qator: {money(Number(line.quantity) * Number(line.unit_cost))}</div>
+                  <div style={{ fontWeight: 800, fontSize: 16 }}>Shu mahsulot jami: {Number(line.quantity)} × {money(line.unit_cost)} = {money(Number(line.quantity) * Number(line.unit_cost))}</div>
                 )}
                 {/* (2026-12-10) Mavjud mahsulot: hozirgi tan narx, sotish narxi, qoldiq. */}
                 {!line.isNew && line.product_id && (
@@ -1048,7 +1089,7 @@ export default function SupplierDebts() {
             </div>
 
             <div className="modal-actions" style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setKirimModal(false)}>Bekor qilish</button>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => { if (!kirimDirty || confirm("Yozilganlar o'chib ketadi. Bekor qilinsinmi?")) closeKirimModal(); }}>Bekor qilish</button>
               <button
                 className="btn"
                 style={{ flex: 1 }}

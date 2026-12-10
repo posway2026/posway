@@ -262,6 +262,7 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
       .shop{ text-align:center; font-size:${pxs(20, 'shop')}; font-weight:900; margin-bottom:2px; }
       .promo{ border:2px solid #000; border-radius:4px; padding:4px 6px; margin:6px 0 2px; text-align:center; font-weight:800; font-size:${pxs(13, 'promo')}; }
       .sep{ border-top:2px solid #000; margin:6px 0; }
+      .warn{ border:2px solid #000; border-radius:4px; padding:5px 6px; margin:8px 0 2px; text-align:center; font-weight:800; font-size:${pxs(12, 'totals')}; }
       h2{margin:0 0 4px 0; font-size:${pxs(18, 'info')}; font-weight:800; text-align:center;}
       .barcode{ text-align:center; margin-top:10px; }
       .barcode svg{ max-width:100%; height:auto; }
@@ -287,6 +288,7 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
           : ''
       }
       <div class="totals">${totalsHtml}</div>
+      ${(data.warningLines || []).length ? `<div class="warn">${data.warningLines.map(escapeHtml).join('<br>')}</div>` : ''}
       ${barcodeSvg ? `<div class="barcode">${barcodeSvg}</div>` : ''}
       ${footer.map((l) => `<div class="footer">${escapeHtml(l)}</div>`).join('')}
       ${adHtml}
@@ -330,7 +332,8 @@ export async function downloadReceiptPdf(data, filename) {
   const noteLineHeight = 11;
   const totals = data.totals || [];
   const subtitleLines = data.subtitleLines || [];
-  const footerLines = data.footerLines || [];
+  // (2026-12-10) Kafolatsiz tovar ogohlantirishi PDF'da ham — pastki qatorlar boshida.
+  const footerLines = [...(data.warningLines || []), ...(data.footerLines || [])];
   const hasTable = (data.columns || []).length > 0;
   const noteCount = rowNotes.filter(Boolean).length;
 
@@ -359,7 +362,7 @@ export async function downloadReceiptPdf(data, filename) {
     (hasTable ? lineHeight + 10 + rows.length * lineHeight + noteCount * noteLineHeight + 16 : 0) +
     totals.length * lineHeight +
     10 +
-    footerLines.length * (lineHeight - 4) +
+    (footerLines.length + (data.warningLines || []).length * 2) * (lineHeight - 4) +
     10;
 
   // MUHIM: format massividagi balandlik ENIDAN kichik bo'lib qolsa, jsPDF
@@ -467,8 +470,11 @@ export async function downloadReceiptPdf(data, filename) {
     doc.setFont('DejaVuSans', 'normal');
     doc.setFontSize(8);
     for (const line of footerLines) {
-      textCenter(String(line), centerX, y);
-      y += lineHeight - 4;
+      // Uzun qator (masalan kafolatsiz tovar ogohlantirishi) — bir necha qatorga bo'linadi.
+      for (const part of doc.splitTextToSize(String(line), rightX - leftX)) {
+        textCenter(part, centerX, y);
+        y += lineHeight - 4;
+      }
     }
   }
 
@@ -504,6 +510,14 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     const days = Math.round(Number(it.warranty_days) || 0);
     return days > 0 ? `Kafolat: ${days} kun / Гарантия: ${days} дней` : null;
   });
+  // (2026-12-10) Kafolati "Yo'q" (0 kun) deb sotilgan tovar bo'lsa — chek
+  // pastida ramkali ogohlantirish. Eski (kafolat yozilmagan) cheklarda chiqmaydi.
+  const noWarranty = (items || [])
+    .filter((it) => it.warranty_days !== undefined && it.warranty_days !== null && it.warranty_days !== '' && Number(it.warranty_days) === 0)
+    .map((it) => it.product_name);
+  const warningLines = noWarranty.length
+    ? [`⚠️ KAFOLATSIZ TOVAR: ${[...new Set(noWarranty)].join(', ')}.`, "Iltimos, sotib olgan narsangizni tekshirib oling — kafolat yo'q, qaytarib olinmaydi."]
+    : [];
 
   const totals = [];
   totals.push({ label: 'Oraliq summa', value: money(sale.subtotal_amount) });
@@ -523,6 +537,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     rows,
     rowNotes,
     totals,
+    warningLines,
     // (Chek) Qaytarishda shu shtrix-kod skanerlansa, chek darhol ochiladi.
     barcode: sale.id ? saleBarcode(sale.id) : null,
     footerLines: ['Xaridingiz uchun rahmat!'],
