@@ -194,7 +194,7 @@ function adList(list, kind) {
 }
 function offsets(o) {
   const out = {};
-  for (const k of ['name', 'price', 'barcode', 'code']) {
+  for (const k of ['name', 'price', 'barcode', 'qr', 'code']) {
     const v = (o && o[k]) || {};
     out[k] = { x: num(v.x, -10, 10, 0), y: num(v.y, -10, 10, 0) };
   }
@@ -216,6 +216,9 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
   const design = {
     label: {
       order,
+      // (2026-12-10) Kod turi: shtrix-kod (odatiy) / QR / ikkalasi.
+      codeType: ['barcode', 'qr', 'both'].includes(lb.codeType) ? lb.codeType : 'barcode',
+      qrSize: num(lb.qrSize, 8, 26, 14),
       nameSize: num(lb.nameSize, 5, 20, 8),
       priceSize: num(lb.priceSize, 6, 28, 11),
       barcodeHeight: num(lb.barcodeHeight, 10, 60, 24),
@@ -238,6 +241,12 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
       sizes: Object.fromEntries(['shop', 'header', 'promo', 'info', 'items', 'totals', 'footer', 'ad'].map((k) => [k, num(rc.sizes?.[k], 50, 250, 100)])),
       showSeller: rc.showSeller !== false,
       showCustomer: rc.showCustomer !== false,
+      // (2026-12-10) Chek pastidagi QR kodlar (2 ta: masalan Instagram, Telegram).
+      qrLinks: [0, 1].map((i) => {
+        const q = (Array.isArray(rc.qrLinks) && rc.qrLinks[i]) || {};
+        return { caption: text(q.caption, 30), url: text(q.url, 200) };
+      }),
+      qrLinkSize: num(rc.qrLinkSize, 12, 30, 18),
     },
     updated_at: new Date().toISOString(),
     updated_by: req.user?.full_name || '',

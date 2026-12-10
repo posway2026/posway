@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import {
   LABEL_ELEMENTS,
   LABEL_NUDGE_ELEMENTS,
+  LABEL_CODE_TYPES,
   DEFAULT_LABEL_DESIGN,
   DEFAULT_RECEIPT_DESIGN,
   MAX_ADS,
@@ -18,6 +19,7 @@ import {
   labelBarcodeSvg,
   buildReceiptHtml,
   receiptBarcodeSvg,
+  preloadReceiptQrs,
   LABEL_SIZE_MM,
   RECEIPT_PAPER_WIDTH_MM,
   printBarcodeLabel,
@@ -266,7 +268,8 @@ export default function PrintDesignSettings({ section = 'label' }) {
   }, [label]);
   useEffect(() => {
     let alive = true;
-    receiptBarcodeSvg(SAMPLE_RECEIPT).then((svg) => {
+    receiptBarcodeSvg(SAMPLE_RECEIPT).then(async (svg) => {
+      await preloadReceiptQrs(receipt).catch(() => {});
       if (!alive) return;
       const sample = {
         ...SAMPLE_RECEIPT,
@@ -417,8 +420,19 @@ export default function PrintDesignSettings({ section = 'label' }) {
             ))}
             <Num label="Nom kattaligi" value={label.nameSize} min={5} max={20} step={0.5} unit=" pt" onChange={(v) => lb({ nameSize: v })} />
             <Num label="Narx kattaligi" value={label.priceSize} min={6} max={28} step={0.5} unit=" pt" onChange={(v) => lb({ priceSize: v })} />
-            <Num label="Shtrix-kod balandligi" value={label.barcodeHeight} min={10} max={60} step={2} onChange={(v) => lb({ barcodeHeight: v })} />
-            <Check label="Shtrix-kod ostida raqamlar" checked={label.showBarcodeText} onChange={(v) => lb({ showBarcodeText: v })} />
+            {/* (2026-12-10) Kod turi: shtrix-kod / QR / ikkalasi */}
+            <div className="form-row">
+              <label>Kod turi</label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {LABEL_CODE_TYPES.map((t) => (
+                  <button key={t.value} type="button" className={`btn ${(label.codeType || 'barcode') === t.value ? '' : 'secondary'}`} style={{ flex: 1, minWidth: 110 }} onClick={() => lb({ codeType: t.value })}>{t.label}</button>
+                ))}
+              </div>
+              <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 }}>Skaner ikkalasini ham o'qiydi. QR — telefon kamerasi bilan ham o'qiladi.</div>
+            </div>
+            {(label.codeType || 'barcode') !== 'qr' && <Num label="Shtrix-kod balandligi" value={label.barcodeHeight} min={10} max={60} step={2} onChange={(v) => lb({ barcodeHeight: v })} />}
+            {(label.codeType || 'barcode') !== 'barcode' && <Num label="QR kod o'lchami" value={label.qrSize ?? 14} min={8} max={26} step={1} unit=" mm" onChange={(v) => lb({ qrSize: v })} />}
+            <Check label={(label.codeType || 'barcode') === 'qr' ? 'QR ostida raqamlar' : 'Shtrix-kod ostida raqamlar'} checked={label.showBarcodeText} onChange={(v) => lb({ showBarcodeText: v })} />
             {label.showBarcodeText && <Num label="Raqamlar kattaligi" value={label.barcodeTextSize} min={6} max={16} onChange={(v) => lb({ barcodeTextSize: v })} />}
             <Check label="Yashirin tannarx kodi" checked={label.showCostCode} onChange={(v) => lb({ showCostCode: v })} />
             {label.showCostCode && (
@@ -465,7 +479,9 @@ export default function PrintDesignSettings({ section = 'label' }) {
             </button>
             {/* (2026-12-09) Surish tugmalari ko'rinishning tagida — surganda natija darrov ko'rinadi. */}
             <div style={{ fontWeight: 800, margin: '16px 0 6px' }}>↔ Ozgina surish (har bosishda 0.5 mm):</div>
-            {LABEL_NUDGE_ELEMENTS.filter((e) => e.key !== 'code' || label.showCostCode).map((e) => {
+            {LABEL_NUDGE_ELEMENTS.filter((e) => (e.key !== 'code' || label.showCostCode)
+              && (e.key !== 'qr' || (label.codeType || 'barcode') !== 'barcode')
+              && (e.key !== 'barcode' || (label.codeType || 'barcode') !== 'qr')).map((e) => {
               const o = label.offsets?.[e.key] || { x: 0, y: 0 };
               return (
                 <div key={e.key} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
@@ -511,6 +527,18 @@ export default function PrintDesignSettings({ section = 'label' }) {
             <div className="form-row">
               <label>Pastki yozuv</label>
               <textarea rows={2} maxLength={200} value={receipt.footerText} onChange={(e) => rc({ footerText: e.target.value })} />
+            </div>
+            {/* (2026-12-10) Chek pastida QR kodlar — Instagram, Telegram va h.k. */}
+            <div style={{ border: '2px solid var(--border, #d6dbe6)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+              <div style={{ fontWeight: 800, marginBottom: 6 }}>📱 Chek pastida QR kodlar</div>
+              <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>Havolani yozing (masalan https://instagram.com/... yoki https://t.me/...). Bo'sh qoldirilsa — chiqmaydi.</div>
+              {(receipt.qrLinks || []).map((q, i) => (
+                <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+                  <input style={{ flex: '0 0 150px' }} maxLength={30} value={q.caption} placeholder="Yozuv (Instagram)" onChange={(e) => rc({ qrLinks: receipt.qrLinks.map((x, k) => (k === i ? { ...x, caption: e.target.value } : x)) })} />
+                  <input style={{ flex: '1 1 220px' }} maxLength={200} value={q.url} placeholder={i === 0 ? 'https://instagram.com/...' : 'https://t.me/...'} onChange={(e) => rc({ qrLinks: receipt.qrLinks.map((x, k) => (k === i ? { ...x, url: e.target.value } : x)) })} />
+                </div>
+              ))}
+              <Num label="QR o'lchami" value={receipt.qrLinkSize ?? 18} min={12} max={30} step={1} unit=" mm" onChange={(v) => rc({ qrLinkSize: v })} />
             </div>
             <Num label="Hamma yozuvlar (umumiy)" value={receipt.fontScale} min={60} max={160} step={5} unit="%" onChange={(v) => rc({ fontScale: v })} />
             <div style={{ fontWeight: 800, margin: '10px 0 6px' }}>🔠 Har bir qism alohida:</div>

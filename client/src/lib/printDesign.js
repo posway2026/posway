@@ -11,10 +11,19 @@ import { api } from '../api.js';
 export const LABEL_ELEMENTS = [
   { key: 'name', label: 'Mahsulot nomi' },
   { key: 'price', label: 'Narx' },
-  { key: 'barcode', label: 'Shtrix-kod' },
+  { key: 'barcode', label: 'Shtrix-kod / QR kod' },
+];
+
+// (2026-12-10) Etiketkadagi kod turi.
+export const LABEL_CODE_TYPES = [
+  { value: 'barcode', label: '▮▯▮ Shtrix-kod' },
+  { value: 'qr', label: '▦ QR kod' },
+  { value: 'both', label: 'Ikkalasi' },
 ];
 
 export const DEFAULT_LABEL_DESIGN = {
+  codeType: 'barcode', // barcode | qr | both
+  qrSize: 14, // mm (kvadrat)
   order: ['name', 'price', 'barcode'],
   nameSize: 8, // pt
   priceSize: 11, // pt
@@ -25,13 +34,14 @@ export const DEFAULT_LABEL_DESIGN = {
   costCodeSize: 5.5, // pt
   costCodePos: 'bottom-right', // bottom-right | bottom-left | top-right | top-left
   // (2026-12-09) Har bir narsani ozgina surish (mm): x + o'ngga, y + pastga.
-  offsets: { name: { x: 0, y: 0 }, price: { x: 0, y: 0 }, barcode: { x: 0, y: 0 }, code: { x: 0, y: 0 } },
+  offsets: { name: { x: 0, y: 0 }, price: { x: 0, y: 0 }, barcode: { x: 0, y: 0 }, qr: { x: 0, y: 0 }, code: { x: 0, y: 0 } },
 };
 
 export const LABEL_NUDGE_ELEMENTS = [
   { key: 'name', label: 'Nom' },
   { key: 'price', label: 'Narx' },
   { key: 'barcode', label: 'Shtrix-kod' },
+  { key: 'qr', label: 'QR kod' },
   { key: 'code', label: 'Yashirin kod' },
 ];
 
@@ -109,6 +119,13 @@ export const DEFAULT_RECEIPT_DESIGN = {
   sizes: { shop: 100, header: 100, promo: 100, info: 100, items: 100, totals: 100, footer: 100, ad: 100 },
   showSeller: true,
   showCustomer: true,
+  // (2026-12-10) Chek pastida QR kodlar (masalan Instagram va Telegram sahifasi).
+  // Havola bo'sh bo'lsa — o'sha QR chiqmaydi.
+  qrLinks: [
+    { caption: 'Instagram', url: '' },
+    { caption: 'Telegram', url: '' },
+  ],
+  qrLinkSize: 18, // mm
 };
 
 let cache = null;
@@ -146,6 +163,7 @@ function merge(raw) {
     promos = [{ ...newAd('promo'), id: 'promo_old', name: 'Aksiya 1', text: rr.promoText }];
   }
   receipt.sizes = { ...DEFAULT_RECEIPT_DESIGN.sizes, ...(rr.sizes || {}) };
+  receipt.qrLinks = [0, 1].map((i) => ({ ...DEFAULT_RECEIPT_DESIGN.qrLinks[i], ...((Array.isArray(rr.qrLinks) && rr.qrLinks[i]) || {}) }));
   receipt.ads = ads;
   receipt.promos = promos;
   delete receipt.adText;

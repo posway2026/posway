@@ -63,6 +63,39 @@ function loadJsBarcode() {
   return jsBarcodeLoadPromise;
 }
 
+// (2026-12-10) QR kod (etiketkada "QR kod" yoki "Ikkalasi" tanlansa) — kutubxona
+// ham faqat kerak bo'lganda CDN'dan yuklanadi.
+let qrLoadPromise = null;
+function loadQrLib() {
+  if (typeof window !== 'undefined' && window.qrcode) return Promise.resolve(window.qrcode);
+  if (qrLoadPromise) return qrLoadPromise;
+  qrLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+    script.onload = () => (window.qrcode ? resolve(window.qrcode) : reject(new Error('QR kutubxonasi yuklanmadi')));
+    script.onerror = () => {
+      qrLoadPromise = null;
+      reject(new Error("QR kutubxonasini yuklab bo'lmadi — internet aloqasini tekshiring"));
+    };
+    document.head.appendChild(script);
+  });
+  return qrLoadPromise;
+}
+
+// Kvadrat QR — toza SVG (har bir qora katak — bitta to'rtburchak yo'lda).
+export async function qrSvgString(text, sizeMm = 14) {
+  const qrcode = await loadQrLib();
+  const qr = qrcode(0, 'M');
+  qr.addData(String(text || ''));
+  qr.make();
+  const n = qr.getModuleCount();
+  let d = '';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" width="${sizeMm}mm" height="${sizeMm}mm" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+
 // (37/6) jsPDF'ning ichki "helvetica" shrifti faqat lotin (WinAnsi)
 // belgilarini biladi — kirill harflari (masalan "Гарантия", yoki kirillcha
 // mahsulot/mijoz nomlari) chiqsa, chalkash belgilar bilan ko'rinardi. Buning
@@ -249,6 +282,10 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
   const adHtml = isSale && ad && (lines(ad.text).length || ad.image)
     ? `<div class="ad">${ad.image ? `<img src="${ad.image}" style="width:${adW}mm" alt="">` : ''}${lines(ad.text).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>`
     : '';
+  const qrItems = isSale ? receiptQrList(design).filter((q) => receiptQrCache.has(q.key)) : [];
+  const qrsHtml = qrItems.length
+    ? `<div class="qrs">${qrItems.map((q) => `<div class="qri">${receiptQrCache.get(q.key)}${q.caption ? `<div class="qrc">${escapeHtml(q.caption)}</div>` : ''}</div>`).join('')}</div>`
+    : '';
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.title)}</title>
     <style>
       /* (2026-12-09) Termoprinter (Xprinter XP-890K, 80 mm lenta, chop
@@ -273,6 +310,10 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
       th,td{text-align:left; padding:4px 2px; border-bottom:1px dashed #000; font-size:${pxs(12, 'items')}; color:#000;}
       th{font-weight:800;}
       .totals{border-top:2px solid #000; padding-top:6px; margin-top:6px;}
+      .qrs{ display:flex; justify-content:center; gap:6mm; margin-top:10px; }
+      .qri{ text-align:center; }
+      .qri svg{ display:block; margin:0 auto; }
+      .qrc{ font-size:${pxs(11, 'footer')}; font-weight:800; margin-top:2px; }
       .footer{margin-top:12px; font-size:${pxs(12, 'footer')}; font-weight:700; color:#000; text-align:center;}
       .ad{ margin-top:12px; padding-top:8px; border-top:1px dashed #000; text-align:center; font-size:${pxs(11, 'ad')}; }
       .ad img{ max-width:100%; height:auto; display:block; margin:0 auto 4px; filter: grayscale(1) contrast(1.4); }
@@ -291,8 +332,29 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
       ${(data.warningLines || []).length ? `<div class="warn">${data.warningLines.map(escapeHtml).join('<br>')}</div>` : ''}
       ${barcodeSvg ? `<div class="barcode">${barcodeSvg}</div>` : ''}
       ${footer.map((l) => `<div class="footer">${escapeHtml(l)}</div>`).join('')}
+      ${qrsHtml}
       ${adHtml}
     </body></html>`;
+}
+
+// (2026-12-10) Chek pastidagi QR kodlar — oldindan tayyorlanib xotirada turadi
+// (buildReceiptHtml sinxron bo'lgani uchun). Internet bo'lmasa — QR'siz.
+const receiptQrCache = new Map();
+function receiptQrList(design) {
+  const size = Math.max(12, Math.min(30, Number(design?.qrLinkSize) || 18));
+  return (design?.qrLinks || [])
+    .filter((q) => q && String(q.url || '').trim())
+    .map((q) => ({ caption: String(q.caption || '').trim(), url: String(q.url).trim(), key: `${size}|${String(q.url).trim()}`, size }));
+}
+export async function preloadReceiptQrs(design) {
+  for (const q of receiptQrList(design)) {
+    if (receiptQrCache.has(q.key)) continue;
+    try {
+      receiptQrCache.set(q.key, await qrSvgString(q.url, q.size));
+    } catch {
+      // internet yo'q — bu safar QR'siz
+    }
+  }
 }
 
 export async function receiptBarcodeSvg(data) {
@@ -309,6 +371,7 @@ export async function receiptBarcodeSvg(data) {
 export async function printReceipt(data, picks) {
   const design = (await ensurePrintDesign()).receipt;
   const barcodeSvg = await receiptBarcodeSvg(data);
+  if (data.kind === 'sale') await preloadReceiptQrs(design).catch(() => {});
   const chosen = picks || (data.kind === 'sale' ? { ad: pickAd(design.ads), promo: pickAd(design.promos) } : { ad: null, promo: null });
   const html = buildReceiptHtml(data, barcodeSvg, design, chosen);
   if (data.kind === 'sale' && !data.isSample) reportAdShown(chosen.ad?.id, chosen.promo?.id);
@@ -686,18 +749,39 @@ export function buildLabelHtml(data, svgString, design = getPrintDesign().label,
       .price { font-size: ${priceSize}pt; font-weight: 800; margin: 0.4mm 0; line-height: 1.05; white-space: nowrap; }
       .bc { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden; min-height: 0; }
       .bc svg { max-width: 100%; max-height: 100%; height: auto; }
+      .bc .qr { display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; }
+      .bc .qr svg { max-width: none; max-height: none; }
+      .bc .qrt { line-height: 1; margin-top: 0.3mm; font-weight: 700; }
+      .bc .both { display: flex; align-items: center; justify-content: center; gap: 1mm; width: 100%; height: 100%; }
+      .bc .both .b { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
       .code { position: absolute; ${posCss} font-size: ${codeSize}pt; color: #000; }
     </style></head><body>${Array.from({ length: n }, () => one).join('')}</body></html>`;
 }
 
+// (2026-12-10) Kod turi: 'barcode' (shtrix-kod, odatiy) | 'qr' | 'both' (ikkalasi).
 export async function labelBarcodeSvg(data, design) {
+  const type = ['barcode', 'qr', 'both'].includes(design.codeType) ? design.codeType : 'barcode';
   const h = Math.max(10, Math.min(60, Number(design.barcodeHeight) || 24));
-  return renderBarcodeSvgString(data.barcode, {
-    height: h,
-    fontSize: Math.max(6, Math.min(16, Number(design.barcodeTextSize) || 10)),
-    width: 1.4,
-    displayValue: design.showBarcodeText !== false,
-  });
+  const textSize = Math.max(6, Math.min(16, Number(design.barcodeTextSize) || 10));
+  const showText = design.showBarcodeText !== false;
+  const bc = type === 'qr'
+    ? ''
+    : await renderBarcodeSvgString(data.barcode, {
+      height: h,
+      fontSize: textSize,
+      width: type === 'both' ? 1.1 : 1.4,
+      displayValue: showText,
+    });
+  if (type === 'barcode') return bc;
+  const qrSize = Math.max(8, Math.min(26, Number(design.qrSize) || 14));
+  const qr = await qrSvgString(data.barcode, qrSize);
+  const o = (design.offsets && design.offsets.qr) || {};
+  const x = Math.max(-10, Math.min(10, Number(o.x) || 0));
+  const y = Math.max(-10, Math.min(10, Number(o.y) || 0));
+  const mv = x || y ? ` style="transform: translate(${x}mm, ${y}mm)"` : '';
+  const qrBlock = `<div class="qr"${mv}>${qr}${type === 'qr' && showText ? `<div class="qrt" style="font-size:${Math.max(4, textSize * 0.6)}pt">${escapeHtml(data.barcode)}</div>` : ''}</div>`;
+  if (type === 'qr') return qrBlock;
+  return `<div class="both"><div class="b">${bc}</div>${qrBlock}</div>`;
 }
 
 // Narx yorlig'ini chop etish. `copies` — nechta yorliq (har biri alohida
