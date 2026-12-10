@@ -9,6 +9,7 @@ import CostInput from '../components/CostInput.jsx';
 import { useLocations, defaultKirimLocationId, LocationPicker } from '../components/Locations.jsx';
 import { usePartTypes, defaultPartTypeKey } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
+import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 
 // Bugungi sana qurilma (Toshkent) vaqti bo'yicha — UTC emas.
 function localToday() {
@@ -111,6 +112,10 @@ export default function SupplierDebts() {
   const [editingEntry, setEditingEntry] = useState(null);
   const [editForm, setEditForm] = useState({ quantity: '', unit_cost: '', payment_type: 'naqd', note: '' });
   const [docView, setDocView] = useState(null);
+  // (2026-12-10) Yangi ta'minotchi (ism + telefon), kirimdan keyingi narx/etiketka oynasi, qidiruv.
+  const [newSupplier, setNewSupplier] = useState(null); // { name, phone } | null
+  const [labelsDocId, setLabelsDocId] = useState(null);
+  const [supplierSearch, setSupplierSearch] = useState('');
 
   function load() {
     api.listSupplierDebts().then(setSuppliers);
@@ -175,6 +180,12 @@ export default function SupplierDebts() {
   }
 
   function openKirimModal() {
+    // (2026-12-10) Ta'minotchining ismi ham, telefoni ham bo'lishi shart.
+    const phone = (suppliers.find((x) => x.supplier_name === detail?.supplier_name) || {}).phone;
+    if (!phone) {
+      alert("Avval shu ta'minotchining telefon raqamini yozing (yuqoridagi «📞 Telefon» qatori).");
+      return;
+    }
     setDocDate(localToday());
     setDocNote('');
     setKirimLines([emptyKirimLine()]);
@@ -337,7 +348,7 @@ export default function SupplierDebts() {
     }
 
     try {
-      await api.addSupplierKirim(detail.supplier_name, {
+      const saved = await api.addSupplierKirim(detail.supplier_name, {
         date: canBackdate ? docDate : undefined,
         note: docNote,
         location_id: docLocationId ?? undefined,
@@ -369,6 +380,8 @@ export default function SupplierDebts() {
       await refreshDetail();
       load();
       api.listProducts().then(setProducts).catch(() => {});
+      // (2026-12-10) Saqlangan zahoti — narx va etiketka oynasi.
+      if (saved && saved.document_id) setLabelsDocId(saved.document_id);
     } catch (err) {
       alert(err.message || "Kirim qo'shishda xatolik yuz berdi");
     }
@@ -457,6 +470,30 @@ export default function SupplierDebts() {
     }
   }
 
+  async function handleCreateSupplier(e) {
+    e.preventDefault();
+    try {
+      const r = await api.createSupplier({ name: newSupplier.name, phone: newSupplier.phone });
+      setNewSupplier(null);
+      load();
+      await openDetail({ supplier_name: r.supplier_name });
+    } catch (err) {
+      alert(err.message || "Ta'minotchi qo'shishda xatolik");
+    }
+  }
+
+  // Bitta hujjatdagi satrlar (to'lov bo'yicha bo'lingan bo'laklar) — mahsulot bo'yicha birlashtiriladi.
+  function mergeDocItems(items) {
+    const map = new Map();
+    for (const it of items || []) {
+      const key = it.product_id ? `p${it.product_id}` : `e${it.id}`;
+      const prev = map.get(key);
+      if (prev) { prev.quantity = (Number(prev.quantity) || 0) + (Number(it.quantity) || 0); prev.amount = (Number(prev.amount) || 0) + (Number(it.amount) || 0); }
+      else map.set(key, { ...it });
+    }
+    return [...map.values()];
+  }
+
   function paymentBadge(type) {
     if (type === 'karta') return '💳 Karta';
     if (type === 'naqd') return '💵 Naqd';
@@ -466,7 +503,7 @@ export default function SupplierDebts() {
   return (
     <div>
       <div className="topbar">
-        <h2 style={{ margin: 0 }}>Ta'minotchilarga qarzim</h2>
+        <h2 style={{ margin: 0 }}>Ta'minotchilar</h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <ListExportButtons
             getData={() => {
@@ -479,21 +516,27 @@ export default function SupplierDebts() {
               };
             }}
           />
-          {canKirim && <button className="btn" onClick={() => setOldDebtModal(true)}>+ Eski qarz qo'shish</button>}
+          {canKirim && <button className="btn secondary" onClick={() => setOldDebtModal(true)}>+ Eski qarz qo'shish</button>}
+          {canKirim && <button className="btn" onClick={() => setNewSupplier({ name: '', phone: '' })}>+ Yangi ta'minotchi</button>}
         </div>
       </div>
 
       <div className="card" style={{ marginBottom: 16, color: 'var(--text-dim)', fontSize: 13 }}>
-        Bu bo'lim — do'kon ta'minotchilarga to'lashi kerak bo'lgan pulni ko'rsatadi. Har bir ta'minotchining "Tarix" sahifasiga kirib, undan kelgan har qanday kirimni (naqd, karta yoki nasiya) qo'shishingiz mumkin.
+        Yuk kirim qilish: ta'minotchini tanlang (yoki "+ Yangi ta'minotchi") → <b>Ochish</b> → <b>+ Yangi kirim</b>. Kirim saqlangach narx va etiketka oynasi o'zi ochiladi. Ta'minotchi ichida — qaysi kuni nima, nechta, nech puldan kelgani.
       </div>
 
       <div className="card">
+        <input value={supplierSearch} onChange={(e) => setSupplierSearch(e.target.value)} placeholder="🔍 Ta'minotchi ismi yoki telefoni..." style={{ marginBottom: 10, maxWidth: 420 }} />
         <table>
           <thead><tr><th>Ta'minotchi</th><th>Telefon</th><th>Jami olingan</th><th>Qarz</th><th>To'langan</th><th>Qoldiq qarz</th><th></th></tr></thead>
           <tbody>
-            {suppliers.map((s) => (
+            {suppliers.filter((s) => {
+              const q = supplierSearch.trim().toLowerCase();
+              if (!q) return true;
+              return s.supplier_name.toLowerCase().includes(q) || String(s.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§');
+            }).map((s) => (
               <tr key={s.supplier_name}>
-                <td>{s.supplier_name}</td>
+                <td style={{ fontWeight: 700, cursor: 'pointer' }} onClick={() => openDetail(s)}>{s.supplier_name}</td>
                 <td>{s.phone || <span style={{ color: 'var(--text-dim)' }}>—</span>}</td>
                 <td>{money(s.total_purchased)}</td>
                 <td>{money(s.total_debt)}</td>
@@ -502,12 +545,12 @@ export default function SupplierDebts() {
                   <span className={`badge ${s.balance > 0 ? 'red' : 'green'}`}>{money(s.balance)}</span>
                 </td>
                 <td style={{ display: 'flex', gap: 6 }}>
-                  <button className="btn secondary" onClick={() => openDetail(s)}>Tarix</button>
+                  <button className="btn" onClick={() => openDetail(s)}>Ochish</button>
                   {canPaySupplier && s.balance > 0 && <button className="btn" onClick={() => setPayModal(s)}>To'lov qilish</button>}
                 </td>
               </tr>
             ))}
-            {suppliers.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Ta'minotchilarga qarz yo'q</td></tr>}
+            {suppliers.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--text-dim)' }}>Ta'minotchi yo'q — "+ Yangi ta'minotchi" ni bosing</td></tr>}
           </tbody>
         </table>
       </div>
@@ -570,47 +613,66 @@ export default function SupplierDebts() {
         </div>
       )}
 
-      {detail && (
+      {detail && (() => {
+        const sum = suppliers.find((x) => x.supplier_name === detail.supplier_name) || {};
+        const docs = detail.documents || [];
+        return (
         <div className="modal-overlay" onClick={() => setDetail(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ marginTop: 0 }}>{detail.supplier_name} — tarix</h3>
-              {canKirim && <button className="btn" onClick={openKirimModal}>+ Yangi kirim</button>}
+          <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
+            {/* (2026-12-10) Ta'minotchi sahifasi: kim, telefoni, qaysi kuni nima kelgan — batafsil. */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0, fontSize: 24 }}>🏭 {detail.supplier_name}</h3>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {canPaySupplier && Number(sum.balance) > 0 && <button className="btn secondary" onClick={() => { setDetail(null); setPayModal(sum); }}>To'lov qilish</button>}
+                {canKirim && <button className="btn" style={{ minHeight: 52, fontSize: 17 }} onClick={openKirimModal}>📥 + Yangi kirim</button>}
+              </div>
             </div>
             {/* (2026-12-08) Ta'minotchi telefoni — ikki marta yozilib qolmasligi uchun. */}
-            <SupplierPhoneRow name={detail.supplier_name} initial={(suppliers.find((x) => x.supplier_name === detail.supplier_name) || {}).phone || ''} canEdit={canKirim} onSaved={load} />
+            <SupplierPhoneRow name={detail.supplier_name} initial={sum.phone || ''} canEdit={canKirim} onSaved={load} />
 
-            <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
-              <div>Jami olingan: <b>{money(detail.debts.reduce((s, d) => s + Number(d.amount || 0), 0))}</b></div>
+            <div className="stat-grid" style={{ marginBottom: 14 }}>
+              <div className="stat-card"><div className="label">Kirimlar soni</div><div className="value">{docs.length} ta</div></div>
+              <div className="stat-card"><div className="label">Jami olingan</div><div className="value">{money(detail.debts.reduce((s, d) => s + Number(d.amount || 0), 0))}</div></div>
+              <div className="stat-card"><div className="label">To'langan (qarzdan)</div><div className="value">{money(sum.total_paid)}</div></div>
+              <div className="stat-card"><div className="label">Qoldiq qarzim</div><div className="value" style={{ color: Number(sum.balance) > 0 ? 'var(--red)' : 'var(--green)' }}>{money(sum.balance)}</div></div>
             </div>
 
-            {/* (14) Kirimlar endi HUJJAT bo'yicha guruhlangan — bir
-                yetkazib berishda kelgan bir nechta mahsulot bitta qatorda
-                ko'rinadi ("Ko'rish" orqali ichidagi mahsulotlarni ochish
-                mumkin). */}
-            <h4>Kirim hujjatlari</h4>
-            <table>
-              <thead><tr><th>Sana</th><th>Mahsulot(lar)</th><th>Jami summa</th><th>Izoh</th><th></th></tr></thead>
-              <tbody>
-                {(detail.documents || []).map((doc) => (
-                  <tr key={doc.id}>
-                    <td>{new Date(doc.date).toLocaleDateString('uz-UZ')}</td>
-                    <td>
-                      {doc.items.length === 1
-                        ? (doc.items[0].product_name || <span style={{ color: 'var(--text-dim)' }}>Eski qarz</span>)
-                        : `${doc.items.length} ta mahsulot`}
-                    </td>
-                    <td>{money(doc.total)}</td>
-                    <td style={{ color: 'var(--text-dim)', fontSize: 12 }}>{doc.note}</td>
-                    <td style={{ display: 'flex', gap: 4 }}>
-                      <button className="btn secondary" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => openDocView(doc)}>Ko'rish</button>
-                    </td>
-                  </tr>
-                ))}
-                {(!detail.documents || detail.documents.length === 0) && <tr><td colSpan={5} style={{ color: 'var(--text-dim)' }}>Kirim yo'q</td></tr>}
-              </tbody>
-            </table>
-            <h4>To'lovlar</h4>
+            <h4 style={{ marginBottom: 6 }}>📦 Kelgan yuklar (sana bo'yicha)</h4>
+            {docs.length === 0 && <div style={{ color: 'var(--text-dim)', marginBottom: 12 }}>Hali kirim yo'q — "+ Yangi kirim" ni bosing.</div>}
+            {docs.map((doc) => {
+              const items = mergeDocItems(doc.items);
+              return (
+                <div key={doc.id} className="card" style={{ padding: '10px 12px', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                    <div style={{ fontWeight: 800, fontSize: 17 }}>
+                      📅 {new Date(doc.date).toLocaleDateString('uz-UZ')}
+                      <span style={{ fontWeight: 600, color: 'var(--text-dim)', fontSize: 14 }}> • {items.length} xil mahsulot • {money(doc.total)}</span>
+                      {doc.labels_printed === false && <span className="badge orange" style={{ marginLeft: 8 }}>🏷 etiketka chiqmagan</span>}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {!doc.is_legacy && <button className="btn secondary" style={{ padding: '6px 10px' }} onClick={() => setLabelsDocId(doc.id)}>🏷 Narx / etiketka</button>}
+                      <button className="btn secondary" style={{ padding: '6px 10px' }} onClick={() => openDocView(doc)}>Ko'rish</button>
+                    </div>
+                  </div>
+                  {doc.note && <div style={{ color: 'var(--text-dim)', fontSize: 13, marginBottom: 4 }}>Izoh: {doc.note}</div>}
+                  <table>
+                    <thead><tr><th>Mahsulot</th><th>Soni</th><th>Narxi (tan)</th><th>Summa</th></tr></thead>
+                    <tbody>
+                      {items.map((it) => (
+                        <tr key={it.id}>
+                          <td>{it.product_name || <span style={{ color: 'var(--text-dim)' }}>Eski qarz</span>}</td>
+                          <td>{it.quantity != null ? Math.round(Number(it.quantity) * 1000) / 1000 : '-'}</td>
+                          <td>{it.product_id ? money(it.unit_cost || 0) : '-'}</td>
+                          <td>{money(it.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })}
+
+            <h4>💸 To'lovlar</h4>
             <table>
               <thead><tr><th>Sana</th><th>Summa</th><th>Turi</th><th>Holati</th><th></th></tr></thead>
               <tbody>
@@ -635,7 +697,8 @@ export default function SupplierDebts() {
             <button className="btn secondary" style={{ width: '100%', marginTop: 10 }} onClick={() => setDetail(null)}>Yopish</button>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* (31) Muhim: bu ikkita modal "Tarix" oynasi (detail) USTIGA ochiladi,
           shuning uchun JSX'da ATAYLAB detail'dan KEYIN joylashtirilgan —
@@ -939,6 +1002,7 @@ export default function SupplierDebts() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <h3 style={{ marginTop: 0 }}>Kirim hujjati — {new Date(docView.date).toLocaleDateString('uz-UZ')}</h3>
               <div style={{ display: 'flex', gap: 8 }}>
+                {!String(docView.id).startsWith('legacy-') && <button type="button" className="btn" onClick={() => { const id = docView.id; setDocView(null); setLabelsDocId(id); }}>🏷 Narx / etiketka</button>}
                 <button type="button" className="btn secondary" onClick={() => printKirimDocument(docView)}>🖨️ Chek qilib chiqarish</button>
                 <button type="button" className="btn secondary" onClick={() => downloadReceiptPdf(buildKirimReceiptData(docView), `kirim-${docView.id}.pdf`)}>⬇️ PDF yuklab olish</button>
               </div>
@@ -1021,6 +1085,34 @@ export default function SupplierDebts() {
             </div>
           </form>
         </div>
+      )}
+
+      {newSupplier && (
+        <div className="modal-overlay">
+          <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateSupplier} style={{ maxWidth: 460 }}>
+            <h3 style={{ marginTop: 0 }}>+ Yangi ta'minotchi</h3>
+            <div className="form-row">
+              <label>Ismi *</label>
+              <input required autoFocus value={newSupplier.name} onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })} placeholder="Masalan: Farhod aka" />
+            </div>
+            <div className="form-row">
+              <label>Telefon raqami *</label>
+              <input required inputMode="tel" value={newSupplier.phone} onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })} placeholder="+998 90 123 45 67" />
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setNewSupplier(null)}>Bekor qilish</button>
+              <button className="btn" style={{ flex: 1 }} disabled={!newSupplier.name.trim() || newSupplier.phone.replace(/\D/g, '').length < 9}>Qo'shish va ochish</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {labelsDocId && (
+        <KirimLabelsModal
+          documentId={labelsDocId}
+          onClose={() => setLabelsDocId(null)}
+          onDone={() => { refreshDetail(); api.listProducts().then(setProducts).catch(() => {}); }}
+        />
       )}
 
       <datalist id="supplier-names-list-2">

@@ -4,6 +4,7 @@ import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed
 import { computeShopSnapshot, getPeriodRange, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { computeDashboardDetail } from '../lib/dashboardDetail.js';
 import { computeProfit } from '../lib/profit.js';
+import { lossSummary } from '../lib/stockLosses.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
 
 const router = Router();
@@ -164,6 +165,9 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
     realizedCost: profit.realizedCost,
     periodMargin,
     manualDebtInPeriod,
+    // (2026-12-10) Yaroqsiz / yo'qolgan / topilgan tovar shu davrda — faqat
+    // ombor qiymatiga ta'sir qiladi (savdo, kassa, foyda o'zgarmaydi).
+    losses: lossSummary(data, start, end),
     check: {
       realizedAllTime: profit.realizedAllTime,
       kutilayotgan: profit.kutilayotganFoyda,

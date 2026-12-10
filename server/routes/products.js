@@ -8,10 +8,48 @@ import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId
 import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
 import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, partAvailability } from '../lib/kits.js';
 import { saleLocationId, cleanWarranty } from '../lib/locations.js';
+import { adjustStock, markFound, allLosses } from '../lib/stockLosses.js';
 
 const router = Router();
 
 // (2026-12-08) O'xshash mahsulotlar va "Bittasiga qo'shish" (lib/productMerge.js).
+// (2026-12-10) Qoldiqni tuzatish: yaroqsiz / yo'qolgan / topildi
+// (lib/stockLosses.js). Savdo, kassa va foydaga ta'sir qilmaydi — faqat
+// qoldiq (va shu bilan ombor qiymati) kamayadi.
+router.get('/losses', authRequired, (req, res) => {
+  const data = readData();
+  res.json(allLosses(data));
+});
+
+router.post('/losses/:lossId/found', authRequired, permRequired('qoldiq_tuzatish'), (req, res) => {
+  const data = readData();
+  const r = markFound(data, {
+    lossId: req.params.lossId,
+    quantity: req.body?.quantity,
+    locationId: req.body?.location_id,
+    note: req.body?.note,
+    performedBy: req.user?.full_name,
+  });
+  if (r.error) return res.status(400).json({ error: r.error });
+  writeData(data);
+  res.json({ success: true, loss: r.loss });
+});
+
+router.post('/:id/adjust-stock', authRequired, permRequired('qoldiq_tuzatish'), (req, res) => {
+  const data = readData();
+  const r = adjustStock(data, {
+    productId: req.params.id,
+    locationId: req.body?.location_id,
+    actualQty: req.body?.actual_qty,
+    reason: req.body?.reason,
+    note: req.body?.note,
+    performedBy: req.user?.full_name,
+  });
+  if (r.error) return res.status(400).json({ error: r.error });
+  writeData(data);
+  res.json({ success: true, loss: r.loss });
+});
+
 router.get('/similar', authRequired, (req, res) => {
   res.json(findSimilarProducts(readData()));
 });
@@ -98,7 +136,7 @@ export function validateUnitFields(body) {
 // Posway o'zi ICHKI FOYDALANISH uchun ajratilgan EAN-13 prefiksi (20-29)
 // asosida noyob shtrix-kod yaratib beradi — bu oraliq hech qachon haqiqiy
 // mahsulot kodlari bilan to'qnashmaydi (xalqaro standart shunday belgilagan).
-function generateBarcode(id) {
+export function generateBarcode(id) {
   const base = '20' + String(id).padStart(10, '0'); // 12 xonali asos
   let sum = 0;
   for (let i = 0; i < base.length; i++) {

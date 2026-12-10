@@ -705,6 +705,37 @@ export async function printBarcodeLabel(data, copies = 1) {
   printHtmlSilently(html, { kind: 'label', copies });
 }
 
+// (2026-12-10) Bir nechta mahsulot etiketkasini BIR YO'LA chiqarish (kirimdan
+// keyin). jobs = [{ data, copies }]. "Posway printer" yordamchisi bo'lsa —
+// har bir mahsulot ketma-ket printerga ketadi (oynasiz); bo'lmasa — hammasi
+// BITTA chop etish oynasida (har etiketka alohida sahifa).
+export async function printLabelsBatch(jobs) {
+  const list = (jobs || []).filter((j) => j && j.data && j.data.barcode && Number(j.copies) > 0);
+  if (list.length === 0) return 0;
+  const design = (await ensurePrintDesign()).label;
+  const parts = [];
+  for (const j of list) {
+    const svg = await labelBarcodeSvg(j.data, design);
+    parts.push({ html: buildLabelHtml(j.data, svg, design, j.copies), copies: Math.max(1, Math.min(200, Math.round(Number(j.copies) || 1))) });
+  }
+  const cfg = getHelperConfig();
+  let rest = parts;
+  if (cfg.enabled && cfg.labelPrinter) {
+    rest = [];
+    for (let i = 0; i < parts.length; i++) {
+      const ok = await printViaHelper(parts[i].html, { kind: 'label', widthMm: LABEL_SIZE_MM.width, copies: parts[i].copies });
+      if (!ok) { rest = parts.slice(i); break; }
+    }
+  }
+  if (rest.length > 0) {
+    // Hammasini bitta hujjatga: har bir HTML'ning <body> ichini yig'amiz.
+    const bodies = rest.map((p) => p.html.slice(p.html.indexOf('<body>') + 6, p.html.lastIndexOf('</body>')));
+    const head = rest[0].html.slice(0, rest[0].html.indexOf('<body>') + 6);
+    printHtmlSilently(`${head}${bodies.join('')}</body></html>`, { kind: 'label-batch' });
+  }
+  return list.reduce((s, j) => s + Math.round(Number(j.copies) || 0), 0);
+}
+
 export async function downloadBarcodeLabelPdf(data, filename, copies = 1) {
   if (!data.barcode) {
     alert("Bu mahsulotda shtrix-kod yo'q");

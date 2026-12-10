@@ -11,6 +11,8 @@ import { KitPartsEditor, RazborModal, emptyKitRow, kitRowsFromProduct } from '..
 import ProductStats from '../components/ProductStats.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import SupplierInput from '../components/SupplierInput.jsx';
+import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
+import { AdjustStockModal, LossesModal } from '../components/StockLossModals.jsx';
 
 // (3/c) O'lchov birliklari — "dona" standart. Ikki xil rejim (dual_mode)
 // yoqilganda mahsulot HAM "butun" holda (whole_label/whole_size/whole_price),
@@ -85,6 +87,9 @@ const MOVEMENT_LABELS = {
   kochirish: { label: "⇄ Ko'chirish", color: 'blue' },
   birlashtirish: { label: "🔗 Bittasiga qo'shildi", color: 'blue' },
   razbor: { label: '🔧 Razbor', color: 'blue' },
+  yaroqsiz: { label: '🗑️ Yaroqsiz (sanashda)', color: 'red' },
+  yoqotildi: { label: "🔍 Yo'qolgan", color: 'red' },
+  topildi: { label: '✅ Topildi', color: 'green' },
 };
 
 // Bugungi sana qurilma (Toshkent) vaqti bo'yicha — UTC emas.
@@ -153,6 +158,16 @@ export default function Products() {
   // Turi bo'yicha filtr (GM / OEM XITOY / B/U) va razbor oynasi.
   const [typeFilter, setTypeFilter] = useState('');
   const [razborProduct, setRazborProduct] = useState(null);
+  // (2026-12-10) Kirimdan keyin narx/etiketka; qoldiqni tuzatish; yo'qolganlar.
+  const canAdjust = can('qoldiq_tuzatish');
+  const [labelsDocId, setLabelsDocId] = useState(null);
+  const [adjustProduct, setAdjustProduct] = useState(null);
+  const [lossesOpen, setLossesOpen] = useState(false);
+  const [openLossCount, setOpenLossCount] = useState(0);
+  function loadLossCount() {
+    api.listStockLosses().then((rows) => setOpenLossCount(rows.filter((r) => r.reason === 'yoqolgan' && r.remaining_quantity > 0).length)).catch(() => {});
+  }
+  useEffect(loadLossCount, []);
   const partTypes = usePartTypes();
   const partTypeMeta = (key) => partTypeMetaFrom(partTypes, key);
   const validPartType = (key) => (partTypes.some((t) => t.key === key) ? key : defaultPartTypeKey(partTypes));
@@ -458,7 +473,7 @@ export default function Products() {
     }
 
     try {
-      await api.addSupplierKirim(bulkKirimSupplier.trim(), {
+      const saved = await api.addSupplierKirim(bulkKirimSupplier.trim(), {
         date: can('orqa_sana') ? bulkDocDate : undefined,
         note: bulkDocNote,
         location_id: bulkLocationId ?? undefined,
@@ -486,6 +501,7 @@ export default function Products() {
       });
       setBulkKirimModal(false);
       load(search);
+      if (saved && saved.document_id) setLabelsDocId(saved.document_id);
       api.listSupplierDebts().then((rows) => { setSupplierNames(rows.map((r) => r.supplier_name)); setSupplierRows(rows); }).catch(() => {});
     } catch (err) {
       alert(err.message || "Kirim qo'shishda xatolik yuz berdi");
@@ -774,6 +790,7 @@ export default function Products() {
           <ListExportButtons getData={exportData} />
           {canMove && locations.length > 1 && <button className="btn secondary" onClick={() => setTransferModal({ product: null })}>⇄ Ko'chirish</button>}
           <button className="btn secondary" onClick={() => setLocationsModal(true)}>🏬 Joylar</button>
+          <button className="btn secondary" onClick={() => setLossesOpen(true)}>📦 Yo'qolganlar{openLossCount > 0 ? ` (${openLossCount})` : ''}</button>
           {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>🤖 Yuk kirim qilish</button>}
           {canEdit && <button className="btn" onClick={openNew}>+ Yangi mahsulot</button>}
         </div>
@@ -988,6 +1005,7 @@ export default function Products() {
                           <button className="btn secondary" onClick={() => setRazborProduct(p)} title="Komplektni qismlarga ajratish">🔧 Razbor</button>
                         )}
                         <button className="btn secondary" onClick={() => openHistory(p)}>🕘 Tarix</button>
+                        {canAdjust && Number(p.quantity) > 0 && <button className="btn secondary" onClick={() => setAdjustProduct(p)} title="Javondagi haqiqiy son kam bo'lsa — yaroqsiz yoki yo'qolgan deb chiqarish">⚖️ Qoldiq</button>}
                         {canEdit && <button className="btn secondary" onClick={() => openLabel(p)} title="Narx yorlig'i (shtrix-kod)">🏷️</button>}
                         {canEdit && <button className="btn secondary" onClick={() => openEdit(p)}>Tahrirlash</button>}
                         {canDelete && <button className="btn danger" onClick={() => handleDelete(p)}>O'chirish</button>}
@@ -1651,6 +1669,22 @@ export default function Products() {
             <button className="btn secondary" style={{ width: '100%', marginTop: 10 }} onClick={() => setHistoryProduct(null)}>Yopish</button>
           </div>
         </div>
+      )}
+
+      {labelsDocId && (
+        <KirimLabelsModal documentId={labelsDocId} onClose={() => setLabelsDocId(null)} onDone={() => load(search)} />
+      )}
+      {adjustProduct && (
+        <AdjustStockModal
+          product={adjustProduct}
+          locations={locations}
+          defaultLocationId={locationFilter || saleLocationId}
+          onClose={() => setAdjustProduct(null)}
+          onSaved={() => { load(search); loadLossCount(); }}
+        />
+      )}
+      {lossesOpen && (
+        <LossesModal locations={locations} canAdjust={canAdjust} onClose={() => setLossesOpen(false)} onChanged={() => { load(search); loadLossCount(); }} />
       )}
 
       {labelProduct && (

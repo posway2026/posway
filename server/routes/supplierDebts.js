@@ -7,9 +7,9 @@ import { resolveCost } from '../lib/currency.js';
 // (3/c-fix3) Yangi mahsulot shu yerning o'zida yaratilganda ham
 // Mahsulotlar sahifasidagi bilan BIR XIL o'lchov birligi/ikki xil rejim
 // tekshiruvidan foydalanish uchun — ikki joyda mantiq takrorlanmasin.
-import { validateUnitFields } from './products.js';
+import { validateUnitFields, generateBarcode } from './products.js';
 
-import { resolveSupplierName, setSupplierPhone } from '../lib/suppliers.js';
+import { resolveSupplierName, setSupplierPhone, cleanSupplierName, existingSupplierNames, getSupplierProfiles } from '../lib/suppliers.js';
 import { liveProduct } from '../lib/productMerge.js';
 
 const router = Router();
@@ -70,6 +70,8 @@ function groupIntoDocuments(data, debts) {
         supplier_name: d.supplier_name,
         date: doc?.date || d.created_at,
         note: doc?.note || '',
+        // (2026-12-10) false — etiketkasi hali chiqarilmagan (faqat yangi hujjatlarda).
+        labels_printed: doc ? doc.labels_printed : undefined,
         created_at: doc?.created_at || d.created_at,
         items: [],
         total: 0,
@@ -80,6 +82,36 @@ function groupIntoDocuments(data, debts) {
   }
   return Object.values(docsById).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 }
+
+// (2026-12-10) Yangi ta'minotchi — ismi va telefoni bilan (ikkalasi majburiy).
+// Shu nom yoki shu raqam bilan ta'minotchi bor bo'lsa — yangisi ochilmaydi.
+router.post('/supplier', authRequired, permRequired('kirim'), (req, res) => {
+  const data = readData();
+  const name = cleanSupplierName(req.body?.name);
+  const phone = String(req.body?.phone || '').trim();
+  if (!name) return res.status(400).json({ error: "Ta'minotchi ismini kiriting" });
+  if (String(phone).replace(/\D/g, '').length < 9) return res.status(400).json({ error: "Telefon raqamni to'liq kiriting (kamida 9 ta raqam)" });
+  const byPhone = resolveSupplierName(data, '', phone);
+  if (byPhone) return res.status(400).json({ error: `Bu raqam «${byPhone}» ta'minotchida bor`, supplier_name: byPhone });
+  const existing = resolveSupplierName(data, name);
+  if (existingSupplierNames(data).includes(existing)) return res.status(400).json({ error: `«${existing}» nomli ta'minotchi allaqachon bor`, supplier_name: existing });
+  const r = setSupplierPhone(data, name, phone);
+  if (r.error) return res.status(400).json({ error: r.error });
+  getSupplierProfiles(data)[name].created_at = new Date().toISOString();
+  writeData(data);
+  res.json({ success: true, supplier_name: name });
+});
+
+// (2026-12-10) Kirim hujjatining etiketkalari chiqarildi — "🏷 chiqmagan" belgisi yo'qoladi.
+router.post('/kirim-document/:id/labels-printed', authRequired, (req, res) => {
+  const data = readData();
+  const doc = (data.kirim_documents || []).find((d) => d.id === Number(req.params.id));
+  if (!doc) return res.status(404).json({ error: 'Hujjat topilmadi' });
+  doc.labels_printed = true;
+  doc.labels_printed_at = new Date().toISOString();
+  writeData(data);
+  res.json({ success: true });
+});
 
 // (2026-12-08) Ta'minotchi telefoni.
 router.put('/:supplier_name/profile', authRequired, permRequired('kirim'), (req, res) => {
@@ -259,6 +291,9 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
       min_quantity: Number(new_product_min_quantity ?? 2) || 2,
       warranty_days: cleanWarranty(item.warranty_days, 1),
       car_models: new_product_car_models || '',
+      // (2026-12-10) Ta'minotchidan kelgan yangi mahsulotga ham darhol
+      // shtrix-kod — kirimdan keyin etiketka shu zahoti chiqarilishi uchun.
+      barcode: generateBarcode(id),
       unit: unitFields.error ? 'dona' : unitFields.unit,
       dual_mode: unitFields.error ? false : unitFields.dual_mode,
       whole_label: unitFields.error ? '' : unitFields.whole_label,
@@ -454,6 +489,7 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
       nasiya: Number(payment.nasiya) || 0,
     },
     created_by: performed_by,
+    labels_printed: false,
     created_at: now,
   });
 

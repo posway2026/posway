@@ -60,6 +60,7 @@ export default function Reports() {
   const [profitData, setProfitData] = useState(null);
   // "Jami xarajat" bosilganda — qaysi yozuvlardan iboratligi.
   const [showExpenses, setShowExpenses] = useState(false);
+  const [showLosses, setShowLosses] = useState(false);
   // Hozir ekranda ko'rsatilayotgan davr (Filtrlash bosilganda yangilanadi).
   const [shownRange, setShownRange] = useState([todayStr(), todayStr()]);
 
@@ -378,6 +379,48 @@ export default function Reports() {
                 <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>{money(profitData.kutilayotganFoyda)}</div>
               </div>
             </div>
+            {/* (2026-12-10) Yaroqsiz / yo'qolgan / topilgan tovar — faqat ombor qiymatidan. */}
+            {profitData.losses && (
+              <div className="card" style={{ marginTop: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ fontWeight: 800 }}>📦 Yo'qotishlar shu davrda (tan narxda)</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Savdo, kassa va foydaga ta'sir qilmaydi — faqat ombor qiymatidan ayiriladi</div>
+                  </div>
+                  {profitData.losses.events.length > 0 && (
+                    <button type="button" className="btn secondary" onClick={() => setShowLosses((v) => !v)}>{showLosses ? 'Yashirish' : `🔍 Ro'yxat (${profitData.losses.events.length})`}</button>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginTop: 8, fontSize: 16 }}>
+                  <span>🗑️ Yaroqsiz: <b>{profitData.losses.yaroqsizQty}</b> ta — <b>{money(profitData.losses.yaroqsizSum)}</b></span>
+                  <span>🔍 Yo'qolgan: <b>{profitData.losses.yoqolganQty}</b> ta — <b>{money(profitData.losses.yoqolganSum)}</b></span>
+                  <span>✅ Topilgan: <b>{profitData.losses.topildiQty}</b> ta — <b style={{ color: 'var(--green)' }}>{money(profitData.losses.topildiSum)}</b></span>
+                  <span>Sof: <b style={{ color: profitData.losses.netSum > 0 ? 'var(--red)' : undefined }}>{money(profitData.losses.netSum)}</b></span>
+                </div>
+                {profitData.losses.openNowCount > 0 && (
+                  <div style={{ fontSize: 13, marginTop: 6, color: 'var(--red)', fontWeight: 700 }}>
+                    Hozir topilmagan yo'qolgan tovar (butun davr): {profitData.losses.openNowCount} ta yozuv — {money(profitData.losses.openNowSum)}
+                  </div>
+                )}
+                {showLosses && profitData.losses.events.length > 0 && (
+                  <table style={{ marginTop: 10 }}>
+                    <thead><tr><th>Sana</th><th>Mahsulot</th><th>Nima</th><th>Soni</th><th>Tan narxda</th><th>Kim / izoh</th></tr></thead>
+                    <tbody>
+                      {profitData.losses.events.map((e, i) => (
+                        <tr key={i}>
+                          <td>{new Date(e.at).toLocaleString('uz-UZ')}</td>
+                          <td>{e.product_name}</td>
+                          <td>{e.kind === 'yaroqsiz' ? '🗑️ Yaroqsiz' : e.kind === 'yoqolgan' ? "🔍 Yo'qolgan" : '✅ Topildi'}</td>
+                          <td>{e.kind === 'topildi' ? '+' : '−'}{e.quantity} {e.unit || 'dona'}</td>
+                          <td>{money(e.amount)}</td>
+                          <td style={{ fontSize: 13 }}>{e.by}{e.note ? ` — ${e.note}` : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
             {Array.isArray(profitData.lossDebtSales) && profitData.lossDebtSales.length > 0 && (
               <div className="card" style={{ marginTop: 12, border: '1px solid var(--orange, #f59e0b)' }}>
                 <div style={{ fontWeight: 700, marginBottom: 4 }}>⚠️ Tan narxdan arzon (zarar bilan) sotilgan, qarzi yopilmagan savdolar</div>

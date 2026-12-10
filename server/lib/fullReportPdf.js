@@ -129,6 +129,10 @@ export async function renderFullReportPdf(data) {
     ['Ombor qiymati (sotuv narxida)', money(s.stockSaleValue) + " so'm"],
     ['Jami cheklar soni / summasi', `${s.salesCount} ta / ${money(s.salesTotal)} so'm`],
     ...(s.pendingCount > 0 ? [["Dastavka: to'lovi kutilayotgan", `${s.pendingCount} ta / ${money(s.pendingTotal)} so'm`]] : []),
+    ...(s.lossTotals && (s.lossTotals.yaroqsizQty > 0 || s.lossTotals.yoqolganQty > 0) ? [
+      ['Yaroqsiz chiqarilgan (tan narxda)', `${qty(s.lossTotals.yaroqsizQty)} / ${money(s.lossTotals.yaroqsizSum)} so'm`],
+      ["Yo'qolgan, hali topilmagan (tan narxda)", `${qty(s.lossTotals.openQty)} / ${money(s.lossTotals.openSum)} so'm`],
+    ] : []),
   ], { size: 10 });
 
   // ================= 2. TEKSHIRUVLAR =================
@@ -176,6 +180,33 @@ export async function renderFullReportPdf(data) {
     { cells: ['', 'JAMI', qty(s.unitCount), '', '', money(s.stockCostValue), money(s.stockSaleValue)], bold: true, fill: '#f3f4f6' },
   ]);
 
+  // ================= 4.1 YO'QOTISHLAR (2026-12-10) =================
+  if ((report.losses || []).length > 0) {
+    const L = s.lossTotals;
+    h1("4.1 Yo'qotishlar: yaroqsiz va yo'qolgan tovar");
+    para("Sanashda Posway'dagidan kam chiqqan tovar. Faqat ombor qiymatidan (tan narxda) ayirilgan — savdo, kassa va foydaga ta'sir qilmaydi.", { color: GRAY });
+    doc.moveDown(0.2);
+    table([{ title: "Ko'rsatkich", width: 3 }, { title: 'Soni', width: 1.3, align: 'right' }, { title: "Tan narxda, so'm", width: 2, align: 'right' }], [
+      ['Yaroqsiz chiqarilgan', qty(L.yaroqsizQty), money(L.yaroqsizSum)],
+      ["Yo'qolgan (jami)", qty(L.yoqolganQty), money(L.yoqolganSum)],
+      ["  shundan topilib qaytgan", qty(L.topildiQty), money(L.topildiSum)],
+      { cells: ["  hali topilmagan", qty(L.openQty), money(L.openSum)], bold: true },
+      { cells: ['Jami yo\'qotish (yaroqsiz + topilmagan)', qty(L.yaroqsizQty + L.openQty), money(L.yaroqsizSum + L.openSum)], bold: true, fill: '#f3f4f6' },
+    ], { size: 9 });
+    table([
+      { title: 'Sana', width: 1.6 }, { title: 'Mahsulot', width: 3 }, { title: 'Sabab', width: 1.4 }, { title: 'Soni', width: 0.8, align: 'right' },
+      { title: 'Tan narx', width: 1.3, align: 'right' }, { title: 'Summa', width: 1.4, align: 'right' }, { title: 'Holat / izoh', width: 3 },
+    ], report.losses.slice().reverse().map((l) => {
+      const foundText = (l.found || []).map((f) => `topildi ${qty(f.quantity)} — ${localDateTime(f.created_at)}${f.performed_by ? ' (' + f.performed_by + ')' : ''}`).join('\n');
+      const status = l.reason === 'yaroqsiz' ? 'Yaroqsiz' : l.remaining_quantity > 0 ? `Topilmagan: ${qty(l.remaining_quantity)}` : "To'liq topildi";
+      return {
+        cells: [localDateTime(l.created_at), l.product_name || '', l.reason === 'yaroqsiz' ? 'Yaroqsiz' : "Yo'qolgan", qty(l.quantity), money(l.unit_cost), money(l.total_cost),
+          [status, `sanaldi: Posway ${qty(l.system_qty)}, haqiqatda ${qty(l.counted_qty)}`, l.note, foundText, l.performed_by ? `kiritdi: ${l.performed_by}` : ''].filter(Boolean).join('\n')],
+        color: l.reason === 'yoqolgan' && l.remaining_quantity > 0 ? RED : 'black',
+      };
+    }), { size: 7.5 });
+  }
+
   // ================= 5. HAR BIR MAHSULOT TARIXI =================
   h1("5. Har bir mahsulotning to'liq tarixi");
   para('Har bir kirim, sotuv, qaytarish, yaroqsizga chiqarish va tuzatish — sanasi, narxi, kim bilan va qoldiq.', { color: GRAY });
@@ -183,7 +214,7 @@ export async function renderFullReportPdf(data) {
     const locText = (p.byLocation || []).length > 1 ? ` (${p.byLocation.map((b) => `${b.name}: ${qty(b.quantity)}`).join(', ')})` : '';
     h2(`${p.name}${p.brand ? ' — ' + p.brand : ''}${p.deleted ? " (o'chirilgan)" : ''}   |   hozir: ${qty(p.quantity)} ${p.unit}${locText}`, p.breaks ? RED : 'black');
     const t = p.totals;
-    para(`Kirim: ${qty(t.kirimQty)} (${money(t.kirimSum)} so'm)  •  Sotuv: ${qty(t.sotuvQty)} (${money(t.sotuvSum)} so'm)  •  Qaytgan: ${qty(t.qaytQty)}  •  Yaroqsiz: ${qty(t.yaroqsizQty)} (${money(t.yaroqsizSum)} so'm)  •  Tuzatish: ${signed(t.tuzatishQty)}  •  Kirim bekor: ${signed(t.bekorQty)}`, { size: 8, color: GRAY });
+    para(`Kirim: ${qty(t.kirimQty)} (${money(t.kirimSum)} so'm)  •  Sotuv: ${qty(t.sotuvQty)} (${money(t.sotuvSum)} so'm)  •  Qaytgan: ${qty(t.qaytQty)}  •  Yaroqsiz: ${qty(t.yaroqsizQty)} (${money(t.yaroqsizSum)} so'm)  •  Tuzatish: ${signed(t.tuzatishQty)}  •  Kirim bekor: ${signed(t.bekorQty)}${t.yoqolganQty ? `  •  Yo'qolgan: ${qty(t.yoqolganQty)}${t.topildiQty ? ` (topildi ${qty(t.topildiQty)})` : ''}` : ''}`, { size: 8, color: GRAY });
     if (p.history.length === 0) { para("Harakat yo'q.", { size: 8 }); continue; }
     table([
       { title: 'Sana', width: 1.7 }, { title: 'Amal', width: 1.9 }, { title: 'Miqdor', width: 1, align: 'right' },
@@ -191,7 +222,7 @@ export async function renderFullReportPdf(data) {
     ], [
       ...p.history.map((h) => {
         if (h.kind === 'opening') return { cells: [localDateTime(h.at), h.label, signed(h.delta), '', '', qty(h.balance)], color: GRAY };
-        const price = h.type === 'kirim' || h.type === 'hisobdan_chiqarish' || h.type === 'kirim_bekor' || h.type === 'tuzatish' ? h.unit_cost : h.unit_price;
+        const price = ['kirim', 'hisobdan_chiqarish', 'kirim_bekor', 'tuzatish', 'yaroqsiz', 'yoqotildi', 'topildi'].includes(h.type) ? h.unit_cost : h.unit_price;
         const amount = h.type === 'hisobdan_chiqarish' ? `(${qty(h.writeoffQty)})` : signed(h.delta);
         const who = [h.who, h.payment ? methodLabel(h.payment) : '', h.source, h.note, h.by ? `kiritdi: ${h.by}` : ''].filter(Boolean).join(' • ');
         return { cells: [localDateTime(h.at), h.location ? `${h.label}\n${h.location}` : h.label, amount, price != null ? money(price) : '', who, (h.mismatch ? '! ' : '') + qty(h.balance)], color: h.mismatch ? RED : 'black' };

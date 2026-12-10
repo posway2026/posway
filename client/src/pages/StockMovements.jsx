@@ -19,6 +19,9 @@ const MOVEMENT_LABELS = {
   kochirish: { label: "⇄ Ko'chirish", color: 'blue' },
   birlashtirish: { label: "🔗 Bittasiga qo'shildi", color: 'blue' },
   razbor: { label: '🔧 Razbor', color: 'blue' },
+  yaroqsiz: { label: '🗑️ Yaroqsiz (sanashda)', color: 'red' },
+  yoqotildi: { label: "🔍 Yo'qolgan", color: 'red' },
+  topildi: { label: '✅ Topildi', color: 'green' },
 };
 
 function todayStr() {
@@ -113,6 +116,9 @@ export default function StockMovements() {
           <option value="kochirish">⇄ Ko'chirish</option>
           <option value="razbor">🔧 Razbor</option>
           <option value="birlashtirish">🔗 Bittasiga qo'shildi</option>
+          <option value="yaroqsiz">🗑️ Yaroqsiz (sanashda)</option>
+          <option value="yoqotildi">🔍 Yo'qolgan</option>
+          <option value="topildi">✅ Topildi</option>
         </select>
         {locations.length > 1 && (
           <select value={locationId} onChange={(e) => setLocationId(e.target.value)}>

@@ -35,6 +35,7 @@ export const PERMISSION_GROUPS = [
       { key: 'kirim', label: 'Yuk kirim qilish (ta\'minotchidan, boshlang\'ich qoldiq)' },
       { key: 'kirim_bekor', label: "Kirimni tahrirlash / o'chirish, ta'minotchi to'lovini bekor qilish" },
       { key: 'kochirish', label: "Joylar o'rtasida ko'chirish (ombor ↔ do'kon)" },
+      { key: 'qoldiq_tuzatish', label: "Qoldiqni tuzatish: yaroqsiz / yo'qolgan chiqarish, topildi" },
     ],
   },
   {

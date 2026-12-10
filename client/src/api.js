@@ -82,6 +82,10 @@ export const api = {
   // (hali kodsiz) mahsulotga bittasini avtomatik yaratib berish.
   getProductByBarcode: (code) => request(`/products/barcode/${encodeURIComponent(code)}`),
   generateProductBarcode: (id) => request(`/products/${id}/generate-barcode`, { method: 'POST' }),
+  // (2026-12-10) Qoldiqni tuzatish: yaroqsiz / yo'qolgan / topildi.
+  adjustProductStock: (id, payload) => request(`/products/${id}/adjust-stock`, { method: 'POST', body: JSON.stringify(payload) }),
+  listStockLosses: () => request('/products/losses'),
+  markStockLossFound: (lossId, payload) => request(`/products/losses/${lossId}/found`, { method: 'POST', body: JSON.stringify(payload || {}) }),
   // Razborka: komplekt qismlari va qo'lda qismlarga ajratish.
   saveProductKit: (id, parts) => request(`/products/${id}/kit`, { method: 'PUT', body: JSON.stringify({ parts }) }),
   disassembleProduct: (id, payload) => request(`/products/${id}/disassemble`, { method: 'POST', body: JSON.stringify(payload) }),
@@ -130,6 +134,9 @@ export const api = {
   deleteSupplierDebtEntry: (id) => request(`/supplier-debts/debt/${id}`, { method: 'DELETE' }),
   getKirimDocument: (id) => request(`/supplier-debts/kirim-document/${id}`),
   deleteKirimDocument: (id) => request(`/supplier-debts/kirim-document/${id}`, { method: 'DELETE' }),
+  // (2026-12-10) Yangi ta'minotchi (ism + telefon) va kirim etiketkalari chiqarildi belgisi.
+  createSupplier: (payload) => request('/supplier-debts/supplier', { method: 'POST', body: JSON.stringify(payload) }),
+  markKirimLabelsPrinted: (id) => request(`/supplier-debts/kirim-document/${id}/labels-printed`, { method: 'POST' }),
   // (2026-09-20) Hisob-faktura/narxlar ro'yxati rasmidan AI yordamida
   // mahsulotlarni avtomatik o'qib olish (ixtiyoriy — server ANTHROPIC_API_KEY
   // sozlanmagan bo'lsa, aniq xato xabari qaytadi, oddiy kiritish davom etadi).

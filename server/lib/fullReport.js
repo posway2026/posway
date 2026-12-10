@@ -18,6 +18,7 @@ import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeCashPosition, refundNetting, isRefundMovement } from './cashbook.js';
 import { getStock } from './locations.js';
 import { computeProfit } from './profit.js';
+import { allLosses } from './stockLosses.js';
 
 const EPS = 0.01;
 const num = (v) => Number(v || 0) || 0;
@@ -43,6 +44,9 @@ export const MOVEMENT_LABELS = {
   kochirish: "Ko'chirish (joydan joyga)",
   birlashtirish: "Bittasiga qo'shildi (bir xil tovar)",
   razbor: 'Razbor (komplekt qismlarga ajratildi)',
+  yaroqsiz: 'Yaroqsiz (sanashda chiqarildi)',
+  yoqotildi: "Yo'qolgan (sanashda topilmadi)",
+  topildi: "Yo'qolgan tovar topildi",
 };
 
 // Ta'minotchi bo'yicha qarz — routes/supplierDebts.js'dagi summarize() bilan
@@ -126,7 +130,7 @@ export function buildFullReport(data) {
       history.push({ kind: 'opening', at: list[0]?.created_at || p.created_at, label: "Boshlang'ich qoldiq (harakatlar jurnali yuritilishidan oldin)", delta: opening, balance: opening });
     }
     let breaks = 0;
-    const totals = { kirimQty: 0, kirimSum: 0, sotuvQty: 0, sotuvSum: 0, qaytQty: 0, yaroqsizQty: 0, yaroqsizSum: 0, tuzatishQty: 0, bekorQty: 0 };
+    const totals = { kirimQty: 0, kirimSum: 0, sotuvQty: 0, sotuvSum: 0, qaytQty: 0, yaroqsizQty: 0, yaroqsizSum: 0, tuzatishQty: 0, bekorQty: 0, yoqolganQty: 0, yoqolganSum: 0, topildiQty: 0 };
     for (const m of list) {
       const delta = num(m.quantity_delta);
       running = r2(running + delta);
@@ -145,6 +149,10 @@ export function buildFullReport(data) {
       if (m.type === 'qaytarish') totals.qaytQty += delta;
       if (m.type === 'tuzatish') totals.tuzatishQty += delta;
       if (m.type === 'kirim_bekor') totals.bekorQty += delta;
+      // (2026-12-10) Qoldiqni tuzatish: yaroqsiz / yo'qolgan / topildi.
+      if (m.type === 'yaroqsiz') { totals.yaroqsizQty += -delta; totals.yaroqsizSum += -delta * num(m.unit_cost); }
+      if (m.type === 'yoqotildi') { totals.yoqolganQty += -delta; totals.yoqolganSum += -delta * num(m.unit_cost); }
+      if (m.type === 'topildi') { totals.topildiQty += delta; totals.yoqolganSum -= delta * num(m.unit_cost); }
       history.push({
         kind: 'move', at: m.created_at, type: m.type, label: MOVEMENT_LABELS[m.type] || m.type,
         delta, writeoffQty: wQty, balance: running, mismatch,
@@ -313,6 +321,33 @@ export function buildFullReport(data) {
   addCheck('Kassadagi naqd: qatorlar yig\'indisi = Bosh sahifa', snapshot.cashOnHand, naqdLines.reduce((s, l) => s + l.amount, 0));
   addCheck('Kartadagi pul: qatorlar yig\'indisi = Bosh sahifa', snapshot.cardOnHand, kartaLines.reduce((s, l) => s + l.amount, 0));
 
+  // ---------------- YO'QOTISHLAR (2026-12-10) ----------------
+  // Yaroqsiz va yo'qolgan tovar — faqat ombor qiymatidan (tan narxda)
+  // chiqadi; savdo, kassa va foydaga ta'sir qilmaydi.
+  const losses = allLosses(data);
+  const lossTotals = {
+    yaroqsizQty: 0, yaroqsizSum: 0, yoqolganQty: 0, yoqolganSum: 0, topildiQty: 0, topildiSum: 0, openQty: 0, openSum: 0,
+  };
+  for (const l of losses) {
+    if (l.reason === 'yaroqsiz') { lossTotals.yaroqsizQty += num(l.quantity); lossTotals.yaroqsizSum += l.total_cost; }
+    else {
+      lossTotals.yoqolganQty += num(l.quantity); lossTotals.yoqolganSum += l.total_cost;
+      lossTotals.topildiQty += l.found_quantity; lossTotals.topildiSum += l.found_cost;
+      lossTotals.openQty += l.remaining_quantity; lossTotals.openSum += l.remaining_cost;
+    }
+  }
+  {
+    // Yo'qotishlar ro'yxati va harakatlar jurnali bir xil miqdorni aytishi kerak.
+    const lossMoves = movements.filter((m) => m.source_type === 'stock_loss');
+    const fromMoves = lossMoves.reduce((acc, m) => acc + num(m.quantity_delta), 0);
+    const fromList = -(lossTotals.yaroqsizQty + lossTotals.yoqolganQty) + lossTotals.topildiQty;
+    checks.push({
+      title: "Yo'qotishlar ro'yxati = harakatlar jurnali (yaroqsiz + yo'qolgan − topilgan, birlik)",
+      ok: Math.abs(r2(fromMoves) - r2(fromList)) < EPS, expected: r2(fromList), actual: r2(fromMoves), diff: r2(fromMoves - fromList), count: true,
+      note: Math.abs(r2(fromMoves) - r2(fromList)) < EPS ? '' : "Yo'qotish yozuvlari va qoldiq harakatlari mos emas.",
+    });
+  }
+
   // ---------------- TA'MINOTCHILAR ----------------
   const suppliers = supplierSummary(data);
   const supplierBalance = suppliers.reduce((s, x) => s + x.balance, 0);
@@ -328,7 +363,9 @@ export function buildFullReport(data) {
       salesCount: saleRows.length, salesTotal: saleRows.reduce((s, x) => s + x.total, 0),
       // (Dastavka) Mol jo'natilgan, lekin to'lovi hali belgilanmagan summa.
       pendingTotal: saleRows.reduce((s, x) => s + x.pending, 0), pendingCount: saleRows.filter((x) => x.pending > 0).length,
+      lossTotals,
     },
+    losses,
     checks,
     locations: locationTotals,
     products: productRows,

@@ -22,7 +22,7 @@ const sections = [
     title: 'Ombor',
     links: [
       { to: '/mahsulotlar', icon: '📦', label: 'Mahsulotlar' },
-      { to: '/taminotchilar', icon: '🏭', label: "Ta'minotchilarga qarzim" },
+      { to: '/taminotchilar', icon: '🏭', label: "Ta'minotchilar" },
       { to: '/harakatlar-tarixi', icon: '🕘', label: 'Harakatlar tarixi' },
       { to: '/oxshash-mahsulotlar', icon: '🔍', label: "O'xshash mahsulotlar" },
     ],
