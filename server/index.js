@@ -16,6 +16,7 @@ import reminderRoutes from './routes/reminders.js';
 import telegramRoutes from './routes/telegram.js';
 import locationRoutes from './routes/locations.js';
 import settingsRoutes from './routes/settings.js';
+import printJobRoutes from './routes/printJobs.js';
 import { setupBot } from './lib/telegram.js';
 import { startPaymentWatch } from './lib/deliveryBot.js';
 
@@ -42,6 +43,7 @@ app.use('/api/reminders', reminderRoutes);
 app.use('/api/telegram', telegramRoutes);
 app.use('/api/locations', locationRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/print-jobs', printJobRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 

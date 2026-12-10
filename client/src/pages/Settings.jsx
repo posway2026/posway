@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import TelegramLinkCard from '../components/TelegramLinkCard.jsx';
 import { api } from '../api.js';
 import { setPartTypesCache } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
@@ -118,7 +119,7 @@ export default function Settings() {
   // (2026-12-09) Telefon sozlamalaridek: avval yopiq RO'YXAT, bo'lim
   // bosilganda batafsili ochiladi, "‹ Orqaga" bilan ro'yxatga qaytiladi.
   const SECTIONS = [
-    { key: 'password', icon: '🔑', title: 'Parolim', hint: `${user?.full_name || ''} — login: ${user?.username || ''}` },
+    { key: 'password', icon: '🔑', title: 'Parolim va Telegram', hint: `${user?.full_name || ''} — login: ${user?.username || ''}${user?.telegram_linked ? ' • 📱 Telegram ulangan' : ''}` },
     { key: 'printer', icon: '🖨️', title: 'Posway printer', hint: 'Shu kompyuterdagi chek va etiketka printerlari' },
     { key: 'label', icon: '🏷️', title: 'Etiketka dizayni', hint: "Nom, narx, shtrix-kod — tartibi, kattaligi, joyi", admin: true },
     { key: 'receipt', icon: '🧾', title: 'Chek dizayni', hint: "Do'kon nomi, logo, telefonlar, yozuvlar", admin: true },
@@ -167,6 +168,8 @@ export default function Settings() {
           <button type="button" className="btn" onClick={() => setPwOpen(true)}>Parolni o'zgartirish</button>
         </div>
       )}
+      {section === 'password' && <div style={{ height: 12 }} />}
+      {section === 'password' && <TelegramLinkCard />}
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
 
       {section === 'printer' && <PrinterHelperSettings />}

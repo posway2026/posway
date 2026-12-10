@@ -80,6 +80,22 @@ export default function PrinterHelperSettings() {
         Posway printer orqali chop etish (oynasiz)
       </label>
 
+      {/* (2026-12-10) Ekotizim: printeri yo'q qurilma — kassa kompyuteri printeriga yuboradi. */}
+      <div style={{ border: '2px solid var(--border, #d6dbe6)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+        <div style={{ fontWeight: 800, marginBottom: 4 }}>🔗 Umumiy printer (bir nechta kompyuter / telefon)</div>
+        <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>
+          {cfg.enabled
+            ? "Bu kompyuter — KASSA PRINTERI. Telefon, planshet va boshqa kompyuterlardan yuborilgan chek/etiketkalar shu yerdan chiqadi (Posway ochiq turishi kerak). Pastki chap burchakda «🖨️ Kassa printeri: tayyor» ko'rinadi."
+            : "Bu kompyuterda printer yo'q bo'lsa — belgilang: chek va etiketka kassa kompyuteridagi printerga yuboriladi. (Telegram Mini App'da bu o'zi yoqiq.)"}
+        </div>
+        {!cfg.enabled && (
+          <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 800, cursor: 'pointer' }}>
+            <input type="checkbox" checked={!!cfg.remote} onChange={(e) => update({ remote: e.target.checked })} style={{ width: 24, height: 24 }} />
+            Chek va etiketkani kassa printeriga yuborish
+          </label>
+        )}
+      </div>
+
       <div className="form-row">
         <label>🧾 Chek printeri</label>
         <select value={cfg.chekPrinter} onChange={(e) => update({ chekPrinter: e.target.value })} disabled={!ok}>

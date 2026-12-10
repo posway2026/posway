@@ -43,6 +43,7 @@ import { handleCustomerPayCallback, handleCustomerReceipt, handleOwnerPayCallbac
 import { notifyOwners } from '../lib/customerBot.js';
 import bcrypt from 'bcryptjs';
 import { buildSearchText } from '../lib/productSearch.js';
+import { consumeLinkCode, webAppButton } from '../lib/tgLink.js';
 import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 
 const router = Router();
@@ -431,6 +432,39 @@ async function handleMessage(message) {
 
   const match = text.match(/^\/([A-Za-z_]+)(?:@\w+)?/);
   const command = match ? match[1].toLowerCase() : null;
+
+  // ---- (2026-12-10) XODIMNI TELEGRAM'GA BOG'LASH (Mini App uchun) ----
+  // Posway'dagi "📱 Telegram'ga ulash" havolasi: /start ulash_123456
+  const link = text.match(/^\/(?:start\s+ulash_|ulash\s+)(\d{6})$/i);
+  if (link) {
+    const posUserId = consumeLinkCode(link[1]);
+    const data = readData();
+    const u = posUserId != null ? data.users.find((x) => x.id == posUserId) : null;
+    if (!u) {
+      await sendMessage(chatId, "❌ Kod noto'g'ri yoki eskirgan (10 daqiqa amal qiladi). Posway'da «📱 Telegram'ga ulash» ni qaytadan bosing.");
+      return;
+    }
+    // Bitta Telegram — bitta xodim: boshqasida bo'lsa, o'sha yerdan olinadi.
+    for (const other of data.users) if (other !== u && String(other.telegram_id || '') === String(userId)) delete other.telegram_id;
+    u.telegram_id = userId;
+    u.telegram_name = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(' ') || message.from?.username || '';
+    writeData(data);
+    const kb = owner ? ownerMenu() : { reply_markup: { keyboard: [[webAppButton()]], resize_keyboard: true, is_persistent: true } };
+    await sendMessage(chatId, `✅ Ulandi: ${u.full_name}.\n\nEndi pastdagi «📱 Posway» tugmasini bossangiz — Posway telefonda parolsiz ochiladi.`, kb);
+    return;
+  }
+
+  // ---- Bog'langan XODIM (ega emas): faqat "📱 Posway" tugmasi ----
+  if (!owner) {
+    const data = readData();
+    const staff = data.users.find((x) => String(x.telegram_id || '') === String(userId) && x.active !== false);
+    if (staff && (command === 'start' || command === 'menyu' || text === '📱 Posway')) {
+      await sendMessage(chatId, `Assalomu alaykum, ${staff.full_name}! Posway'ni ochish uchun pastdagi «📱 Posway» tugmasini bosing.`, {
+        reply_markup: { keyboard: [[webAppButton()]], resize_keyboard: true, is_persistent: true },
+      });
+      return;
+    }
+  }
 
   // ---- EGA ----
   if (owner) {

@@ -4,6 +4,7 @@ import { readData, writeData, nextId } from '../db/store.js';
 import { signToken, authRequired, roleRequired } from '../middleware/auth.js';
 import { userPermissions, cleanPermissions, PERMISSION_GROUPS, ROLE_PRESETS } from '../lib/permissions.js';
 import { passwordProblem, MIN_PASSWORD_LENGTH, applyPassword, openPassword } from '../lib/passwords.js';
+import { createLinkCode, verifyInitData } from '../lib/tgLink.js';
 
 const router = Router();
 const ROLES = ['admin', 'kassir', 'omborchi'];
@@ -19,6 +20,8 @@ function publicUser(u) {
     must_change_password: !!u.must_change_password,
     // Egasi xodim parolini ko'ra oladimi (eski yozuvlarda nusxa yo'q).
     password_known: u.role !== 'admin' && !!u.password_vault,
+    // (2026-12-10) Telegram Mini App'ga bog'langanmi.
+    telegram_linked: !!u.telegram_id,
     created_at: u.created_at,
   };
 }
@@ -40,6 +43,33 @@ router.post('/login', (req, res) => {
   const token = signToken(user);
   const is_default_password = user.username === 'admin' && String(password) === 'admin123';
   res.json({ token, user: { ...publicUser(user), is_default_password } });
+});
+
+// (2026-12-10) Telegram Mini App'dan parolsiz kirish (lib/tgLink.js).
+router.post('/telegram', (req, res) => {
+  const tg = verifyInitData(req.body?.initData);
+  if (!tg) return res.status(401).json({ error: "Telegram tasdig'i noto'g'ri yoki eskirgan — Mini App'ni qayta oching" });
+  const data = readData();
+  const user = data.users.find((u) => String(u.telegram_id || '') === String(tg.id));
+  if (!user) return res.status(403).json({ error: "Bu Telegram akkaunt Posway'ga ulanmagan", need_link: true });
+  if (user.active === false) return res.status(403).json({ error: "Bu xodim bloklangan. Do'kon egasiga murojaat qiling." });
+  res.json({ token: signToken(user), user: publicUser(user) });
+});
+
+// Bog'lash kodi — kompyuterdagi Posway'da olinadi, botga yuboriladi.
+router.post('/me/telegram-code', authRequired, (req, res) => {
+  res.json(createLinkCode(req.user.id));
+});
+
+// Telegram bog'lanishini uzish.
+router.delete('/me/telegram', authRequired, (req, res) => {
+  const data = readData();
+  const u = data.users.find((x) => x.id == req.user.id);
+  if (!u) return res.status(404).json({ error: 'Foydalanuvchi topilmadi' });
+  delete u.telegram_id;
+  delete u.telegram_name;
+  writeData(data);
+  res.json({ success: true });
 });
 
 // Har safar ilova ochilganda — hozirgi rol va ruxsatlar shu yerdan olinadi.

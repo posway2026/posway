@@ -30,12 +30,14 @@ export function getHelperConfig() {
         // Etiketkani qo'lda nozik siljitish (mm): + o'ngga / pastga, − chapga / tepaga.
         labelOffsetX: Number(c.labelOffsetX) || 0,
         labelOffsetY: Number(c.labelOffsetY) || 0,
+        // (2026-12-10) Bu qurilmada printer yo'q — kassa printeriga yuborish.
+        remote: !!c.remote,
       };
     }
   } catch {
     // localStorage ishlamasa — yordamchisiz
   }
-  return { enabled: false, chekPrinter: '', labelPrinter: '', labelOffsetX: 0, labelOffsetY: 0 };
+  return { enabled: false, chekPrinter: '', labelPrinter: '', labelOffsetX: 0, labelOffsetY: 0, remote: false };
 }
 
 export function setHelperConfig(cfg) {
@@ -139,7 +141,7 @@ export function printToast(text, tone = 'info', ms = 2500) {
     if (!toastEl) {
       toastEl = document.createElement('div');
       toastEl.setAttribute('role', 'status');
-      toastEl.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;padding:12px 20px;border-radius:12px;font-weight:800;font-size:17px;box-shadow:0 6px 24px rgba(0,0,0,.25);pointer-events:none;transition:opacity .2s;';
+      toastEl.style.cssText = 'position:fixed;left:50%;bottom:' + (window.innerWidth < 900 ? '96px' : '24px') + ';transform:translateX(-50%);z-index:99999;padding:12px 20px;border-radius:12px;font-weight:800;font-size:17px;box-shadow:0 6px 24px rgba(0,0,0,.25);pointer-events:none;transition:opacity .2s;';
       document.body.appendChild(toastEl);
     }
     const colors = { info: ['#1e3a8a', '#fff'], ok: ['#15803d', '#fff'], warn: ['#c2410c', '#fff'] };
@@ -174,7 +176,7 @@ export async function printViaHelper(html, opts = {}) {
   return p;
 }
 
-async function printViaHelperOnce(html, { kind = 'chek', widthMm, copies = 1, jobId } = {}) {
+export async function printViaHelperOnce(html, { kind = 'chek', widthMm, copies = 1, jobId } = {}) {
   const cfg = getHelperConfig();
   if (!cfg.enabled) return false;
   const printer = kind === 'label' ? cfg.labelPrinter : cfg.chekPrinter;

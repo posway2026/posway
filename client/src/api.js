@@ -135,6 +135,16 @@ export const api = {
   getKirimDocument: (id) => request(`/supplier-debts/kirim-document/${id}`),
   deleteKirimDocument: (id) => request(`/supplier-debts/kirim-document/${id}`, { method: 'DELETE' }),
   // (2026-12-10) Yangi ta'minotchi (ism + telefon) va kirim etiketkalari chiqarildi belgisi.
+  // (2026-12-10) Telegram Mini App va umumiy printer navbati.
+  telegramLogin: (initData) => request('/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) }),
+  telegramLinkCode: () => request('/auth/me/telegram-code', { method: 'POST' }),
+  telegramUnlink: () => request('/auth/me/telegram', { method: 'DELETE' }),
+  createPrintJob: (payload) => request('/print-jobs', { method: 'POST', body: JSON.stringify(payload) }),
+  getPrintJob: (id) => request(`/print-jobs/${id}`),
+  listPrintJobs: () => request('/print-jobs'),
+  claimPrintJobs: (station) => request('/print-jobs/claim', { method: 'POST', body: JSON.stringify({ station }) }),
+  finishPrintJob: (id, ok, error) => request(`/print-jobs/${id}/done`, { method: 'POST', body: JSON.stringify({ ok, error }) }),
+  retryPrintJob: (id) => request(`/print-jobs/${id}/retry`, { method: 'POST' }),
   createSupplier: (payload) => request('/supplier-debts/supplier', { method: 'POST', body: JSON.stringify(payload) }),
   markKirimLabelsPrinted: (id) => request(`/supplier-debts/kirim-document/${id}/labels-printed`, { method: 'POST' }),
   // (2026-09-20) Hisob-faktura/narxlar ro'yxati rasmidan AI yordamida

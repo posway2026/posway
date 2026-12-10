@@ -1,4 +1,5 @@
 import { saleInfoLines } from '../components/SaleDeliveryInfo.jsx';
+import { shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
 // (40) Chek/hujjatlarni CHOP ETISH va PDF QILIB YUKLAB OLISH uchun umumiy,
 // qayta ishlatiladigan modul — Sotuv (kassa), Hisobotlar, Mijozlar/Qarz va
 // Ta'minotchilarga qarzim sahifalarining barchasida bir xil ishlaydi.
@@ -168,6 +169,14 @@ export function printHtmlSilently(html, opts = {}) {
   // Faqat chek va etiketka yordamchiga ketadi; ro'yxatlar (A4) — oddiy usulda.
   const kind = opts.kind;
   const cfg = getHelperConfig();
+  // (2026-12-10) Printeri yo'q qurilma (telefon / Mini App) — kassa printeriga.
+  if ((kind === 'chek' || kind === 'label') && shouldSendRemote()) {
+    const widthMm = kind === 'label' ? LABEL_SIZE_MM.width : Number(opts.thermalWidthMm) || RECEIPT_PAPER_WIDTH_MM;
+    sendToKassaPrinter(html, { kind, widthMm, copies: opts.copies || 1, title: kind === 'label' ? 'Etiketka' : 'Chek' }).then((ok) => {
+      if (!ok) printViaIframe(html, opts);
+    });
+    return;
+  }
   if ((kind === 'chek' || kind === 'label') && cfg.enabled && (kind === 'label' ? cfg.labelPrinter : cfg.chekPrinter)) {
     const widthMm = kind === 'label' ? LABEL_SIZE_MM.width : Number(opts.thermalWidthMm) || RECEIPT_PAPER_WIDTH_MM;
     printViaHelper(html, { kind, widthMm, copies: opts.copies || 1 }).then((ok) => {
@@ -865,7 +874,14 @@ export async function printLabelsBatch(jobs) {
   }
   const cfg = getHelperConfig();
   let rest = parts;
-  if (cfg.enabled && cfg.labelPrinter) {
+  // (2026-12-10) Telefon / Mini App — hammasi kassa printeriga (har mahsulot bitta buyruq).
+  if (shouldSendRemote()) {
+    rest = [];
+    for (let i = 0; i < parts.length; i++) {
+      const ok = await sendToKassaPrinter(parts[i].html, { kind: 'label', widthMm: LABEL_SIZE_MM.width, copies: parts[i].copies, title: `Etiketka: ${list[i].data.name || ''}`.slice(0, 80) });
+      if (!ok) { rest = parts.slice(i); break; }
+    }
+  } else if (cfg.enabled && cfg.labelPrinter) {
     rest = [];
     for (let i = 0; i < parts.length; i++) {
       const ok = await printViaHelper(parts[i].html, { kind: 'label', widthMm: LABEL_SIZE_MM.width, copies: parts[i].copies });

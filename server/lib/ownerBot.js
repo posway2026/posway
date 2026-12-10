@@ -1,3 +1,4 @@
+import { webAppButton } from './tgLink.js';
 // ---------------------------------------------------------------------
 // Telegram bot — EGA tomoni: katta tugmalar, qarzdorlar (batafsil),
 // yangilik yuborish oqimi.
@@ -39,6 +40,8 @@ export function ownerMenu() {
         [{ text: OWNER_HOLAT }, { text: OWNER_DEBTORS }],
         [{ text: OWNER_LOW }, { text: OWNER_REPORT }],
         [{ text: OWNER_NEWS }],
+        // (2026-12-10) Telegram Mini App — Posway telefonda.
+        [webAppButton()],
       ],
       resize_keyboard: true,
       is_persistent: true,

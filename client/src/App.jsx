@@ -1,5 +1,7 @@
-import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { api } from './api.js';
+import { isMiniApp, initMiniApp, getInitData } from './lib/telegramApp.js';
 import { AuthProvider, useAuth } from './AuthContext.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
@@ -35,9 +37,65 @@ function AdminRoute({ children }) {
   return children;
 }
 
+// (2026-12-10) Telegram Mini App: Telegram imzosi bilan parolsiz kirish.
+function TelegramGate({ children }) {
+  const mini = isMiniApp();
+  const { user, saveSession } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [state, setState] = useState(mini ? 'loading' : 'ok');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!mini) return;
+    let alive = true;
+    (async () => {
+      await initMiniApp();
+      const init = getInitData();
+      if (!init) {
+        if (alive) setState(user ? 'ok' : 'nolink');
+        return;
+      }
+      try {
+        const r = await api.telegramLogin(init);
+        if (!alive) return;
+        saveSession(r.token, r.user);
+        setState('ok');
+        if (location.pathname === '/' || location.pathname === '/login') navigate('/sotuv', { replace: true });
+      } catch (e) {
+        if (!alive) return;
+        setError(e.message || '');
+        setState(user ? 'ok' : 'nolink');
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  if (state === 'loading') {
+    return <div style={{ padding: 40, textAlign: 'center', fontSize: 20, fontWeight: 800 }}>📱 Posway ochilmoqda...</div>;
+  }
+  if (state === 'nolink') {
+    return (
+      <div style={{ padding: 24, maxWidth: 480, margin: '0 auto', fontSize: 18 }}>
+        <h2>📱 Telegram hali ulanmagan</h2>
+        {error && <div style={{ color: 'var(--red)', fontWeight: 700, marginBottom: 10 }}>{error}</div>}
+        <ol style={{ lineHeight: 1.6 }}>
+          <li>Kompyuterda Posway'ga kiring.</li>
+          <li><b>Sozlamalar → Parolim → 📱 Telegram'ga ulash</b> ni bosing.</li>
+          <li>Chiqqan havolani shu telefonda oching (yoki kodni botga yuboring).</li>
+          <li>Keyin botdagi «📱 Posway» tugmasini qayta bosing.</li>
+        </ol>
+        <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setState('ok')}>Login-parol bilan kirish</button>
+      </div>
+    );
+  }
+  return children;
+}
+
 export default function App() {
   return (
     <AuthProvider>
+      <TelegramGate>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route
@@ -48,7 +106,7 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<Dashboard />} />
+          <Route index element={isMiniApp() ? <Navigate to="/sotuv" replace /> : <Dashboard />} />
           <Route path="bosh/:kind" element={<DashboardDetail />} />
           <Route path="sotuv" element={<Pos />} />
           <Route path="mahsulotlar" element={<Products />} />
@@ -70,6 +128,7 @@ export default function App() {
           />
         </Route>
       </Routes>
+      </TelegramGate>
     </AuthProvider>
   );
 }

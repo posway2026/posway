@@ -961,3 +961,25 @@ th { font-size: 17px; color: #334155; }
 [style*="font-size: 14px"] { font-size: 16px !important; }
 .badge[style*="font-size"] { font-size: 15px !important; }
 .form-row label { font-size: 17px; }
+
+/* ------------------------------------------------------------------
+   (2026-12-10) TELEFON / TELEGRAM MINI APP — kassa telefonga moslangan.
+   Katta soat yashiriladi, mahsulotlar kartochka bo'lib chiqadi: nomi
+   katta, narx va qoldiq yonma-yon, "+ Qo'shish" tugmasi butun eni bo'ylab.
+   ------------------------------------------------------------------ */
+@media (max-width: 600px) {
+  .pos-page { overflow-x: hidden; }
+  .pos-topbar .big-clock { display: none; }
+  .pos-grid > .card { margin-right: 0 !important; }
+  .pos-product-scroll { max-height: none !important; height: auto !important; overflow: visible !important; }
+  .pos-product-row thead { display: none; }
+  .pos-product-row tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 2px; border-bottom: 2px solid var(--border, #e2e8f0); }
+  .pos-product-row td { border: none !important; padding: 0 !important; }
+  .pos-product-row td:nth-child(1) { grid-column: 1 / -1; font-size: 19px; font-weight: 800; }
+  .pos-product-row td:nth-child(2) { font-size: 18px; font-weight: 800; color: var(--accent); }
+  .pos-product-row td:nth-child(3) { text-align: right; font-size: 16px; }
+  .pos-product-row td:nth-child(3)::before { content: 'Qoldiq: '; color: var(--text-dim); font-weight: 700; }
+  .pos-product-row td:nth-child(4) { grid-column: 1 / -1; }
+  .pos-product-row td:nth-child(4) .btn { width: 100%; min-height: 50px; font-size: 18px; }
+  .pos-cart-panel:not(.open) { box-shadow: none !important; border: none !important; }
+}

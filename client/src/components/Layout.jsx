@@ -6,6 +6,8 @@ import ChangePasswordModal from './ChangePasswordModal.jsx';
 import PaymentAlerts from './PaymentAlerts.jsx';
 import { ensurePrintDesign } from '../lib/printDesign.js';
 import { confirmLeave, hasUnsaved, setAskHandler } from '../lib/unsavedGuard.js';
+import PrintStation from './PrintStation.jsx';
+import { isMiniApp, MINI_APP_PATHS } from '../lib/telegramApp.js';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
 // chap panel, faol bo'lim yorqin ko'k "tabletka" bilan ajralib turadi.
@@ -239,12 +241,15 @@ export default function Layout() {
         <nav className="sidebar-nav">
           {sections.map((sec) => {
             if (sec.adminOnly && user?.role !== 'admin') return null;
+            // (2026-12-10) Telegram Mini App — faqat telefon uchun bo'limlar.
+            if (isMiniApp() && !sec.links.some((l) => MINI_APP_PATHS.includes(l.to))) return null;
             return (
               <div key={sec.title} className="nav-section">
                 <div className="nav-section-title">{sec.title}</div>
                 {sec.links.map((l) => {
                   if (l.adminOnly && user?.role !== 'admin') return null;
                   if (l.perm && ![].concat(l.perm).some((k) => can(k))) return null;
+                  if (isMiniApp() && !MINI_APP_PATHS.includes(l.to)) return null;
                   return (
                     <NavLink
                       key={l.to}
@@ -313,6 +318,8 @@ export default function Layout() {
           🛒 Kassa <span className="kassa-fab-key">F2</span>
         </button>
       )}
+      {/* (2026-12-10) Kassa kompyuteri: telefondan kelgan chek/etiketkalarni chiqaradi. */}
+      {!user?.must_change_password && !isMiniApp() && <PrintStation />}
       {askLeave && (
         <div className="modal-overlay" style={{ zIndex: 200 }}>
           <div className="modal" style={{ maxWidth: 440 }}>
