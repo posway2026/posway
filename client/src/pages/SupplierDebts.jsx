@@ -10,6 +10,8 @@ import { useLocations, defaultKirimLocationId, LocationPicker } from '../compone
 import { usePartTypes, defaultPartTypeKey } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
+import { KitPartsEditor, emptyKitRow } from '../components/KitEditor.jsx';
+import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 
 // Bugungi sana qurilma (Toshkent) vaqti bo'yicha — UTC emas.
 function localToday() {
@@ -52,6 +54,9 @@ function emptyKirimLine() {
     new_product_whole_label: '',
     new_product_whole_size: '',
     new_product_whole_price: '',
+    // (2026-12-10) Razborka — yangi mahsulot qismlarga bo'lib ham sotilsa.
+    kit_enabled: false,
+    kit_rows: [emptyKitRow()],
     quantity: '',
     unit_cost: '',
     cost_currency: 'UZS',
@@ -306,6 +311,19 @@ export default function SupplierDebts() {
   async function handleAddKirim(e) {
     e.preventDefault();
 
+    // (2026-12-10) Tan narx eskisidan 2 barobardan ko'p farq qilsa — so'raymiz
+    // (masalan 10 000 o'rniga 100 000 yozib qo'yilgan bo'lsa).
+    if (!confirmBigCostChanges(kirimLines, products)) return;
+    // Razborka qismlari to'g'ri kiritilganmi.
+    for (const line of kirimLines) {
+      if (!line.isNew || !line.kit_enabled || line.new_product_dual_mode) continue;
+      const rows = (line.kit_rows || []).filter((r) => String(r.name || '').trim());
+      if (rows.length === 0) { alert(`"${line.new_product_name || 'mahsulot'}" — kamida bitta qism kiriting yoki «Qismlarga bo'lib ham sotiladi» belgisini olib tashlang`); return; }
+      for (const r of rows) {
+        if (!(Number(String(r.qty_per).replace(',', '.')) > 0)) { alert(`"${r.name}" — sonini kiriting`); return; }
+      }
+    }
+
     for (const line of kirimLines) {
       const salePrice = Number(line.new_product_sale_price) || 0;
       const costPrice = Number(line.unit_cost) || 0;
@@ -380,6 +398,25 @@ export default function SupplierDebts() {
       await refreshDetail();
       load();
       api.listProducts().then(setProducts).catch(() => {});
+      // (2026-12-10) Razborka qismlari — yangi yaratilgan mahsulotga yoziladi.
+      const kitErrors = [];
+      for (let i = 0; i < kirimLines.length; i++) {
+        const line = kirimLines[i];
+        const pid = saved && Array.isArray(saved.product_ids) ? saved.product_ids[i] : null;
+        if (!line.isNew || !line.kit_enabled || line.new_product_dual_mode || !pid) continue;
+        const rows = (line.kit_rows || []).filter((r) => String(r.name || '').trim());
+        try {
+          await api.saveProductKit(pid, rows.map((r) => ({
+            name: String(r.name).trim(),
+            qty_per: Number(String(r.qty_per).replace(',', '.')),
+            sale_price: Number(r.sale_price || 0),
+          })));
+        } catch (err) {
+          kitErrors.push(`${line.new_product_name}: ${err.message || 'xato'}`);
+        }
+      }
+      if (kitErrors.length > 0) alert(`Kirim saqlandi, lekin qismlarni yozib bo'lmadi:\n${kitErrors.join('\n')}\n\nMahsulotlar → Tahrirlash orqali qismlarni qo'shing.`);
+      api.listProducts().then(setProducts).catch(() => {});
       // (2026-12-10) Saqlangan zahoti — narx va etiketka oynasi.
       if (saved && saved.document_id) setLabelsDocId(saved.document_id);
     } catch (err) {
@@ -437,22 +474,33 @@ export default function SupplierDebts() {
 
   function openEditEntry(d) {
     setEditingEntry(d);
-    setEditForm({ quantity: d.quantity ?? '', unit_cost: d.unit_cost ?? '', payment_type: d.payment_type || 'nasiya', note: d.note || '' });
+    const p = d.product_id ? products.find((x) => String(x.id) === String(d.product_id)) : null;
+    const sp = p ? String(Math.round(Number(p.sale_price) || 0)) : '';
+    setEditForm({ quantity: d.quantity ?? '', unit_cost: d.unit_cost ?? '', payment_type: d.payment_type || 'nasiya', note: d.note || '', sale_price: sp, orig_sale_price: sp, orig_cost: String(d.unit_cost ?? '') });
   }
 
   async function handleSaveEdit(e) {
     e.preventDefault();
     try {
+      const sp = Number(editForm.sale_price) || 0;
+      const cost = Number(editForm.unit_cost) || 0;
+      if (editingEntry.product_id && sp > 0 && cost > 0 && sp < cost && !confirm(`Diqqat! Sotish narxi (${money(sp)}) tan narxdan (${money(cost)}) past. Davom etilsinmi?`)) return;
       await api.updateSupplierDebtEntry(editingEntry.id, {
         quantity: editingEntry.product_id ? +editForm.quantity : undefined,
         unit_cost: editingEntry.product_id ? +editForm.unit_cost : undefined,
         payment_type: editForm.payment_type,
         note: editForm.note,
       });
+      // (2026-12-10) Sotish narxi ham shu yerda — Mahsulotlardagi tahrirlash kabi.
+      const priceChanged = editingEntry.product_id && sp > 0 && String(Math.round(sp)) !== String(editForm.orig_sale_price);
+      if (priceChanged) await api.markPriceReviewed(editingEntry.product_id, { sale_price: Math.round(sp) });
+      const docId = editingEntry.kirim_document_id;
+      const costChanged = String(editForm.unit_cost) !== String(editForm.orig_cost);
       setEditingEntry(null);
       await refreshDetail();
       load();
       api.listProducts().then(setProducts).catch(() => {});
+      if (docId && (priceChanged || costChanged) && confirm("Narx o'zgardi. Etiketkani qayta chiqarasizmi?")) setLabelsDocId(docId);
     } catch (err) {
       alert(err.message || 'Tahrirlashda xatolik yuz berdi');
     }
@@ -535,8 +583,8 @@ export default function SupplierDebts() {
               if (!q) return true;
               return s.supplier_name.toLowerCase().includes(q) || String(s.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§');
             }).map((s) => (
-              <tr key={s.supplier_name}>
-                <td style={{ fontWeight: 700, cursor: 'pointer' }} onClick={() => openDetail(s)}>{s.supplier_name}</td>
+              <tr key={s.supplier_name} className="row-click" style={{ cursor: 'pointer' }} onClick={() => openDetail(s)} title="Bosing — ichkariga kirish">
+                <td style={{ fontWeight: 800, fontSize: 17, color: 'var(--accent)' }}>{s.supplier_name} <span style={{ fontSize: 20 }}>›</span></td>
                 <td>{s.phone || <span style={{ color: 'var(--text-dim)' }}>—</span>}</td>
                 <td>{money(s.total_purchased)}</td>
                 <td>{money(s.total_debt)}</td>
@@ -545,8 +593,8 @@ export default function SupplierDebts() {
                   <span className={`badge ${s.balance > 0 ? 'red' : 'green'}`}>{money(s.balance)}</span>
                 </td>
                 <td style={{ display: 'flex', gap: 6 }}>
-                  <button className="btn" onClick={() => openDetail(s)}>Ochish</button>
-                  {canPaySupplier && s.balance > 0 && <button className="btn" onClick={() => setPayModal(s)}>To'lov qilish</button>}
+                  <button className="btn" onClick={(e) => { e.stopPropagation(); openDetail(s); }}>Ochish ›</button>
+                  {canPaySupplier && s.balance > 0 && <button className="btn secondary" onClick={(e) => { e.stopPropagation(); setPayModal(s); }}>To'lov qilish</button>}
                 </td>
               </tr>
             ))}
@@ -898,6 +946,25 @@ export default function SupplierDebts() {
                 {line.quantity > 0 && line.unit_cost > 0 && (
                   <div style={{ fontWeight: 700, fontSize: 13 }}>Ushbu qator: {money(Number(line.quantity) * Number(line.unit_cost))}</div>
                 )}
+                {/* (2026-12-10) Mavjud mahsulot: hozirgi tan narx, sotish narxi, qoldiq. */}
+                {!line.isNew && line.product_id && (
+                  <KirimCostHint
+                    product={products.find((x) => String(x.id) === String(line.product_id))}
+                    unitCost={line.unit_cost}
+                    onUseOld={(patch) => updateKirimLine(line.key, patch)}
+                  />
+                )}
+                {line.isNew && !line.new_product_dual_mode && (
+                  <KitPartsEditor
+                    enabled={!!line.kit_enabled}
+                    onToggle={(v) => updateKirimLine(line.key, { kit_enabled: v })}
+                    rows={line.kit_rows || [emptyKitRow()]}
+                    onChange={(rows) => updateKirimLine(line.key, { kit_rows: rows })}
+                    kitCost={Number(line.unit_cost) || 0}
+                    kitSalePrice={line.new_product_sale_price}
+                    showCost
+                  />
+                )}
                 <WarrantyInput
                   value={line.warranty_days}
                   fallback={line.isNew ? 1 : productWarranty(products.find((p) => String(p.id) === String(line.product_id)))}
@@ -1062,6 +1129,17 @@ export default function SupplierDebts() {
                 <div className="form-row">
                   <label>Tan narx (dona uchun)</label>
                   <MoneyInput required value={editForm.unit_cost} onFocus={(e) => e.target.select()} onChange={(v) => setEditForm({ ...editForm, unit_cost: v })} />
+                  {String(editForm.unit_cost) !== String(editForm.orig_cost) && (
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>Avval: {money(editForm.orig_cost)} — yangi tan narx hozirgi qoldiqqa yoziladi, oldin sotilganlar o'zgarmaydi.</div>
+                  )}
+                </div>
+                <div className="form-row">
+                  <label>Sotish narxi</label>
+                  <MoneyInput value={editForm.sale_price} onFocus={(e) => e.target.select()} onChange={(v) => setEditForm({ ...editForm, sale_price: v })} />
+                  {Number(editForm.sale_price) > 0 && Number(editForm.unit_cost) > 0 && (() => {
+                    const m = Math.round(((Number(editForm.sale_price) - Number(editForm.unit_cost)) / Number(editForm.unit_cost)) * 100);
+                    return <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4, color: m < 0 ? 'var(--red)' : 'var(--green)' }}>{m < 0 ? `⚠️ tan narxdan past (${m}%)` : `ustama +${m}%`}{editForm.sale_price !== editForm.orig_sale_price ? ` • avval ${money(editForm.orig_sale_price)}` : ''}</div>;
+                  })()}
                 </div>
               </>
             ) : (

@@ -12,6 +12,7 @@ import ProductStats from '../components/ProductStats.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import SupplierInput from '../components/SupplierInput.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
+import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { AdjustStockModal, LossesModal } from '../components/StockLossModals.jsx';
 
 // (3/c) O'lchov birliklari — "dona" standart. Ikki xil rejim (dual_mode)
@@ -398,6 +399,9 @@ export default function Products() {
       alert("Ta'minotchi nomini kiriting");
       return;
     }
+
+    // (2026-12-10) Tan narx eskisidan 2 barobardan ko'p farq qilsa — so'raymiz.
+    if (!confirmBigCostChanges(bulkKirimLines, products)) return;
 
     for (const line of bulkKirimLines) {
       const salePrice = Number(line.new_product_sale_price) || 0;
@@ -1476,6 +1480,13 @@ export default function Products() {
                 </div>
                 {line.quantity > 0 && line.unit_cost > 0 && (
                   <div style={{ fontWeight: 700, fontSize: 13 }}>Ushbu qator: {money(Number(line.quantity) * Number(line.unit_cost))}</div>
+                )}
+                {!line.isNew && line.product_id && (
+                  <KirimCostHint
+                    product={products.find((x) => String(x.id) === String(line.product_id))}
+                    unitCost={line.unit_cost}
+                    onUseOld={(patch) => updateBulkKirimLine(line.key, patch)}
+                  />
                 )}
                 <WarrantyInput
                   value={line.warranty_days}

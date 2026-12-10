@@ -458,6 +458,9 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
   const documentId = nextId(data, 'kirim_documents');
 
   const results = [];
+  // (2026-12-10) Har bir satr qaysi mahsulotga tushgani (yangi yaratilganlar
+  // ham) — sahifa razborka qismlarini shu mahsulotga yozishi uchun.
+  const productIds = [];
   for (const item of items) {
     const qty = Number(item.quantity) || 0;
     const cost = Number(item.unit_cost) || 0;
@@ -473,6 +476,7 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
       results.push(result);
       if (!item.product_id && !resolvedProductId) resolvedProductId = result.product.id;
     }
+    productIds.push(resolvedProductId != null ? Number(resolvedProductId) : null);
   }
 
   data.kirim_documents.push({
@@ -494,7 +498,7 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
   });
 
   writeData(data);
-  res.json({ success: true, document_id: documentId, ids: results.map((r) => r.id) });
+  res.json({ success: true, document_id: documentId, ids: results.map((r) => r.id), product_ids: productIds });
 });
 
 // (31) Kirim yozuvini tahrirlash — miqdor yoki narx o'zgarsa, bog'liq

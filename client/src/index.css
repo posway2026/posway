@@ -921,3 +921,6 @@ div:has(> input[type="checkbox"] + label) > label { flex: 1; cursor: pointer; fo
 .settings-row-title { font-size: 17px; font-weight: 800; }
 .settings-row-hint { font-size: 13px; color: var(--text-dim, #5b6476); margin-top: 2px; }
 .settings-row-arrow { font-size: 28px; color: var(--text-dim, #5b6476); flex: 0 0 auto; }
+
+/* (2026-12-10) Bosiladigan jadval qatori (Ta'minotchilar ro'yxati). */
+tr.row-click:hover td { background: rgba(37, 99, 235, 0.07); }

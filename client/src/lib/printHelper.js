@@ -105,8 +105,76 @@ async function renderHtmlToPng(html, { widthMm, selector }) {
   }
 }
 
+// ---------------------------------------------------------------------
+// (2026-12-10) IKKI MARTA CHOP ETILMASLIGI UCHUN.
+//
+// Printer javob berguncha (5-10 soniya) tugma qayta bosilsa, ilgari ikkinchi
+// buyruq ham ketib, 10 o'rniga 20 ta etiketka chiqardi. Endi har bir buyruq
+// o'z raqamini (job_id) oladi va bajarilayotgan paytda XUDDI SHU buyruq
+// (bir xil turi, nusxasi va mazmuni) yana kelsa — ikkinchisi yuborilmaydi.
+// Mazmun bo'yicha solishtirishda etiketkadagi tasodifiy yashirin kod
+// harflari hisobga olinmaydi. Har xil buyruqlar (masalan kirimdan keyin
+// 10 xil mahsulot etiketkasi) bunga tegmaydi — hammasi ketma-ket, kutmasdan
+// chiqadi. Birinchisi tugagach ataylab yana bosilsa — yangi buyruq, chiqadi.
+// ---------------------------------------------------------------------
+const inFlight = new Map(); // key → Promise<boolean>
+const GRACE_MS = 1500; // tugagandan keyin ham qisqa vaqt (ikki marta bosish "sakrashi")
+
+function jobKey(kind, copies, html) {
+  const text = String(html || '').replace(/<div class="code"[^>]*>[^<]*<\/div>/g, '');
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+  return `${kind}|${copies}|${text.length}|${h}`;
+}
+
+function newJobId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// Kichik xabar (pastki burchakda) — "printerga yuborilmoqda / yuborildi".
+let toastEl = null;
+let toastTimer = null;
+export function printToast(text, tone = 'info', ms = 2500) {
+  try {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.setAttribute('role', 'status');
+      toastEl.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;padding:12px 20px;border-radius:12px;font-weight:800;font-size:17px;box-shadow:0 6px 24px rgba(0,0,0,.25);pointer-events:none;transition:opacity .2s;';
+      document.body.appendChild(toastEl);
+    }
+    const colors = { info: ['#1e3a8a', '#fff'], ok: ['#15803d', '#fff'], warn: ['#c2410c', '#fff'] };
+    const [bg, fg] = colors[tone] || colors.info;
+    toastEl.style.background = bg;
+    toastEl.style.color = fg;
+    toastEl.textContent = text;
+    toastEl.style.opacity = '1';
+    clearTimeout(toastTimer);
+    if (ms > 0) toastTimer = setTimeout(() => { if (toastEl) toastEl.style.opacity = '0'; }, ms);
+  } catch {
+    // xabar chiqmasa ham chop etish davom etadi
+  }
+}
+
 // true — yordamchi orqali chop etildi; false — oddiy usulga o'tish kerak.
-export async function printViaHelper(html, { kind = 'chek', widthMm, copies = 1 } = {}) {
+export async function printViaHelper(html, opts = {}) {
+  const { kind = 'chek', copies = 1 } = opts;
+  const key = jobKey(kind, copies, html);
+  if (inFlight.has(key)) {
+    printToast("⏳ Bu buyruq hali bajarilmoqda — qayta bosmang", 'warn');
+    return inFlight.get(key);
+  }
+  printToast(kind === 'label' ? '🖨️ Etiketka printerga yuborilmoqda...' : '🖨️ Printerga yuborilmoqda...', 'info', 0);
+  const p = printViaHelperOnce(html, { ...opts, jobId: newJobId() }).then((ok) => {
+    if (ok) printToast('✅ Printerga yuborildi', 'ok');
+    else printToast("Posway printer javob bermadi — oddiy oyna ochiladi", 'warn', 3500);
+    setTimeout(() => inFlight.delete(key), GRACE_MS);
+    return ok;
+  });
+  inFlight.set(key, p);
+  return p;
+}
+
+async function printViaHelperOnce(html, { kind = 'chek', widthMm, copies = 1, jobId } = {}) {
   const cfg = getHelperConfig();
   if (!cfg.enabled) return false;
   const printer = kind === 'label' ? cfg.labelPrinter : cfg.chekPrinter;
@@ -125,6 +193,8 @@ export async function printViaHelper(html, { kind = 'chek', widthMm, copies = 1 
       copies: Math.max(1, Math.min(200, Math.round(Number(copies) || 1))),
       offsetXMm: isLabel ? cfg.labelOffsetX : 0,
       offsetYMm: isLabel ? cfg.labelOffsetY : 0,
+      // (2026-12-10) Buyruq raqami — har bosish o'zinikini oladi.
+      jobId,
     };
     const r = await withTimeout(
       fetch(`${HELPER_URL}/print`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(job) }),
