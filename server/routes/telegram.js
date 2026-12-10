@@ -36,6 +36,7 @@ import {
 import {
   ownerMenu, buildDebtorsList, buildDebtorDetail,
   OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD,
+  OWNER_SEARCH, OWNER_BACK, searchKeyboard,
 } from '../lib/ownerBot.js';
 import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProducts } from '../lib/lowStock.js';
 import { handleCustomerPayCallback, handleCustomerReceipt, handleOwnerPayCallback } from '../lib/deliveryBot.js';
@@ -205,7 +206,7 @@ async function sendPasswordMenu(chatId) {
 }
 
 const OWNER_HELP =
-  "🔍 Mahsulot qidirish: istalgan payt mahsulot nomini yozib yuboring (masalan: balon) — qoldig'i, narxi va tan narxi chiqadi. Noto'g'ri yozilsa ham yaqinlarini topadi.\n\nPastdagi tugmalar:\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
+  "Pastdagi tugmalar:\n🔍 Mahsulot qidirish — bosing, keyin nomini yozing (masalan: balon): qoldig'i, narxi va tan narxi chiqadi. Noto'g'ri yozilsa ham yaqinlarini topadi. «⬅️ Orqaga» — menyuga qaytish.\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
 
 // ---------- Guruh (zakas guruhi) ----------
 async function handleGroupMessage(message) {
@@ -433,12 +434,20 @@ async function handleMessage(message) {
 
   // ---- EGA ----
   if (owner) {
-    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD].includes(text);
+    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD, OWNER_SEARCH, OWNER_BACK].includes(text);
     // Ega "o'zim yozaman" ni tanlagan bo'lsa — keyingi (buyruq/tugma bo'lmagan)
     // xabari yangilik sifatida olinadi.
     if (!command && !isMenuButton) {
       const data = readData();
       const st = getOwnerState(data, chatId);
+      // (2026-12-10) Qidiruv rejimi: yozilgan matn — mahsulot nomi.
+      if (st && st.step === 'await_search' && text) {
+        setOwnerState(data, chatId, { step: 'await_search' }); // rejim davom etadi (1 soat)
+        writeData(data);
+        await sendLongMessage(chatId, buildSearchText(data, text), {});
+        await sendMessage(chatId, "Yana boshqa nom yozsangiz — qidiraman. Menyuga qaytish: «⬅️ Orqaga».", searchKeyboard());
+        return;
+      }
       if (st && st.step === 'await_custom') {
         const count = linkedCustomers(data).length;
         setOwnerState(data, chatId, { step: 'confirm_copy', from_chat_id: chatId, message_id: message.message_id });
@@ -459,6 +468,17 @@ async function handleMessage(message) {
       }
     }
 
+    if (text === OWNER_SEARCH || (command === 'qidir' && !text.replace(/^\/qidir(?:@\w+)?/i, '').trim())) {
+      const data = readData();
+      setOwnerState(data, chatId, { step: 'await_search' });
+      writeData(data);
+      await sendMessage(chatId, "🔍 Mahsulot nomini yozing (masalan: balon, fara nexia).\nNoto'g'ri yozsangiz ham yaqinlarini topaman.", searchKeyboard());
+      return;
+    }
+    if (text === OWNER_BACK) {
+      await sendMessage(chatId, 'Menyu 👇', ownerMenu());
+      return;
+    }
     if (command === 'start' || command === 'menyu' || command === 'help' || text === OWNER_CANCEL) {
       await sendMessage(chatId, `Salom! Siz do'kon egasi sifatida tanildingiz ✅\nTelegram ID: ${userId}\n\n${OWNER_HELP}`, ownerMenu());
       return;
@@ -503,16 +523,12 @@ async function handleMessage(message) {
       return;
     }
     // (2026-12-10) Oddiy matn — mahsulot qidirish (masalan: "balon").
-    if (command === 'qidir' || (!command && text)) {
-      const query = command === 'qidir' ? text.replace(/^\/qidir(?:@\w+)?/i, '').trim() : text;
-      if (!query) {
-        await sendMessage(chatId, "Mahsulot nomini yozing, masalan: /qidir balon yoki shunchaki «balon»", ownerMenu());
-        return;
-      }
+    if (command === 'qidir') {
+      const query = text.replace(/^\/qidir(?:@\w+)?/i, '').trim();
       await sendLongMessage(chatId, buildSearchText(readData(), query), ownerMenu());
       return;
     }
-    await sendMessage(chatId, "Pastdagi tugmalardan birini tanlang 👇 yoki mahsulot nomini yozing 🔍", ownerMenu());
+    await sendMessage(chatId, "Pastdagi tugmalardan birini tanlang 👇 (mahsulot qidirish uchun — «🔍 Mahsulot qidirish»)", ownerMenu());
     return;
   }
 

@@ -15,11 +15,27 @@ export const OWNER_REPORT = '📄 Hisobot (PDF)';
 export const OWNER_NEWS = '📢 Yangilik yuborish';
 export const OWNER_CANCEL = '❌ Bekor qilish';
 export const OWNER_PASSWORD = '🔑 Parol tiklash';
+// (2026-12-10) Mahsulot qidirish — tugma bosilgach nom so'raladi.
+export const OWNER_SEARCH = '🔍 Mahsulot qidirish';
+export const OWNER_BACK = '⬅️ Orqaga (menyu)';
+
+// Qidiruv rejimidagi klaviatura: faqat "Orqaga".
+export function searchKeyboard() {
+  return {
+    reply_markup: {
+      keyboard: [[{ text: OWNER_BACK }]],
+      resize_keyboard: true,
+      is_persistent: true,
+      input_field_placeholder: 'Mahsulot nomi, masalan: balon',
+    },
+  };
+}
 
 export function ownerMenu() {
   return {
     reply_markup: {
       keyboard: [
+        [{ text: OWNER_SEARCH }],
         [{ text: OWNER_HOLAT }, { text: OWNER_DEBTORS }],
         [{ text: OWNER_LOW }, { text: OWNER_REPORT }],
         [{ text: OWNER_NEWS }],
