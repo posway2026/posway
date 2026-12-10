@@ -192,6 +192,11 @@ function adList(list, kind) {
   }
   return { value: out };
 }
+function costTemplate(v, def) {
+  const t = String(v || '').trim().toUpperCase().slice(0, 30);
+  if (!/\{(N|NT|NH)\}/.test(t)) return def;
+  return t;
+}
 function offsets(o) {
   const out = {};
   for (const k of ['name', 'price', 'barcode', 'qr', 'code']) {
@@ -227,6 +232,9 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
       showCostCode: lb.showCostCode !== false,
       costCodeSize: num(lb.costCodeSize, 4, 12, 5.5),
       costCodePos: CODE_POS.includes(lb.costCodePos) ? lb.costCodePos : 'bottom-right',
+      // (2026-12-10) Yashirin kod qolipi — tannarx belgisi ({N}/{NT}/{NH}) bo'lishi shart.
+      costCodeTemplate: costTemplate(lb.costCodeTemplate, '001{N}{HHH}'),
+      costCodeTemplateUsd: costTemplate(lb.costCodeTemplateUsd, '002{N}{HHH}'),
       offsets: offsets(lb.offsets),
     },
     receipt: {

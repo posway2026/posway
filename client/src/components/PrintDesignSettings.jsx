@@ -23,6 +23,7 @@ import {
   LABEL_SIZE_MM,
   RECEIPT_PAPER_WIDTH_MM,
   printBarcodeLabel,
+  makeCostCode,
   printReceipt,
 } from '../lib/receipt.js';
 import { setGuard, clearGuard } from '../lib/unsavedGuard.js';
@@ -33,7 +34,36 @@ import { setGuard, clearGuard } from '../lib/unsavedGuard.js';
 // ko'rinish — chop etiladigan HTML'ning o'zi.
 // ---------------------------------------------------------------------
 
-const SAMPLE_LABEL = { name: 'Damas sharavoy', price: "50,000 so'm", barcode: '2000000000534', costCode: '00130XYE' };
+const SAMPLE_LABEL = { name: 'Damas sharavoy', price: "50,000 so'm", barcode: '2000000000534', costCode: '00130XYE', costBase: { usd: false, value: 30 } };
+
+// (2026-12-10) Yashirin kod qolipi uchun belgilar (tugma bosilsa qolipga qo'shiladi).
+const COST_TOKENS = [
+  { tok: '{N}', hint: 'tannarx (20 000 → 20)' },
+  { tok: '{NT}', hint: 'teskari (20 → 02)' },
+  { tok: '{NH}', hint: 'raqamlar orasida harf (2K0)' },
+  { tok: '{H}', hint: '1 ta harf' },
+  { tok: '{HHH}', hint: '3 ta harf' },
+];
+
+function CostTemplateInput({ label, value, onChange, base }) {
+  const example = makeCostCode(base, { costCodeTemplate: value, costCodeTemplateUsd: value });
+  const valid = /\{(N|NT|NH)\}/.test(String(value || '').toUpperCase());
+  return (
+    <div className="form-row">
+      <label>{label}</label>
+      <input value={value} maxLength={30} onChange={(e) => onChange(e.target.value.toUpperCase())} style={{ fontFamily: 'monospace', fontSize: 20, letterSpacing: 1 }} />
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+        {COST_TOKENS.map((t) => (
+          <button key={t.tok} type="button" className="btn secondary" style={{ padding: '4px 10px', minHeight: 0 }} title={t.hint} onClick={() => onChange(`${value || ''}${t.tok}`)}>+ {t.tok}</button>
+        ))}
+        <button type="button" className="btn secondary" style={{ padding: '4px 10px', minHeight: 0 }} onClick={() => onChange('')}>✕ Tozalash</button>
+      </div>
+      <div style={{ marginTop: 6, fontWeight: 800, color: valid ? 'var(--green)' : 'var(--red)' }}>
+        {valid ? <>Misol: <span style={{ fontFamily: 'monospace', fontSize: 18 }}>{example}</span> (har chop etishda harflar yangidan)</> : "⚠️ Qolipda tannarx belgisi ({N}, {NT} yoki {NH}) bo'lishi shart"}
+      </div>
+    </div>
+  );
+}
 const SAMPLE_RECEIPT = {
   kind: 'sale',
   isSample: true,
@@ -443,6 +473,15 @@ export default function PrintDesignSettings({ section = 'label' }) {
                   <select value={label.costCodePos} onChange={(e) => lb({ costCodePos: e.target.value })}>
                     {POS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
+                </div>
+                {/* (2026-12-10) Kod qolipi — do'kon o'zicha yozadi. */}
+                <div style={{ border: '2px solid var(--border, #d6dbe6)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+                  <div style={{ fontWeight: 800, marginBottom: 4 }}>🔐 Yashirin kod qolipi</div>
+                  <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>
+                    {'{N}'} — tannarx (ming so'mda), {'{NT}'} — teskari, {'{NH}'} — raqamlar orasida harf, {'{H}'} — tasodifiy harf. Qolgan belgilar (001, 002...) o'zgarmay yoziladi. "O" harfi ishlatilmaydi.
+                  </div>
+                  <CostTemplateInput label="So'mda olingan tovar (misol: 20 000 so'm)" value={label.costCodeTemplate ?? '001{N}{HHH}'} base={{ usd: false, value: 20 }} onChange={(v) => lb({ costCodeTemplate: v })} />
+                  <CostTemplateInput label="Dollarda olingan tovar (misol: $25)" value={label.costCodeTemplateUsd ?? '002{N}{HHH}'} base={{ usd: true, value: 25 }} onChange={(v) => lb({ costCodeTemplateUsd: v })} />
                 </div>
               </>
             )}

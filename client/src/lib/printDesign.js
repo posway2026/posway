@@ -33,6 +33,9 @@ export const DEFAULT_LABEL_DESIGN = {
   showCostCode: true, // yashirin tannarx kodi
   costCodeSize: 5.5, // pt
   costCodePos: 'bottom-right', // bottom-right | bottom-left | top-right | top-left
+  // (2026-12-10) Yashirin kod qolipi (so'mda va dollarda olingan tovar uchun).
+  costCodeTemplate: '001{N}{HHH}',
+  costCodeTemplateUsd: '002{N}{HHH}',
   // (2026-12-09) Har bir narsani ozgina surish (mm): x + o'ngga, y + pastga.
   offsets: { name: { x: 0, y: 0 }, price: { x: 0, y: 0 }, barcode: { x: 0, y: 0 }, qr: { x: 0, y: 0 }, code: { x: 0, y: 0 } },
 };

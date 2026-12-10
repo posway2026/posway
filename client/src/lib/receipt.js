@@ -661,7 +661,8 @@ export const LABEL_SIZE_MM = { width: 40, height: 30 };
 //   dollarda: "002" + dollar summasi + 3 ta tasodifiy harf ($25 → 00225XDA)
 // Harflar har chop etishda yangidan tanlanadi — ular hech narsa anglatmaydi.
 function randomLetters(n = 3) {
-  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  // "O" ishlatilmaydi — 0 (nol) bilan adashtirilmasligi uchun.
+  const abc = 'ABCDEFGHIJKLMNPQRSTUVWXYZ';
   let out = '';
   for (let i = 0; i < n; i++) out += abc[Math.floor(Math.random() * abc.length)];
   return out;
@@ -674,13 +675,55 @@ function formatCodeNumber(value) {
   return fracPart ? `${intWithDots},${fracPart}` : intWithDots;
 }
 
-export function buildCostCode(product) {
-  if (product?.cost_currency === 'USD' && Number(product.cost_usd) > 0) {
-    return `002${formatCodeNumber(product.cost_usd)}${randomLetters()}`;
-  }
+// ---------------------------------------------------------------------
+// (2026-12-10) KOD QOLIPI — har bir do'kon kodni o'zicha yozadi
+// (Sozlamalar → Etiketka dizayni). Qolipdagi belgilar:
+//   {N}   — tannarx (so'mda: ming so'mda, 20 000 → 20; dollarda: $ summa)
+//   {NT}  — tannarx teskari (20 → 02)
+//   {NH}  — tannarx raqamlari orasiga tasodifiy harf (20 → 2K0)
+//   {H}   — 1 ta tasodifiy harf ({HH} — 2 ta, {HHH} — 3 ta ...)
+//   qolgan hamma belgi (001, 002, - ...) — o'zgarmasdan yoziladi.
+// Misollar (20 000 so'm): 001{N}{HHH} → 00120GJA, 001{NT}{HHH} → 00102QSY,
+//   001{NH}{HHH} → 0012H0KQG, 001{H}{NH}{H} → 001P2H0K
+// ---------------------------------------------------------------------
+export const DEFAULT_COST_TEMPLATE = '001{N}{HHH}';
+export const DEFAULT_COST_TEMPLATE_USD = '002{N}{HHH}';
+
+export function applyCostTemplate(template, numberText) {
+  const t = String(template || '').trim() || DEFAULT_COST_TEMPLATE;
+  const digitsWithLetters = () => {
+    let out = '';
+    const chars = String(numberText).split('');
+    chars.forEach((ch, i) => {
+      out += ch;
+      const next = chars[i + 1];
+      if (next !== undefined && /\d/.test(ch) && /\d/.test(next)) out += randomLetters(1);
+    });
+    return out;
+  };
+  return t.replace(/\{(NT|NH|N|H+)\}/g, (_, tok) => {
+    if (tok === 'N') return String(numberText);
+    if (tok === 'NT') return String(numberText).split('').reverse().join('');
+    if (tok === 'NH') return digitsWithLetters();
+    return randomLetters(tok.length);
+  });
+}
+
+// Mahsulotning tannarx asosi: { usd, value } yoki null.
+export function costBaseOf(product) {
+  if (product?.cost_currency === 'USD' && Number(product.cost_usd) > 0) return { usd: true, value: Number(product.cost_usd) };
   const cost = Number(product?.costPrice ?? product?.purchase_price ?? 0) || 0;
-  if (!(cost > 0)) return '';
-  return `001${formatCodeNumber(cost / 1000)}${randomLetters()}`;
+  return cost > 0 ? { usd: false, value: cost / 1000 } : null;
+}
+
+export function makeCostCode(base, design = getPrintDesign().label) {
+  if (!base || !(Number(base.value) > 0)) return '';
+  const tpl = base.usd ? design?.costCodeTemplateUsd || DEFAULT_COST_TEMPLATE_USD : design?.costCodeTemplate || DEFAULT_COST_TEMPLATE;
+  return applyCostTemplate(tpl, formatCodeNumber(base.value));
+}
+
+export function buildCostCode(product) {
+  return makeCostCode(costBaseOf(product));
 }
 
 export function buildBarcodeLabelData(product) {
@@ -688,6 +731,7 @@ export function buildBarcodeLabelData(product) {
     name: product.name,
     price: money(product.sale_price),
     barcode: product.barcode || '',
+    costBase: costBaseOf(product),
     costCode: buildCostCode(product),
   };
 }
@@ -731,11 +775,13 @@ export function buildLabelHtml(data, svgString, design = getPrintDesign().label,
     barcode: `<div class="bc"${mv('barcode')}>${svgString || ''}</div>`,
   };
   const order = (design.order || ['name', 'price', 'barcode']).filter((k) => parts[k]);
-  const showCode = design.showCostCode !== false && data.costCode;
+  // Kod chop etish paytidagi (eng yangi) qolip bilan yasaladi.
+  const costCode = data.costBase ? makeCostCode(data.costBase, design) : data.costCode;
+  const showCode = design.showCostCode !== false && costCode;
   const one = `
       <div class="label">
         ${order.map((k) => parts[k]).join('')}
-        ${showCode ? `<div class="code"${mv('code')}>${escapeHtml(data.costCode)}</div>` : ''}
+        ${showCode ? `<div class="code"${mv('code')}>${escapeHtml(costCode)}</div>` : ''}
       </div>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Narx yorlig'i</title>
     <style>
