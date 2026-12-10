@@ -615,7 +615,7 @@ export default function SupplierDebts() {
 
       <div className="card">
         <input value={supplierSearch} onChange={(e) => setSupplierSearch(e.target.value)} placeholder="🔍 Ta'minotchi ismi yoki telefoni..." style={{ marginBottom: 10, maxWidth: 420 }} />
-        <table>
+        <table className="stack-table">
           <thead><tr><th>Ta'minotchi</th><th>Telefon</th><th>Jami olingan</th><th>Qarz</th><th>To'langan</th><th>Qoldiq qarz</th><th></th></tr></thead>
           <tbody>
             {suppliers.filter((s) => {
@@ -624,18 +624,18 @@ export default function SupplierDebts() {
               return s.supplier_name.toLowerCase().includes(q) || String(s.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§');
             }).map((s) => (
               <tr key={s.supplier_name} className="row-click" style={{ cursor: 'pointer' }} onClick={() => openDetail(s)} title="Bosing — ichkariga kirish">
-                <td style={{ fontWeight: 800, fontSize: 17, color: 'var(--accent)' }}>{s.supplier_name} <span style={{ fontSize: 20 }}>›</span></td>
-                <td>{s.phone || <span style={{ color: 'var(--text-dim)' }}>—</span>}</td>
-                <td>{money(s.total_purchased)}</td>
-                <td>{money(s.total_debt)}</td>
-                <td>{money(s.total_paid)}</td>
-                <td>
+                <td className="stack-title" style={{ fontWeight: 800, fontSize: 17, color: 'var(--accent)' }}>{s.supplier_name} <span style={{ fontSize: 20 }}>›</span></td>
+                <td data-label="Telefon">{s.phone || <span style={{ color: 'var(--text-dim)' }}>—</span>}</td>
+                <td data-label="Jami olingan">{money(s.total_purchased)}</td>
+                <td data-label="Qarz">{money(s.total_debt)}</td>
+                <td data-label="To'langan">{money(s.total_paid)}</td>
+                <td data-label="Qoldiq qarz">
                   <span className={`badge ${s.balance > 0 ? 'red' : 'green'}`}>{money(s.balance)}</span>
                 </td>
-                <td style={{ display: 'flex', gap: 6 }}>
+                <td className="actions-cell"><div className="actions-wrap">
                   <button className="btn" onClick={(e) => { e.stopPropagation(); openDetail(s); }}>Ochish ›</button>
                   {canPaySupplier && s.balance > 0 && <button className="btn secondary" onClick={(e) => { e.stopPropagation(); setPayModal(s); }}>To'lov qilish</button>}
-                </td>
+                </div></td>
               </tr>
             ))}
             {suppliers.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--text-dim)' }}>Ta'minotchi yo'q — "+ Yangi ta'minotchi" ni bosing</td></tr>}

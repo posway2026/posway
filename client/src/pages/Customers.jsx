@@ -436,33 +436,33 @@ export default function Customers() {
       </div>
 
       <div className="card">
-        <table>
+        <table className="stack-table">
           <thead><tr><th>Ism</th><th>Telefon</th><th>Qarzi</th><th>Jami xaridi</th><th></th></tr></thead>
           <tbody>
             {visibleCustomers().map((c) => (
               <tr key={c.id} style={c.is_deleted ? { opacity: 0.5 } : undefined}>
-                <td>
+                <td className="stack-title" style={{ cursor: 'pointer' }} onClick={() => openDetail(c)} title="Bosing — tarixni ochish">
                   {c.full_name}
                   {c.telegram_linked && <span className="badge blue" style={{ fontSize: 11, marginLeft: 6 }} title="Telegram botga ulangan">📱 Bot</span>}
                   {c.telegram_blocked && c.telegram_chat_id != null && <span className="badge red" style={{ fontSize: 11, marginLeft: 6 }} title="Mijoz botni o'chirgan yoki bloklagan — xabarlar bormaydi. /start bossa qayta ulanadi.">📵 Bot o'chirgan</span>}
                   {c.source === 'telegram' && <span className="badge" style={{ fontSize: 11, marginLeft: 6, background: '#ede9fe', color: '#6d28d9' }} title="Mijoz o'zi botga raqam yuborib qo'shilgan">🤖 botdan</span>}
                   {c.is_deleted && <span className="badge" style={{ fontSize: 10, marginLeft: 6 }}>O'chirilgan</span>}
                 </td>
-                <td>{c.phone}</td>
-                <td>
+                <td data-label="Telefon">{c.phone}</td>
+                <td data-label="Qarzi">
                   <span className={`badge ${c.current_debt > 0 ? 'red' : 'green'}`}>{money(c.current_debt)}</span>
                   {c.overdue_debt && <span className="badge red" style={{ marginLeft: 4 }}>Muddati o'tgan!</span>}
                   {sortBy === 'oldest_debt' && c.oldest_debt_at && (
                     <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>qarz {shortDate(c.oldest_debt_at)} dan beri</div>
                   )}
                 </td>
-                <td style={{ whiteSpace: 'nowrap' }}>
+                <td data-label="Jami xaridi" style={{ whiteSpace: 'nowrap' }}>
                   {money(c.total_purchases)}
                   {c.last_purchase_at && (
                     <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>oxirgi: {shortDate(c.last_purchase_at)}</div>
                   )}
                 </td>
-                <td style={{ display: 'flex', gap: 6 }}>
+                <td className="actions-cell"><div className="actions-wrap">
                   <button className="btn secondary" onClick={() => openDetail(c)}>Tarix</button>
                   {!c.is_deleted && canEditCustomer && <button className="btn secondary" onClick={() => openEdit(c)}>Tahrirlash</button>}
                   {c.is_deleted ? (
@@ -487,7 +487,7 @@ export default function Customers() {
                       </button>}
                     </>
                   )}
-                </td>
+                </div></td>
               </tr>
             ))}
             {customers.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--text-dim)' }}>Mijozlar yo'q</td></tr>}

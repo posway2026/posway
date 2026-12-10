@@ -968,7 +968,7 @@ th { font-size: 17px; color: #334155; }
    katta, narx va qoldiq yonma-yon, "+ Qo'shish" tugmasi butun eni bo'ylab.
    ------------------------------------------------------------------ */
 @media (max-width: 600px) {
-  .pos-page { overflow-x: hidden; }
+  .pos-page { overflow-x: clip; }
   .pos-topbar .big-clock { display: none; }
   .pos-grid > .card { margin-right: 0 !important; }
   .pos-product-scroll { max-height: none !important; height: auto !important; overflow: visible !important; }
@@ -982,4 +982,35 @@ th { font-size: 17px; color: #334155; }
   .pos-product-row td:nth-child(4) { grid-column: 1 / -1; }
   .pos-product-row td:nth-child(4) .btn { width: 100%; min-height: 50px; font-size: 18px; }
   .pos-cart-panel:not(.open) { box-shadow: none !important; border: none !important; }
+}
+
+/* ------------------------------------------------------------------
+   (2026-12-11) TELEFON: (1) "🛒 Savat" bosilganda savat darhol ekranda
+   ochiladi — oldin umumiy `.card { position: relative }` qoidasi savatning
+   `position: fixed` ini bosib ketib, savat sahifa oxirida qolib ketardi.
+   (2) "☰ Menyu" va sahifa sarlavhasi tepada qotib turadi, faqat
+   ichidagi ro'yxat aylanadi.
+   ------------------------------------------------------------------ */
+@media (max-width: 900px) {
+  .card.pos-cart-panel {
+    position: fixed; right: 0; top: 0; bottom: 0; left: auto;
+    width: min(92vw, 420px); max-height: 100vh; margin: 0;
+    overflow-y: auto; overscroll-behavior: contain; border-radius: 0;
+  }
+  .card.pos-cart-panel:hover { transform: translateX(100%); }
+  .card.pos-cart-panel.open, .card.pos-cart-panel.open:hover { transform: translateX(0); }
+}
+@media (max-width: 768px) {
+  .main-content { overflow-x: clip; }
+  .main-content > .mobile-toggle {
+    position: sticky; top: 0; z-index: 35;
+    margin: -14px -14px 10px !important; padding: 8px 14px;
+    height: 62px; box-sizing: border-box;
+    background: var(--bg); box-shadow: 0 2px 8px rgba(15, 35, 80, 0.10);
+  }
+  .main-content .topbar {
+    position: sticky; top: 62px; z-index: 34;
+    background: var(--bg); margin-left: -14px; margin-right: -14px;
+    padding: 6px 14px 8px; margin-bottom: 12px;
+  }
 }
