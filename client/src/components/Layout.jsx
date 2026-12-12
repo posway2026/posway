@@ -35,6 +35,8 @@ const sections = [
       { to: '/kassa-harakatlari', icon: '💸', label: 'Kassa harakati' },
       { to: '/kassa-yopish', icon: '🔒', label: 'Kunlik kassa yopish', perm: 'kassa_yopish' },
       { to: '/hisobotlar', icon: '📈', label: 'Hisobotlar', perm: ['hisobot', 'qaytarish'] },
+      // (2026-12-12) Faqat do'kon egasi, alohida PIN bilan.
+      { to: '/mijozlar-foydasi', icon: '💎', label: 'Mijozlar foydasi', adminOnly: true },
     ],
   },
   {

@@ -41,7 +41,12 @@ async function request(path, options = {}) {
   }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) handleUnauthorized(data.error);
-  if (!res.ok) throw new Error(data.error || "Xatolik yuz berdi");
+  if (!res.ok) {
+    const err = new Error(data.error || "Xatolik yuz berdi");
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 
@@ -102,6 +107,12 @@ export const api = {
   getPrintDesign: () => request('/settings/print-design'),
   savePrintDesign: (design) => request('/settings/print-design', { method: 'PUT', body: JSON.stringify(design) }),
   reportAdShown: (payload) => request('/settings/print-design/shown', { method: 'POST', body: JSON.stringify(payload) }),
+  // (2026-12-12) Mijozlar foydasi (admin + PIN).
+  vipPinStatus: () => request('/customer-profit/pin'),
+  vipSetPin: (payload) => request('/customer-profit/pin', { method: 'POST', body: JSON.stringify(payload) }),
+  vipUnlock: (pin) => request('/customer-profit/unlock', { method: 'POST', body: JSON.stringify({ pin }) }),
+  vipProfitList: (year, token) => request(`/customer-profit${year ? `?year=${encodeURIComponent(year)}` : ''}`, { headers: { 'X-Vip-Token': token || '' } }),
+  vipCustomerProfit: (id, year, token) => request(`/customer-profit/${encodeURIComponent(id)}${year ? `?year=${encodeURIComponent(year)}` : ''}`, { headers: { 'X-Vip-Token': token || '' } }),
   // (2026-12-12) Reklama qulfi.
   getLicense: () => request('/settings/license'),
   unlockLicense: (code) => request('/settings/license/unlock', { method: 'POST', body: JSON.stringify({ code }) }),

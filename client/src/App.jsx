@@ -18,6 +18,7 @@ import CashClose from './pages/CashClose.jsx';
 import Reports from './pages/Reports.jsx';
 import Users from './pages/Users.jsx';
 import Settings from './pages/Settings.jsx';
+import CustomerProfit from './pages/CustomerProfit.jsx';
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -118,6 +119,7 @@ export default function App() {
           <Route path="kassa-yopish" element={<PermRoute perm="kassa_yopish"><CashClose /></PermRoute>} />
           <Route path="hisobotlar" element={<PermRoute perm={['hisobot', 'qaytarish']}><Reports /></PermRoute>} />
           <Route path="sozlamalar" element={<Settings />} />
+          <Route path="mijozlar-foydasi" element={<AdminRoute><CustomerProfit /></AdminRoute>} />
           <Route
             path="xodimlar"
             element={

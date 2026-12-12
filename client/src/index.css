@@ -1072,3 +1072,6 @@ th { font-size: 17px; color: #334155; }
     background: var(--accent); color: #fff; font-size: 18px; font-weight: 800; cursor: pointer;
   }
 }
+
+/* (2026-12-12) Mijozlar foydasi: jadvallar tor joyda kartochkaga aylanadi. */
+.cp-stack { container-type: inline-size; overflow-x: auto; }

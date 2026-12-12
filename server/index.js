@@ -17,6 +17,7 @@ import telegramRoutes from './routes/telegram.js';
 import locationRoutes from './routes/locations.js';
 import settingsRoutes from './routes/settings.js';
 import printJobRoutes from './routes/printJobs.js';
+import customerProfitRoutes from './routes/customerProfit.js';
 import { setupBot } from './lib/telegram.js';
 import { startPaymentWatch } from './lib/deliveryBot.js';
 
@@ -44,6 +45,8 @@ app.use('/api/telegram', telegramRoutes);
 app.use('/api/locations', locationRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/print-jobs', printJobRoutes);
+// (2026-12-12) Mijozlar foydasi — admin + alohida PIN.
+app.use('/api/customer-profit', customerProfitRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
