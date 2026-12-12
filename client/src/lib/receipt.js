@@ -11,7 +11,7 @@ import { shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
 // muharriri orqali qo'lda joylashda katta lockfile faylini almashtirish
 // shart bo'lmaydi).
 
-import { getPrintDesign, ensurePrintDesign, pickAd, reportAdShown } from './printDesign.js';
+import { getPrintDesign, ensurePrintDesign, pickAd, reportAdShown, isAdLocked, POSWAY_AD } from './printDesign.js';
 import { getHelperConfig, printViaHelper } from './printHelper.js';
 
 function money(n) {
@@ -269,7 +269,7 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
   const totalsHtml = (data.totals || [])
     .map(
       (t) => `
-      <div style="display:flex;justify-content:space-between;margin:2px 0;${t.bold ? 'font-weight:800;' : ''}${
+      <div style="display:flex;justify-content:space-between;margin:2px 0;${t.bold ? 'font-weight:700;' : ''}${
         t.danger ? 'text-decoration:underline;' : ''
       }">
         <span>${escapeHtml(t.label)}</span><span>${escapeHtml(t.value)}</span>
@@ -286,7 +286,8 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
        ${design.logo || design.shopName || lines(design.headerText).length || chosen.promo ? '<div class="sep"></div>' : ''}`
     : '';
   const footer = isSale ? lines(design.footerText) : data.footerLines || [];
-  const ad = chosen.ad;
+  // (2026-12-12) Reklama qulfi: 1 oy (yoki kod kiritilguncha) — faqat Posway reklamasi.
+  const ad = isAdLocked(getPrintDesign().license) ? POSWAY_AD : chosen.ad;
   const adW = Math.max(10, Math.min(70, Number(ad?.imageWidth) || 50));
   const adHtml = isSale && ad && (lines(ad.text).length || ad.image)
     ? `<div class="ad">${ad.image ? `<img src="${ad.image}" style="width:${adW}mm" alt="">` : ''}${lines(ad.text).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>`
@@ -298,32 +299,37 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(data.title)}</title>
     <style>
       /* (2026-12-09) Termoprinter (Xprinter XP-890K, 80 mm lenta, chop
-         etiladigan eni ~72 mm) uchun: hamma yozuv to'liq QORA va qalinroq —
-         kulrang rang termo qog'ozda xira yoki umuman chiqmaydi. */
+         etiladigan eni ~72 mm) uchun: hamma yozuv to'liq QORA.
+         (2026-12-12) Qalinlik kamaytirildi: oddiy yozuv — oddiy (400);
+         faqat do'kon nomi, Chek №, ustun sarlavhalari, "Jami", aksiya va
+         kafolat qutisi qalin (700). Hammasi qalin bo'lganda termo qog'ozda
+         harflar shishib, bir-biriga yopishib chiqardi. */
       @page{ margin: 0; }
       html{ margin:0; padding:0; background:#fff; }
-      body{font-family: Arial, sans-serif; padding:3mm 3mm 4mm; margin:0; width:100%; box-sizing:border-box; font-size:${px(13)}; font-weight:600; color:#000; background:#fff; overflow-wrap:anywhere; word-break:break-word;}
+      body{font-family: Arial, sans-serif; padding:3mm 3mm 4mm; margin:0; width:100%; box-sizing:border-box; font-size:${px(13)}; font-weight:400; color:#000; background:#fff; overflow-wrap:anywhere; word-break:break-word;}
       .logo{ text-align:center; margin-bottom:4px; }
       .logo img{ max-width:100%; height:auto; filter: grayscale(1) contrast(1.4); }
-      .shop{ text-align:center; font-size:${pxs(20, 'shop')}; font-weight:900; margin-bottom:2px; }
-      .promo{ border:2px solid #000; border-radius:4px; padding:4px 6px; margin:6px 0 2px; text-align:center; font-weight:800; font-size:${pxs(13, 'promo')}; }
+      .shop{ text-align:center; font-size:${pxs(20, 'shop')}; font-weight:700; margin-bottom:2px; }
+      .promo{ border:2px solid #000; border-radius:4px; padding:4px 6px; margin:6px 0 2px; text-align:center; font-weight:700; font-size:${pxs(13, 'promo')}; }
       .sep{ border-top:2px solid #000; margin:6px 0; }
-      .warn{ border:2px solid #000; border-radius:4px; padding:5px 6px; margin:8px 0 2px; text-align:center; font-weight:800; font-size:${pxs(12, 'totals')}; }
-      h2{margin:0 0 4px 0; font-size:${pxs(18, 'info')}; font-weight:800; text-align:center;}
+      .warn{ border:2px solid #000; border-radius:4px; padding:5px 6px; margin:8px 0 2px; text-align:center; font-weight:700; font-size:${pxs(12, 'totals')}; }
+      h2{margin:0 0 4px 0; font-size:${pxs(18, 'info')}; font-weight:700; text-align:center;}
       .barcode{ text-align:center; margin-top:10px; }
       .barcode svg{ max-width:100%; height:auto; }
+      .barcode .bcimg{ display:block; margin:0 auto; image-rendering:pixelated; image-rendering:crisp-edges; }
+      .barcode .bctext{ font-size:${px(12)}; letter-spacing:1px; margin-top:2px; }
       .sub{color:#000; font-size:${pxs(12, 'info')}; margin-bottom:4px; text-align:center;}
-      .hdr{color:#000; font-size:${pxs(12, 'header')}; margin-bottom:3px; text-align:center; font-weight:700;}
+      .hdr{color:#000; font-size:${pxs(12, 'header')}; margin-bottom:3px; text-align:center; font-weight:400;}
       .totals{ font-size:${pxs(13, 'totals')}; }
       table{width:100%; border-collapse:collapse; margin:12px 0 10px;}
       th,td{text-align:left; padding:4px 2px; border-bottom:1px dashed #000; font-size:${pxs(12, 'items')}; color:#000;}
-      th{font-weight:800;}
+      th{font-weight:700;}
       .totals{border-top:2px solid #000; padding-top:6px; margin-top:6px;}
       .qrs{ display:flex; justify-content:center; gap:6mm; margin-top:10px; }
       .qri{ text-align:center; }
       .qri svg{ display:block; margin:0 auto; }
-      .qrc{ font-size:${pxs(11, 'footer')}; font-weight:800; margin-top:2px; }
-      .footer{margin-top:12px; font-size:${pxs(12, 'footer')}; font-weight:700; color:#000; text-align:center;}
+      .qrc{ font-size:${pxs(11, 'footer')}; font-weight:400; margin-top:2px; }
+      .footer{margin-top:12px; font-size:${pxs(12, 'footer')}; font-weight:400; color:#000; text-align:center;}
       .ad{ margin-top:12px; padding-top:8px; border-top:1px dashed #000; text-align:center; font-size:${pxs(11, 'ad')}; }
       .ad img{ max-width:100%; height:auto; display:block; margin:0 auto 4px; filter: grayscale(1) contrast(1.4); }
     </style></head><body>
@@ -366,10 +372,33 @@ export async function preloadReceiptQrs(design) {
   }
 }
 
+// (2026-12-12) Chek shtrix-kodi endi printer nuqtalariga AYNAN mos rasm:
+// har bir eng ingichka chiziq butun nuqtalar soniga teng (2–4 nuqta), rasm
+// hech qachon kattalashtirilmaydi/kichraytirilmaydi. Ilgari SVG chek eniga
+// cho'zilardi — chiziqlar nuqtalar orasiga tushib, qalinlashib yopishardi.
+const BARCODE_DPI = 203;
+async function renderReceiptBarcodeHtml(code) {
+  const JsBarcodeFn = await loadJsBarcode();
+  const probe = document.createElement('canvas');
+  JsBarcodeFn(probe, code, { format: 'CODE128', displayValue: false, width: 1, height: 10, margin: 0 });
+  const modules = Math.max(1, probe.width);
+  const maxDots = Math.floor((60 / 25.4) * BARCODE_DPI); // eng ko'pi 60 mm
+  const dotsPerModule = Math.max(2, Math.min(4, Math.floor(maxDots / modules)));
+  const heightDots = Math.round((11 / 25.4) * BARCODE_DPI); // 11 mm baland
+  const canvas = document.createElement('canvas');
+  JsBarcodeFn(canvas, code, {
+    format: 'CODE128', displayValue: false, width: dotsPerModule, height: heightDots, margin: 0,
+    background: '#ffffff', lineColor: '#000000',
+  });
+  const cssW = (canvas.width * 96) / BARCODE_DPI;
+  const cssH = (canvas.height * 96) / BARCODE_DPI;
+  return `<img class="bcimg" src="${canvas.toDataURL('image/png')}" style="width:${cssW}px;height:${cssH}px" alt=""><div class="bctext">${escapeHtml(code)}</div>`;
+}
+
 export async function receiptBarcodeSvg(data) {
   if (!data.barcode) return '';
   try {
-    return await renderBarcodeSvgString(data.barcode, { height: 44, fontSize: 12 });
+    return await renderReceiptBarcodeHtml(data.barcode);
   } catch {
     // Internet bo'lmasa shtrix-kod kutubxonasi yuklanmaydi — chek
     // baribir shtrix-kodsiz chop etiladi (sotuv to'xtab qolmasligi uchun).
@@ -383,7 +412,7 @@ export async function printReceipt(data, picks) {
   if (data.kind === 'sale') await preloadReceiptQrs(design).catch(() => {});
   const chosen = picks || (data.kind === 'sale' ? { ad: pickAd(design.ads), promo: pickAd(design.promos) } : { ad: null, promo: null });
   const html = buildReceiptHtml(data, barcodeSvg, design, chosen);
-  if (data.kind === 'sale' && !data.isSample) reportAdShown(chosen.ad?.id, chosen.promo?.id);
+  if (data.kind === 'sale' && !data.isSample) reportAdShown(isAdLocked(getPrintDesign().license) ? null : chosen.ad?.id, chosen.promo?.id);
   printHtmlSilently(html, { thermalWidthMm: RECEIPT_PAPER_WIDTH_MM, kind: 'chek' });
 }
 

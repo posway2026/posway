@@ -917,6 +917,11 @@ export default function Pos() {
         {cartDrawerOpen && <div className="pos-cart-overlay" onClick={() => setCartDrawerOpen(false)} />}
 
         <div className={`card pos-cart-panel${cartDrawerOpen ? ' open' : ''}`}>
+          {/* (2026-12-12) Telefonda savat butun ekranni egallaydi — yopish tugmasi
+              tepada (kompyuterda ko'rinmaydi). */}
+          <button type="button" className="pos-cart-close" onClick={() => setCartDrawerOpen(false)}>
+            ⬇️ Savatni yopish
+          </button>
           {/* (36) Bir nechta savat — tablar orqali almashtiriladi, "+"
               bilan yangisi ochiladi (eng ko'pi bilan 5 ta). */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>

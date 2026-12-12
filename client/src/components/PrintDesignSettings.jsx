@@ -13,6 +13,7 @@ import {
   isAdActiveOn,
   setPrintDesignCache,
   ensurePrintDesign,
+  isAdLocked,
 } from '../lib/printDesign.js';
 import {
   buildLabelHtml,
@@ -237,6 +238,7 @@ export default function PrintDesignSettings({ section = 'label' }) {
   const [receiptHtml, setReceiptHtml] = useState('');
   const [labelOverflow, setLabelOverflow] = useState(false);
   const [openId, setOpenId] = useState(null);
+  const [license, setLicense] = useState(null);
   // Saqlangan dizayn — sinov chop etishdan keyin xotiraga qaytariladi.
   const savedRef = useRef(null);
   async function testPrint(fn) {
@@ -256,6 +258,7 @@ export default function PrintDesignSettings({ section = 'label' }) {
     setLabel(d.label);
     setReceipt(d.receipt);
     setCounts(d.counts || {});
+    setLicense(d.license || null);
     snapshotRef.current = JSON.stringify({ label: d.label, receipt: d.receipt });
   }
   const latest = useRef({ label, receipt });
@@ -310,7 +313,14 @@ export default function PrintDesignSettings({ section = 'label' }) {
       setReceiptHtml(buildReceiptHtml(sample, svg, receipt, previewPicks));
     });
     return () => { alive = false; };
-  }, [receipt, previewPicks]);
+  }, [receipt, previewPicks, license]);
+
+  // (2026-12-12) Reklama qulfini ochish kodi kiritildi.
+  function onUnlocked(state) {
+    savedRef.current = { ...(savedRef.current || {}), license: state };
+    setPrintDesignCache({ ...latest.current, counts, license: state });
+    setLicense(state);
+  }
 
   const lb = (patch) => setLabel((d) => ({ ...d, ...patch }));
   const rc = (patch) => setReceipt((d) => ({ ...d, ...patch }));
@@ -624,6 +634,7 @@ export default function PrintDesignSettings({ section = 'label' }) {
         Kerak bo'lmaganini o'chirib qo'ying (✔ belgisini olib tashlang) — matni va rasmi saqlanib turadi.
         <div style={{ marginTop: 6, fontWeight: 800 }}>Bugun chiqadigan: {activeToday} ta{activeToday > 1 ? ' (tasodifiy almashib turadi)' : ''}</div>
       </div>
+      {!isPromo && license && <AdLockBox license={license} onUnlocked={onUnlocked} />}
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 340px', minWidth: 280 }}>
           {list.length === 0 && <div style={{ padding: 12, fontWeight: 700 }}>Hali {isPromo ? 'aksiya' : 'reklama'} yo'q.</div>}
@@ -647,6 +658,61 @@ export default function PrintDesignSettings({ section = 'label' }) {
         {receiptPreview}
       </div>
       {saveBar}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// (2026-12-12) Reklama qulfi qutisi — Reklamalar bo'limi tepasida.
+// Do'kon ID ko'rinadi; Posway egasidan olingan kod kiritilsa — qulf
+// butunlay ochiladi.
+// ---------------------------------------------------------------------
+function AdLockBox({ license, onUnlocked }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const locked = isAdLocked(license);
+  const until = license.lock_until ? new Date(license.lock_until).toLocaleDateString('uz-UZ') : '';
+
+  async function unlock(e) {
+    e.preventDefault();
+    if (!code.trim()) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const st = await api.unlockLicense(code.trim());
+      onUnlocked(st);
+      setCode('');
+    } catch (ex) {
+      setErr(ex.message || "Kod noto'g'ri");
+    }
+    setBusy(false);
+  }
+
+  if (!locked) {
+    return (
+      <div style={{ border: '2px solid var(--green)', borderRadius: 12, padding: '10px 14px', marginBottom: 14, fontWeight: 700 }}>
+        🔓 Reklamalar ochiq — chekda o'zingizning reklamalaringiz chiqadi.
+        <span style={{ fontWeight: 600, color: 'var(--text-dim)', marginLeft: 8 }}>Do'kon ID: {license.shop_id}</span>
+      </div>
+    );
+  }
+  return (
+    <div style={{ border: '2px solid var(--orange, #c2410c)', borderRadius: 12, padding: '12px 14px', marginBottom: 14 }}>
+      <div style={{ fontWeight: 800, fontSize: 17 }}>🔒 Reklama joyi hozircha Posway'niki — {until} gacha</div>
+      <div style={{ fontSize: 14, margin: '6px 0 10px' }}>
+        Shu kungacha chek pastida faqat Posway reklamasi chiqadi (aksiyalar erkin ishlaydi). Muddat tugagach yoki ochish kodi kiritilsa — quyidagi
+        o'zingizning reklamalaringiz chiqa boshlaydi. Reklamalarni hozirdan tayyorlab qo'yishingiz mumkin.
+      </div>
+      <div style={{ fontSize: 15, marginBottom: 8 }}>
+        Do'kon ID: <b style={{ fontSize: 18, letterSpacing: 1 }}>{license.shop_id}</b>
+        <span style={{ color: 'var(--text-dim)', marginLeft: 8 }}>(kod olish uchun shu raqamni Posway'ga ayting)</span>
+      </div>
+      <form onSubmit={unlock} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Ochish kodi: XXXX-XXXX" maxLength={12} style={{ width: 220, letterSpacing: 1, fontWeight: 700 }} />
+        <button type="submit" className="btn" disabled={busy || !code.trim()}>{busy ? 'Tekshirilmoqda...' : '🔓 Ochish'}</button>
+        {err && <span style={{ color: 'var(--red)', fontWeight: 700 }}>{err}</span>}
+      </form>
     </div>
   );
 }

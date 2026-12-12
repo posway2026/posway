@@ -77,10 +77,18 @@ function loadScriptInto(win, src) {
 }
 
 // HTML'ni ko'rinmas ramkada chizib, PNG qiladi.
-async function renderHtmlToPng(html, { widthMm, selector }) {
+// (2026-12-12) Rasm eni printer nuqtalariga AYNAN teng qilib chiziladi
+// (72 mm = 576 nuqta) — printer rasmni qayta kattalashtirib/kichraytirib
+// "bo'yamaydi". Chek uchun (mono: true) har bir nuqta sof QORA yoki sof OQ
+// qilinadi: harf chetidagi kulrang soyalar printerda qalinlashib, harflarni
+// "shishirib" va shtrix-kod chiziqlarini bir-biriga yopishtirib yuborardi.
+const MONO_THRESHOLD = 118; // 0..255 — shundan to'qroq nuqta qora bo'ladi
+async function renderHtmlToPng(html, { widthMm, selector, mono = false }) {
+  const dots = Math.round((widthMm / 25.4) * PRINTER_DPI);
+  const cssW = (dots * 96) / PRINTER_DPI;
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
-  iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${widthMm}mm;height:200px;border:0;visibility:hidden;`;
+  iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${cssW}px;height:200px;border:0;visibility:hidden;`;
   document.body.appendChild(iframe);
   try {
     const doc = iframe.contentWindow.document;
@@ -100,10 +108,29 @@ async function renderHtmlToPng(html, { widthMm, selector }) {
       h2c(el, { scale, backgroundColor: '#ffffff', logging: false, useCORS: true, windowWidth: el.scrollWidth }),
       10000
     );
+    if (mono) toMono(canvas);
     const mmPerPx = 25.4 / PRINTER_DPI;
     return { dataUrl: canvas.toDataURL('image/png'), heightMm: canvas.height * mmPerPx, widthMm: canvas.width * mmPerPx };
   } finally {
     iframe.remove();
+  }
+}
+
+function toMono(canvas) {
+  try {
+    const ctx = canvas.getContext('2d');
+    const im = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = im.data;
+    for (let i = 0; i < d.length; i += 4) {
+      // Shaffof joy — oq.
+      const a = d[i + 3] / 255;
+      const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * a + 255 * (1 - a);
+      const v = lum < MONO_THRESHOLD ? 0 : 255;
+      d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+    }
+    ctx.putImageData(im, 0, 0);
+  } catch {
+    // o'qib bo'lmasa — rasm o'zgarishsiz ketadi
   }
 }
 
@@ -183,12 +210,13 @@ export async function printViaHelperOnce(html, { kind = 'chek', widthMm, copies 
   if (!printer) return false;
   try {
     const isLabel = kind === 'label';
-    const img = await renderHtmlToPng(html, { widthMm, selector: isLabel ? '.label' : null });
+    const img = await renderHtmlToPng(html, { widthMm, selector: isLabel ? '.label' : null, mono: !isLabel });
     const job = {
       kind,
       printer,
       image: img.dataUrl,
-      widthMm,
+      // (2026-12-12) Chek: rasm eni printer nuqtalariga aynan teng (1 piksel = 1 nuqta).
+      widthMm: isLabel ? widthMm : img.widthMm,
       // Etiketka — drayverdagi qog'oz (40×30); chek — mazmuniga qarab uzunlik.
       // +15 mm zaxira: printerning tepa/past chekka bo'shliqlari oxirgi qatorlarni yeb qo'ymasligi uchun.
       heightMm: isLabel ? 0 : Math.max(widthMm + 10, Math.ceil(img.heightMm) + 15),

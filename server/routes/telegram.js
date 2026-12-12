@@ -45,6 +45,7 @@ import bcrypt from 'bcryptjs';
 import { buildSearchText } from '../lib/productSearch.js';
 import { consumeLinkCode, webAppButton } from '../lib/tgLink.js';
 import { generateTempPassword, applyPassword } from '../lib/passwords.js';
+import { isVendor, makeUnlockCode, normalizeId, formatCode } from '../lib/license.js';
 
 const router = Router();
 
@@ -519,6 +520,18 @@ async function handleMessage(message) {
     }
     if (command === 'id') {
       await sendMessage(chatId, `Sizning Telegram ID raqamingiz: ${userId}`, ownerMenu());
+      return;
+    }
+    // (2026-12-12) /kod <Do'kon ID> — reklama qulfini ochish kodi.
+    // Faqat Posway egasining serverida (POSWAY_VENDOR=1) ishlaydi.
+    if (command === 'kod' && isVendor()) {
+      const arg = normalizeId(text.replace(/^\/kod(?:@\w+)?/i, ''));
+      if (arg.length !== 8) {
+        await sendMessage(chatId, "Do'kon ID'sini yozing, masalan:\n/kod ABCD-EF23\n\n(Do'kon ID — o'sha do'kondagi Posway: Sozlamalar → Reklamalar.)", ownerMenu());
+        return;
+      }
+      const code = makeUnlockCode(arg);
+      await sendMessage(chatId, `🔑 Do'kon ${formatCode(arg)} uchun ochish kodi:\n\n${code}\n\nBu kod faqat shu do'konda ishlaydi. Kiritish joyi: Sozlamalar → Reklamalar → «Ochish kodi».`, ownerMenu());
       return;
     }
     if (command === 'parol' || text === OWNER_PASSWORD) {

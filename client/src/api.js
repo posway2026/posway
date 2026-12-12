@@ -102,6 +102,9 @@ export const api = {
   getPrintDesign: () => request('/settings/print-design'),
   savePrintDesign: (design) => request('/settings/print-design', { method: 'PUT', body: JSON.stringify(design) }),
   reportAdShown: (payload) => request('/settings/print-design/shown', { method: 'POST', body: JSON.stringify(payload) }),
+  // (2026-12-12) Reklama qulfi.
+  getLicense: () => request('/settings/license'),
+  unlockLicense: (code) => request('/settings/license/unlock', { method: 'POST', body: JSON.stringify({ code }) }),
   getPartTypes: () => request('/settings/part-types'),
   savePartTypes: (types) => request('/settings/part-types', { method: 'PUT', body: JSON.stringify({ types }) }),
 

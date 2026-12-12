@@ -109,6 +109,33 @@ export function pickAd(list, date = new Date()) {
   return active[Math.floor(Math.random() * active.length)];
 }
 
+// ---------------------------------------------------------------------
+// (2026-12-12) REKLAMA QULFI. Posway birinchi ishga tushgan kundan 1 oy
+// (yoki ochish kodi kiritilguncha) chek pastidagi reklama joyida FAQAT
+// shu Posway reklamasi chiqadi. Aksiyalar qulfga kirmaydi.
+// Hozircha o'zgarmas — keyinchalik faqat shu yerda o'zgartiriladi.
+// ---------------------------------------------------------------------
+export const POSWAY_AD = {
+  id: 'posway',
+  name: 'Posway',
+  text: "POSWAY. BIZNES BOSHQARUV TIZIMI.\nMUROJAT UCHUN\n+998 94 547 54 78",
+  image: 'data:image/png;base64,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',
+  imageWidth: 28,
+  enabled: true,
+  dateFrom: '',
+  dateTo: '',
+  weekdays: [],
+};
+
+// license — serverdan: { shop_id, lock_until, unlocked, locked }.
+// Muddat o'tgan bo'lsa (internet yo'q, eski xotira) ham qulf o'zi ochiladi.
+export function isAdLocked(license) {
+  if (!license || license.unlocked) return false;
+  const until = Date.parse(license.lock_until || '');
+  if (!Number.isFinite(until)) return !!license.locked;
+  return Date.now() < until;
+}
+
 export const DEFAULT_RECEIPT_DESIGN = {
   shopName: '',
   logo: null, // data:image/... (oq-qora, oddiy logo yaxshi chiqadi)
@@ -173,7 +200,10 @@ function merge(raw) {
   delete receipt.adImage;
   delete receipt.adImageWidth;
   delete receipt.promoText;
-  return { label, receipt, counts: raw?.counts || {} };
+  // (2026-12-12) Qulf holati: serverdan kelmasa — oldingi ma'lum holat saqlanadi
+  // (masalan Sozlamalardagi sinov chop etish faqat label/receipt beradi).
+  const license = raw?.license || cache?.license || null;
+  return { label, receipt, counts: raw?.counts || {}, license };
 }
 
 // Sinxron — hozir xotirada bor dizayn (hali yuklanmagan bo'lsa — standart).

@@ -10,6 +10,7 @@
 import { Router } from 'express';
 import { readData, writeData } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
+import { ensureLicense, licenseState, checkUnlockCode } from '../lib/license.js';
 
 const router = Router();
 
@@ -146,11 +147,38 @@ function image(v, what) {
   return { value: String(v) };
 }
 
+// (2026-12-12) Reklama qulfi holati (birinchi so'rovda litsenziya yozuvi yaratiladi).
+function withLicense(data) {
+  if (ensureLicense(data)) writeData(data);
+  return licenseState(data);
+}
+
 router.get('/print-design', authRequired, (req, res) => {
-  const meta = readData().meta || {};
+  const data = readData();
+  const license = withLicense(data);
+  const meta = data.meta || {};
   const d = meta.print_design || null;
   // counts — har reklama/aksiya necha chekda chiqqani.
-  res.json(d ? { ...d, counts: meta.ad_counts || {} } : { counts: meta.ad_counts || {} });
+  res.json(d ? { ...d, counts: meta.ad_counts || {}, license } : { counts: meta.ad_counts || {}, license });
+});
+
+router.get('/license', authRequired, (req, res) => {
+  res.json(withLicense(readData()));
+});
+
+// Ochish kodini kiritish — to'g'ri bo'lsa qulf butunlay ochiladi.
+router.post('/license/unlock', authRequired, roleRequired('admin'), (req, res) => {
+  const data = readData();
+  ensureLicense(data);
+  const lic = data.meta.license;
+  if (lic.unlocked_at) return res.json(licenseState(data));
+  if (!checkUnlockCode(lic.shop_id, req.body?.code)) {
+    return res.status(400).json({ error: "Kod noto'g'ri. Do'kon ID'ni tekshirib, Posway'dan to'g'ri kodni oling." });
+  }
+  lic.unlocked_at = new Date().toISOString();
+  lic.unlocked_by = req.user?.full_name || '';
+  writeData(data);
+  res.json(licenseState(data));
 });
 
 // (2026-12-09) Chek chiqqanda qaysi reklama/aksiya chiqqanini sanaymiz.
@@ -262,8 +290,9 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
   const data = readData();
   if (!data.meta) data.meta = {};
   data.meta.print_design = design;
+  ensureLicense(data);
   writeData(data);
-  res.json({ ...design, counts: data.meta.ad_counts || {} });
+  res.json({ ...design, counts: data.meta.ad_counts || {}, license: licenseState(data) });
 });
 
 export default router;
