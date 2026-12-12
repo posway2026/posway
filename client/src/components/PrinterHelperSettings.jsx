@@ -114,6 +114,13 @@ export default function PrinterHelperSettings() {
       </div>
 
       <div className="form-row">
+        <label>🧾 Chek joyini to'g'rilash (agar chapga yoki o'ngga surilib chiqsa) — mm</label>
+        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Nudge label="Chapga ◀ ▶ O'ngga" value={cfg.chekOffsetX} onChange={(v) => update({ chekOffsetX: v })} />
+        </div>
+      </div>
+
+      <div className="form-row">
         <label>🏷️ Etiketka joyini to'g'rilash (agar chetga surilib chiqsa) — mm</label>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
           <Nudge label="Chapga ◀ ▶ O'ngga" value={cfg.labelOffsetX} onChange={(v) => update({ labelOffsetX: v })} />

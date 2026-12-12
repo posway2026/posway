@@ -30,6 +30,8 @@ export function getHelperConfig() {
         // Etiketkani qo'lda nozik siljitish (mm): + o'ngga / pastga, − chapga / tepaga.
         labelOffsetX: Number(c.labelOffsetX) || 0,
         labelOffsetY: Number(c.labelOffsetY) || 0,
+        // (2026-12-12) Chekni qo'lda chapga/o'ngga siljitish (mm).
+        chekOffsetX: Number(c.chekOffsetX) || 0,
         // (2026-12-10) Bu qurilmada printer yo'q — kassa printeriga yuborish.
         remote: !!c.remote,
       };
@@ -37,7 +39,7 @@ export function getHelperConfig() {
   } catch {
     // localStorage ishlamasa — yordamchisiz
   }
-  return { enabled: false, chekPrinter: '', labelPrinter: '', labelOffsetX: 0, labelOffsetY: 0, remote: false };
+  return { enabled: false, chekPrinter: '', labelPrinter: '', labelOffsetX: 0, labelOffsetY: 0, chekOffsetX: 0, remote: false };
 }
 
 export function setHelperConfig(cfg) {
@@ -108,9 +110,25 @@ async function renderHtmlToPng(html, { widthMm, selector, mono = false }) {
       h2c(el, { scale, backgroundColor: '#ffffff', logging: false, useCORS: true, windowWidth: el.scrollWidth }),
       10000
     );
-    if (mono) toMono(canvas);
+    // (2026-12-12) Ba'zi kompyuterlarda (ekran masshtabi / brauzer zoom) rasm
+    // kutilgandan kamroq yoki ko'proq piksel bo'lib chiqadi — chek qog'ozda
+    // kichrayib, chapga siqilib qolardi. Endi rasm har doim AYNAN printer
+    // eniga (72 mm = 575 nuqta) keltiriladi va shu enda chop etiladi.
+    let out = canvas;
+    if (canvas.width !== dots && canvas.width > 0) {
+      out = document.createElement('canvas');
+      out.width = dots;
+      out.height = Math.max(1, Math.round((canvas.height * dots) / canvas.width));
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas, 0, 0, out.width, out.height);
+    }
+    if (mono) toMono(out);
     const mmPerPx = 25.4 / PRINTER_DPI;
-    return { dataUrl: canvas.toDataURL('image/png'), heightMm: canvas.height * mmPerPx, widthMm: canvas.width * mmPerPx };
+    return { dataUrl: out.toDataURL('image/png'), heightMm: out.height * mmPerPx, widthMm: dots * mmPerPx };
   } finally {
     iframe.remove();
   }
@@ -221,7 +239,7 @@ export async function printViaHelperOnce(html, { kind = 'chek', widthMm, copies 
       // +15 mm zaxira: printerning tepa/past chekka bo'shliqlari oxirgi qatorlarni yeb qo'ymasligi uchun.
       heightMm: isLabel ? 0 : Math.max(widthMm + 10, Math.ceil(img.heightMm) + 15),
       copies: Math.max(1, Math.min(200, Math.round(Number(copies) || 1))),
-      offsetXMm: isLabel ? cfg.labelOffsetX : 0,
+      offsetXMm: isLabel ? cfg.labelOffsetX : cfg.chekOffsetX,
       offsetYMm: isLabel ? cfg.labelOffsetY : 0,
       // (2026-12-10) Buyruq raqami — har bosish o'zinikini oladi.
       jobId,

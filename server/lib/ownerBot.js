@@ -1,4 +1,5 @@
 import { webAppButton } from './tgLink.js';
+import { isVendor } from './license.js';
 // ---------------------------------------------------------------------
 // Telegram bot — EGA tomoni: katta tugmalar, qarzdorlar (batafsil),
 // yangilik yuborish oqimi.
@@ -19,6 +20,8 @@ export const OWNER_PASSWORD = '🔑 Parol tiklash';
 // (2026-12-10) Mahsulot qidirish — tugma bosilgach nom so'raladi.
 export const OWNER_SEARCH = '🔍 Mahsulot qidirish';
 export const OWNER_BACK = '⬅️ Orqaga (menyu)';
+// (2026-12-12) Reklama qulfini ochish kodi — faqat Posway egasining serverida (POSWAY_VENDOR=1).
+export const OWNER_KOD = '🔑 Kod berish';
 
 // Qidiruv rejimidagi klaviatura: faqat "Orqaga".
 export function searchKeyboard() {
@@ -40,6 +43,7 @@ export function ownerMenu() {
         [{ text: OWNER_HOLAT }, { text: OWNER_DEBTORS }],
         [{ text: OWNER_LOW }, { text: OWNER_REPORT }],
         [{ text: OWNER_NEWS }],
+        ...(isVendor() ? [[{ text: OWNER_KOD }]] : []),
         // (2026-12-10) Telegram Mini App — Posway telefonda.
         [webAppButton()],
       ],

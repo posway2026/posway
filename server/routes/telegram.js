@@ -36,7 +36,7 @@ import {
 import {
   ownerMenu, buildDebtorsList, buildDebtorDetail,
   OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD,
-  OWNER_SEARCH, OWNER_BACK, searchKeyboard,
+  OWNER_SEARCH, OWNER_BACK, OWNER_KOD, searchKeyboard,
 } from '../lib/ownerBot.js';
 import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProducts } from '../lib/lowStock.js';
 import { handleCustomerPayCallback, handleCustomerReceipt, handleOwnerPayCallback } from '../lib/deliveryBot.js';
@@ -205,6 +205,10 @@ async function sendPasswordMenu(chatId) {
   await sendMessage(chatId, "Kimning parolini tiklaymiz? Yangi vaqtinchalik parol beriladi, u bilan kirgach o'z parolini o'ylab topadi.", {
     reply_markup: { inline_keyboard: rows },
   });
+}
+
+function kodText(id) {
+  return `🔑 Do'kon ${formatCode(id)} uchun ochish kodi:\n\n${makeUnlockCode(id)}\n\nBu kod faqat shu do'konda ishlaydi. Kiritish joyi: Sozlamalar → Reklamalar → «Ochish kodi».`;
 }
 
 const OWNER_HELP =
@@ -469,7 +473,7 @@ async function handleMessage(message) {
 
   // ---- EGA ----
   if (owner) {
-    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD, OWNER_SEARCH, OWNER_BACK].includes(text);
+    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD, OWNER_SEARCH, OWNER_BACK, OWNER_KOD].includes(text);
     // Ega "o'zim yozaman" ni tanlagan bo'lsa — keyingi (buyruq/tugma bo'lmagan)
     // xabari yangilik sifatida olinadi.
     if (!command && !isMenuButton) {
@@ -481,6 +485,18 @@ async function handleMessage(message) {
         writeData(data);
         await sendLongMessage(chatId, buildSearchText(data, text), {});
         await sendMessage(chatId, "Yana boshqa nom yozsangiz — qidiraman. Menyuga qaytish: «⬅️ Orqaga».", searchKeyboard());
+        return;
+      }
+      // (2026-12-12) Kod berish: yozilgan matn — do'kon ID'si.
+      if (st && st.step === 'await_kod' && text && isVendor()) {
+        const id = normalizeId(text);
+        if (id.length !== 8) {
+          await sendMessage(chatId, "❌ Do'kon ID 8 belgidan iborat, masalan: TFAV-9HKK. Qaytadan yozing yoki «⬅️ Orqaga».", searchKeyboard());
+          return;
+        }
+        setOwnerState(data, chatId, null);
+        writeData(data);
+        await sendMessage(chatId, kodText(id), ownerMenu());
         return;
       }
       if (st && st.step === 'await_custom') {
@@ -515,23 +531,25 @@ async function handleMessage(message) {
       return;
     }
     if (command === 'start' || command === 'menyu' || command === 'help' || text === OWNER_CANCEL) {
-      await sendMessage(chatId, `Salom! Siz do'kon egasi sifatida tanildingiz ✅\nTelegram ID: ${userId}\n\n${OWNER_HELP}`, ownerMenu());
+      await sendMessage(chatId, `Salom! Siz do'kon egasi sifatida tanildingiz ✅\nTelegram ID: ${userId}\n\n${OWNER_HELP}${isVendor() ? "\n\n🔑 Kod berish — do'konga reklama qulfini ochish kodi (do'kon ID'si bo'yicha)." : ''}`, ownerMenu());
       return;
     }
     if (command === 'id') {
       await sendMessage(chatId, `Sizning Telegram ID raqamingiz: ${userId}`, ownerMenu());
       return;
     }
-    // (2026-12-12) /kod <Do'kon ID> — reklama qulfini ochish kodi.
+    // (2026-12-12) «🔑 Kod berish» yoki /kod <Do'kon ID> — reklama qulfini ochish kodi.
     // Faqat Posway egasining serverida (POSWAY_VENDOR=1) ishlaydi.
-    if (command === 'kod' && isVendor()) {
-      const arg = normalizeId(text.replace(/^\/kod(?:@\w+)?/i, ''));
-      if (arg.length !== 8) {
-        await sendMessage(chatId, "Do'kon ID'sini yozing, masalan:\n/kod ABCD-EF23\n\n(Do'kon ID — o'sha do'kondagi Posway: Sozlamalar → Reklamalar.)", ownerMenu());
+    if ((command === 'kod' || text === OWNER_KOD) && isVendor()) {
+      const arg = command === 'kod' ? normalizeId(text.replace(/^\/kod(?:@\w+)?/i, '')) : '';
+      if (arg.length === 8) {
+        await sendMessage(chatId, kodText(arg), ownerMenu());
         return;
       }
-      const code = makeUnlockCode(arg);
-      await sendMessage(chatId, `🔑 Do'kon ${formatCode(arg)} uchun ochish kodi:\n\n${code}\n\nBu kod faqat shu do'konda ishlaydi. Kiritish joyi: Sozlamalar → Reklamalar → «Ochish kodi».`, ownerMenu());
+      const data = readData();
+      setOwnerState(data, chatId, { step: 'await_kod' });
+      writeData(data);
+      await sendMessage(chatId, "🔑 Do'kon ID'sini yozing (masalan: TFAV-9HKK).\n\nDo'kon ID — o'sha do'kondagi Posway: Sozlamalar → Reklamalar.", searchKeyboard());
       return;
     }
     if (command === 'parol' || text === OWNER_PASSWORD) {
