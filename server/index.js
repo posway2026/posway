@@ -18,6 +18,7 @@ import locationRoutes from './routes/locations.js';
 import settingsRoutes from './routes/settings.js';
 import printJobRoutes from './routes/printJobs.js';
 import customerProfitRoutes from './routes/customerProfit.js';
+import mcpRoutes from './routes/mcp.js';
 import { setupBot } from './lib/telegram.js';
 import { startPaymentWatch } from './lib/deliveryBot.js';
 
@@ -30,6 +31,8 @@ app.use(cors());
 // necha rasmni birga yuborishi mumkin, shuning uchun limitni oshiramiz.
 app.use(express.json({ limit: '20mb' }));
 
+// (2026-12-12) Claude/ChatGPT ulanishi (MCP + OAuth): /mcp, /oauth/..., /.well-known/...
+app.use(mcpRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/customers', customerRoutes);

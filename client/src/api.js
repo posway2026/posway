@@ -113,6 +113,9 @@ export const api = {
   vipUnlock: (pin) => request('/customer-profit/unlock', { method: 'POST', body: JSON.stringify({ pin }) }),
   vipProfitList: (year, token) => request(`/customer-profit${year ? `?year=${encodeURIComponent(year)}` : ''}`, { headers: { 'X-Vip-Token': token || '' } }),
   vipCustomerProfit: (id, year, token) => request(`/customer-profit/${encodeURIComponent(id)}${year ? `?year=${encodeURIComponent(year)}` : ''}`, { headers: { 'X-Vip-Token': token || '' } }),
+  // (2026-12-12) Claude va ChatGPT ulanishi (MCP).
+  mcpAdmin: () => request('/mcp-admin'),
+  mcpRevoke: (id) => request(`/mcp-admin/connections/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   // (2026-12-12) Reklama qulfi.
   getLicense: () => request('/settings/license'),
   unlockLicense: (code) => request('/settings/license/unlock', { method: 'POST', body: JSON.stringify({ code }) }),

@@ -24,7 +24,7 @@ function isDebtBearing(entry) {
   return entry.payment_type !== 'naqd' && entry.payment_type !== 'karta';
 }
 
-function summarize(data) {
+export function summarize(data) {
   const debts = data.supplier_debts || [];
   const payments = (data.supplier_debt_payments || []).filter((p) => !p.cancelled);
   const names = new Set([...debts.map((d) => d.supplier_name), ...(data.supplier_debt_payments || []).map((p) => p.supplier_name), ...Object.keys(data.meta?.supplier_profiles || {})]);

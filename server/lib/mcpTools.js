@@ -1,0 +1,263 @@
+// ---------------------------------------------------------------------
+// (2026-12-12) CLAUDE / CHATGPT UCHUN BUYRUQLAR (MCP "tools").
+//
+// HAMMASI FAQAT O'QIYDI — hech narsani o'zgartirmaydi, o'chirmaydi,
+// sotmaydi. Raqamlar ilovadagi bilan bir xil funksiyalardan olinadi
+// (Bosh sahifa, Hisobotlar, Mijozlar foydasi, bot).
+// ---------------------------------------------------------------------
+import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
+import { computeProfit } from './profit.js';
+import { debtorRows, buildDebtorDetail } from './ownerBot.js';
+import { buildLowListText } from './lowStock.js';
+import { buildSearchText } from './productSearch.js';
+import { money, fmtDateTime } from './customerBot.js';
+import { customerProfitList } from '../routes/customerProfit.js';
+import { summarize as summarizeSuppliers } from '../routes/supplierDebts.js';
+
+const num = (v) => Number(v || 0) || 0;
+const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+function tashkentDay(iso) {
+  const t = Date.parse(iso || 0);
+  if (!Number.isFinite(t)) return '';
+  return new Date(t + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
+}
+function todayTashkent() {
+  return new Date(Date.now() + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
+}
+function dayRange(from, to) {
+  const [a, b] = from <= to ? [from, to] : [to, from];
+  return {
+    a,
+    b,
+    start: new Date(new Date(`${a}T00:00:00.000Z`).getTime() - TASHKENT_OFFSET_MS),
+    end: new Date(new Date(`${b}T23:59:59.999Z`).getTime() - TASHKENT_OFFSET_MS),
+  };
+}
+function norm(s) {
+  return String(s || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, "'").replace(/\s+/g, ' ').trim();
+}
+function findCustomers(data, query) {
+  const q = norm(query);
+  const digits = String(query || '').replace(/\D/g, '');
+  return (data.customers || []).filter((c) => {
+    if (q && norm(c.full_name).includes(q)) return true;
+    if (digits.length >= 4 && String(c.phone || '').replace(/\D/g, '').includes(digits)) return true;
+    return false;
+  });
+}
+
+const DATE_PROPS = {
+  from: { type: 'string', description: "Boshlanish kuni, YYYY-MM-DD (Toshkent vaqti). Berilmasa — bugun." },
+  to: { type: 'string', description: "Tugash kuni, YYYY-MM-DD. Berilmasa — 'from' bilan bir xil." },
+};
+
+export const TOOLS = [
+  {
+    name: 'dokon_holati',
+    title: "Do'konning hozirgi holati",
+    description: "Bugungi va shu oydagi savdo, kassadagi naqd va karta pul, mijozlarning jami qarzi, ombordagi mahsulotlar soni, kam qolganlar soni. Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    run(data) {
+      const s = computeShopSnapshot(data);
+      return [
+        `Do'kon holati (${fmtDateTime(new Date().toISOString())}, Toshkent vaqti)`,
+        `Bugun: ${s.todaySales.count} ta sotuv, jami ${money(s.todaySales.total)} (naqd ${money(s.todayBreakdown.naqd)}, karta ${money(s.todayBreakdown.karta)}, qarzga ${money(s.todayBreakdown.qarz)})`,
+        `Shu oy: ${s.monthSales.count} ta sotuv, jami ${money(s.monthSales.total)}`,
+        `Kassada hozir: naqd ${money(s.cashOnHand)}, karta ${money(s.cardOnHand)}`,
+        `Mijozlarning jami qarzi: ${money(s.totalDebt)}`,
+        `Ombor: ${s.productTypeCount} xil mahsulot, jami ${s.productUnitCount} birlik; qoldig'i kam: ${s.lowStockCount} ta`,
+      ].join('\n');
+    },
+  },
+  {
+    name: 'savdo_va_foyda',
+    title: 'Savdo va foyda (davr bo\'yicha)',
+    description: "Tanlangan kunlar oralig'idagi savdo: cheklar soni, jami savdo, tannarx, cheklar foydasi (marja), shu davrda haqiqatda tushgan pulning foydasi (real foyda), xarajatlar, kassa foydasi va kutilayotgan (qarz/dastavkadagi) foyda. Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: DATE_PROPS, additionalProperties: false },
+    run(data, args) {
+      const from = isDay(args.from) ? args.from : todayTashkent();
+      const to = isDay(args.to) ? args.to : from;
+      const { a, b, start, end } = dayRange(from, to);
+      const sales = (data.sales || []).filter((s) => {
+        const d = new Date(s.created_at);
+        return d >= start && d <= end && !s.is_manual_debt;
+      });
+      const live = sales.filter((s) => !s.fully_returned);
+      const revenue = live.reduce((x, s) => x + num(s.total_amount), 0);
+      const cost = live.reduce((x, s) => x + num(s.cost_amount), 0);
+      const margin = live.reduce((x, s) => x + num(s.margin), 0);
+      const naqd = live.reduce((x, s) => x + num(s.paid_naqd), 0);
+      const karta = live.reduce((x, s) => x + num(s.paid_karta), 0);
+      const expenses = (data.cash_movements || []).filter((m) => {
+        const d = new Date(m.date_time || m.created_at || 0);
+        return d >= start && d <= end && !m.is_inventory;
+      });
+      const exp = expenses.reduce((x, m) => x + num(m.amount), 0);
+      const p = computeProfit(data, start, end);
+      const lines = [
+        `Davr: ${a}${a !== b ? ` — ${b}` : ''}`,
+        `Cheklar: ${live.length} ta; jami savdo ${money(revenue)} (sotuv paytida naqd ${money(naqd)}, karta ${money(karta)})`,
+        `Tannarx: ${money(cost)}; cheklar foydasi (marja): ${money(margin)}${revenue > 0 ? ` (${Math.round((margin / revenue) * 1000) / 10}%)` : ''}`,
+        `Shu davrda tushgan pulning foydasi (real foyda): ${money(p.realizedMargin)}`,
+        `Xarajatlar: ${money(exp)}${expenses.length ? ` (${expenses.length} ta yozuv)` : ''}; kassa foydasi (real foyda − xarajat): ${money(p.realizedMargin - exp)}`,
+        `To'langan eski qarzlar (foydasiz): ${money(p.manualCollected)}`,
+        `Hozirgi kutilayotgan foyda (qarz va dastavkada, davrga bog'liq emas): ${money(p.kutilayotganFoyda)}`,
+      ];
+      if (expenses.length) {
+        lines.push('', 'Xarajatlar:');
+        for (const m of expenses.slice(0, 30)) lines.push(`- ${fmtDateTime(m.date_time || m.created_at)}: ${m.category || ''} ${m.description ? `(${m.description})` : ''} — ${money(m.amount)}`);
+      }
+      return lines.join('\n');
+    },
+  },
+  {
+    name: 'cheklar_royxati',
+    title: 'Cheklar ro\'yxati',
+    description: "Tanlangan kunlardagi cheklar: vaqti, mijozi, sotuvchisi, mahsulotlari (soni, narxi), jami, to'lov turi va foydasi. Eng ko'pi 100 ta chek. Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: DATE_PROPS, additionalProperties: false },
+    run(data, args) {
+      const from = isDay(args.from) ? args.from : todayTashkent();
+      const to = isDay(args.to) ? args.to : from;
+      const { a, b, start, end } = dayRange(from, to);
+      const sales = (data.sales || [])
+        .filter((s) => { const d = new Date(s.created_at); return d >= start && d <= end && !s.is_manual_debt; })
+        .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+      if (sales.length === 0) return `${a}${a !== b ? ` — ${b}` : ''}: chek yo'q.`;
+      const items = new Map();
+      for (const it of data.sale_items || []) {
+        if (!items.has(String(it.sale_id))) items.set(String(it.sale_id), []);
+        items.get(String(it.sale_id)).push(it);
+      }
+      const custName = (id) => (data.customers || []).find((c) => c.id == id)?.full_name || '';
+      const userName = (id) => (data.users || []).find((u) => u.id == id)?.full_name || '';
+      const lines = [`${a}${a !== b ? ` — ${b}` : ''}: ${sales.length} ta chek${sales.length > 100 ? ' (oxirgi 100 tasi)' : ''}`];
+      for (const s of sales.slice(0, 100)) {
+        const its = (items.get(String(s.id)) || []).map((i) => `${i.product_name} ×${i.display_quantity ?? i.quantity} ${i.display_unit || i.unit || 'dona'} = ${money(i.total_price)}`);
+        const pay = [num(s.paid_naqd) ? `naqd ${money(s.paid_naqd)}` : '', num(s.paid_karta) ? `karta ${money(s.paid_karta)}` : '', num(s.debt_remaining ?? s.debt_amount) ? `qarz qoldig'i ${money(s.debt_remaining ?? s.debt_amount)}` : '', num(s.pending_amount) ? `dastavkada kutilmoqda ${money(s.pending_amount)}` : ''].filter(Boolean).join(', ');
+        lines.push(`#${s.id} ${fmtDateTime(s.created_at)}${s.customer_id ? ` — ${custName(s.customer_id)}` : ''}${s.user_id ? ` (sotuvchi: ${userName(s.user_id)})` : ''}${s.fully_returned ? ' [TO\'LIQ QAYTARILGAN]' : ''}`);
+        lines.push(`   ${its.join('; ') || '—'}`);
+        lines.push(`   Jami ${money(s.total_amount)}${num(s.discount_amount) ? ` (chegirma ${money(s.discount_amount)})` : ''}; ${pay || "to'lov —"}; foyda ${money(s.margin)}`);
+      }
+      return lines.join('\n');
+    },
+  },
+  {
+    name: 'qarzdorlar',
+    title: 'Qarzdorlar',
+    description: "Qarzi bor mijozlar: kimda qancha qarz, muddati o'tgani, eng yaqin muddat. 'mijoz' berilsa — o'sha mijoz qarzining batafsili (har bir chek va to'lovlar). Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: { mijoz: { type: 'string', description: "Ixtiyoriy: mijoz ismi yoki telefon raqami (batafsil ko'rish uchun)" } }, additionalProperties: false },
+    run(data, args) {
+      if (args.mijoz) {
+        const found = findCustomers(data, args.mijoz);
+        if (found.length === 0) return `"${args.mijoz}" — mijoz topilmadi.`;
+        if (found.length > 1) return `Bir nechta mijoz topildi, aniqroq yozing:\n${found.slice(0, 15).map((c) => `- ${c.full_name} ${c.phone || ''}`).join('\n')}`;
+        return buildDebtorDetail(data, found[0].id);
+      }
+      const rows = debtorRows(data);
+      if (rows.length === 0) return "Hozir qarzdor mijoz yo'q.";
+      const total = rows.reduce((x, r) => x + r.total, 0);
+      return [`Qarzdorlar: ${rows.length} ta, jami ${money(total)}`, ...rows.map((r, i) => `${i + 1}. ${r.customer.full_name}${r.customer.phone ? ` (${r.customer.phone})` : ''} — ${money(r.total)}, ${r.count} ta chek${r.overdue > 0 ? `; muddati o'tgan: ${money(r.overdue)}` : ''}${r.nearestDue ? `; eng yaqin muddat ${r.nearestDue}` : ''}`)].join('\n');
+    },
+  },
+  {
+    name: 'mahsulot_qidirish',
+    title: 'Mahsulot qidirish',
+    description: "Mahsulotni nomi bo'yicha qidiradi (xato yozilsa ham yaqinlarini topadi): qoldig'i (do'kon/ombor), sotish narxi, tannarxi, oxirgi kirimlari, shtrix-kodi. Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: { nomi: { type: 'string', description: 'Mahsulot nomi, masalan: balon, fara nexia' } }, required: ['nomi'], additionalProperties: false },
+    run(data, args) {
+      return buildSearchText(data, String(args.nomi || ''));
+    },
+  },
+  {
+    name: 'kam_qolganlar',
+    title: 'Kam qolgan mahsulotlar',
+    description: "Qoldig'i belgilangan chegaradan kam yoki tugagan mahsulotlar ro'yxati. Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    run(data) {
+      return buildLowListText(data);
+    },
+  },
+  {
+    name: 'mijozlar_foydasi',
+    title: 'Mijozlar foydasi',
+    description: "Har bir mijozdan qancha xarid va foyda bo'lgani (qaytarilganlar ayirilgan), butun davr yoki tanlangan yil. 'mijoz' berilsa — faqat o'sha mijoz. Eng ko'p foyda keltirganlar avval. Faqat o'qiydi.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        yil: { type: 'string', description: 'Ixtiyoriy: yil, masalan 2026. Berilmasa — butun davr.' },
+        mijoz: { type: 'string', description: 'Ixtiyoriy: mijoz ismi yoki telefon raqami' },
+      },
+      additionalProperties: false,
+    },
+    run(data, args) {
+      const r = customerProfitList(data, args.yil);
+      let list = [...r.customers].sort((x, y) => y.profit - x.profit);
+      if (args.mijoz) {
+        const ids = new Set(findCustomers(data, args.mijoz).map((c) => String(c.id)));
+        list = list.filter((c) => ids.has(String(c.id)));
+        if (list.length === 0) return `"${args.mijoz}" bo'yicha xaridi bor mijoz topilmadi.`;
+      }
+      const head = `Mijozlar foydasi — ${r.year || 'butun davr'}: jami ${r.total.cheks} chek, xarid ${money(r.total.revenue)}, tannarx ${money(r.total.cost)}, foyda ${money(r.total.profit)} (${r.total.percent}%). Mijoz ko'rsatilmagan cheklar: ${r.no_customer.cheks} ta, foyda ${money(r.no_customer.profit)}.`;
+      return [head, ...list.slice(0, 50).map((c, i) => `${i + 1}. ${c.name}${c.phone ? ` (${c.phone})` : ''}: ${c.cheks} chek, xarid ${money(c.revenue)}, foyda ${money(c.profit)} (${c.percent}%)${c.last_purchase ? `, oxirgi xarid ${tashkentDay(c.last_purchase)}` : ''}${c.old_debt_total ? `; eski qarz ${money(c.old_debt_total)} (foydasiz)` : ''}`)].join('\n');
+    },
+  },
+  {
+    name: 'mijoz_malumoti',
+    title: "Mijoz ma'lumoti",
+    description: "Bitta mijoz: telefoni, hozirgi qarzi, botga ulanganmi, oxirgi 20 ta xaridi (mahsulotlari bilan). Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: { mijoz: { type: 'string', description: 'Mijoz ismi yoki telefon raqami' } }, required: ['mijoz'], additionalProperties: false },
+    run(data, args) {
+      const found = findCustomers(data, args.mijoz);
+      if (found.length === 0) return `"${args.mijoz}" — mijoz topilmadi.`;
+      if (found.length > 1) return `Bir nechta mijoz topildi, aniqroq yozing:\n${found.slice(0, 15).map((c) => `- ${c.full_name} ${c.phone || ''}`).join('\n')}`;
+      const c = found[0];
+      const sales = (data.sales || []).filter((s) => String(s.customer_id) === String(c.id)).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+      const debt = sales.reduce((x, s) => x + Math.max(0, num(s.debt_remaining ?? s.debt_amount)), 0);
+      const items = new Map();
+      for (const it of data.sale_items || []) {
+        if (!items.has(String(it.sale_id))) items.set(String(it.sale_id), []);
+        items.get(String(it.sale_id)).push(it);
+      }
+      const lines = [
+        `${c.full_name}${c.phone ? `, tel: ${c.phone}` : ''}${c.is_deleted ? " (o'chirilgan)" : ''}`,
+        `Hozirgi qarzi: ${money(debt)}; Telegram botga ulangan: ${c.telegram_chat_id || c.telegram_id ? 'ha' : "yo'q"}`,
+        `Jami cheklar: ${sales.length} ta`,
+        '',
+        'Oxirgi xaridlar:',
+      ];
+      for (const s of sales.slice(0, 20)) {
+        const its = (items.get(String(s.id)) || []).map((i) => `${i.product_name} ×${i.display_quantity ?? i.quantity}`).join(', ');
+        lines.push(`- #${s.id} ${fmtDateTime(s.created_at)}: ${s.is_manual_debt ? 'eski qarz' : its || '—'} — ${money(s.total_amount)}${num(s.debt_remaining ?? s.debt_amount) ? `, qarz qoldig'i ${money(s.debt_remaining ?? s.debt_amount)}` : ''}${s.fully_returned ? ' [qaytarilgan]' : ''}`);
+      }
+      return lines.join('\n');
+    },
+  },
+  {
+    name: 'taminotchilar',
+    title: "Ta'minotchilar va kirimlar",
+    description: "Ta'minotchilar: kimga qancha qarzimiz bor va tanlangan davrdagi kirimlar (qaysi ta'minotchidan, nima, nechta, necha puldan). Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: DATE_PROPS, additionalProperties: false },
+    run(data, args) {
+      const lines = [];
+      const sup = summarizeSuppliers(data).filter((x) => Math.abs(x.balance) > 0.5).sort((x, y) => y.balance - x.balance);
+      lines.push(sup.length ? "Ta'minotchilarga qarzimiz:" : "Ta'minotchilarga qarz yo'q.");
+      for (const x of sup) lines.push(`- ${x.supplier_name}${x.phone ? ` (${x.phone})` : ''}: ${money(x.balance)} (jami olingan ${money(x.total_purchased)}, to'langan ${money(x.total_paid)})`);
+      const from = isDay(args.from) ? args.from : todayTashkent();
+      const to = isDay(args.to) ? args.to : from;
+      const { a, b, start, end } = dayRange(from, to);
+      const rows = (data.supplier_debts || []).filter((d) => { const t = new Date(d.created_at || 0); return t >= start && t <= end && !d.cancelled; });
+      lines.push('', `Kirimlar (${a}${a !== b ? ` — ${b}` : ''}): ${rows.length} ta qator, jami ${money(rows.reduce((x, d) => x + num(d.amount), 0))}`);
+      for (const d of rows.slice(0, 80)) {
+        lines.push(`- ${fmtDateTime(d.created_at)} ${d.supplier_name || ''}: ${d.product_name || ''} ×${d.quantity} @ ${money(d.unit_cost)} = ${money(d.amount)} (${d.payment_type || ''})`);
+      }
+      return lines.join('\n');
+    },
+  },
+];
+
+export function runTool(name, data, args) {
+  const t = TOOLS.find((x) => x.name === name);
+  if (!t) throw new Error(`Bunday buyruq yo'q: ${name}`);
+  return t.run(data, args && typeof args === 'object' ? args : {});
+}

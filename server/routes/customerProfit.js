@@ -130,9 +130,9 @@ function fin(agg) {
 }
 
 // Ro'yxat: har bir mijoz (va "mijozsiz" cheklar) — butun davr yoki yil.
-router.get('/', vipRequired, (req, res) => {
-  const data = readData();
-  const year = /^\d{4}$/.test(String(req.query.year || '')) ? String(req.query.year) : '';
+// (2026-12-12) Claude/ChatGPT ulanishi (MCP) ham shu funksiyadan foydalanadi.
+export function customerProfitList(data, yearArg) {
+  const year = /^\d{4}$/.test(String(yearArg || '')) ? String(yearArg) : '';
   const years = new Set();
   const byCust = new Map();
   const total = emptyAgg();
@@ -167,13 +167,17 @@ router.get('/', vipRequired, (req, res) => {
       ...fin(row ? row.agg : emptyAgg()),
     };
   }).filter((c) => c.cheks > 0 || c.old_debt_total > 0);
-  res.json({
+  return {
     year,
     years: [...years].sort().reverse(),
     total: fin(total),
     no_customer: fin(noCustomer),
     customers,
-  });
+  };
+}
+
+router.get('/', vipRequired, (req, res) => {
+  res.json(customerProfitList(readData(), req.query.year));
 });
 
 // Bitta mijoz: yillar, tanlangan yil oylari, kunlar va cheklar (mahsulotlari bilan).

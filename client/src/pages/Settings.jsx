@@ -7,6 +7,7 @@ import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 import PrintDesignSettings from '../components/PrintDesignSettings.jsx';
 import PrinterHelperSettings from '../components/PrinterHelperSettings.jsx';
 import BotSettingsPanel from '../components/BotSettingsPanel.jsx';
+import AiConnectSettings from '../components/AiConnectSettings.jsx';
 import { confirmLeave, setGuard, clearGuard } from '../lib/unsavedGuard.js';
 
 // ---------------------------------------------------------------------
@@ -126,6 +127,7 @@ export default function Settings() {
     { key: 'receipt', icon: '🧾', title: 'Chek dizayni', hint: "Do'kon nomi, logo, telefonlar, yozuvlar", admin: true },
     { key: 'promos', icon: '🎁', title: 'Aksiyalar', hint: '10 tagacha aksiya — yoqish, jadval, tasodifiy', admin: true },
     { key: 'ads', icon: '📢', title: 'Reklamalar', hint: '10 tagacha reklama — yoqish, jadval, hisoblagich', admin: true },
+    { key: 'ai', icon: '✳️', title: 'Claude va ChatGPT', hint: "Do'kon ma'lumotlarini AI'dan so'rash (faqat o'qiydi)", admin: true },
     { key: 'bot', icon: '🤖', title: 'Telegram bot', hint: "Mijozlarga xabar, ertalabki salom, qarz eslatmasi", admin: true },
     { key: 'types', icon: '🗂️', title: 'Mahsulot turlari', hint: 'GM / OEM XITOY / B/U va boshqalar', admin: true },
     { key: 'qr', icon: '💳', title: "Karta orqali to'lov QR kodi", hint: 'Dastavkada mijozga yuboriladigan QR', admin: true },
@@ -227,6 +229,7 @@ export default function Settings() {
       )}
       {isAdmin && section === 'qr' && <PaymentQrCard />}
       {isAdmin && section === 'bot' && <BotSettingsPanel />}
+      {isAdmin && section === 'ai' && <AiConnectSettings />}
       {isAdmin && ['label', 'receipt', 'promos', 'ads'].includes(section) && <PrintDesignSettings key={section} section={section} />}
     </div>
   );
