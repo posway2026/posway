@@ -4,9 +4,10 @@ import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { saleLocationId, getStock, addStock, activeLocations, roundQty, cleanWarranty } from '../lib/locations.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
-import { findOrder as findBotOrder, markSold as markBotOrderSold } from '../lib/shopBot.js';
+import { findOrder as findBotOrder, markSold as markBotOrderSold, markPaid as markBotOrderPaid } from '../lib/shopBot.js';
 import { notifyLater, notifySale, notifyDelivery, notifyDeliveryCancelled, notifyReturn } from '../lib/customerBot.js';
 import { settleSale } from '../lib/settle.js';
+import { performSaleReturn } from '../lib/saleReturn.js';
 import { planAutoDisassembly, disassembleKit } from '../lib/kits.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost } from '../lib/returns.js';
 
@@ -212,6 +213,9 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
         address: String(delivery?.address || '').trim(),
         phone: String(delivery?.phone || '').trim(),
         note: String(delivery?.note || '').trim(),
+        // (2026-12-13) Bot buyurtmasi: mijoz o'zi olib ketadi — mol yig'ib
+        // qo'yiladi (band), to'lov olib ketganda belgilanadi.
+        ...(delivery?.type === 'olib_ketish' ? { type: 'olib_ketish', ready_at: delivery?.ready_at || null } : {}),
       }
       : null,
     created_at: new Date().toISOString(),
@@ -279,7 +283,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     });
   }
 
-  if (botOrder) markBotOrderSold(data, botOrder.id, saleId);
+  if (botOrder) markBotOrderSold(data, botOrder.id, saleId, isPending && delivery?.type === 'olib_ketish');
   writeData(data);
   res.json({
     id: saleId,
@@ -365,106 +369,18 @@ router.delete('/:id', authRequired, permRequired('qaytarish'), (req, res) => {
   const sale = data.sales.find((s) => s.id == req.params.id);
   if (!sale) return res.status(404).json({ error: 'Sotuv topilmadi' });
 
-  const allItems = data.sale_items.filter((item) => item.sale_id == req.params.id);
-  const requestedIds = Array.isArray(req.body?.returnItemIds)
-    ? req.body.returnItemIds.map(Number)
-    : allItems.map((i) => i.id);
-  const itemsToReturn = allItems.filter((i) => requestedIds.includes(i.id));
-  const remainingItems = allItems.filter((i) => !requestedIds.includes(i.id));
-  const isFullReturn = remainingItems.length === 0;
-
-  if (sale.fully_returned || allItems.length === 0) {
-    return res.status(400).json({ error: sale.is_manual_debt
-      ? "Bu eski qarz yozuvi — mahsuloti yo'q. Xato bo'lsa Mijozlar → Tarix → «Xato — o'chirish»."
-      : "Bu chekdagi hamma mahsulot allaqachon qaytarilgan" });
+  // (2026-12-13) Qaytarish hisobi lib/saleReturn.js'ga ko'chirildi (bot
+  // buyurtmasini bekor qilish ham shundan foydalanadi) — o'zgarishsiz.
+  const r = performSaleReturn(data, sale, req.body || {}, req.user);
+  if (r.error) {
+    const payload = { error: r.error };
+    if (r.remainderNeedingRefund != null) payload.remainderNeedingRefund = r.remainderNeedingRefund;
+    return res.status(r.status || 400).json(payload);
   }
-  if (itemsToReturn.length === 0) {
-    return res.status(400).json({ error: 'Qaytarish uchun kamida bitta mahsulot tanlang' });
-  }
-
-  const itemConditions = (req.body && typeof req.body.itemConditions === 'object' && req.body.itemConditions) || {};
-  const now = new Date().toISOString();
-  const customerName = sale.customer_id ? data.customers.find((c) => c.id == sale.customer_id)?.full_name || null : null;
-  const wasPendingDelivery = sale.payment_status === 'pending';
-  const cancelSnapshot = { id: sale.id, customer_id: sale.customer_id, total_amount: Number(sale.total_amount || 0) };
-
-  // MUHIM: avval PUL hisob-kitobini (o'zgartirmasdan) tekshiramiz, faqat
-  // shundan keyingina omborni o'zgartiruvchi processReturnItems() chaqiriladi
-  // — aks holda 400 bilan to'xtasak ham ombor allaqachon o'zgargan bo'lardi
-  // (readData() jonli obyekt qaytaradi).
-  const { returnedSubtotal, returnedCost } = computeItemsValue(data, itemsToReturn);
-  const financials = computeReturnFinancials(sale, returnedSubtotal, returnedCost);
-  const paidBefore = snapshotPaid(sale);
-
-  const refundInput = (req.body && typeof req.body.refund === 'object' && req.body.refund) || {};
-  const refund = { naqd: Math.max(0, Number(refundInput.naqd) || 0), karta: Math.max(0, Number(refundInput.karta) || 0) };
-  const providedRefund = refund.naqd + refund.karta;
-
-  if (financials.remainderNeedingRefund > 0 && Math.abs(providedRefund - financials.remainderNeedingRefund) > 1) {
-    return res.status(400).json({
-      error: `Mijoz bu mahsulot(lar) uchun allaqachon ${Math.round(financials.remainderNeedingRefund).toLocaleString('uz-UZ')} so'm to'lagan — qaytarishni yakunlash uchun buni naqd/karta bo'yicha qanday qaytarib berganingizni ko'rsating.`,
-      remainderNeedingRefund: financials.remainderNeedingRefund,
-    });
-  }
-
-  const { writtenOff, returnedSummary } = processReturnItems(data, {
-    saleItems: itemsToReturn,
-    itemConditions,
-    customerName,
-    performedBy: req.user?.full_name,
-    saleId: sale.id,
-    now,
-    restockNote: "Sotuv qaytarildi — qoldiqqa qaytarildi",
-    writeoffNote: 'Sotuv qaytarildi — mahsulot yaroqsiz, hisobdan chiqarildi',
-    writeoffReason: 'qaytarish_yaroqsiz',
-  });
-
-  const totalBefore = Number(sale.total_amount || 0);
-  const { refundNaqd, refundKarta } = applyReturnToSale(sale, financials, refund);
-  // Sotuv yozuvidan (kirim tomonidan) qancha ayrilganini kassa hisobi uchun saqlaymiz.
-  // (2026-12-08) Chek endi o'chirilmaydi — to'liq qaytsa ham saqlanadi,
-  // shuning uchun "qanchaga kamaydi" har doim chekning o'zidan hisoblanadi.
-  const removed = computeInflowRemoved(paidBefore, sale, false);
-
-  if (refundNaqd > 0 || refundKarta > 0 || removed.naqd > 0 || removed.karta > 0) {
-    const refundNote = `Chek #${sale.id}${customerName ? ' — ' + customerName : ''} qaytarildi: ${returnedSummary.map((r) => `${r.product_name} x${r.quantity}`).join(', ')}`;
-    logRefundMovements(data, { refundNaqd, refundKarta, removed, note: refundNote, user: req.user });
-  }
-
-  // (2026-12-08) Chek HECH QACHON o'chirilmaydi — mijoz tarixida nima olgani,
-  // nima qaytargani to'liq saqlanadi. To'liq qaytarilsa: bandlar chekdan
-  // olinadi (qaytgan mol tarixda narxi bilan qoladi), summalar 0 bo'ladi,
-  // chek "to'liq qaytarilgan" deb belgilanadi.
-  const returnedIds = new Set(itemsToReturn.map((i) => i.id));
-  data.sale_items = data.sale_items.filter((item) => !(item.sale_id == req.params.id && returnedIds.has(item.id)));
-  refreshSaleCost(data, sale);
-  if (isFullReturn) {
-    sale.fully_returned = true;
-    sale.fully_returned_at = now;
-    if (sale.payment_status === 'pending') {
-      sale.payment_status = 'cancelled';
-      sale.pending_amount = 0;
-    }
-  }
-  if (!Array.isArray(sale.return_history)) sale.return_history = [];
-  sale.return_history.push({
-    at: now,
-    by: req.user?.full_name || null,
-    kind: isFullReturn ? 'full_return' : 'partial_return',
-    items: returnedSummary,
-    returnedValue: financials.returnedValue,
-    discountShare: financials.discountShare,
-    refund: { naqd: refundNaqd, karta: refundKarta },
-    // Chekda to'liq ko'rsatish uchun: summa qanchadan qanchaga tushdi va
-    // qaytgan qiymat qayerdan yopildi.
-    total_before: totalBefore,
-    total_after: Number(sale.total_amount || 0),
-    from_debt: financials.amountFromDebt,
-    from_pending: financials.amountFromPending,
-  });
+  const { writtenOff, isFullReturn, refunded, returnedSummary, wasPendingDelivery, cancelSnapshot } = r;
 
   writeData(data);
-  res.json({ success: true, writtenOff, partial: !isFullReturn, refunded: { naqd: refundNaqd, karta: refundKarta } });
+  res.json({ success: true, writtenOff, partial: !isFullReturn, refunded });
   if (wasPendingDelivery && cancelSnapshot.customer_id) {
     // Yo'ldagi dastavka bekor qilindi / undan mol qaytdi — mijozga xabar.
     notifyLater(() => notifyDeliveryCancelled(cancelSnapshot, isFullReturn ? null : returnedSummary));
@@ -509,6 +425,8 @@ router.post('/:id/settle', authRequired, permRequired('sotuv'), (req, res) => {
   });
   if (result.error) return res.status(result.status || 400).json({ error: result.error });
 
+  // (2026-12-13) Bot buyurtmasi (olib ketish): mijoz keldi, to'ladi — sotildi.
+  if (result.sale.bot_order_id) markBotOrderPaid(data, result.sale.bot_order_id);
   writeData(data);
   res.json({ success: true, sale: result.sale });
   // Dastavka yetkazildi va to'lov belgilandi — mijozga yakuniy hisob.

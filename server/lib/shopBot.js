@@ -28,6 +28,8 @@ import {
 } from './customerBot.js';
 import { searchProducts } from './productSearch.js';
 import { getStock, saleLocationId, roundQty } from './locations.js';
+import { performSaleReturn } from './saleReturn.js';
+import { TASHKENT_OFFSET_MS } from './snapshot.js';
 
 export const MENU_ORDER = '🛍 Buyurtma berish';
 
@@ -36,12 +38,15 @@ const MAX_OPTIONS = 6;
 const STATE_TTL_MS = 24 * 3600 * 1000;
 
 // ---------- Sozlamalar ----------
-export const DEFAULT_SHOP_SETTINGS = { enabled: true, min_items: 5 };
+// pickup_grace_minutes — mijoz belgilangan vaqtdan necha daqiqa kechiksa
+// "kelmadi" xabari boradi (Posway → Bot buyurtmalari → Sozlamalar).
+export const DEFAULT_SHOP_SETTINGS = { enabled: true, min_items: 5, pickup_grace_minutes: 60 };
 
 export function getShopSettings(data) {
   const s = { ...DEFAULT_SHOP_SETTINGS, ...((data.meta && data.meta.shop_bot) || {}) };
   s.min_items = Math.max(1, Math.min(100, Math.round(Number(s.min_items) || DEFAULT_SHOP_SETTINGS.min_items)));
   s.enabled = s.enabled !== false;
+  s.pickup_grace_minutes = Math.max(5, Math.min(1440, Math.round(Number(s.pickup_grace_minutes) || DEFAULT_SHOP_SETTINGS.pickup_grace_minutes)));
   return s;
 }
 
@@ -49,6 +54,7 @@ export function saveShopSettings(data, patch) {
   const next = getShopSettings(data);
   if (patch.enabled !== undefined) next.enabled = !!patch.enabled;
   if (patch.min_items !== undefined) next.min_items = Math.max(1, Math.min(100, Math.round(Number(patch.min_items) || 1)));
+  if (patch.pickup_grace_minutes !== undefined) next.pickup_grace_minutes = Math.max(5, Math.min(1440, Math.round(Number(patch.pickup_grace_minutes) || 60)));
   if (!data.meta) data.meta = {};
   data.meta.shop_bot = next;
   return next;
@@ -198,7 +204,56 @@ const STATUS_LABEL = {
   rejected: 'rad etildi',
   cancelled: 'bekor qilindi',
   sold: 'sotildi',
+  reserved: "yig'ib qo'yilgan — olib ketishni kutmoqda",
+  cancel_requested: 'mijoz bekor qilmoqchi — tasdiqlang',
 };
+
+// ---------- (2026-12-13) Olib ketish vaqti ----------
+function tkNow() {
+  return new Date(Date.now() + TASHKENT_OFFSET_MS);
+}
+function dayYmd(offset) {
+  const d = tkNow();
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+export function fmtPickup(iso) {
+  if (!iso) return '—';
+  const d = new Date(Date.parse(iso) + TASHKENT_OFFSET_MS);
+  const today = dayYmd(0);
+  const ymd = d.toISOString().slice(0, 10);
+  const hm = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  const label = ymd === today ? 'bugun' : ymd === dayYmd(1) ? 'ertaga' : `${ymd.slice(8, 10)}.${ymd.slice(5, 7)}`;
+  return `${label} ${hm}`;
+}
+const PICKUP_HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+const DAY_NAMES = ['Bugun', 'Ertaga', 'Indinga'];
+
+function dayKeyboard(orderId) {
+  const nowH = tkNow().getUTCHours();
+  const row = [];
+  for (let off = 0; off < 3; off++) {
+    if (off === 0 && !PICKUP_HOURS.some((h) => h > nowH)) continue;
+    const ymd = dayYmd(off);
+    row.push({ text: `${DAY_NAMES[off]} (${ymd.slice(8, 10)}.${ymd.slice(5, 7)})`, callback_data: `bm:pd:${orderId}:${off}` });
+  }
+  return { reply_markup: { inline_keyboard: [row] } };
+}
+
+function hourKeyboard(orderId, off) {
+  const nowH = tkNow().getUTCHours();
+  const hours = PICKUP_HOURS.filter((h) => off > 0 || h > nowH);
+  const rows = [];
+  for (let i = 0; i < hours.length; i += 4) {
+    rows.push(hours.slice(i, i + 4).map((h) => ({ text: `${String(h).padStart(2, '0')}:00`, callback_data: `bm:ph:${orderId}:${off}:${h}` })));
+  }
+  rows.push([{ text: '⬅️ Boshqa kun', callback_data: `bm:pb:${orderId}` }]);
+  return { reply_markup: { inline_keyboard: rows } };
+}
+
+function pickupIso(off, hour) {
+  return `${dayYmd(off)}T${String(hour).padStart(2, '0')}:00:00+05:00`;
+}
 export { STATUS_LABEL };
 
 // ---------- 1) Boshlash ----------
@@ -457,30 +512,70 @@ export async function rejectFromPosway(orderId, byName) {
 export async function cancelFromPosway(orderId, reason, byName) {
   const data = readData();
   const order = findOrder(data, orderId);
-  if (!order) return { error: 'Buyurtma topilmadi' };
-  if (['sold', 'cancelled', 'declined', 'rejected'].includes(order.status)) return { error: 'Bu buyurtma allaqachon yopilgan' };
-  order.status = 'cancelled';
-  order.cancel_reason = String(reason || '').slice(0, 500);
-  order.cancelled_at = new Date().toISOString();
-  order.cancelled_by = byName || '';
-  setState(data, order.chat_id, null);
+  const r = cancelOrderFull(data, order, reason, byName);
+  if (r.error) return { error: r.error };
   writeData(data);
+  notifyOwners(`ℹ️ Buyurtma #${order.id} Posway'dan bekor qilindi (${byName || 'xodim'})${r.restocked ? " — yig'ilgan mol qoldiqqa qaytdi" : ''}.`).catch(() => {});
   const lines = [`❌ Buyurtma #${order.id} bekor qilindi.`];
   if (order.cancel_reason) lines.push(`Sabab: ${order.cancel_reason}`);
   const cl = contactLine(data);
   if (cl) lines.push('', cl);
   sendMessage(order.chat_id, lines.join('\n'), customerMenu()).catch(() => {});
-  return { ok: true };
+  return { ok: true, restocked: r.restocked };
 }
 
 // Kassada sotildi — buyurtma yopiladi (sales.js chaqiradi, writeData'dan oldin).
-export function markSold(data, orderId, saleId) {
+// reserve=true — olib ketiladigan buyurtma kassada «yig'ib qo'yildi»:
+// mol band (to'lovi kutilayotgan chek), mijoz kelib to'laganda «sotildi».
+export function markSold(data, orderId, saleId, reserve = false) {
   const order = findOrder(data, orderId);
   if (!order || order.status !== 'confirmed') return null;
-  order.status = 'sold';
   order.sale_id = saleId;
+  if (reserve) {
+    order.status = 'reserved';
+    order.reserved_at = new Date().toISOString();
+  } else {
+    order.status = 'sold';
+    order.sold_at = new Date().toISOString();
+  }
+  return order;
+}
+
+// Yig'ib qo'yilgan chekning to'lovi belgilandi (mijoz kelib oldi).
+export function markPaid(data, orderId) {
+  const order = findOrder(data, orderId);
+  if (!order || !['reserved', 'cancel_requested'].includes(order.status)) return null;
+  order.status = 'sold';
   order.sold_at = new Date().toISOString();
   return order;
+}
+
+// ---------- (2026-12-13) Buyurtmani to'liq bekor qilish ----------
+// Posway'dan ham, egasining botidan ham shu ishlatiladi. Mol yig'ib
+// qo'yilgan bo'lsa (to'lovi kutilayotgan chek) — chek to'liq qaytariladi,
+// mol do'kon qoldig'iga qaytadi (pul olinmagan, kassaga tegmaydi).
+const CLOSED = ['sold', 'cancelled', 'declined', 'rejected'];
+export function cancelOrderFull(data, order, reason, byName) {
+  if (!order) return { error: 'Buyurtma topilmadi' };
+  if (CLOSED.includes(order.status)) return { error: `Bu buyurtma allaqachon yopilgan (${STATUS_LABEL[order.status] || order.status})` };
+  let restocked = false;
+  if (order.sale_id) {
+    const sale = data.sales.find((x) => Number(x.id) === Number(order.sale_id));
+    if (sale && sale.payment_status === 'pending' && !sale.fully_returned) {
+      const r = performSaleReturn(data, sale, {}, { full_name: `${byName || ''} (bot buyurtmasi bekor)`.trim() });
+      if (r.error) return { error: `Chek #${sale.id} qaytarilmadi: ${r.error}` };
+      restocked = true;
+    } else if (sale && sale.payment_status !== 'cancelled' && !sale.fully_returned) {
+      return { error: `Chek #${sale.id} to'langan — bekor qilish uchun Hisobotlar → «Qaytarish» dan foydalaning.` };
+    }
+  }
+  order.status = 'cancelled';
+  order.cancel_reason = String(reason || order.cancel_request_reason || '').slice(0, 500);
+  order.cancelled_at = new Date().toISOString();
+  order.cancelled_by = byName || '';
+  order.restocked = restocked;
+  setState(data, order.chat_id, null);
+  return { ok: true, restocked };
 }
 
 // ---------- Tasdiqlangan buyurtma — egaga ----------
@@ -489,8 +584,10 @@ async function notifyConfirmed(data, order) {
   const lines = [`✅ YANGI BUYURTMA #${order.id}`, `👤 ${customerLine(c)}`, ''];
   order.items.forEach((it, i) => lines.push(`${i + 1}. ${it.product_name} — ${q(it.qty)} ${it.unit}`));
   lines.push('', `Summa: ${money(order.final_total)}${order.discount > 0 ? ` (chegirma ${money(order.discount)})` : ''}`);
-  lines.push(order.delivery_type === 'dastavka' ? `🚚 Dastavka: ${order.address || '—'}` : '🏪 O\'zi olib ketadi');
-  lines.push('', "Posway → «🛍 Bot buyurtmalari» → «Kassaga yuklash».");
+  lines.push(order.delivery_type === 'dastavka' ? `🚚 Dastavka: ${order.address || '—'}` : `🏪 O'zi olib ketadi — ${fmtPickup(order.pickup_at)} da tayyor tursin`);
+  lines.push('', order.delivery_type === 'dastavka'
+    ? "Posway → «🛍 Bot buyurtmalari» → «Kassaga yuklash»."
+    : "Posway → «🛍 Bot buyurtmalari» → «📦 Yig'ib qo'yish» (mol band bo'ladi, to'lov olib ketganda).");
   await notifyOwners(lines.join('\n'));
 }
 
@@ -501,7 +598,7 @@ async function confirmOrder(data, order, chatId) {
   writeData(data);
   const msg = order.delivery_type === 'dastavka'
     ? `✅ Buyurtma #${order.id} qabul qilindi!\n\n🚚 Manzil: ${order.address}\nYo'lga chiqqanda shu yerga xabar keladi va to'lov usulini tanlaysiz.`
-    : `✅ Buyurtma #${order.id} qabul qilindi!\n\n🏪 Tayyorlab qo'yamiz — do'konga kelib olib ketishingiz mumkin.`;
+    : `✅ Buyurtma #${order.id} qabul qilindi!\n\n🏪 ${fmtPickup(order.pickup_at)} da tayyor bo'ladi — do'konga kelib olib keting. To'lov do'konda: naqd, karta yoki nasiya.`;
   const cl = contactLine(data);
   await sendMessage(chatId, msg + (cl ? `\n\n${cl}` : ''), customerMenu());
   await notifyConfirmed(data, order);
@@ -550,6 +647,16 @@ export async function handleCustomerMessage(message) {
       return true;
     }
     await finishDecline(data, order, chatId, `Boshqa: ${reason}`);
+    return true;
+  }
+
+  if (st.step === 'await_cancel_reason' && ['confirmed', 'reserved'].includes(order.status)) {
+    const reason = text || (message.voice ? '(ovozli xabar)' : '');
+    if (!reason) {
+      await sendMessage(chatId, "Sababini matn bilan yozing yoki «⏭ Yozmasdan o'tkazib yuborish» ni bosing.");
+      return true;
+    }
+    await requestCancel(data, order, chatId, `Boshqa: ${reason}`);
     return true;
   }
 
@@ -628,6 +735,43 @@ export async function handleCallback(cq) {
       await editMessageReplyMarkup(chatId, msgId).catch(() => {});
       await sendMessage(chatId, `✅ #${order.id}: ${r.message}`);
     }
+    return;
+  }
+
+  // (2026-12-13) Ega: buyurtmani istalgan paytda bekor qilish (botdan).
+  if (action === 'ox' || action === 'oxy' || action === 'oxn') {
+    if (!isOwner(from.id)) {
+      await answerCallbackQuery(cq.id, "Bu tugma faqat do'kon egasi uchun.", true);
+      return;
+    }
+    if (action === 'oxn') {
+      await answerCallbackQuery(cq.id, 'Bekor qilinmadi');
+      await editMessageReplyMarkup(chatId, msgId).catch(() => {});
+      return;
+    }
+    if (CLOSED.includes(order.status)) {
+      await answerCallbackQuery(cq.id, `Buyurtma allaqachon yopilgan (${STATUS_LABEL[order.status] || order.status}).`, true);
+      return;
+    }
+    if (action === 'ox') {
+      await answerCallbackQuery(cq.id);
+      await sendMessage(chatId, `❓ Buyurtma #${order.id} bekor qilinsinmi?${order.sale_id ? `\n\nYig'ib qo'yilgan mol (Chek #${order.sale_id}) do'kon qoldig'iga qaytadi.` : ''}${order.cancel_request_reason ? `\nMijoz sababi: ${order.cancel_request_reason}` : ''}`, {
+        reply_markup: { inline_keyboard: [[{ text: '✅ Ha, bekor qilish', callback_data: `bm:oxy:${order.id}` }, { text: "Yo'q", callback_data: `bm:oxn:${order.id}` }]] },
+      });
+      return;
+    }
+    const byName = [from.first_name, from.last_name].filter(Boolean).join(' ') || 'Ega';
+    const r = cancelOrderFull(data, order, order.cancel_request_reason || '', `${byName} (bot)`);
+    if (r.error) {
+      await answerCallbackQuery(cq.id, r.error, true);
+      return;
+    }
+    writeData(data);
+    await answerCallbackQuery(cq.id, 'Bekor qilindi');
+    await editMessageReplyMarkup(chatId, msgId).catch(() => {});
+    await sendMessage(chatId, `✅ Buyurtma #${order.id} bekor qilindi${r.restocked ? " — yig'ilgan mol do'kon qoldig'iga qaytdi" : ''}.`);
+    const cl = contactLine(data);
+    sendMessage(order.chat_id, `❌ Buyurtma #${order.id} bekor qilindi.${order.cancel_reason ? `\nSabab: ${order.cancel_reason}` : ''}${cl ? `\n\n${cl}` : ''}`, customerMenu()).catch(() => {});
     return;
   }
 
@@ -738,8 +882,7 @@ export async function handleCallback(cq) {
     await editMessageReplyMarkup(chatId, msgId).catch(() => {});
     await answerCallbackQuery(cq.id);
     if (action === 'pk') {
-      order.delivery_type = 'olib_ketish';
-      await confirmOrder(data, order, chatId);
+      await sendMessage(chatId, "🏪 Qachon olib ketasiz? Kunni tanlang — buyurtma shu vaqtga tayyor turadi:", dayKeyboard(order.id));
       return;
     }
     setState(data, chatId, { step: 'await_address', order_id: order.id });
@@ -751,6 +894,100 @@ export async function handleCallback(cq) {
         one_time_keyboard: true,
       },
     });
+    return;
+  }
+
+  // (2026-12-13) Olib ketish kuni / soati (birinchi marta yoki qayta belgilash).
+  const canPickTime = (order.status === 'offered') || (['confirmed', 'reserved', 'cancel_requested'].includes(order.status) && order.delivery_type === 'olib_ketish');
+  if (action === 'pd' || action === 'pb' || action === 'ph') {
+    if (!canPickTime) {
+      await answerCallbackQuery(cq.id, `Bu buyurtma endi amal qilmaydi (${STATUS_LABEL[order.status] || order.status}).`, true);
+      return;
+    }
+    await answerCallbackQuery(cq.id);
+    if (action === 'pb') {
+      await editMessageText(chatId, msgId, "🏪 Qachon olib ketasiz? Kunni tanlang:", dayKeyboard(order.id)).catch(() => {});
+      return;
+    }
+    const off = Math.max(0, Math.min(2, Number(parts[3]) || 0));
+    if (action === 'pd') {
+      await editMessageText(chatId, msgId, `🕒 ${DAY_NAMES[off]} soat nechada? (buyurtma shu vaqtga tayyor turadi)`, hourKeyboard(order.id, off)).catch(() => {});
+      return;
+    }
+    const hour = Number(parts[4]);
+    if (!PICKUP_HOURS.includes(hour)) return;
+    const at = pickupIso(off, hour);
+    await editMessageText(chatId, msgId, `🏪 Olib ketish vaqti: ${fmtPickup(at)}`).catch(() => {});
+    const first = order.status === 'offered';
+    order.pickup_at = new Date(at).toISOString();
+    if (first) {
+      order.delivery_type = 'olib_ketish';
+      await confirmOrder(data, order, chatId);
+      return;
+    }
+    // Qayta belgilash (kelmagan, «Olib ketaman» dedi) — yana kutamiz.
+    if (order.status === 'cancel_requested') order.status = order.status_before_cancel || (order.sale_id ? 'reserved' : 'confirmed');
+    order.overdue_for = null;
+    order.rescheduled_at = new Date().toISOString();
+    order.reschedule_count = (Number(order.reschedule_count) || 0) + 1;
+    if (order.sale_id) {
+      const sale = data.sales.find((x) => Number(x.id) === Number(order.sale_id));
+      if (sale && sale.delivery) sale.delivery.ready_at = order.pickup_at;
+    }
+    setState(data, chatId, null);
+    writeData(data);
+    await sendMessage(chatId, `✅ Yaxshi, buyurtma #${order.id} ${fmtPickup(order.pickup_at)} gacha sizni kutadi.`, customerMenu());
+    const c = data.customers.find((x) => Number(x.id) === Number(order.customer_id));
+    await notifyOwners(`🔁 ${customerLine(c)}: buyurtma #${order.id} ni olib ketish vaqtini o'zgartirdi → ${fmtPickup(order.pickup_at)}.`);
+    return;
+  }
+
+  // (2026-12-13) Kelmagan mijoz: «Ha, olib ketaman» → yangi vaqt; «Bekor qilaman» → sabab.
+  if (action === 'rs') {
+    if (!canPickTime || order.status === 'offered') {
+      await answerCallbackQuery(cq.id, 'Bu buyurtma endi amal qilmaydi.', true);
+      return;
+    }
+    await answerCallbackQuery(cq.id);
+    await editMessageReplyMarkup(chatId, msgId).catch(() => {});
+    await sendMessage(chatId, "🏪 Qachon olib ketasiz? Kunni tanlang:", dayKeyboard(order.id));
+    return;
+  }
+  if (action === 'cq') {
+    if (!['confirmed', 'reserved'].includes(order.status)) {
+      await answerCallbackQuery(cq.id, `Bu buyurtma endi amal qilmaydi (${STATUS_LABEL[order.status] || order.status}).`, true);
+      return;
+    }
+    await answerCallbackQuery(cq.id);
+    await editMessageReplyMarkup(chatId, msgId).catch(() => {});
+    await sendMessage(chatId, 'Nima sababdan bekor qilyapsiz?', {
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '💸 Qimmatlik qildi', callback_data: `bm:cr:${order.id}:qimmat` }],
+          [{ text: '🛒 Boshqa joydan oldim', callback_data: `bm:cr:${order.id}:boshqa_joy` }],
+          [{ text: '✍️ Boshqa sabab', callback_data: `bm:cr:${order.id}:boshqa` }],
+        ],
+      },
+    });
+    return;
+  }
+  if (action === 'cr') {
+    const kind = parts[3];
+    if (!['confirmed', 'reserved'].includes(order.status)) {
+      await answerCallbackQuery(cq.id, 'Sabab allaqachon yuborilgan.', true);
+      return;
+    }
+    await answerCallbackQuery(cq.id);
+    await editMessageReplyMarkup(chatId, msgId).catch(() => {});
+    if (kind === 'boshqa') {
+      setState(data, chatId, { step: 'await_cancel_reason', order_id: order.id });
+      writeData(data);
+      await sendMessage(chatId, "Sababini qisqacha yozing (ixtiyoriy). Yozishni xohlamasangiz — pastdagi tugmani bosing.", {
+        reply_markup: { inline_keyboard: [[{ text: "⏭ Yozmasdan o'tkazib yuborish", callback_data: `bm:cr:${order.id}:skip` }]] },
+      });
+      return;
+    }
+    await requestCancel(data, order, chatId, CANCEL_REASONS[kind] || CANCEL_REASONS.skip);
     return;
   }
 
@@ -786,6 +1023,29 @@ const DECLINE_REASONS = {
   skip: 'Boshqa sabab (izoh yozmadi)',
 };
 
+const CANCEL_REASONS = {
+  qimmat: 'Qimmatlik qildi',
+  boshqa_joy: 'Boshqa joydan oldi',
+  skip: 'Boshqa sabab (izoh yozmadi)',
+};
+
+// Mijoz bekor qilmoqchi — mol yig'ilgan bo'lishi mumkin, shuning uchun
+// AVTOMATIK qaytarilmaydi: egasi Posway'da yoki botda tasdiqlaydi.
+async function requestCancel(data, order, chatId, reason) {
+  order.status_before_cancel = order.status;
+  order.status = 'cancel_requested';
+  order.cancel_request_reason = String(reason).slice(0, 500);
+  order.cancel_requested_at = new Date().toISOString();
+  setState(data, chatId, null);
+  writeData(data);
+  await sendMessage(chatId, "So'rovingiz do'konga yuborildi. Tasdiqlangach shu yerga xabar keladi. Rahmat! 🙂", customerMenu());
+  const c = data.customers.find((x) => Number(x.id) === Number(order.customer_id));
+  await notifyOwners(
+    `🛑 ${customerLine(c)} buyurtma #${order.id} (${money(order.final_total)}) ni bekor qilmoqchi.\nSabab: ${order.cancel_request_reason}${order.sale_id ? `\n\nMol yig'ib qo'yilgan (Chek #${order.sale_id}) — tasdiqlasangiz qoldiqqa qaytadi.` : ''}\n\nPosway → «🛍 Bot buyurtmalari» yoki shu yerda tasdiqlang:`,
+    { reply_markup: { inline_keyboard: [[{ text: '✅ Bekor qilishni tasdiqlash', callback_data: `bm:oxy:${order.id}` }]] } }
+  );
+}
+
 async function finishDecline(data, order, chatId, reason) {
   order.decline_reason = String(reason).slice(0, 500);
   setState(data, chatId, null);
@@ -793,4 +1053,71 @@ async function finishDecline(data, order, chatId, reason) {
   await sendMessage(chatId, 'Rahmat, fikringizni yetkazdik. Keyingi safar albatta kutamiz! 🙂', customerMenu());
   const c = data.customers.find((x) => Number(x.id) === Number(order.customer_id));
   await notifyOwners(`❌ ${customerLine(c)} buyurtma #${order.id} dan (${money(order.final_total)}) voz kechdi.\n\nSabab: ${order.decline_reason}`);
+}
+
+// ---------- (2026-12-13) Olib ketishga kelmagan mijoz — nazorat ----------
+// Har 5 daqiqada: belgilangan vaqt + sozlamadagi kechikish (odatda 1 soat)
+// o'tgan, hali olib ketilmagan buyurtma → egasiga (bot + Posway) va mijozga
+// bir marta xabar. Mijoz «Olib ketaman» desa — yangi vaqt, yana kutiladi.
+export async function runPickupWatch(nowMs = Date.now()) {
+  const data = readData();
+  const s = getShopSettings(data);
+  const graceMs = s.pickup_grace_minutes * 60000;
+  const due = orders(data).filter((o) => o.delivery_type === 'olib_ketish' && ['confirmed', 'reserved'].includes(o.status)
+    && o.pickup_at && nowMs > Date.parse(o.pickup_at) + graceMs && o.overdue_for !== o.pickup_at);
+  if (due.length === 0) return 0;
+  const stamp = new Date(nowMs).toISOString();
+  for (const o of due) {
+    o.overdue_for = o.pickup_at;
+    o.overdue_at = stamp;
+  }
+  writeData(data);
+  for (const o of due) {
+    const c = data.customers.find((x) => Number(x.id) === Number(o.customer_id));
+    await notifyOwners(
+      `⏰ ${customerLine(c)} buyurtma #${o.id} (${money(o.final_total)}) ni ${fmtPickup(o.pickup_at)} da olib ketishi kerak edi — hali kelmadi.${o.sale_id ? `\nMol yig'ib qo'yilgan (Chek #${o.sale_id}).` : ''}\n\nMijozdan botda so'raldi: olib ketadimi yoki bekor qiladimi.`,
+      { reply_markup: { inline_keyboard: [[{ text: '❌ Bekor qilish', callback_data: `bm:ox:${o.id}` }]] } }
+    ).catch(() => {});
+    await sendMessage(
+      o.chat_id,
+      `⏰ Buyurtma #${o.id} ${fmtPickup(o.pickup_at)} da tayyor edi, lekin siz hali kelmadingiz.\n\nOlib ketasizmi yoki bekor qilamizmi?`,
+      { reply_markup: { inline_keyboard: [[{ text: '🏪 Ha, olib ketaman (yangi vaqt)', callback_data: `bm:rs:${o.id}` }], [{ text: '❌ Bekor qilaman', callback_data: `bm:cq:${o.id}` }]] } }
+    ).catch(() => {});
+  }
+  return due.length;
+}
+
+let pickupTimer = null;
+export function startPickupWatch() {
+  if (pickupTimer) return;
+  pickupTimer = setInterval(() => {
+    runPickupWatch().catch((err) => console.log(`⚠️ Olib ketish nazorati xatosi: ${err.message}`));
+  }, 5 * 60 * 1000);
+  if (pickupTimer.unref) pickupTimer.unref();
+}
+
+// ---------- (2026-12-13) Egasining botida «🛍 Buyurtmalar» ro'yxati ----------
+export async function sendOwnerOrders(chatId) {
+  const data = readData();
+  const open = orders(data).filter((o) => ['pricing', 'offered', 'confirmed', 'reserved', 'cancel_requested'].includes(o.status))
+    .sort((a, b) => Number(a.id) - Number(b.id));
+  if (open.length === 0) {
+    await sendMessage(chatId, "🛍 Hozir ochiq bot buyurtmasi yo'q.");
+    return;
+  }
+  await sendMessage(chatId, `🛍 Ochiq bot buyurtmalari: ${open.length} ta. Har birining tagida «❌ Bekor qilish» tugmasi bor.`);
+  for (const o of open.slice(0, 20)) {
+    const c = data.customers.find((x) => Number(x.id) === Number(o.customer_id));
+    const lines = [`#${o.id} — ${STATUS_LABEL[o.status] || o.status}`, `👤 ${customerLine(c)}`];
+    if (o.final_total != null) lines.push(`💰 ${money(o.final_total)}`);
+    else if (o.subtotal != null) lines.push(`💰 narx bo'yicha ${money(o.subtotal)}`);
+    if (o.delivery_type === 'olib_ketish') lines.push(`🏪 Olib ketadi: ${fmtPickup(o.pickup_at)}${o.overdue_for && o.overdue_for === o.pickup_at ? ' ⏰ kelmadi' : ''}`);
+    if (o.delivery_type === 'dastavka') lines.push(`🚚 ${o.address || ''}`);
+    if (o.sale_id) lines.push(`🧾 Chek #${o.sale_id}`);
+    if (o.cancel_request_reason && o.status === 'cancel_requested') lines.push(`🛑 Mijoz sababi: ${o.cancel_request_reason}`);
+    lines.push(...(o.items || []).slice(0, 10).map((it) => `  • ${it.product_name} — ${q(it.qty)} ${it.unit}`));
+    await sendMessage(chatId, lines.join('\n'), {
+      reply_markup: { inline_keyboard: [[{ text: `❌ #${o.id} ni bekor qilish`, callback_data: `bm:ox:${o.id}` }]] },
+    }).catch(() => {});
+  }
 }

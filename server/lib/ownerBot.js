@@ -22,6 +22,8 @@ export const OWNER_SEARCH = '🔍 Mahsulot qidirish';
 export const OWNER_BACK = '⬅️ Orqaga (menyu)';
 // (2026-12-12) Reklama qulfini ochish kodi — faqat Posway egasining serverida (POSWAY_VENDOR=1).
 export const OWNER_KOD = '🔑 Kod berish';
+// (2026-12-13) Ochiq bot buyurtmalari (bekor qilish tugmasi bilan).
+export const OWNER_ORDERS = '🛍 Buyurtmalar';
 
 // Qidiruv rejimidagi klaviatura: faqat "Orqaga".
 export function searchKeyboard() {
@@ -42,7 +44,7 @@ export function ownerMenu() {
         [{ text: OWNER_SEARCH }],
         [{ text: OWNER_HOLAT }, { text: OWNER_DEBTORS }],
         [{ text: OWNER_LOW }, { text: OWNER_REPORT }],
-        [{ text: OWNER_NEWS }],
+        [{ text: OWNER_ORDERS }, { text: OWNER_NEWS }],
         ...(isVendor() ? [[{ text: OWNER_KOD }]] : []),
         // (2026-12-10) Telegram Mini App — Posway telefonda.
         [webAppButton()],

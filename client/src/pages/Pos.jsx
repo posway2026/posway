@@ -723,6 +723,8 @@ export default function Pos() {
           address: activeCart.deliveryAddress || '',
           phone: activeCart.deliveryPhone || '',
           note: activeCart.deliveryNote || '',
+          // (2026-12-13) Bot buyurtmasi: mijoz o'zi olib ketadi — mol yig'ib qo'yiladi.
+          ...(activeCart.pickupAt ? { type: 'olib_ketish', ready_at: activeCart.pickupAt } : {}),
         }
         : null;
       const result = await api.createSale({
@@ -806,6 +808,7 @@ export default function Pos() {
         deliveryPhone: '',
         deliveryNote: '',
         botOrderId: null,
+        pickupAt: null,
       }));
       setCartDrawerOpen(false);
       loadProducts(search);
@@ -1363,6 +1366,23 @@ export default function Pos() {
             </button>
             {!activeCart.customerId && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>Qarzga sotish uchun mijoz tanlang</div>}
             </>)}
+
+            {/* (2026-12-13) Bot buyurtmasi — mijoz o'zi olib ketadi: mol yig'ib
+                qo'yiladi (do'kon qoldig'idan band), to'lov olib ketganda
+                Sotuv → «To'lovni belgilash» orqali (naqd/karta/aralash/nasiya). */}
+            {activeCart.pickupAt && (
+              <div className="card" style={{ padding: 12, marginTop: 12, background: '#ecfdf5', borderColor: 'var(--green)' }}>
+                <div style={{ fontSize: 16, fontWeight: 800 }}>
+                  🏪 Mijoz o'zi olib ketadi: {new Date(activeCart.pickupAt).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                </div>
+                <div style={{ fontSize: 14, color: 'var(--text-dim)', margin: '4px 0 10px' }}>
+                  Mol hozir yig'ib qo'yiladi va band bo'ladi. Mijoz kelganda: Sotuv pastidagi «To'lovi kutilayotganlar» → «To'lovni belgilash».
+                </div>
+                <button type="button" className="btn" style={{ width: '100%', minHeight: 56, fontSize: 18 }} onClick={() => handleCheckout('dastavka')} disabled={cart.length === 0}>
+                  📦 Yig'ib qo'yish — to'lov olib ketganda ({money(total)})
+                </button>
+              </div>
+            )}
 
             {/* (Dastavka) Mol kuryer bilan jo'natiladi, to'lov qanday bo'lishi
                 hali noma'lum — "To'lov kutilmoqda" bo'lib turadi; pul kelgach

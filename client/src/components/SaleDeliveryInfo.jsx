@@ -22,7 +22,12 @@ export function deliveryInfoLines(sale) {
   const lines = [];
   if (!sale) return lines;
   const d = sale.delivery;
-  if (d || sale.payment_status === 'pending' || sale.payment_status === 'settled') {
+  if (d && d.type === 'olib_ketish') {
+    // (2026-12-13) Bot buyurtmasi: mol yig'ib qo'yilgan, mijoz o'zi oladi.
+    lines.push("🏪 Bot buyurtmasi — mijoz o'zi olib ketadi");
+    if (d.ready_at) lines.push(`🕒 Olib ketish vaqti: ${when(d.ready_at)}`);
+    if (d.phone) lines.push(`📞 Tel: ${d.phone}`);
+  } else if (d || sale.payment_status === 'pending' || sale.payment_status === 'settled') {
     lines.push('🚚 Dastavka qilingan');
     if (d && d.address) lines.push(`📍 Manzil: ${d.address}`);
     if (d && d.phone) lines.push(`📞 Tel: ${d.phone}`);

@@ -1094,6 +1094,7 @@ th { font-size: 17px; color: #334155; }
   animation: botToastIn 0.35s ease-out;
 }
 .botorder-toast.is-ready { border-left-color: #16a34a; }
+.botorder-toast.is-alarm { border-left-color: #dc2626; background: #fff1f2; }
 .botorder-toast:hover { filter: brightness(0.98); }
 .botorder-toast-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 19px; font-weight: 800; color: var(--text); }
 .botorder-toast-body { margin-top: 6px; font-size: 17px; font-weight: 700; color: var(--text); }

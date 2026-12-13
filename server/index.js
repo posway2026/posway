@@ -22,6 +22,7 @@ import botOrderRoutes from './routes/botOrders.js';
 import mcpRoutes from './routes/mcp.js';
 import { setupBot } from './lib/telegram.js';
 import { startPaymentWatch } from './lib/deliveryBot.js';
+import { startPickupWatch } from './lib/shopBot.js';
 
 dotenv.config();
 
@@ -63,4 +64,6 @@ app.listen(PORT, () => {
   setupBot().catch((err) => console.log(`❌ Telegram bot: ${err.message}`));
   // (2026-12-08) Dastavka to'lovi: tanlovdan 1 soat o'tsa — eslatma.
   startPaymentWatch();
+  // (2026-12-13) Bot buyurtmasi: olib ketishga kelmagan mijoz nazorati.
+  startPickupWatch();
 });

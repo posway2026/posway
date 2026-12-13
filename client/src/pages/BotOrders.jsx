@@ -39,7 +39,16 @@ const STATUS_STYLE = {
   declined: 'red',
   rejected: 'red',
   cancelled: 'red',
+  reserved: 'blue',
+  cancel_requested: 'red',
 };
+
+// (2026-12-13) Bekor qilsa bo'ladigan (hali yopilmagan) buyurtmalar.
+const CANCELLABLE = ['pricing', 'offered', 'confirmed', 'reserved', 'cancel_requested'];
+
+function pickupText(iso) {
+  return iso ? new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+}
 
 // Buyurtma hali ochiq (sotilmagan/yopilmagan) — do'kondagi qoldiq shu holatda muhim.
 const OPEN_STATUSES = ['pricing', 'offered', 'confirmed'];
@@ -53,8 +62,12 @@ function timeline(o) {
   if (o.rejected_at) t.push({ at: o.rejected_at, text: `Buyurtma rad etildi (narx berilmadi)${o.rejected_by ? ` — ${o.rejected_by}` : ''}` });
   if (o.declined_at) t.push({ at: o.declined_at, text: `Mijoz voz kechdi${o.decline_reason ? ` — sabab: ${o.decline_reason}` : ''}` });
   if (o.confirmed_at) t.push({ at: o.confirmed_at, text: `Mijoz «Ha» dedi — ${o.delivery_type === 'dastavka' ? `dastavka: ${o.address || '—'}` : "o'zi olib ketadi"}` });
+  if (o.reserved_at) t.push({ at: o.reserved_at, text: `Mol yig'ib qo'yildi (band) — Chek #${o.sale_id}, to'lov olib ketganda` });
+  if (o.overdue_at) t.push({ at: o.overdue_at, text: '⏰ Mijoz belgilangan vaqtda kelmadi — botda so\'raldi' });
+  if (o.rescheduled_at) t.push({ at: o.rescheduled_at, text: `Mijoz olib ketish vaqtini o'zgartirdi → ${pickupText(o.pickup_at)}${o.reschedule_count > 1 ? ` (${o.reschedule_count}-marta)` : ''}` });
+  if (o.cancel_requested_at) t.push({ at: o.cancel_requested_at, text: `🛑 Mijoz bekor qilishni so'radi — sabab: ${o.cancel_request_reason || '—'}` });
   if (o.cancelled_at) t.push({ at: o.cancelled_at, text: `Bekor qilindi${o.cancelled_by ? ` (${o.cancelled_by})` : ''}${o.cancel_reason ? ` — sabab: ${o.cancel_reason}` : ''}` });
-  if (o.sold_at) t.push({ at: o.sold_at, text: `Kassada sotildi — Chek #${o.sale_id}` });
+  if (o.sold_at) t.push({ at: o.sold_at, text: `Kassada sotildi (to'lov qilindi) — Chek #${o.sale_id}` });
   return t.filter((x) => x.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
@@ -167,6 +180,7 @@ function PricePanel({ order, onDone }) {
 
 const TABS = [
   { key: 'confirmed', label: '✅ Sotishga tayyor' },
+  { key: 'reserved', label: "📦 Yig'ilgan" },
   { key: 'waiting', label: '⏳ Jarayonda' },
   { key: 'all', label: '📋 Hammasi' },
 ];
@@ -234,6 +248,12 @@ function loadIntoKassa(order) {
     discountValue: Number(order.discount) > 0 ? String(Math.round(order.discount)) : '',
     botOrderId: order.id,
   };
+  if (order.delivery_type === 'olib_ketish') {
+    // (2026-12-13) Olib ketadi: savatda «📦 Yig'ib qo'yish» tugmasi chiqadi.
+    cart.pickupAt = order.pickup_at || new Date().toISOString();
+    cart.deliveryPhone = order.customer_phone || '';
+    cart.deliveryNote = `Bot buyurtmasi #${order.id} — o'zi olib ketadi`;
+  }
   if (order.delivery_type === 'dastavka') {
     cart.deliveryOpen = true;
     cart.deliveryAddress = order.address || '';
@@ -260,15 +280,16 @@ function loadIntoKassa(order) {
 function SettingsBox({ settings, onSaved }) {
   const [enabled, setEnabled] = useState(settings.enabled);
   const [minItems, setMinItems] = useState(String(settings.min_items));
+  const [grace, setGrace] = useState(String(settings.pickup_grace_minutes ?? 60));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const dirty = enabled !== settings.enabled || Number(minItems) !== Number(settings.min_items);
+  const dirty = enabled !== settings.enabled || Number(minItems) !== Number(settings.min_items) || Number(grace) !== Number(settings.pickup_grace_minutes ?? 60);
 
   async function save() {
     setBusy(true);
     setMsg('');
     try {
-      const r = await api.saveBotShopSettings({ enabled, min_items: Number(minItems) || 1 });
+      const r = await api.saveBotShopSettings({ enabled, min_items: Number(minItems) || 1, pickup_grace_minutes: Number(grace) || 60 });
       onSaved(r.settings);
       setMsg('✅ Saqlandi');
     } catch (e) {
@@ -288,6 +309,10 @@ function SettingsBox({ settings, onSaved }) {
       <div className="form-row" style={{ maxWidth: 360 }}>
         <label>Narxlatish uchun kamida nechta mahsulot</label>
         <input type="number" min="1" max="100" value={minItems} onChange={(e) => setMinItems(e.target.value)} />
+      </div>
+      <div className="form-row" style={{ maxWidth: 360 }}>
+        <label>Olib ketishga kelmasa — necha daqiqadan keyin xabar (odatda 60)</label>
+        <input type="number" min="5" max="1440" value={grace} onChange={(e) => setGrace(e.target.value)} />
       </div>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <button className="btn" disabled={busy || !dirty} onClick={save}>{busy ? 'Saqlanmoqda...' : 'Saqlash'}</button>
@@ -368,10 +393,12 @@ export default function BotOrders() {
   }
 
   const orders = data?.orders || [];
-  const shown = orders.filter((o) =>
-    tab === 'all' ? true : tab === 'confirmed' ? o.status === 'confirmed' : o.status === 'pricing' || o.status === 'offered'
-  );
-  const countOf = (key) => orders.filter((o) => (key === 'confirmed' ? o.status === 'confirmed' : o.status === 'pricing' || o.status === 'offered')).length;
+  const inTab = (o, key) => (key === 'all' ? true
+    : key === 'confirmed' ? o.status === 'confirmed' || o.status === 'cancel_requested'
+      : key === 'reserved' ? o.status === 'reserved'
+        : o.status === 'pricing' || o.status === 'offered');
+  const shown = orders.filter((o) => inTab(o, tab));
+  const countOf = (key) => orders.filter((o) => inTab(o, key)).length;
 
   return (
     <div>
@@ -383,7 +410,7 @@ export default function BotOrders() {
       </div>
 
       <p style={{ color: 'var(--text-dim)', marginTop: 0 }}>
-        Mijozlar Telegram botda «🛍 Buyurtma berish» orqali ro'yxat yuboradi. Narxni shu yerda yoki Telegram botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Mol bron qilinmaydi: qoldiq faqat kassada sotilganda kamayadi.
+        Mijozlar Telegram botda «🛍 Buyurtma berish» orqali ro'yxat yuboradi. Narxni shu yerda yoki Telegram botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Dastavka — kassaga yuklab jo'natiladi. O'zi olib ketadigan buyurtma — «📦 Yig'ib qo'yish» (mol band bo'ladi), to'lov mijoz kelganda belgilanadi.
       </p>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -420,7 +447,7 @@ export default function BotOrders() {
       {!data && !err && <div className="card">Yuklanmoqda...</div>}
       {data && shown.length === 0 && (
         <div className="card" style={{ color: 'var(--text-dim)' }}>
-          {tab === 'confirmed' ? "Hozir sotishga tayyor buyurtma yo'q." : tab === 'waiting' ? "Jarayondagi buyurtma yo'q." : "Hali bot orqali buyurtma kelmagan."}
+          {tab === 'confirmed' ? "Hozir sotishga tayyor buyurtma yo'q." : tab === 'reserved' ? "Yig'ib qo'yilgan buyurtma yo'q." : tab === 'waiting' ? "Jarayondagi buyurtma yo'q." : "Hali bot orqali buyurtma kelmagan."}
         </div>
       )}
 
@@ -443,8 +470,19 @@ export default function BotOrders() {
               {o.delivery_type === 'dastavka' ? (
                 <>🚚 Dastavka: {/^📍 https?:/.test(o.address) ? <a href={o.address.replace(/^📍 /, '')} target="_blank" rel="noreferrer">📍 xaritada ochish</a> : o.address || '—'}</>
               ) : (
-                <>🏪 O'zi olib ketadi</>
+                <>🏪 O'zi olib ketadi: <b>{pickupText(o.pickup_at)}</b>{o.overdue && <span className="badge red" style={{ marginLeft: 8 }}>⏰ kelmadi</span>}</>
               )}
+            </div>
+          )}
+          {o.status === 'reserved' && (
+            <div style={{ marginTop: 6, padding: 10, borderRadius: 10, background: '#eff6ff', fontWeight: 700 }}>
+              📦 Mol yig'ib qo'yilgan (band) — Chek #{o.sale_id}. Mijoz kelganda: Sotuv → pastdagi «To'lovi kutilayotganlar» → «To'lovni belgilash».
+            </div>
+          )}
+          {o.status === 'cancel_requested' && (
+            <div style={{ marginTop: 6, padding: 10, borderRadius: 10, background: '#fef2f2', color: 'var(--red)', fontWeight: 700 }}>
+              🛑 Mijoz bekor qilmoqchi. Sabab: {o.cancel_request_reason || '—'}
+              {o.sale_id ? ` — tasdiqlasangiz yig'ilgan mol (Chek #${o.sale_id}) qoldiqqa qaytadi.` : ''}
             </div>
           )}
           {o.decline_reason && <div style={{ marginTop: 4, color: 'var(--red)' }}>Mijoz sababi: {o.decline_reason}</div>}
@@ -505,11 +543,18 @@ export default function BotOrders() {
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
             {o.status === 'confirmed' && (
-              <button className="btn" style={{ fontSize: 17, padding: '10px 18px' }} onClick={() => toKassa(o)}>🛒 Kassaga yuklash</button>
+              <button className="btn" style={{ fontSize: 17, padding: '10px 18px' }} onClick={() => toKassa(o)}>
+                {o.delivery_type === 'olib_ketish' ? "📦 Kassada yig'ib qo'yish" : '🛒 Kassaga yuklash'}
+              </button>
+            )}
+            {o.status === 'reserved' && (
+              <button className="btn" style={{ fontSize: 17, padding: '10px 18px' }} onClick={() => navigate('/sotuv')}>💰 Mijoz keldi — to'lovga</button>
             )}
             <button className="btn secondary" onClick={() => setDetail(o)}>👁 Batafsil</button>
-            {OPEN_STATUSES.includes(o.status) && (
-              <button className="btn danger" onClick={() => { setCancelling(o); setReason(''); }}>❌ Bekor qilish</button>
+            {CANCELLABLE.includes(o.status) && (
+              <button className="btn danger" onClick={() => { setCancelling(o); setReason(o.cancel_request_reason || ''); }}>
+                {o.status === 'cancel_requested' ? '✅ Bekor qilishni tasdiqlash' : '❌ Bekor qilish'}
+              </button>
             )}
           </div>
         </div>
@@ -536,7 +581,7 @@ export default function BotOrders() {
                     : detailFresh.address || '—'}
                 </div>
               )}
-              {detailFresh.delivery_type === 'olib_ketish' && <div>🏪 O'zi olib ketadi</div>}
+              {detailFresh.delivery_type === 'olib_ketish' && <div>🏪 O'zi olib ketadi: <b>{pickupText(detailFresh.pickup_at)}</b>{detailFresh.overdue && <span className="badge red" style={{ marginLeft: 8 }}>⏰ kelmadi</span>}</div>}
               {detailFresh.sale_id && <div>🧾 Sotilgan: Chek #{detailFresh.sale_id}</div>}
             </div>
 
@@ -608,7 +653,9 @@ export default function BotOrders() {
                 </>
               )}
               {detailFresh.status === 'confirmed' && (
-                <button className="btn" onClick={() => { setDetail(null); toKassa(detailFresh); }}>🛒 Kassaga yuklash</button>
+                <button className="btn" onClick={() => { setDetail(null); toKassa(detailFresh); }}>
+                  {detailFresh.delivery_type === 'olib_ketish' ? "📦 Kassada yig'ib qo'yish" : '🛒 Kassaga yuklash'}
+                </button>
               )}
             </div>
           </div>
@@ -620,6 +667,9 @@ export default function BotOrders() {
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
             <h3 style={{ marginTop: 0 }}>Buyurtma #{cancelling.id} bekor qilinsinmi?</h3>
             <p>Mijozga botda «buyurtma bekor qilindi» xabari boradi.</p>
+            {cancelling.sale_id && cancelling.status !== 'sold' && (
+              <p style={{ fontWeight: 700, color: 'var(--blue)' }}>📦 Yig'ib qo'yilgan mol (Chek #{cancelling.sale_id}) do'kon qoldig'iga qaytadi — molni javonga qaytaring.</p>
+            )}
             <div className="form-row">
               <label>Sababi (mijozga ko'rinadi, ixtiyoriy)</label>
               <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="masalan: mol tugab qoldi" />

@@ -36,7 +36,7 @@ import {
 import {
   ownerMenu, buildDebtorsList, buildDebtorDetail,
   OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD,
-  OWNER_SEARCH, OWNER_BACK, OWNER_KOD, searchKeyboard,
+  OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS, searchKeyboard,
 } from '../lib/ownerBot.js';
 import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProducts } from '../lib/lowStock.js';
 import { handleCustomerPayCallback, handleCustomerReceipt, handleOwnerPayCallback } from '../lib/deliveryBot.js';
@@ -48,7 +48,7 @@ import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 import { isVendor, makeUnlockCode, normalizeId, formatCode } from '../lib/license.js';
 import {
   MENU_ORDER, CANCEL_TEXT as SHOP_CANCEL, startOrder, handleCustomerMessage as handleShopMessage,
-  handleCallback as handleShopCallback, ownerTypedTotal, clearCustomerState,
+  handleCallback as handleShopCallback, ownerTypedTotal, clearCustomerState, sendOwnerOrders,
 } from '../lib/shopBot.js';
 
 const router = Router();
@@ -216,7 +216,7 @@ function kodText(id) {
 }
 
 const OWNER_HELP =
-  "Pastdagi tugmalar:\n🔍 Mahsulot qidirish — bosing, keyin nomini yozing (masalan: balon): qoldig'i, narxi va tan narxi chiqadi. Noto'g'ri yozilsa ham yaqinlarini topadi. «⬅️ Orqaga» — menyuga qaytish.\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
+  "Pastdagi tugmalar:\n🔍 Mahsulot qidirish — bosing, keyin nomini yozing (masalan: balon): qoldig'i, narxi va tan narxi chiqadi. Noto'g'ri yozilsa ham yaqinlarini topadi. «⬅️ Orqaga» — menyuga qaytish.\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n🛍 Buyurtmalar — botdan kelgan ochiq buyurtmalar (istalganini bekor qilish mumkin)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
 
 // ---------- Guruh (zakas guruhi) ----------
 async function handleGroupMessage(message) {
@@ -484,7 +484,7 @@ async function handleMessage(message) {
 
   // ---- EGA ----
   if (owner) {
-    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD, OWNER_SEARCH, OWNER_BACK, OWNER_KOD].includes(text);
+    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD, OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS].includes(text);
     // Ega "o'zim yozaman" ni tanlagan bo'lsa — keyingi (buyruq/tugma bo'lmagan)
     // xabari yangilik sifatida olinadi.
     if (!command && !isMenuButton) {
@@ -571,6 +571,10 @@ async function handleMessage(message) {
       setOwnerState(data, chatId, { step: 'await_kod' });
       writeData(data);
       await sendMessage(chatId, "🔑 Do'kon ID'sini yozing (masalan: TFAV-9HKK).\n\nDo'kon ID — o'sha do'kondagi Posway: Sozlamalar → Reklamalar.", searchKeyboard());
+      return;
+    }
+    if (command === 'buyurtmalar' || text === OWNER_ORDERS) {
+      await sendOwnerOrders(chatId);
       return;
     }
     if (command === 'parol' || text === OWNER_PASSWORD) {

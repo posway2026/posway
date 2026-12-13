@@ -77,6 +77,17 @@ export function playAlertSound() {
   }
 }
 
+const TITLES = {
+  confirmed: '✅ Yangi buyurtma',
+  pricing: "💰 Narx so'ralmoqda",
+  overdue: '⏰ Mijoz kelmadi',
+  cancel_requested: '🛑 Mijoz bekor qilmoqchi',
+};
+
+function pickupText(iso) {
+  return iso ? new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+}
+
 function money(n) {
   return `${Math.round(Number(n) || 0).toLocaleString('ru-RU').replace(/ /g, ' ')} so'm`;
 }
@@ -163,7 +174,7 @@ export default function BotOrderAlerts({ enabled, onCount }) {
       {toasts.map((t) => (
         <div
           key={t.key}
-          className={`botorder-toast ${t.kind === 'confirmed' ? 'is-ready' : 'is-pricing'}`}
+          className={`botorder-toast ${t.kind === 'confirmed' ? 'is-ready' : t.kind === 'pricing' ? 'is-pricing' : 'is-alarm'}`}
           role="button"
           tabIndex={0}
           onClick={() => {
@@ -173,7 +184,7 @@ export default function BotOrderAlerts({ enabled, onCount }) {
           }}
         >
           <div className="botorder-toast-head">
-            <span>{t.kind === 'confirmed' ? '✅ Yangi buyurtma' : "💰 Narx so'ralmoqda"} #{t.id}</span>
+            <span>{TITLES[t.kind] || 'Buyurtma'} #{t.id}</span>
             <button type="button" className="botorder-toast-x" title="Yopish" onClick={(e) => { e.stopPropagation(); close(t.key); }}>✕</button>
           </div>
           <div className="botorder-toast-body">
@@ -181,8 +192,12 @@ export default function BotOrderAlerts({ enabled, onCount }) {
           </div>
           <div className="botorder-toast-foot">
             {t.kind === 'confirmed'
-              ? (t.delivery_type === 'dastavka' ? '🚚 Dastavka — kassaga yuklab soting' : "🏪 O'zi olib ketadi — kassaga yuklab soting")
-              : 'Narxni shu yerda (Posway) yoki Telegram botda tasdiqlang'}
+              ? (t.delivery_type === 'dastavka' ? '🚚 Dastavka — kassaga yuklab soting' : `🏪 O'zi olib ketadi${t.pickup_at ? ` (${pickupText(t.pickup_at)})` : ''} — yig'ib qo'ying`)
+              : t.kind === 'overdue'
+                ? `⏰ ${pickupText(t.pickup_at)} da olib ketishi kerak edi — mijozdan botda so'raldi`
+                : t.kind === 'cancel_requested'
+                  ? `🛑 Sabab: ${t.reason || '—'} — bekor qilishni tasdiqlang`
+                  : 'Narxni shu yerda (Posway) yoki Telegram botda tasdiqlang'}
             {' · bosing →'}
           </div>
         </div>

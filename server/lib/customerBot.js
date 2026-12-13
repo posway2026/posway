@@ -605,7 +605,8 @@ export function buildSettledText(data, sale) {
   const st = sale.settlement || {};
   const adj = st.adjustment || null;
   const items = (data.sale_items || []).filter((it) => Number(it.sale_id) === Number(sale.id));
-  const lines = [`✅ ${settings.shop_name} — buyurtmangiz yetkazildi`, '', `Chek #${sale.id} — yakuniy hisob:`];
+  const isPickup = sale.delivery && sale.delivery.type === 'olib_ketish';
+  const lines = [`✅ ${settings.shop_name} — ${isPickup ? 'buyurtmangizni olib ketdingiz' : 'buyurtmangiz yetkazildi'}`, '', `Chek #${sale.id} — yakuniy hisob:`];
 
   if (adj) {
     const beforeById = new Map((adj.before.items || []).map((b) => [Number(b.id), b]));
@@ -656,7 +657,17 @@ export async function notifyDelivery(saleId, stage) {
   let lines = [];
   let extra = customerMenu();
   let ctx;
-  if (stage === 'sent') {
+  if (stage === 'sent' && d.type === 'olib_ketish') {
+    // (2026-12-13) Bot buyurtmasi: mol yig'ib qo'yildi, mijoz o'zi oladi.
+    lines.push(`📦 ${settings.shop_name} — buyurtmangiz yig'ib qo'yildi!`, '', `Chek #${sale.id}`);
+    for (const it of items) lines.push(itemLine(it, isBotSale(sale)));
+    if (Number(sale.discount_amount || 0) > 0) lines.push(`Chegirma: ${money(sale.discount_amount)}`);
+    lines.push(`Jami: ${money(sale.total_amount)}`);
+    const t = d.ready_at ? new Date(Date.parse(d.ready_at) + TASHKENT_OFFSET_MS) : null;
+    if (t) lines.push('', `🏪 Do'konga kelib olib keting: ${p2(t.getUTCDate())}.${p2(t.getUTCMonth() + 1)} soat ${p2(t.getUTCHours())}:${p2(t.getUTCMinutes())}`);
+    lines.push("To'lov do'konda: naqd, karta yoki nasiya.");
+    ctx = `buyurtma yig'ib qo'yildi — Chek #${sale.id}, ${money(sale.total_amount)}`;
+  } else if (stage === 'sent') {
     lines.push(`🚚 ${settings.shop_name} — buyurtmangiz yo'lga chiqdi!`, '', `Chek #${sale.id}, ${fmtDateTime(sale.created_at)}`);
     for (const it of items) lines.push(itemLine(it, isBotSale(sale)));
     if (Number(sale.discount_amount || 0) > 0) lines.push(`Chegirma: ${money(sale.discount_amount)}`);
