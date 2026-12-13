@@ -50,7 +50,7 @@ function timeline(o) {
   t.push({ at: o.created_at, text: 'Mijoz botda buyurtma ochdi' });
   if (o.requested_at) t.push({ at: o.requested_at, text: `Narx so'radi — ${o.items.length} ta mahsulot, narx bo'yicha ${money(o.subtotal)}` });
   if (o.priced_at) t.push({ at: o.priced_at, text: `${o.priced_by || 'Ega'} narx yubordi: ${money(o.final_total)}${Number(o.discount) > 0 ? ` (chegirma ${money(o.discount)})` : ''}` });
-  if (o.rejected_at) t.push({ at: o.rejected_at, text: "Buyurtma rad etildi (narx berilmadi)" });
+  if (o.rejected_at) t.push({ at: o.rejected_at, text: `Buyurtma rad etildi (narx berilmadi)${o.rejected_by ? ` — ${o.rejected_by}` : ''}` });
   if (o.declined_at) t.push({ at: o.declined_at, text: `Mijoz voz kechdi${o.decline_reason ? ` — sabab: ${o.decline_reason}` : ''}` });
   if (o.confirmed_at) t.push({ at: o.confirmed_at, text: `Mijoz «Ha» dedi — ${o.delivery_type === 'dastavka' ? `dastavka: ${o.address || '—'}` : "o'zi olib ketadi"}` });
   if (o.cancelled_at) t.push({ at: o.cancelled_at, text: `Bekor qilindi${o.cancelled_by ? ` (${o.cancelled_by})` : ''}${o.cancel_reason ? ` — sabab: ${o.cancel_reason}` : ''}` });
@@ -83,6 +83,86 @@ function orderReceiptData(o) {
     totals,
     footerLines,
   };
+}
+
+function roundTo1000(n) {
+  return Math.max(1000, Math.round(n / 1000) * 1000);
+}
+
+// (2026-12-13) Narxni Posway'dan berish — Telegram botdagi tugmalar bilan bir
+// xil: shu narxda / −3% / −5% / −10% / o'zim yozaman / rad etish.
+function PricePanel({ order, onDone }) {
+  const [total, setTotal] = useState(String(order.subtotal || ''));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const value = Number(String(total).replace(/[^\d]/g, '')) || 0;
+  const disc = Math.max(0, (order.subtotal || 0) - value);
+
+  async function send() {
+    if (!(value > 0) || value > order.subtotal) {
+      setMsg(`❌ Summa 1 dan ${money(order.subtotal)} gacha bo'lishi kerak`);
+      return;
+    }
+    setBusy(true);
+    setMsg('');
+    try {
+      await api.offerBotOrder(order.id, value);
+      onDone?.();
+    } catch (e) {
+      setMsg('❌ ' + e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reject() {
+    if (!window.confirm(`Buyurtma #${order.id} rad etilsinmi? Mijozga "bajara olmaymiz" xabari boradi.`)) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      await api.rejectBotOrder(order.id);
+      onDone?.();
+    } catch (e) {
+      setMsg('❌ ' + e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 12, padding: 14, borderRadius: 12, background: '#fff7ed', border: '2px solid #fdba74' }}>
+      <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 8 }}>💰 Mijozga narx yuborish</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <button type="button" className="btn secondary" disabled={busy} onClick={() => setTotal(String(order.subtotal))}>Shu narxda</button>
+        {[3, 5, 10].map((p) => (
+          <button key={p} type="button" className="btn secondary" disabled={busy} onClick={() => setTotal(String(Math.min(order.subtotal, roundTo1000(order.subtotal * (1 - p / 100)))))}>
+            −{p}%
+          </button>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <input
+          inputMode="numeric"
+          value={total}
+          onChange={(e) => setTotal(e.target.value.replace(/[^\d]/g, ''))}
+          style={{ maxWidth: 220, fontSize: 20, fontWeight: 800 }}
+        />
+        <span style={{ fontSize: 16, fontWeight: 700 }}>
+          = {money(value)}{disc > 0 ? ` (chegirma ${money(disc)})` : ''}
+        </span>
+      </div>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+        <button type="button" className="btn" style={{ fontSize: 17 }} disabled={busy} onClick={send}>
+          {busy ? '...' : '✅ Mijozga yuborish'}
+        </button>
+        <button type="button" className="btn danger" disabled={busy} onClick={reject}>❌ Rad etish</button>
+      </div>
+      {msg && <div style={{ marginTop: 8, fontWeight: 700 }}>{msg}</div>}
+      <div style={{ marginTop: 8, fontSize: 14, color: 'var(--text-dim)' }}>
+        Mijoz faqat bitta umumiy summani ko'radi. Telegram botdagi tugmalar ham ishlayveradi — qaysi biri birinchi bosilsa, o'sha.
+      </div>
+    </div>
+  );
 }
 
 const TABS = [
@@ -219,8 +299,13 @@ function SettingsBox({ settings, onSaved }) {
 
 export default function BotOrders() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const canPrice = isAdmin || can('chegirma');
+  const refreshAll = () => {
+    load();
+    window.dispatchEvent(new Event('posway-botorders-changed'));
+  };
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [tab, setTab] = useState('confirmed');
@@ -298,7 +383,7 @@ export default function BotOrders() {
       </div>
 
       <p style={{ color: 'var(--text-dim)', marginTop: 0 }}>
-        Mijozlar Telegram botda «🛍 Buyurtma berish» orqali ro'yxat yuboradi. Narxni siz botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Mol bron qilinmaydi: qoldiq faqat kassada sotilganda kamayadi.
+        Mijozlar Telegram botda «🛍 Buyurtma berish» orqali ro'yxat yuboradi. Narxni shu yerda yoki Telegram botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Mol bron qilinmaydi: qoldiq faqat kassada sotilganda kamayadi.
       </p>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -410,8 +495,9 @@ export default function BotOrders() {
               </div>
             </div>
           )}
-          {o.status === 'pricing' && (
-            <div style={{ marginTop: 8, color: '#c2410c', fontWeight: 700 }}>⏳ Narxni Telegram botda tasdiqlang (egasiga xabar borgan).</div>
+          {o.status === 'pricing' && (canPrice
+            ? <PricePanel key={`pp${o.id}`} order={o} onDone={refreshAll} />
+            : <div style={{ marginTop: 8, color: '#c2410c', fontWeight: 700 }}>⏳ Narxni do'kon egasi tasdiqlashi kerak.</div>
           )}
           {o.status === 'offered' && (
             <div style={{ marginTop: 8, color: 'var(--blue)', fontWeight: 700 }}>Narx mijozga yuborilgan — javobini kutyapmiz.</div>
@@ -508,6 +594,10 @@ export default function BotOrders() {
                   <div style={{ marginTop: 8, color: '#c2410c' }}>{detailFresh.notes.map((n, i) => <div key={i}>ℹ️ {n}</div>)}</div>
                 )}
               </>
+            )}
+
+            {detailFresh.status === 'pricing' && canPrice && (
+              <PricePanel key={`pd${detailFresh.id}`} order={detailFresh} onDone={refreshAll} />
             )}
 
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>

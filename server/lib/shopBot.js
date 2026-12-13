@@ -423,6 +423,36 @@ export async function ownerTypedTotal(chatId, orderId, text, byName) {
   return r.ok;
 }
 
+// ---------- (2026-12-13) Narxni Posway'dan tasdiqlash / rad etish ----------
+// Telegram botdagi tugmalar bilan bir xil natija. Qaysi biri birinchi
+// bosilsa — o'sha ishlaydi, ikkinchisi "allaqachon javob berilgan" deydi.
+// Egasining botiga «Posway'dan kim, qancha» xabari boradi (ikki marta
+// narx berib yubormaslik uchun).
+export async function offerFromPosway(orderId, finalTotal, byName) {
+  const r = await sendOffer(orderId, finalTotal, `${byName || 'Xodim'} (Posway)`);
+  if (r.ok) {
+    const data = readData();
+    const order = findOrder(data, orderId);
+    notifyOwners(`ℹ️ Buyurtma #${orderId}: narx Posway'dan yuborildi (${byName || 'xodim'}) — ${money(order?.final_total)}${Number(order?.discount) > 0 ? ` (chegirma ${money(order.discount)})` : ''}. Botdagi tugmalarni bosish shart emas.`).catch(() => {});
+  }
+  return r;
+}
+
+export async function rejectFromPosway(orderId, byName) {
+  const data = readData();
+  const order = findOrder(data, orderId);
+  if (!order) return { ok: false, message: 'Buyurtma topilmadi' };
+  if (order.status !== 'pricing') return { ok: false, message: `Bu so'rovga allaqachon javob berilgan (${STATUS_LABEL[order.status] || order.status})` };
+  order.status = 'rejected';
+  order.rejected_at = new Date().toISOString();
+  order.rejected_by = byName || '';
+  writeData(data);
+  const cl = contactLine(data);
+  sendMessage(order.chat_id, `😔 Afsuski, buyurtma #${order.id} ni hozir bajara olmaymiz.${cl ? `\n\n${cl}` : ''}`, customerMenu()).catch(() => {});
+  notifyOwners(`ℹ️ Buyurtma #${orderId} Posway'dan rad etildi (${byName || 'xodim'}).`).catch(() => {});
+  return { ok: true, message: 'Rad etildi' };
+}
+
 // ---------- Posway'dan bekor qilish ----------
 export async function cancelFromPosway(orderId, reason, byName) {
   const data = readData();

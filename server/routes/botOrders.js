@@ -7,7 +7,7 @@
 import { Router } from 'express';
 import { readData, writeData } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
-import { getShopSettings, saveShopSettings, cancelFromPosway, STATUS_LABEL } from '../lib/shopBot.js';
+import { getShopSettings, saveShopSettings, cancelFromPosway, offerFromPosway, rejectFromPosway, STATUS_LABEL } from '../lib/shopBot.js';
 import { getStock, saleLocationId } from '../lib/locations.js';
 
 const router = Router();
@@ -25,6 +25,7 @@ function enrich(data, o, canCost = false) {
     confirmed_at: o.confirmed_at || null,
     // (2026-12-13) Batafsil ko'rish uchun — buyurtmaning to'liq tarixi.
     priced_by: o.priced_by || '',
+    rejected_by: o.rejected_by || '',
     declined_at: o.declined_at || null,
     rejected_at: o.rejected_at || null,
     cancelled_at: o.cancelled_at || null,
@@ -99,6 +100,26 @@ router.put('/settings', authRequired, roleRequired('admin'), (req, res) => {
   const settings = saveShopSettings(data, req.body || {});
   writeData(data);
   res.json({ success: true, settings });
+});
+
+// (2026-12-13) Narxni Posway'dan yuborish / rad etish. Chegirma berish
+// huquqi borlar (egasi yoki «chegirma» ruxsati) qila oladi.
+function canPrice(req) {
+  return req.user?.role === 'admin' || (req.user?.permissions || []).includes('chegirma');
+}
+
+router.post('/:id/offer', authRequired, async (req, res) => {
+  if (!canPrice(req)) return res.status(403).json({ error: "Narx berishga ruxsatingiz yo'q (chegirma ruxsati kerak)" });
+  const r = await offerFromPosway(req.params.id, Number(req.body?.final_total), req.user?.full_name);
+  if (!r.ok) return res.status(400).json({ error: r.message });
+  res.json({ success: true, message: r.message });
+});
+
+router.post('/:id/reject', authRequired, async (req, res) => {
+  if (!canPrice(req)) return res.status(403).json({ error: "Rad etishga ruxsatingiz yo'q (chegirma ruxsati kerak)" });
+  const r = await rejectFromPosway(req.params.id, req.user?.full_name);
+  if (!r.ok) return res.status(400).json({ error: r.message });
+  res.json({ success: true });
 });
 
 router.post('/:id/cancel', authRequired, async (req, res) => {

@@ -182,7 +182,7 @@ export default function BotOrderAlerts({ enabled, onCount }) {
           <div className="botorder-toast-foot">
             {t.kind === 'confirmed'
               ? (t.delivery_type === 'dastavka' ? '🚚 Dastavka — kassaga yuklab soting' : "🏪 O'zi olib ketadi — kassaga yuklab soting")
-              : 'Telegram botda narxni tasdiqlang'}
+              : 'Narxni shu yerda (Posway) yoki Telegram botda tasdiqlang'}
             {' · bosing →'}
           </div>
         </div>
