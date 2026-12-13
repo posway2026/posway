@@ -224,11 +224,14 @@ export function unlinkCustomer(customer) {
 export const MENU_DEBT = '🧾 Qarzim';
 export const MENU_PURCHASES = '🛒 Xaridlarim';
 export const MENU_CONTACT = '📞 Aloqa';
+// shopBot.js'dagi MENU_ORDER bilan bir xil (aylanma import bo'lmasligi uchun shu yerda ham).
+const MENU_ORDER = '🛍 Buyurtma berish';
 
 export function customerMenu() {
   return {
     reply_markup: {
-      keyboard: [[{ text: MENU_DEBT }, { text: MENU_PURCHASES }], [{ text: MENU_CONTACT }]],
+      // (2026-12-13) Bot-magazin: «🛍 Buyurtma berish» (lib/shopBot.js).
+      keyboard: [[{ text: MENU_ORDER }], [{ text: MENU_DEBT }, { text: MENU_PURCHASES }], [{ text: MENU_CONTACT }]],
       resize_keyboard: true,
       is_persistent: true,
     },
@@ -310,9 +313,17 @@ export function buildDebtText(data, customers) {
   return clip(lines.join('\n'));
 }
 
-function itemLine(it) {
+// (2026-12-13) Bot-magazin orqali kelgan sotuv: botdagi xabarlarda mol
+// narxlari ko'rsatilmaydi (boshqa do'konlar bilan solishtirmaslik uchun) —
+// faqat nomi, soni va jami summa. Narxlar faqat qo'ldagi chekda bo'ladi.
+function isBotSale(sale) {
+  return !!(sale && sale.bot_order_id);
+}
+
+function itemLine(it, hidePrice = false) {
   const q = it.display_quantity != null ? it.display_quantity : it.quantity;
   const unit = it.display_unit || it.unit || 'dona';
+  if (hidePrice) return `  • ${it.product_name} — ${qtyText(q)} ${unit}`;
   const price = it.display_unit_price != null ? it.display_unit_price : it.unit_price;
   return `  • ${it.product_name} — ${qtyText(q)} ${unit} × ${money(price)}`;
 }
@@ -339,7 +350,7 @@ export function buildPurchasesText(data, customers, limit = 10) {
     const items = (data.sale_items || []).filter((it) => Number(it.sale_id) === Number(s.id));
     const method = s.payment_status === 'pending' ? "to'lov kutilmoqda" : METHOD_LABEL[s.payment_type] || s.payment_type || '';
     lines.push(`📅 ${fmtDateTime(s.created_at)} — Chek #${s.id}`);
-    for (const it of items) lines.push(itemLine(it));
+    for (const it of items) lines.push(itemLine(it, isBotSale(s)));
     if (items.length === 0) lines.push("  (mahsulotlar qaytarilgan)");
     lines.push(`  Jami: ${money(s.total_amount)}${method ? ` (${method})` : ''}`);
     if (saleDebt(s) > 0) lines.push(`  Shundan qarz qoldig'i: ${money(saleDebt(s))}`);
@@ -451,7 +462,7 @@ export async function notifySale(saleId) {
 
   const items = (data.sale_items || []).filter((it) => Number(it.sale_id) === Number(sale.id));
   const lines = [`🛒 ${settings.shop_name} — xaridingiz uchun rahmat!`, '', `Chek #${sale.id}, ${fmtDateTime(sale.created_at)}`];
-  for (const it of items) lines.push(itemLine(it));
+  for (const it of items) lines.push(itemLine(it, isBotSale(sale)));
   if (Number(sale.discount_amount || 0) > 0) lines.push(`Chegirma: ${money(sale.discount_amount)}`);
   lines.push(`Jami: ${money(sale.total_amount)}`);
   const paidParts = [];
@@ -601,12 +612,14 @@ export function buildSettledText(data, sale) {
     for (const a of adj.after.items || []) {
       const b = beforeById.get(Number(a.id)) || {};
       if (Number(a.display_quantity) > 0) {
-        lines.push(displayLine(a.product_name, a.display_quantity, a.display_unit, a.display_unit_price));
+        lines.push(isBotSale(sale)
+          ? `  • ${a.product_name} — ${qtyText(a.display_quantity)} ${a.display_unit}`
+          : displayLine(a.product_name, a.display_quantity, a.display_unit, a.display_unit_price));
       }
       if (Number(a.returned_display_quantity) > 0) {
         lines.push(`    ↩️ qaytdi: ${qtyText(a.returned_display_quantity)} ${a.display_unit}${Number(a.display_quantity) <= 0 ? ' (hammasi)' : ''}`);
       }
-      if (b.display_unit_price != null && Math.abs(Number(b.display_unit_price) - Number(a.display_unit_price)) > 0.5) {
+      if (!isBotSale(sale) && b.display_unit_price != null && Math.abs(Number(b.display_unit_price) - Number(a.display_unit_price)) > 0.5) {
         lines.push(`    ✏️ narx o'zgardi: ${money(b.display_unit_price)} → ${money(a.display_unit_price)}`);
       }
     }
@@ -615,7 +628,7 @@ export function buildSettledText(data, sale) {
     }
     lines.push('', `Dastlab: ${money(adj.before.total)}`, `Hisoblandi: ${money(adj.after.total)}`);
   } else {
-    for (const it of items) lines.push(itemLine(it));
+    for (const it of items) lines.push(itemLine(it, isBotSale(sale)));
     if (Number(sale.discount_amount || 0) > 0) lines.push(`Chegirma: ${money(sale.discount_amount)}`);
     lines.push(`Jami: ${money(sale.total_amount)}`);
   }
@@ -645,7 +658,7 @@ export async function notifyDelivery(saleId, stage) {
   let ctx;
   if (stage === 'sent') {
     lines.push(`🚚 ${settings.shop_name} — buyurtmangiz yo'lga chiqdi!`, '', `Chek #${sale.id}, ${fmtDateTime(sale.created_at)}`);
-    for (const it of items) lines.push(itemLine(it));
+    for (const it of items) lines.push(itemLine(it, isBotSale(sale)));
     if (Number(sale.discount_amount || 0) > 0) lines.push(`Chegirma: ${money(sale.discount_amount)}`);
     lines.push(`Jami: ${money(sale.total_amount)}`);
     if (d.address) lines.push(`📍 Manzil: ${d.address}`);

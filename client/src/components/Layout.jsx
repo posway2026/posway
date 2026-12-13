@@ -17,6 +17,8 @@ const sections = [
     links: [
       { to: '/', icon: '📊', label: 'Bosh sahifa', end: true },
       { to: '/sotuv', icon: '🛒', label: 'Sotuv (kassa)' },
+      // (2026-12-13) Bot-magazin: Telegram bot orqali kelgan buyurtmalar.
+      { to: '/bot-buyurtmalar', icon: '🛍', label: 'Bot buyurtmalari', perm: 'sotuv' },
       { to: '/mijozlar', icon: '👥', label: 'Mijozlar / Qarz' },
     ],
   },

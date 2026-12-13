@@ -19,6 +19,7 @@ import Reports from './pages/Reports.jsx';
 import Users from './pages/Users.jsx';
 import Settings from './pages/Settings.jsx';
 import CustomerProfit from './pages/CustomerProfit.jsx';
+import BotOrders from './pages/BotOrders.jsx';
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -110,6 +111,7 @@ export default function App() {
           <Route index element={isMiniApp() ? <Navigate to="/sotuv" replace /> : <Dashboard />} />
           <Route path="bosh/:kind" element={<DashboardDetail />} />
           <Route path="sotuv" element={<Pos />} />
+          <Route path="bot-buyurtmalar" element={<PermRoute perm="sotuv"><BotOrders /></PermRoute>} />
           <Route path="mahsulotlar" element={<Products />} />
           <Route path="kassa-harakatlari" element={<CashMovements />} />
           <Route path="mijozlar" element={<Customers />} />

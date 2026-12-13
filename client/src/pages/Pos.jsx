@@ -757,6 +757,8 @@ export default function Pos() {
         due_date: mode === 'qarz' ? (activeCart.debtDueDate || null) : null,
         payment_pending: isDelivery || undefined,
         delivery: delivery || undefined,
+        // (2026-12-13) Bot-magazin buyurtmasidan yuklangan savat.
+        bot_order_id: activeCart.botOrderId || undefined,
       });
       setMessage('✅ Sotuv muvaffaqiyatli amalga oshirildi!');
       // (29/40) Chek ma'lumotini savat tozalanishidan OLDIN saqlab qolamiz.
@@ -803,6 +805,7 @@ export default function Pos() {
         deliveryAddress: '',
         deliveryPhone: '',
         deliveryNote: '',
+        botOrderId: null,
       }));
       setCartDrawerOpen(false);
       loadProducts(search);
@@ -1142,6 +1145,12 @@ export default function Pos() {
             <span>Jami to'lov:</span><span>{money(total)}</span>
           </div>
 
+          {activeCart.botOrderId && (
+            <div className="bot-warn" style={{ background: '#eef6ff', color: 'var(--accent)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <span>🛍 Bot buyurtmasi #{activeCart.botOrderId} — sotilgach buyurtma «sotildi» bo'ladi</span>
+              <button type="button" className="btn secondary" style={{ padding: '2px 8px', fontSize: 12 }} title="Bog'lanishni olib tashlash (savat qoladi)" onClick={() => updateActiveCart({ botOrderId: null })}>✕</button>
+            </div>
+          )}
           <div className="form-row" ref={customerBoxRef} style={{ position: 'relative' }}>
             <label>Mijoz (ixtiyoriy)</label>
             <div style={{ display: 'flex', gap: 8 }}>

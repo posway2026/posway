@@ -4,6 +4,7 @@ import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { saleLocationId, getStock, addStock, activeLocations, roundQty, cleanWarranty } from '../lib/locations.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
+import { findOrder as findBotOrder, markSold as markBotOrderSold } from '../lib/shopBot.js';
 import { notifyLater, notifySale, notifyDelivery, notifyDeliveryCancelled, notifyReturn } from '../lib/customerBot.js';
 import { settleSale } from '../lib/settle.js';
 import { planAutoDisassembly, disassembleKit } from '../lib/kits.js';
@@ -12,7 +13,7 @@ import { computeItemsValue, processReturnItems, computeReturnFinancials, applyRe
 const router = Router();
 
 router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
-  const { customer_id, items, paid_amount, payment_type, discount_type, discount_value, paid_naqd, paid_karta, due_date, payment_pending, delivery } = req.body;
+  const { customer_id, items, paid_amount, payment_type, discount_type, discount_value, paid_naqd, paid_karta, due_date, payment_pending, delivery, bot_order_id } = req.body;
   // (Dastavka) Mol kuryer bilan jo'natiladi, to'lov keyin belgilanadi.
   const isPending = !!payment_pending;
   if (!items || items.length === 0) return res.status(400).json({ error: 'Mahsulot tanlanmagan' });
@@ -124,15 +125,24 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
 
   // (35) Ruxsatlar — hech narsa o'zgartirilishidan OLDIN tekshiriladi.
   if (debt_amount > 0 && !ensurePerm(req, res, 'nasiya', "Qarzga (nasiya) sotishga ruxsatingiz yo'q — to'liq to'lov oling.")) return;
+  // (2026-12-13) Bot buyurtmasi: egasi botda tasdiqlagan narx/chegirma —
+  // chegirmaga ruxsati yo'q xodim ham shu chegaragacha sota oladi.
+  const botOrder = bot_order_id ? findBotOrder(data, bot_order_id) : null;
+  if (bot_order_id && (!botOrder || botOrder.status !== 'confirmed')) {
+    return res.status(400).json({ error: `Bot buyurtmasi #${bot_order_id} sotuvga tayyor emas (allaqachon sotilgan yoki bekor qilingan). Savatdagi «bot buyurtmasi» belgisini olib tashlang.` });
+  }
+  const botAllowedDiscount = botOrder ? Number(botOrder.discount || 0) + 1 : 0;
   if (!req.user.permissions.includes('chegirma')) {
     const cheaper = items.find((it) => {
       const p = data.products.find((pp) => pp.id == it.product_id);
       const prices = [Number(p.sale_price) || 0];
+      const fromOrder = botOrder && (botOrder.items || []).find((oi) => Number(oi.product_id) === Number(it.product_id));
+      if (fromOrder && Number(fromOrder.unit_price) > 0) prices.push(Number(fromOrder.unit_price));
       if (p.dual_mode && Number(p.whole_size) > 0 && Number(p.whole_price) > 0) prices.push(Number(p.whole_price) / Number(p.whole_size));
       const minList = Math.min(...prices.filter((x) => x > 0));
       return Number.isFinite(minList) && Number(it.unit_price) < minList - 1;
     });
-    if (discount_amount > 0.5 || cheaper) {
+    if ((discount_amount > 0.5 && discount_amount > botAllowedDiscount) || cheaper) {
       const what = cheaper ? `"${data.products.find((pp) => pp.id == cheaper.product_id).name}" narxi pasaytirilgan` : 'chekka chegirma berilgan';
       return res.status(403).json({ error: `Chegirma berishga ruxsatingiz yo'q (${what}). Narxni asl holiga qaytaring.` });
     }
@@ -169,6 +179,9 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   data.sales.push({
     id: saleId,
     customer_id: customer_id || null,
+    // (2026-12-13) Bot-magazin buyurtmasidan sotilgan — botdagi xabarlarda
+    // har bir mol narxi ko'rsatilmaydi (faqat jami), narxlar faqat chekda.
+    ...(botOrder ? { bot_order_id: botOrder.id } : {}),
     user_id: req.user.id,
     subtotal_amount,
     discount_type: discount_amount > 0 ? (discount_type === 'percent' ? 'percent' : 'fixed') : null,
@@ -266,6 +279,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     });
   }
 
+  if (botOrder) markBotOrderSold(data, botOrder.id, saleId);
   writeData(data);
   res.json({
     id: saleId,

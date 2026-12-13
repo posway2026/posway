@@ -46,6 +46,10 @@ import { buildSearchText } from '../lib/productSearch.js';
 import { consumeLinkCode, webAppButton } from '../lib/tgLink.js';
 import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 import { isVendor, makeUnlockCode, normalizeId, formatCode } from '../lib/license.js';
+import {
+  MENU_ORDER, CANCEL_TEXT as SHOP_CANCEL, startOrder, handleCustomerMessage as handleShopMessage,
+  handleCallback as handleShopCallback, ownerTypedTotal, clearCustomerState,
+} from '../lib/shopBot.js';
 
 const router = Router();
 
@@ -295,6 +299,13 @@ async function handleCallback(cq) {
     return;
   }
 
+  // (2026-12-13) Bot-magazin: mijoz tanlovi va egasining narx tugmalari
+  // (egalik shopBot ichida tekshiriladi).
+  if (action === 'bm') {
+    await handleShopCallback(cq);
+    return;
+  }
+
   // Qolgan hamma tugmalar — faqat egasi uchun.
   if (!isOwner(from.id)) {
     await answerCallbackQuery(cq.id, "Bu tugma faqat do'kon egasi uchun.", true);
@@ -487,6 +498,16 @@ async function handleMessage(message) {
         await sendMessage(chatId, "Yana boshqa nom yozsangiz — qidiraman. Menyuga qaytish: «⬅️ Orqaga».", searchKeyboard());
         return;
       }
+      // (2026-12-13) Bot-magazin: ega buyurtma uchun yakuniy summani yozdi.
+      if (st && st.step === 'await_order_total' && text) {
+        const ok = await ownerTypedTotal(chatId, st.order_id, text, personName(message.from));
+        if (ok) {
+          const fresh = readData();
+          setOwnerState(fresh, chatId, null);
+          writeData(fresh);
+        }
+        return;
+      }
       // (2026-12-12) Kod berish: yozilgan matn — do'kon ID'si.
       if (st && st.step === 'await_kod' && text && isVendor()) {
         const id = normalizeId(text);
@@ -665,7 +686,7 @@ async function handleMessage(message) {
     const linked = customersForChat(data, chatId);
     if (linked.length > 0) {
       // Avval botni bloklab, keyin qaytgan bo'lsa — yana ochamiz.
-      let changed = false;
+      let changed = clearCustomerState(data, chatId);
       for (const c of linked) {
         if (c.telegram_blocked) { c.telegram_blocked = false; changed = true; }
       }
@@ -678,6 +699,23 @@ async function handleMessage(message) {
       `Assalomu alaykum! Bu ${settings.shop_name} do'konining rasmiy boti.\n\nQarzingiz va xaridlaringizni ko'rish, xarid/to'lov haqida xabar olish uchun pastdagi «📱 Raqamni yuborish» tugmasini bosing.`,
       askPhoneKeyboard()
     );
+    return;
+  }
+
+  // ---- (2026-12-13) Bot-magazin ----
+  // Buyruq yoki menyu tugmasi bosilsa — chala qolgan buyurtma bosqichi
+  // (ro'yxat/manzil/sabab kutish) to'xtaydi, buyurtmaning o'zi saqlanadi.
+  if (command || [MENU_DEBT, MENU_PURCHASES, MENU_CONTACT].includes(text)) {
+    const d0 = readData();
+    if (clearCustomerState(d0, chatId)) writeData(d0);
+  }
+  if (text === MENU_ORDER || command === 'buyurtma') {
+    await startOrder(chatId);
+    return;
+  }
+  if (!command && (await handleShopMessage(message))) return;
+  if (text === SHOP_CANCEL) {
+    await sendMessage(chatId, 'Menyu 👇', customersForChat(readData(), chatId).length > 0 ? customerMenu() : askPhoneKeyboard());
     return;
   }
 
@@ -718,7 +756,7 @@ async function handleMessage(message) {
   if (command === 'help') {
     await sendMessage(
       chatId,
-      "Buyruqlar:\n/start — boshlash\n/qarz — qarzim\n/xaridlar — xaridlarim\n/aloqa — do'kon bilan aloqa\n/stop — botdan uzilish",
+      "Buyruqlar:\n/start — boshlash\n/buyurtma — buyurtma berish\n/qarz — qarzim\n/xaridlar — xaridlarim\n/aloqa — do'kon bilan aloqa\n/stop — botdan uzilish",
       customersForChat(readData(), chatId).length > 0 ? customerMenu() : askPhoneKeyboard()
     );
     return;

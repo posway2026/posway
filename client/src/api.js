@@ -179,6 +179,10 @@ export const api = {
   deleteSale: (id, payload) => request(`/sales/${id}`, { method: 'DELETE', body: JSON.stringify(payload || {}) }),
   // (Dastavka) To'lovi kutilayotgan sotuvlar va to'lovni belgilash.
   listPendingSales: () => request('/sales?pending=1'),
+  // (2026-12-13) Bot-magazin buyurtmalari.
+  listBotOrders: () => request('/bot-orders'),
+  saveBotShopSettings: (payload) => request('/bot-orders/settings', { method: 'PUT', body: JSON.stringify(payload) }),
+  cancelBotOrder: (id, reason) => request(`/bot-orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   settleSale: (id, payload) => request(`/sales/${id}/settle`, { method: 'POST', body: JSON.stringify(payload) }),
   closeSaleDebt: (id, payload) => request(`/sales/${id}/close-debt`, { method: 'POST', body: JSON.stringify(payload || {}) }),
 
