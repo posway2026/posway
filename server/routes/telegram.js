@@ -54,10 +54,10 @@ import {
 const router = Router();
 
 const LEGACY_OWNER_BUTTONS = {
-  '🔍 Mahsulot qidirish': OWNER_SEARCH,
-  '⚠️ Kam qolganlar': OWNER_LOW,
-  '📄 Hisobot (PDF)': OWNER_REPORT,
-  '📢 Yangilik yuborish': OWNER_NEWS,
+  '🔍 Qidirish': OWNER_SEARCH,
+  '⚠️ Kam qolgan': OWNER_LOW,
+  '📄 Hisobot': OWNER_REPORT,
+  '📢 Yangilik': OWNER_NEWS,
 };
 
 // ---------- Formatlash yordamchilari ----------
@@ -223,7 +223,7 @@ function kodText(id) {
 }
 
 const OWNER_HELP =
-  "Pastdagi tugmalar (⌨️ belgisi bilan yashirish / ochish mumkin):\n🔍 Qidirish — bosing, keyin nomini yozing (masalan: balon): qoldig'i, narxi va tan narxi chiqadi. Noto'g'ri yozilsa ham yaqinlarini topadi. «⬅️ Orqaga» — menyuga qaytish.\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n🛍 Buyurtmalar — botdan kelgan ochiq buyurtmalar (istalganini bekor qilish mumkin)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
+  "Pastdagi tugmalar (⌨️ belgisi bilan yashirish / ochish mumkin):\n🔍 Mahsulot qidirish — bosing, keyin nomini yozing (masalan: balon): qoldig'i, narxi va tan narxi chiqadi. Noto'g'ri yozilsa ham yaqinlarini topadi. «⬅️ Orqaga» — menyuga qaytish.\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n🛍 Buyurtmalar — botdan kelgan ochiq buyurtmalar (istalganini bekor qilish mumkin)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
 
 // ---------- Guruh (zakas guruhi) ----------
 async function handleGroupMessage(message) {
@@ -627,7 +627,7 @@ async function handleMessage(message) {
       await sendLongMessage(chatId, buildSearchText(readData(), query), ownerMenu());
       return;
     }
-    await sendMessage(chatId, "Pastdagi tugmalardan birini tanlang 👇 (mahsulot qidirish uchun — «🔍 Qidirish»)", ownerMenu(true));
+    await sendMessage(chatId, "Pastdagi tugmalardan birini tanlang 👇 (mahsulot qidirish uchun — «🔍 Mahsulot qidirish»)", ownerMenu(true));
     return;
   }
 

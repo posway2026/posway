@@ -12,13 +12,13 @@ import { money, fmtDateTime, tashkentToday } from './customerBot.js';
 
 export const OWNER_HOLAT = '📊 Holat';
 export const OWNER_DEBTORS = '🧾 Qarzdorlar';
-export const OWNER_LOW = '⚠️ Kam qolgan';
-export const OWNER_REPORT = '📄 Hisobot';
-export const OWNER_NEWS = '📢 Yangilik';
+export const OWNER_LOW = '⚠️ Kam qolganlar';
+export const OWNER_REPORT = '📄 Hisobot (PDF)';
+export const OWNER_NEWS = '📢 Yangilik yuborish';
 export const OWNER_CANCEL = '❌ Bekor qilish';
 export const OWNER_PASSWORD = '🔑 Parol tiklash';
 // (2026-12-10) Mahsulot qidirish — tugma bosilgach nom so'raladi.
-export const OWNER_SEARCH = '🔍 Qidirish';
+export const OWNER_SEARCH = '🔍 Mahsulot qidirish';
 export const OWNER_BACK = '⬅️ Orqaga (menyu)';
 // (2026-12-12) Reklama qulfini ochish kodi — faqat Posway egasining serverida (POSWAY_VENDOR=1).
 export const OWNER_KOD = '🔑 Kod berish';
@@ -37,21 +37,23 @@ export function searchKeyboard() {
   };
 }
 
-// (2026-12-14) Tugmalar ixcham (3 qator) va YASHIRILADIGAN: xabarlarni
-// o'qishga joy ko'proq qoladi, ⌨️ belgisi bilan ochiladi/yopiladi.
+// (2026-12-14) Katta tugmalar (egasi shuni qulay dedi), lekin YASHIRILADIGAN:
+// xabarlarni o'qishga joy kerak bo'lsa ⌨️ belgisi bilan yopiladi/ochiladi.
 // Klaviatura faqat full=true bo'lganda yuboriladi (/start, menyu, orqaga) —
 // boshqa javoblarda yuborilmaydi, shunda egasi yopib qo'ygan klaviatura
 // har javobda qayta ochilib ketmaydi.
 export function ownerMenu(full = false) {
   if (!full) return {};
-  const third = isVendor() ? [{ text: OWNER_NEWS }, { text: OWNER_KOD }, webAppButton()] : [{ text: OWNER_NEWS }, webAppButton()];
   return {
     reply_markup: {
       keyboard: [
-        [{ text: OWNER_SEARCH }, { text: OWNER_HOLAT }, { text: OWNER_DEBTORS }],
-        [{ text: OWNER_LOW }, { text: OWNER_REPORT }, { text: OWNER_ORDERS }],
+        [{ text: OWNER_SEARCH }],
+        [{ text: OWNER_HOLAT }, { text: OWNER_DEBTORS }],
+        [{ text: OWNER_LOW }, { text: OWNER_REPORT }],
+        [{ text: OWNER_ORDERS }, { text: OWNER_NEWS }],
+        ...(isVendor() ? [[{ text: OWNER_KOD }]] : []),
         // (2026-12-10) Telegram Mini App — Posway telefonda.
-        third,
+        [webAppButton()],
       ],
       resize_keyboard: true,
       is_persistent: false,
