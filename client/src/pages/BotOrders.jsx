@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
+import { printReceipt, downloadReceiptPdf } from '../lib/receipt.js';
+import { isAlertSoundOn, setAlertSoundOn, playAlertSound } from '../components/BotOrderAlerts.jsx';
 
 // ---------------------------------------------------------------------
 // (2026-12-13) 🛍 BOT BUYURTMALARI (bot-magazin).
@@ -38,6 +40,50 @@ const STATUS_STYLE = {
   rejected: 'red',
   cancelled: 'red',
 };
+
+// Buyurtma hali ochiq (sotilmagan/yopilmagan) — do'kondagi qoldiq shu holatda muhim.
+const OPEN_STATUSES = ['pricing', 'offered', 'confirmed'];
+
+// (2026-12-13) Buyurtmaning to'liq tarixi — vaqt bo'yicha.
+function timeline(o) {
+  const t = [];
+  t.push({ at: o.created_at, text: 'Mijoz botda buyurtma ochdi' });
+  if (o.requested_at) t.push({ at: o.requested_at, text: `Narx so'radi — ${o.items.length} ta mahsulot, narx bo'yicha ${money(o.subtotal)}` });
+  if (o.priced_at) t.push({ at: o.priced_at, text: `${o.priced_by || 'Ega'} narx yubordi: ${money(o.final_total)}${Number(o.discount) > 0 ? ` (chegirma ${money(o.discount)})` : ''}` });
+  if (o.rejected_at) t.push({ at: o.rejected_at, text: "Buyurtma rad etildi (narx berilmadi)" });
+  if (o.declined_at) t.push({ at: o.declined_at, text: `Mijoz voz kechdi${o.decline_reason ? ` — sabab: ${o.decline_reason}` : ''}` });
+  if (o.confirmed_at) t.push({ at: o.confirmed_at, text: `Mijoz «Ha» dedi — ${o.delivery_type === 'dastavka' ? `dastavka: ${o.address || '—'}` : "o'zi olib ketadi"}` });
+  if (o.cancelled_at) t.push({ at: o.cancelled_at, text: `Bekor qilindi${o.cancelled_by ? ` (${o.cancelled_by})` : ''}${o.cancel_reason ? ` — sabab: ${o.cancel_reason}` : ''}` });
+  if (o.sold_at) t.push({ at: o.sold_at, text: `Kassada sotildi — Chek #${o.sale_id}` });
+  return t.filter((x) => x.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+// Chek printeri (72 mm) va PDF uchun — Posway'dagi kirim hujjati formatida.
+function orderReceiptData(o) {
+  const subtitleLines = [new Date(o.requested_at || o.created_at).toLocaleString('uz-UZ'), `Mijoz: ${o.customer_name}`];
+  if (o.customer_phone) subtitleLines.push(`Tel: ${o.customer_phone}`);
+  if (o.delivery_type) subtitleLines.push(o.delivery_type === 'dastavka' ? `Dastavka: ${o.address || '-'}` : "O'zi olib ketadi");
+  subtitleLines.push(`Holati: ${o.status_label}${o.sale_id ? ` (Chek #${o.sale_id})` : ''}`);
+  const rows = o.items.map((it) => [it.product_name, `${q(it.qty)} ${it.unit}`, money(it.qty * it.unit_price)]);
+  const rowNotes = o.items.map((it) => `1 ta: ${money(it.unit_price)}`);
+  const totals = [{ label: "Narx bo'yicha", value: money(o.subtotal) }];
+  if (Number(o.discount) > 0) totals.push({ label: 'Chegirma', value: '-' + money(o.discount), danger: true });
+  if (o.final_total != null) totals.push({ label: 'Kelishilgan summa', value: money(o.final_total), bold: true });
+  const footerLines = [];
+  if (o.decline_reason) footerLines.push(`Mijoz sababi: ${o.decline_reason}`);
+  if (o.cancel_reason) footerLines.push(`Bekor qilish sababi: ${o.cancel_reason}`);
+  footerLines.push('Telegram bot orqali buyurtma');
+  return {
+    title: `Bot buyurtmasi #${o.id}`,
+    subtitleLines,
+    columns: ['Mahsulot', 'Soni', 'Summa'],
+    rows,
+    rowNotes,
+    rowNoteIcon: '',
+    totals,
+    footerLines,
+  };
+}
 
 const TABS = [
   { key: 'confirmed', label: '✅ Sotishga tayyor' },
@@ -183,6 +229,9 @@ export default function BotOrders() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [detail, setDetail] = useState(null);
+  const [soundOn, setSoundOn] = useState(isAlertSoundOn());
+  const [searchParams, setSearchParams] = useSearchParams();
 
   function load() {
     api.listBotOrders().then((r) => { setData(r); setErr(''); }).catch((e) => setErr(e.message));
@@ -190,8 +239,24 @@ export default function BotOrders() {
   useEffect(() => {
     load();
     const t = setInterval(load, 30000);
-    return () => clearInterval(t);
+    window.addEventListener('posway-botorders-changed', load);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('posway-botorders-changed', load);
+    };
   }, []);
+
+  // Bildirishnoma bosilsa (?ochish=5) — o'sha buyurtma batafsil ochiladi.
+  const openId = searchParams.get('ochish');
+  useEffect(() => {
+    if (!openId || !data) return;
+    const o = data.orders.find((x) => String(x.id) === String(openId));
+    if (o) setDetail(o);
+    setSearchParams({}, { replace: true });
+  }, [openId, data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Batafsil oynasi ochiq bo'lsa — yangilangan ma'lumot bilan almashtiramiz.
+  const detailFresh = detail && data ? data.orders.find((x) => x.id === detail.id) || detail : detail;
 
   function toKassa(order) {
     const r = loadIntoKassa(order);
@@ -209,6 +274,7 @@ export default function BotOrders() {
       setCancelling(null);
       setReason('');
       load();
+      window.dispatchEvent(new Event('posway-botorders-changed'));
     } catch (e) {
       setNotice('❌ ' + e.message);
     } finally {
@@ -234,6 +300,19 @@ export default function BotOrders() {
       <p style={{ color: 'var(--text-dim)', marginTop: 0 }}>
         Mijozlar Telegram botda «🛍 Buyurtma berish» orqali ro'yxat yuboradi. Narxni siz botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Mol bron qilinmaydi: qoldiq faqat kassada sotilganda kamayadi.
       </p>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16, fontWeight: 700, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            style={{ width: 20, height: 20 }}
+            checked={soundOn}
+            onChange={(e) => { setAlertSoundOn(e.target.checked); setSoundOn(e.target.checked); }}
+          />
+          🔔 Yangi buyurtmada ovoz chalsin (shu kompyuterda)
+        </label>
+        <button type="button" className="btn secondary" style={{ padding: '4px 12px' }} onClick={playAlertSound}>🔊 Sinab ko'rish</button>
+      </div>
 
       {err && <div className="card" style={{ borderColor: 'var(--red)', marginBottom: 12 }}>❌ {err}</div>}
       {notice && (
@@ -305,9 +384,13 @@ export default function BotOrders() {
                       <td data-label="Soni">{q(it.qty)} {it.unit}</td>
                       <td data-label="Narxi">{money(it.unit_price)}</td>
                       <td data-label="Summa">{money(it.qty * it.unit_price)}</td>
-                      <td data-label="Do'konda" style={{ color: it.shop_qty < it.qty ? 'var(--red)' : undefined, fontWeight: 700 }}>
-                        {q(it.shop_qty)}{it.shop_qty < it.qty ? ' ⚠️' : ''}
-                      </td>
+                      {OPEN_STATUSES.includes(o.status) ? (
+                        <td data-label="Do'konda" style={{ color: it.shop_qty < it.qty ? 'var(--red)' : undefined, fontWeight: 700 }}>
+                          {q(it.shop_qty)}{it.shop_qty < it.qty ? ' ⚠️' : ''}
+                        </td>
+                      ) : (
+                        <td data-label="Do'konda" style={{ color: 'var(--text-dim)' }}>—</td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -334,16 +417,113 @@ export default function BotOrders() {
             <div style={{ marginTop: 8, color: 'var(--blue)', fontWeight: 700 }}>Narx mijozga yuborilgan — javobini kutyapmiz.</div>
           )}
 
-          {(o.status === 'confirmed' || o.status === 'pricing' || o.status === 'offered') && (
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
-              {o.status === 'confirmed' && (
-                <button className="btn" style={{ fontSize: 17, padding: '10px 18px' }} onClick={() => toKassa(o)}>🛒 Kassaga yuklash</button>
-              )}
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+            {o.status === 'confirmed' && (
+              <button className="btn" style={{ fontSize: 17, padding: '10px 18px' }} onClick={() => toKassa(o)}>🛒 Kassaga yuklash</button>
+            )}
+            <button className="btn secondary" onClick={() => setDetail(o)}>👁 Batafsil</button>
+            {OPEN_STATUSES.includes(o.status) && (
               <button className="btn danger" onClick={() => { setCancelling(o); setReason(''); }}>❌ Bekor qilish</button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       ))}
+
+      {detailFresh && (
+        <div className="modal-overlay" onClick={() => setDetail(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 760 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0 }}>
+                🛍 Bot buyurtmasi #{detailFresh.id}{' '}
+                <span className={`badge ${STATUS_STYLE[detailFresh.status] || ''}`}>{detailFresh.status_label}</span>
+              </h3>
+              <button className="btn secondary" onClick={() => setDetail(null)}>✕ Yopish</button>
+            </div>
+
+            <div style={{ marginTop: 12, fontSize: 17, lineHeight: 1.6 }}>
+              <div>👤 <b>{detailFresh.customer_name}</b>{detailFresh.customer_phone ? ` — ${detailFresh.customer_phone}` : ''}</div>
+              {detailFresh.delivery_type === 'dastavka' && (
+                <div>
+                  🚚 Dastavka:{' '}
+                  {/^📍 https?:/.test(detailFresh.address)
+                    ? <a href={detailFresh.address.replace(/^📍 /, '')} target="_blank" rel="noreferrer">📍 xaritada ochish</a>
+                    : detailFresh.address || '—'}
+                </div>
+              )}
+              {detailFresh.delivery_type === 'olib_ketish' && <div>🏪 O'zi olib ketadi</div>}
+              {detailFresh.sale_id && <div>🧾 Sotilgan: Chek #{detailFresh.sale_id}</div>}
+            </div>
+
+            <h4 style={{ marginBottom: 6 }}>🕘 Tarixi</h4>
+            <div style={{ borderLeft: '3px solid var(--border)', paddingLeft: 12 }}>
+              {timeline(detailFresh).map((ev, i) => (
+                <div key={i} style={{ marginBottom: 8 }}>
+                  <div style={{ fontSize: 14, color: 'var(--text-dim)', fontWeight: 700 }}>{dateTime(ev.at)}</div>
+                  <div style={{ fontSize: 16 }}>{ev.text}</div>
+                </div>
+              ))}
+            </div>
+
+            {detailFresh.lines.length > 0 && (
+              <>
+                <h4 style={{ marginBottom: 6 }}>✍️ Mijoz yozgan ro'yxat</h4>
+                <div style={{ fontSize: 16 }}>
+                  {detailFresh.lines.map((l, i) => (
+                    <span key={i} className="badge" style={{ marginRight: 6, marginBottom: 6, display: 'inline-block' }}>
+                      {l.query}{l.qty > 1 ? ` × ${l.qty}` : ''}{l.picked === 0 ? ' (tanlanmadi)' : ''}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {detailFresh.items.length > 0 && (
+              <>
+                <h4 style={{ marginBottom: 6 }}>📦 Mahsulotlar</h4>
+                <table className="stack-table">
+                  <thead><tr><th>Mahsulot</th><th>Soni</th><th>Narxi</th><th>Tan narx</th><th>Summa</th></tr></thead>
+                  <tbody>
+                    {detailFresh.items.map((it) => (
+                      <tr key={it.product_id}>
+                        <td data-label="Mahsulot">{it.product_name}</td>
+                        <td data-label="Soni">{q(it.qty)} {it.unit}</td>
+                        <td data-label="Narxi">{money(it.unit_price)}</td>
+                        <td data-label="Tan narx">{isAdmin ? money(it.unit_cost) : '—'}</td>
+                        <td data-label="Summa">{money(it.qty * it.unit_price)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div style={{ marginTop: 10, fontSize: 17 }}>
+                  <div>Narx bo'yicha: {money(detailFresh.subtotal)}</div>
+                  {Number(detailFresh.discount) > 0 && <div style={{ color: 'var(--red)' }}>Chegirma: −{money(detailFresh.discount)}</div>}
+                  {detailFresh.final_total != null && <div style={{ fontWeight: 800, fontSize: 19 }}>Kelishilgan summa: {money(detailFresh.final_total)}</div>}
+                  {isAdmin && (() => {
+                    const cost = detailFresh.items.reduce((s2, it) => s2 + it.qty * (Number(it.unit_cost) || 0), 0);
+                    const base = detailFresh.final_total ?? detailFresh.subtotal;
+                    return cost > 0 ? <div style={{ color: 'var(--text-dim)' }}>Tan narx: {money(cost)} • foyda: {money(base - cost)}</div> : null;
+                  })()}
+                </div>
+                {detailFresh.notes.length > 0 && (
+                  <div style={{ marginTop: 8, color: '#c2410c' }}>{detailFresh.notes.map((n, i) => <div key={i}>ℹ️ {n}</div>)}</div>
+                )}
+              </>
+            )}
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
+              {detailFresh.items.length > 0 && (
+                <>
+                  <button className="btn" onClick={() => printReceipt(orderReceiptData(detailFresh))}>🖨 Chek chiqarish</button>
+                  <button className="btn secondary" onClick={() => downloadReceiptPdf(orderReceiptData(detailFresh), `Bot-buyurtma-${detailFresh.id}.pdf`)}>📄 PDF yuklab olish</button>
+                </>
+              )}
+              {detailFresh.status === 'confirmed' && (
+                <button className="btn" onClick={() => { setDetail(null); toKassa(detailFresh); }}>🛒 Kassaga yuklash</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {cancelling && (
         <div className="modal-overlay" onClick={() => !busy && setCancelling(null)}>

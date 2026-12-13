@@ -181,6 +181,7 @@ export const api = {
   listPendingSales: () => request('/sales?pending=1'),
   // (2026-12-13) Bot-magazin buyurtmalari.
   listBotOrders: () => request('/bot-orders'),
+  botOrderAlerts: () => request('/bot-orders/alerts'),
   saveBotShopSettings: (payload) => request('/bot-orders/settings', { method: 'PUT', body: JSON.stringify(payload) }),
   cancelBotOrder: (id, reason) => request(`/bot-orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   settleSale: (id, payload) => request(`/sales/${id}/settle`, { method: 'POST', body: JSON.stringify(payload) }),

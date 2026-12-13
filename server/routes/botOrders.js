@@ -12,7 +12,7 @@ import { getStock, saleLocationId } from '../lib/locations.js';
 
 const router = Router();
 
-function enrich(data, o) {
+function enrich(data, o, canCost = false) {
   const c = data.customers.find((x) => Number(x.id) === Number(o.customer_id));
   const loc = saleLocationId(data);
   return {
@@ -23,6 +23,14 @@ function enrich(data, o) {
     requested_at: o.requested_at || null,
     priced_at: o.priced_at || null,
     confirmed_at: o.confirmed_at || null,
+    // (2026-12-13) Batafsil ko'rish uchun — buyurtmaning to'liq tarixi.
+    priced_by: o.priced_by || '',
+    declined_at: o.declined_at || null,
+    rejected_at: o.rejected_at || null,
+    cancelled_at: o.cancelled_at || null,
+    cancelled_by: o.cancelled_by || '',
+    sold_at: o.sold_at || null,
+    notes: o.notes || [],
     customer_id: o.customer_id,
     customer_name: c?.full_name || 'Mijoz',
     customer_phone: c?.phone || '',
@@ -37,8 +45,11 @@ function enrich(data, o) {
     lines: (o.lines || []).map((l) => ({ query: l.query, qty: l.qty, picked: (l.picked || []).length })),
     items: (o.items || []).map((it) => {
       const p = data.products.find((x) => Number(x.id) === Number(it.product_id));
+      const { unit_cost, ...rest } = it;
       return {
-        ...it,
+        ...rest,
+        // Tan narx faqat ruxsati borlarga (egasi / hisobot ko'ruvchi).
+        ...(canCost ? { unit_cost } : {}),
         shop_qty: p ? getStock(p, loc) : 0,
         current_price: p ? Number(p.sale_price) || 0 : null,
         warranty_days: p?.warranty_days ?? 1,
@@ -54,8 +65,33 @@ router.get('/', authRequired, (req, res) => {
     .filter((o) => o.status !== 'draft')
     .sort((a, b) => Date.parse(b.requested_at || b.created_at) - Date.parse(a.requested_at || a.created_at))
     .slice(0, 300)
-    .map((o) => enrich(data, o));
+    .map((o) => enrich(data, o, req.user?.role === 'admin' || (req.user?.permissions || []).includes('hisobot')));
   res.json({ orders: list, settings: getShopSettings(data), waiting: list.filter((o) => o.status === 'confirmed').length });
+});
+
+// (2026-12-13) Posway'dagi bildirishnoma: har 20 soniyada so'raladi.
+// Oxirgi 3 kundagi «narx so'raldi» va «mijoz Ha dedi» hodisalari +
+// hozir kutayotganlar soni (menyudagi qizil raqam uchun).
+router.get('/alerts', authRequired, (req, res) => {
+  const data = readData();
+  const since = Date.now() - 3 * 86400000;
+  const events = [];
+  let pricing = 0;
+  let confirmed = 0;
+  for (const o of data.bot_orders || []) {
+    if (o.status === 'pricing') pricing++;
+    if (o.status === 'confirmed') confirmed++;
+    const c = data.customers.find((x) => Number(x.id) === Number(o.customer_id));
+    const name = c?.full_name || 'Mijoz';
+    if (o.requested_at && Date.parse(o.requested_at) > since) {
+      events.push({ key: `p${o.id}`, id: o.id, kind: 'pricing', at: o.requested_at, customer_name: name, amount: o.subtotal || 0, count: (o.items || []).length });
+    }
+    if (o.confirmed_at && Date.parse(o.confirmed_at) > since) {
+      events.push({ key: `c${o.id}`, id: o.id, kind: 'confirmed', at: o.confirmed_at, customer_name: name, amount: o.final_total || 0, count: (o.items || []).length, delivery_type: o.delivery_type || null });
+    }
+  }
+  events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  res.json({ pricing, confirmed, events, server_time: new Date().toISOString() });
 });
 
 router.put('/settings', authRequired, roleRequired('admin'), (req, res) => {

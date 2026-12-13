@@ -1075,3 +1075,30 @@ th { font-size: 17px; color: #334155; }
 
 /* (2026-12-12) Mijozlar foydasi: jadvallar tor joyda kartochkaga aylanadi. */
 .cp-stack { container-type: inline-size; overflow-x: auto; }
+
+/* (2026-12-13) Bot buyurtmasi bildirishnomasi + menyudagi qizil raqam. */
+.nav-badge {
+  margin-left: auto; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 999px;
+  background: #ef4444; color: #fff; font-size: 15px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+  animation: navBadgePulse 1.6s ease-in-out infinite;
+}
+@keyframes navBadgePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+.botorder-toasts {
+  position: fixed; right: 20px; bottom: 96px; z-index: 120;
+  display: flex; flex-direction: column; gap: 10px; width: min(420px, calc(100vw - 24px));
+}
+.botorder-toast {
+  background: #fff; border-radius: 14px; padding: 14px 16px; cursor: pointer;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.25); border-left: 8px solid #f97316;
+  animation: botToastIn 0.35s ease-out;
+}
+.botorder-toast.is-ready { border-left-color: #16a34a; }
+.botorder-toast:hover { filter: brightness(0.98); }
+.botorder-toast-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 19px; font-weight: 800; color: var(--text); }
+.botorder-toast-body { margin-top: 6px; font-size: 17px; font-weight: 700; color: var(--text); }
+.botorder-toast-foot { margin-top: 4px; font-size: 15px; font-weight: 700; color: var(--text-dim); }
+.botorder-toast-x { border: none; background: #f1f5f9; border-radius: 8px; padding: 4px 10px; font-size: 16px; font-weight: 800; cursor: pointer; }
+@keyframes botToastIn { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 768px) { .botorder-toasts { right: 12px; bottom: 80px; } }
+@media print { .botorder-toasts { display: none; } }

@@ -7,6 +7,7 @@ import PaymentAlerts from './PaymentAlerts.jsx';
 import { ensurePrintDesign } from '../lib/printDesign.js';
 import { confirmLeave, hasUnsaved, setAskHandler } from '../lib/unsavedGuard.js';
 import PrintStation from './PrintStation.jsx';
+import BotOrderAlerts from './BotOrderAlerts.jsx';
 import { isMiniApp, MINI_APP_PATHS } from '../lib/telegramApp.js';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
@@ -83,6 +84,8 @@ export default function Layout() {
     return () => { obs.disconnect(); clearTimeout(t); };
   }, []);
   const [open, setOpen] = useState(false);
+  // (2026-12-13) Bot buyurtmalari: kutayotganlar soni (menyuda qizil raqam).
+  const [botOrderCount, setBotOrderCount] = useState(0);
   const [pwOpen, setPwOpen] = useState(false);
   // (2026-09-18) Kompyuter/kassa ekranida chap menyuni yig'ib qo'yish
   // imkoniyati — ayniqsa Sotuv (kassa) sahifasida mahsulot ro'yxati va
@@ -269,6 +272,7 @@ export default function Layout() {
                     >
                       <span className="nav-icon">{l.icon}</span>
                       <span>{l.label}</span>
+                      {l.to === '/bot-buyurtmalar' && botOrderCount > 0 && <span className="nav-badge">{botOrderCount}</span>}
                     </NavLink>
                   );
                 })}
@@ -324,6 +328,8 @@ export default function Layout() {
       )}
       {/* (2026-12-10) Kassa kompyuteri: telefondan kelgan chek/etiketkalarni chiqaradi. */}
       {!user?.must_change_password && !isMiniApp() && <PrintStation />}
+      {/* (2026-12-13) Botdan buyurtma kelsa — xabar + ovoz, qaysi sahifada bo'lmasin. */}
+      {!user?.must_change_password && can('sotuv') && <BotOrderAlerts enabled onCount={setBotOrderCount} />}
       {askLeave && (
         <div className="modal-overlay" style={{ zIndex: 200 }}>
           <div className="modal" style={{ maxWidth: 440 }}>
