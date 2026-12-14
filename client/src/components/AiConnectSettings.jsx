@@ -76,6 +76,17 @@ export default function AiConnectSettings() {
         </div>
       </div>
 
+      <div className="card" style={{ borderLeft: '5px solid var(--accent)' }}>
+        <h3 style={{ marginTop: 0 }}>🎤 Ovozli yuk kirim</h3>
+        <ol style={{ paddingLeft: 20, margin: 0 }}>
+          <li style={step}>Telefonda Claude yoki ChatGPT'ga gapiring: <i>«Aziz akadan yuk kirimi: 10 ta damas chexol qora 6 talik, tan narxi 100 ming, sotilishi 150 ming, kafolat 1 kun, do'konda bor edi… to'lov nasiya»</i>.</li>
+          <li style={step}><b>«Ro'yxat»</b> deng — jadval chiqadi (bor / yangi mahsulot, soni, narxlar, jami, to'lov). Noaniq joyni AI so'raydi.</li>
+          <li style={step}>To'g'ri bo'lsa <b>«tasdiqlayman»</b> deng — ro'yxat Posway'ga <b>📥 Kutilayotgan kirimlar</b> bo'limiga tushadi (ovozli xabar + botga xabar). Bu hali kirim emas.</li>
+          <li style={step}>Posway'da oching → forma to'lgan holda chiqadi → tekshirib, kerak bo'lsa tuzatib <b>Saqlash</b>. Shundagina kirim bo'ladi (naqd/karta — kassadan, nasiya — ta'minotchiga qarz).</li>
+        </ol>
+        <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 8 }}>Ulanish oldinroq qilingan bo'lsa va AI yangi buyruqlarni ko'rmasa — Claude/ChatGPT'da Posway ulanishini bir marta yangilang (o'chirib-yoqing).</div>
+      </div>
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
         <div className="card">
           <h3 style={{ marginTop: 0 }}>✳️ Claude'da ulash</h3>

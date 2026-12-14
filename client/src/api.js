@@ -182,6 +182,12 @@ export const api = {
   // (2026-12-13) Bot-magazin buyurtmalari.
   listBotOrders: () => request('/bot-orders'),
   botOrderAlerts: () => request('/bot-orders/alerts'),
+  // (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirimlar + Tez kirim.
+  listPendingKirims: () => request('/pending-kirims'),
+  pendingKirimAlerts: () => request('/pending-kirims/alerts'),
+  getPendingKirim: (id) => request(`/pending-kirims/${id}`),
+  cancelPendingKirim: (id, reason) => request(`/pending-kirims/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  parseKirimText: (text, supplierName) => request('/pending-kirims/parse-text', { method: 'POST', body: JSON.stringify({ text, supplier_name: supplierName }) }),
   saveBotShopSettings: (payload) => request('/bot-orders/settings', { method: 'PUT', body: JSON.stringify(payload) }),
   offerBotOrder: (id, finalTotal) => request(`/bot-orders/${id}/offer`, { method: 'POST', body: JSON.stringify({ final_total: finalTotal }) }),
   rejectBotOrder: (id) => request(`/bot-orders/${id}/reject`, { method: 'POST', body: '{}' }),

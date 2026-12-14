@@ -2,7 +2,9 @@
 // (2026-12-12) CLAUDE / CHATGPT UCHUN BUYRUQLAR (MCP "tools").
 //
 // HAMMASI FAQAT O'QIYDI — hech narsani o'zgartirmaydi, o'chirmaydi,
-// sotmaydi. Raqamlar ilovadagi bilan bir xil funksiyalardan olinadi
+// sotmaydi. (2026-12-14) Yagona istisno — «kirim_yuborish»: u ham
+// kirim QILMAYDI, faqat «kutilayotgan kirim» qoldiradi; haqiqiy kirim
+// Posway'da odam tekshirib «Saqlash» bosgandagina bo'ladi. Raqamlar ilovadagi bilan bir xil funksiyalardan olinadi
 // (Bosh sahifa, Hisobotlar, Mijozlar foydasi, bot).
 // ---------------------------------------------------------------------
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
@@ -13,6 +15,8 @@ import { buildSearchText } from './productSearch.js';
 import { money, fmtDateTime } from './customerBot.js';
 import { customerProfitList } from '../routes/customerProfit.js';
 import { summarize as summarizeSuppliers } from '../routes/supplierDebts.js';
+import { buildKirimDraft, draftText, createPendingKirim, pendingList, money as kMoney } from './pendingKirim.js';
+import { notifyNewPendingKirim } from './pendingKirimNotify.js';
 
 const num = (v) => Number(v || 0) || 0;
 const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -254,10 +258,111 @@ export const TOOLS = [
       return lines.join('\n');
     },
   },
+  {
+    name: 'kirim_tekshirish',
+    title: "Ovozli yuk kirim — ro'yxatni tekshirish",
+    readOnly: true,
+    description: "OVOZLI YUK KIRIM, 1-qadam. Foydalanuvchi ta'minotchidan kelgan yukni aytganda (kimdan, qaysi mahsulot, nechta, tan narxi, sotish narxi, kafolat, to'lov turi: naqd/karta/nasiya, do'konda bor edimi yoki yangi) — shu buyruq bilan ro'yxatni Posway mahsulotlari bilan solishtiring. HECH NARSA YOZMAYDI. Qaytgan jadvalni foydalanuvchiga TO'LIQ ko'rsating. «Aniqlash kerak» deyilgan joylarni foydalanuvchidan so'rang — narx, son yoki mahsulotni o'zingizdan to'qimang. O'xshash mahsulot chiqsa, foydalanuvchi qaysi birini aytsa mahsulot_id ni qo'ying yoki holat:'yangi' qiling. Foydalanuvchi 'ro'yxat' desa ham shu buyruqni chaqiring.",
+    inputSchema: null, // pastda KIRIM_SCHEMA
+    run(data, args) {
+      return draftText(buildKirimDraft(data, args));
+    },
+  },
+  {
+    name: 'kirim_yuborish',
+    title: "Ovozli yuk kirim — Posway'ga yuborish",
+    readOnly: false,
+    description: "OVOZLI YUK KIRIM, 2-qadam. FAQAT kirim_tekshirish jadvali foydalanuvchiga ko'rsatilgandan va u aniq «ha / tasdiqlayman / yubor» degandan KEYIN chaqiring, aynan o'sha ma'lumotlar bilan va tasdiqlandi: true bilan. Ro'yxat Posway'ga «kutilayotgan kirim» bo'lib tushadi — bu hali kirim EMAS (qoldiq, kassa, qarz o'zgarmaydi). Do'kon egasi yoki kirim huquqi bor xodim Posway'da tekshirib, tuzatib «Saqlash» bosgandagina kirim bo'ladi; egasining Telegram botiga xabar ketadi. Ro'yxat to'liq aniq bo'lmasa (aniqlash kerak bo'lgan joy qolsa) yuborilmaydi.",
+    inputSchema: null,
+    run(data, args, ctx) {
+      if (args.tasdiqlandi !== true) {
+        return "❌ Yuborilmadi: avval kirim_tekshirish jadvalini foydalanuvchiga ko'rsating va u aniq tasdiqlagandan keyin tasdiqlandi: true bilan chaqiring.";
+      }
+      const draft = buildKirimDraft(data, args);
+      if (!draft.ready) {
+        return `❌ Yuborilmadi — hali aniqlash kerak bo'lgan joylar bor:\n\n${draftText(draft)}`;
+      }
+      // Bir xil ro'yxat ikki marta yuborilib qolmasin (5 daqiqa ichida).
+      const sig = JSON.stringify([draft.supplier.name, draft.total, draft.items.map((it) => [it.product_id, it.said_name, it.quantity, it.unit_cost])]);
+      const dup = pendingList(data).find((p) => p.status === 'pending' && p.signature === sig && Date.now() - Date.parse(p.created_at) < 5 * 60000);
+      if (dup) return `ℹ️ Bu ro'yxat ${fmtDateTime(dup.created_at)} da allaqachon yuborilgan (kutilayotgan kirim #${dup.id}). Qayta yuborilmadi.`;
+      const rec = createPendingKirim(data, draft, { source: ctx?.client || 'AI', by: ctx?.userName || '' });
+      rec.signature = sig;
+      ctx?.after?.push(() => notifyNewPendingKirim(rec));
+      return draftText(draft, { sent: true, id: rec.id });
+    },
+  },
+  {
+    name: 'kutilayotgan_kirimlar',
+    title: 'Kutilayotgan kirimlar holati',
+    readOnly: true,
+    description: "Claude/ChatGPT orqali yuborilgan kirimlar: qaysilari Posway'da hali tasdiqlanmagan, qaysilari kirim qilingan yoki bekor qilingan. Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    run(data) {
+      const list = pendingList(data);
+      const open = list.filter((p) => p.status === 'pending');
+      const lines = [open.length ? `Posway'da tasdiqlanishini kutayotganlar: ${open.length} ta` : "Tasdiqlanishini kutayotgan kirim yo'q."];
+      for (const p of open) lines.push(`- #${p.id} ${fmtDateTime(p.created_at)} — ${p.supplier_name}: ${p.items.length} xil, ${kMoney(p.total)}`);
+      const closed = list.filter((p) => p.status !== 'pending').slice(-10).reverse();
+      if (closed.length) {
+        lines.push('', 'Oxirgilari:');
+        for (const p of closed) lines.push(`- #${p.id} ${p.supplier_name}, ${kMoney(p.total)} — ${p.status === 'done' ? `✅ kirim qilindi (${fmtDateTime(p.done_at)}${p.done_by ? `, ${p.done_by}` : ''})` : `❌ bekor qilindi${p.cancel_reason ? ` (${p.cancel_reason})` : ''}`}`);
+      }
+      return lines.join('\n');
+    },
+  },
 ];
 
-export function runTool(name, data, args) {
+const KIRIM_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    nomi: { type: 'string', description: "Mahsulot nomi, foydalanuvchi aytganidek (rangi, o'lchami, nechtalik bilan)" },
+    mahsulot_id: { type: 'integer', description: "Posway'dagi mavjud mahsulot raqami — o'xshashlar ichidan foydalanuvchi tanlaganda" },
+    holat: { type: 'string', enum: ['bor', 'yangi'], description: "'bor' — do'konda bor edi (mavjud mahsulotga qo'shiladi), 'yangi' — yangi mahsulot ochiladi. Aytilmasa qo'ymang." },
+    soni: { type: 'number', description: 'Nechta keldi' },
+    tan_narx: { type: 'number', description: "1 donasining tan (kelish) narxi, so'mda" },
+    sotish_narxi: { type: 'number', description: "1 donasining sotish narxi, so'mda (yangi mahsulot uchun majburiy; mavjud mahsulotda aytilsa o'zgaradi)" },
+    kafolat_kun: { type: 'integer', description: "Kafolat, kun (0 — kafolatsiz). Aytilmasa qo'ymang." },
+    brend: { type: 'string' },
+    turi: { type: 'string', description: 'GM / OEM XITOY / B/U — aytilsa' },
+    mashina: { type: 'string', description: 'Mos mashinalar, masalan: Damas, Nexia' },
+    birlik: { type: 'string', enum: ['dona', 'kg', 'gramm', 'metr', 'litr'] },
+  },
+  required: ['nomi', 'soni', 'tan_narx'],
+  additionalProperties: false,
+};
+
+const KIRIM_SCHEMA = {
+  type: 'object',
+  properties: {
+    taminotchi: { type: 'string', description: "Kimdan keldi (ta'minotchi ismi), masalan: Aziz aka" },
+    taminotchi_telefon: { type: 'string', description: "Ta'minotchi telefoni — yangi ta'minotchi bo'lsa va aytilsa" },
+    yangi_taminotchi: { type: 'boolean', description: "Foydalanuvchi bu yangi ta'minotchi ekanini tasdiqlasa — true" },
+    sana: { type: 'string', description: 'Yetkazib berilgan kun, YYYY-MM-DD. Aytilmasa qo\'ymang (bugun).' },
+    izoh: { type: 'string' },
+    tolov: { type: 'string', enum: ['naqd', 'karta', 'nasiya', 'aralash'], description: "naqd/karta — kassadan ayriladi; nasiya — ta'minotchiga qarz bo'lib yoziladi; aralash — summalar bilan" },
+    naqd_summa: { type: 'number', description: 'Faqat aralash to\'lovda' },
+    karta_summa: { type: 'number', description: 'Faqat aralash to\'lovda' },
+    nasiya_summa: { type: 'number', description: 'Faqat aralash to\'lovda' },
+    mahsulotlar: { type: 'array', items: KIRIM_ITEM_SCHEMA, minItems: 1 },
+  },
+  required: ['taminotchi', 'tolov', 'mahsulotlar'],
+  additionalProperties: false,
+};
+
+for (const t of TOOLS) {
+  if (t.name === 'kirim_tekshirish') t.inputSchema = KIRIM_SCHEMA;
+  if (t.name === 'kirim_yuborish') {
+    t.inputSchema = {
+      ...KIRIM_SCHEMA,
+      properties: { ...KIRIM_SCHEMA.properties, tasdiqlandi: { type: 'boolean', description: "Foydalanuvchi jadvalni ko'rib aniq tasdiqladi — true" } },
+      required: [...KIRIM_SCHEMA.required, 'tasdiqlandi'],
+    };
+  }
+}
+
+export function runTool(name, data, args, ctx) {
   const t = TOOLS.find((x) => x.name === name);
   if (!t) throw new Error(`Bunday buyruq yo'q: ${name}`);
-  return t.run(data, args && typeof args === 'object' ? args : {});
+  return t.run(data, args && typeof args === 'object' ? args : {}, ctx);
 }

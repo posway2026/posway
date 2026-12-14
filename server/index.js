@@ -20,9 +20,11 @@ import printJobRoutes from './routes/printJobs.js';
 import customerProfitRoutes from './routes/customerProfit.js';
 import botOrderRoutes from './routes/botOrders.js';
 import mcpRoutes from './routes/mcp.js';
+import pendingKirimRoutes from './routes/pendingKirims.js';
 import { setupBot } from './lib/telegram.js';
 import { startPaymentWatch } from './lib/deliveryBot.js';
 import { startPickupWatch } from './lib/shopBot.js';
+import { startPendingKirimWatch } from './lib/pendingKirimNotify.js';
 
 dotenv.config();
 
@@ -53,6 +55,8 @@ app.use('/api/print-jobs', printJobRoutes);
 // (2026-12-12) Mijozlar foydasi — admin + alohida PIN.
 app.use('/api/customer-profit', customerProfitRoutes);
 app.use('/api/bot-orders', botOrderRoutes);
+// (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirimlar + Tez kirim.
+app.use('/api/pending-kirims', pendingKirimRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
@@ -66,4 +70,6 @@ app.listen(PORT, () => {
   startPaymentWatch();
   // (2026-12-13) Bot buyurtmasi: olib ketishga kelmagan mijoz nazorati.
   startPickupWatch();
+  // (2026-12-14) Kutilayotgan kirim 1 kun tasdiqlanmasa — egasining botiga eslatma.
+  startPendingKirimWatch();
 });

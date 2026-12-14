@@ -174,7 +174,7 @@ function authorizePage({ params, label, error }) {
 <form class="box" method="post" action="/oauth/authorize">
   <div class="brand">Posway</div>
   <h1>🤖 ${esc(label)} ulanishi</h1>
-  <div class="note">${esc(label)} do'koningiz ma'lumotlarini <b>faqat o'qiy oladi</b>: savdo, foyda, qarzdorlar, mahsulotlar, cheklar. Hech narsani o'zgartira, o'chira yoki sota olmaydi. Ulanishni istalgan payt Posway → Sozlamalar → «Claude va ChatGPT» dan uzasiz.</div>
+  <div class="note">${esc(label)} do'koningiz ma'lumotlarini <b>faqat o'qiy oladi</b>: savdo, foyda, qarzdorlar, mahsulotlar, cheklar. Hech narsani o'zgartira, o'chira yoki sota olmaydi. Faqat ovozli yuk kirimni <b>«📥 Kutilayotgan kirimlar»</b>ga yubora oladi — u Posway'da siz tekshirib saqlamaguningizcha kirim bo'lmaydi. Ulanishni istalgan payt Posway → Sozlamalar → «Claude va ChatGPT» dan uzasiz.</div>
   ${hidden}
   <label>Login</label><input type="text" name="username" autocomplete="username" required autofocus>
   <label>Parol</label><input type="password" name="password" autocomplete="current-password" required>
@@ -361,7 +361,7 @@ function findConn(req) {
   return { data, conn, user: u };
 }
 
-const INSTRUCTIONS = "Posway — avto ehtiyot qismlar do'konining boshqaruv tizimi. Bu buyruqlar do'kon ma'lumotlarini FAQAT O'QIYDI. Pul so'mda. Sanalar Toshkent vaqti bo'yicha (YYYY-MM-DD). Foydalanuvchi bilan o'zbek tilida gaplashing. Raqamlarni o'zingizdan to'qimang — faqat buyruqlar qaytargan ma'lumotdan foydalaning.";
+const INSTRUCTIONS = "Posway — avto ehtiyot qismlar do'konining boshqaruv tizimi. Buyruqlar do'kon ma'lumotlarini FAQAT O'QIYDI; yagona istisno — ovozli yuk kirim: foydalanuvchi ta'minotchidan kelgan yukni aytsa, avval kirim_tekshirish bilan ro'yxatni ko'rsating, aniqlanmagan joylarni so'rang, foydalanuvchi aniq tasdiqlagandagina kirim_yuborish ni chaqiring. kirim_yuborish ham kirim qilmaydi — Posway'da «kutilayotgan kirim» qoldiradi, uni odam tekshirib saqlaydi. Pul so'mda. Sanalar Toshkent vaqti bo'yicha (YYYY-MM-DD). Foydalanuvchi bilan o'zbek tilida gaplashing. Raqamlarni o'zingizdan to'qimang — faqat foydalanuvchi aytgan va buyruqlar qaytargan ma'lumotdan foydalaning.";
 
 function toolList() {
   return TOOLS.map((t) => ({
@@ -369,7 +369,7 @@ function toolList() {
     title: t.title,
     description: t.description,
     inputSchema: t.inputSchema,
-    annotations: { title: t.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: t.title, readOnlyHint: t.readOnly !== false, destructiveHint: false, idempotentHint: t.readOnly !== false, openWorldHint: false },
   }));
 }
 
@@ -398,7 +398,7 @@ function handleRpc(msg, ctx) {
     let text;
     let isError = false;
     try {
-      text = runTool(name, ctx.data, args);
+      text = runTool(name, ctx.data, args, ctx);
     } catch (e) {
       text = `Xato: ${e.message || e}`;
       isError = true;
@@ -415,7 +415,7 @@ router.post('/mcp', (req, res) => {
   const found = findConn(req);
   if (found.error) return unauthorized(req, res, found.error);
   const { data, conn, user } = found;
-  const ctx = { data, calls: [] };
+  const ctx = { data, calls: [], after: [], client: conn.client_name || 'AI', userName: user.full_name || user.username || '' };
   const body = req.body;
   let out;
   if (Array.isArray(body)) {
@@ -436,6 +436,10 @@ router.post('/mcp', (req, res) => {
     }
     if (m.mcp_log.length > LOG_MAX) m.mcp_log.splice(0, m.mcp_log.length - LOG_MAX);
     writeData(data);
+    // (2026-12-14) Saqlangandan keyin — masalan egasining botiga xabar.
+    for (const fn of ctx.after) {
+      try { fn(); } catch { /* xabar yuborilmasa ham javob qaytadi */ }
+    }
   }
 
   if (!out) return res.status(202).end();

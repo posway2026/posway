@@ -1,0 +1,434 @@
+// ---------------------------------------------------------------------
+// (2026-12-14) KUTILAYOTGAN KIRIM VA TEZ KIRIM.
+//
+// Do'kon egasi telefonda Claude yoki ChatGPT'ga ovoz bilan kirimni aytadi
+// ("Aziz akadan 10 ta damas chexol, tan narxi 100 ming, sotish 150 ming,
+// nasiya..."). Ikki tekshiruv bor:
+//   1) AI ro'yxatni ko'rsatadi (kirim_tekshirish) — foydalanuvchi
+//      tasdiqlasa, ro'yxat Posway'ga KUTILAYOTGAN KIRIM bo'lib tushadi
+//      (kirim_yuborish). Bu hali kirim EMAS: qoldiq, kassa, qarz o'zgarmaydi.
+//   2) Posway'da «📥 Kutilayotgan kirimlar» bo'limida ochiladi — oddiy
+//      kirim formasi to'lgan holda; xato tuzatiladi va «Saqlash» bosiladi.
+//      Faqat shunda haqiqiy kirim bo'ladi (odatdagi kirim qoidalari bilan:
+//      naqd/karta — kassadan, nasiya — ta'minotchiga qarz).
+//
+// Posway ichidagi «⚡ Tez kirim» ham shu yerdagi solishtirishdan
+// foydalanadi: gapirilgan/yozilgan matnni AI ajratadi, keyin forma to'ladi.
+// ---------------------------------------------------------------------
+import { nextId } from '../db/store.js';
+import { searchProducts, normalizeText, skeleton } from './productSearch.js';
+import { existingSupplierNames, resolveSupplierName, getSupplierProfiles, cleanSupplierName } from './suppliers.js';
+import { cleanWarranty, roundQty } from './locations.js';
+import { liveProduct } from './productMerge.js';
+import { getPartTypes } from '../routes/settings.js';
+
+const VALID_UNITS = ['dona', 'kg', 'gramm', 'metr', 'litr'];
+export const REMIND_AFTER_MS = 24 * 3600 * 1000;
+
+const num = (v) => {
+  if (v === null || v === undefined || v === '') return NaN;
+  const n = Number(String(v).replace(/\s/g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : NaN;
+};
+
+export function money(n) {
+  const v = Math.round(Number(n || 0));
+  return (v < 0 ? '-' : '') + String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " so'm";
+}
+
+export function pendingList(data) {
+  if (!Array.isArray(data.pending_kirims)) data.pending_kirims = [];
+  return data.pending_kirims;
+}
+
+function productCost(p) {
+  return Number(p.costPrice ?? p.purchase_price ?? 0) || 0;
+}
+
+function productInfo(p) {
+  return {
+    id: p.id,
+    name: p.name,
+    brand: p.brand || '',
+    qty: roundQty(Number(p.quantity) || 0),
+    unit: p.unit || 'dona',
+    cost: productCost(p),
+    sale: Number(p.sale_price) || 0,
+    warranty: p.warranty_days ?? 1,
+  };
+}
+
+// ---------- Mahsulotni topish ----------
+// Xavfsizlik qoidasi: nom AYNAN mos kelsa (katta-kichik harf, kirill/lotin,
+// "ballon/balon" farqi hisobga olinmaydi) va bunday mahsulot BITTA bo'lsa —
+// o'sha. Faqat o'xshash nomlar bo'lsa — hech qachon o'zimiz tanlamaymiz,
+// "aniqlash kerak" deb nomzodlarni qaytaramiz.
+function candidatesFor(data, name) {
+  const { results } = searchProducts(data, name, 6);
+  if (results.length > 0) return results.map((r) => r.p);
+  // Gapda ortiqcha so'z bo'lsa ("6 talik") to'liq qidiruv hech narsa
+  // topmaydi — so'zma-so'z qidirib, ko'p so'zi mos kelganlarni olamiz.
+  const words = normalizeText(name).split(' ').filter((w) => w.length >= 3);
+  if (words.length < 2) return [];
+  const hits = new Map();
+  for (const w of words) {
+    for (const r of searchProducts(data, w, 60).results) {
+      const h = hits.get(r.p.id) || { p: r.p, n: 0 };
+      h.n += 1;
+      hits.set(r.p.id, h);
+    }
+  }
+  const need = Math.max(2, Math.ceil(words.length / 2));
+  return [...hits.values()].filter((h) => h.n >= need).sort((a, b) => b.n - a.n).slice(0, 6).map((h) => h.p);
+}
+
+function matchProduct(data, item) {
+  const live = (data.products || []).filter((p) => !p.is_deleted && p.merged_into == null);
+  if (item.product_id !== undefined && item.product_id !== null && item.product_id !== '') {
+    const p = liveProduct(data, item.product_id);
+    if (p && !p.is_deleted) return { status: 'bor', product: p };
+    return { status: 'aniqlash', candidates: [], note: `#${item.product_id} raqamli mahsulot topilmadi` };
+  }
+  const name = String(item.name || '').trim();
+  // Bo'sh joylar ham hisobga olinmaydi: "6talik" = "6 talik".
+  const n = normalizeText(name).replace(/ /g, '');
+  const sk = skeleton(name).replace(/ /g, '');
+  let exact = n ? live.filter((p) => normalizeText(p.name).replace(/ /g, '') === n || (sk && skeleton(p.name).replace(/ /g, '') === sk)) : [];
+  if (exact.length > 1 && item.brand) {
+    const b = exact.filter((p) => normalizeText(p.brand) === normalizeText(item.brand));
+    if (b.length >= 1) exact = b;
+  }
+  if (item.holat === 'yangi') {
+    if (exact.length > 0) {
+      return {
+        status: 'aniqlash',
+        candidates: exact.slice(0, 6),
+        note: "«yangi» deyilgan, lekin xuddi shu nomli mahsulot Posway'da bor — o'sha mahsulotmi yoki boshqa yangi mahsulotmi?",
+      };
+    }
+    return { status: 'yangi' };
+  }
+  if (exact.length === 1) return { status: 'bor', product: exact[0] };
+  const cands = exact.length > 1 ? exact : candidatesFor(data, name);
+  if (cands.length === 0) {
+    if (item.holat === 'bor') {
+      return { status: 'aniqlash', candidates: [], note: "«do'konda bor edi» deyilgan, lekin Posway'da bunday nomli mahsulot topilmadi — boshqacha nom bilan qidiraymi yoki yangi mahsulot ochilsinmi?" };
+    }
+    return { status: 'yangi' };
+  }
+  return {
+    status: 'aniqlash',
+    candidates: cands.slice(0, 6),
+    note: exact.length > 1 ? 'Bu nomli mahsulot bir nechta — qaysi biri?' : "Posway'da o'xshash mahsulotlar bor — shulardan birimi yoki yangi mahsulotmi?",
+  };
+}
+
+// ---------- Ta'minotchi ----------
+function matchSupplier(data, said, phone, isNew) {
+  const clean = cleanSupplierName(said);
+  const names = existingSupplierNames(data).map(cleanSupplierName);
+  const profiles = getSupplierProfiles(data);
+  if (!clean && !phone) return { status: 'yoq', name: '' };
+  const resolved = resolveSupplierName(data, clean, phone);
+  if (resolved && names.includes(resolved)) {
+    return { status: 'bor', name: resolved, phone: profiles[resolved]?.phone || '' };
+  }
+  const sk = skeleton(clean);
+  const first = sk.split(' ')[0];
+  const similar = sk
+    ? names.filter((x) => {
+      const s = skeleton(x);
+      if (!s) return false;
+      return s.includes(sk) || sk.includes(s) || (first.length >= 3 && s.split(' ')[0] === first);
+    })
+    : [];
+  if (isNew || similar.length === 0) return { status: 'yangi', name: clean, phone: String(phone || '').trim() };
+  return {
+    status: 'aniqlash',
+    name: clean,
+    phone: String(phone || '').trim(),
+    candidates: similar.slice(0, 6).map((x) => ({ name: x, phone: profiles[x]?.phone || '' })),
+  };
+}
+
+function partTypeKey(data, raw) {
+  const types = getPartTypes(data);
+  const t = normalizeText(raw).replace(/\s/g, '');
+  if (!t) return types[0]?.key || 'original';
+  const byKey = types.find((x) => normalizeText(x.key).replace(/\s/g, '') === t || normalizeText(x.label).replace(/\s/g, '') === t);
+  if (byKey) return byKey.key;
+  const syn = { original: ['gm', 'orig', 'original', 'asl'], oem: ['oem', 'xitoy', 'kitay', 'oemxitoy'], ishlatilgan: ['bu', 'ishlatilgan', 'razbor', 'eski'] };
+  for (const [key, list] of Object.entries(syn)) {
+    if (list.some((s) => t.includes(s)) && types.some((x) => x.key === key)) return key;
+  }
+  return types[0]?.key || 'original';
+}
+
+// ---------- Kiritilgan ro'yxatni tartibga solish ----------
+// Kirish (Claude/ChatGPT yoki Tez kirim AI'si):
+// { taminotchi, taminotchi_telefon, yangi_taminotchi, sana, izoh,
+//   tolov: naqd|karta|nasiya|aralash, naqd_summa, karta_summa, nasiya_summa,
+//   mahsulotlar: [{ nomi, mahsulot_id, holat: bor|yangi, soni, tan_narx,
+//                  sotish_narxi, kafolat_kun, brend, turi, mashina, birlik }] }
+export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
+  const problems = [];
+  const src = input && typeof input === 'object' ? input : {};
+  const supplier = needSupplier
+    ? matchSupplier(data, src.taminotchi, src.taminotchi_telefon, !!src.yangi_taminotchi)
+    : { status: 'bor', name: cleanSupplierName(src.taminotchi) };
+  if (needSupplier && supplier.status === 'yoq') problems.push("Ta'minotchi (kimdan kelgani) aytilmadi");
+
+  const rawItems = Array.isArray(src.mahsulotlar) ? src.mahsulotlar : [];
+  if (rawItems.length === 0) problems.push('Mahsulotlar aytilmadi');
+  if (rawItems.length > 60) problems.push("Bir kirimda ko'pi bilan 60 ta mahsulot");
+
+  const items = rawItems.slice(0, 60).map((raw, i) => {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const said = String(r.nomi ?? r.name ?? '').trim();
+    const holat = ['bor', 'yangi'].includes(String(r.holat || '').toLowerCase()) ? String(r.holat).toLowerCase() : '';
+    const m = matchProduct(data, { name: said, brand: r.brend, product_id: r.mahsulot_id, holat });
+    const qty = num(r.soni);
+    const cost = num(r.tan_narx);
+    const sale = num(r.sotish_narxi);
+    const warranty = r.kafolat_kun === undefined || r.kafolat_kun === null || r.kafolat_kun === '' ? null : cleanWarranty(r.kafolat_kun, 1);
+    const unit = VALID_UNITS.includes(String(r.birlik || '').toLowerCase()) ? String(r.birlik).toLowerCase() : 'dona';
+    const label = `${i + 1}) ${said || 'nomsiz'}`;
+    const it = {
+      n: i + 1,
+      said_name: said,
+      status: m.status,
+      note: m.note || '',
+      product_id: m.product ? m.product.id : null,
+      product: m.product ? productInfo(m.product) : null,
+      candidates: (m.candidates || []).map(productInfo),
+      quantity: Number.isFinite(qty) ? qty : 0,
+      unit_cost: Number.isFinite(cost) ? cost : 0,
+      sale_price: Number.isFinite(sale) && sale > 0 ? sale : null,
+      warranty_days: warranty,
+      brand: String(r.brend || '').trim(),
+      part_type: partTypeKey(data, r.turi),
+      car_models: String(r.mashina || '').trim(),
+      unit: m.product ? (m.product.unit || 'dona') : unit,
+    };
+    if (!said && !m.product) problems.push(`${label}: mahsulot nomi yo'q`);
+    if (!(it.quantity > 0)) problems.push(`${label}: soni aytilmadi`);
+    if (!(it.unit_cost > 0)) problems.push(`${label}: tan narxi aytilmadi`);
+    if (it.status === 'yangi' && !(it.sale_price > 0)) problems.push(`${label}: yangi mahsulot — sotish narxi aytilmadi`);
+    if (it.sale_price > 0 && it.unit_cost > 0 && it.sale_price < it.unit_cost) problems.push(`${label}: sotish narxi (${money(it.sale_price)}) tan narxdan (${money(it.unit_cost)}) past — to'g'rimi?`);
+    if (it.product && it.unit_cost > 0 && it.product.cost > 0) {
+      const ratio = it.unit_cost / it.product.cost;
+      if (ratio >= 2 || ratio <= 0.5) problems.push(`${label}: tan narx eskisidan (${money(it.product.cost)}) juda farq qiladi — ${money(it.unit_cost)} to'g'rimi?`);
+    }
+    return it;
+  });
+
+  const total = items.reduce((s, it) => s + (it.quantity || 0) * (it.unit_cost || 0), 0);
+
+  // To'lov — oddiy kirimdagidek: naqd/karta kassadan ayriladi, nasiya ta'minotchiga qarz.
+  const mode = ['naqd', 'karta', 'nasiya', 'aralash'].includes(String(src.tolov || '').toLowerCase()) ? String(src.tolov).toLowerCase() : '';
+  const payment = { mode, naqd: 0, karta: 0, nasiya: 0 };
+  if (!mode) problems.push("To'lov turi aytilmadi (naqd, karta, nasiya yoki aralash)");
+  else if (mode === 'aralash') {
+    const parts = { naqd: num(src.naqd_summa), karta: num(src.karta_summa), nasiya: num(src.nasiya_summa) };
+    const missing = Object.keys(parts).filter((k) => !Number.isFinite(parts[k]));
+    if (missing.length === 1) {
+      const known = Object.keys(parts).filter((k) => k !== missing[0]).reduce((s, k) => s + parts[k], 0);
+      parts[missing[0]] = Math.max(0, total - known);
+    }
+    for (const k of Object.keys(parts)) payment[k] = Number.isFinite(parts[k]) ? Math.max(0, parts[k]) : 0;
+    const sum = payment.naqd + payment.karta + payment.nasiya;
+    if (Math.abs(sum - total) > 1) problems.push(`Aralash to'lov summalari (${money(sum)}) jami summaga (${money(total)}) teng emas`);
+  } else {
+    payment[mode] = total;
+  }
+
+  let date = '';
+  if (typeof src.sana === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.sana)) date = src.sana;
+
+  const unresolved = items.filter((it) => it.status === 'aniqlash').length + (supplier.status === 'aniqlash' ? 1 : 0);
+  return {
+    supplier,
+    date,
+    note: String(src.izoh || '').trim().slice(0, 300),
+    payment,
+    items,
+    total,
+    problems,
+    unresolved,
+    ready: problems.length === 0 && unresolved === 0,
+  };
+}
+
+const PAY_TEXT = {
+  naqd: "💵 Naqd — kassadan ayriladi",
+  karta: "💳 Karta — kassadan (karta) ayriladi",
+  nasiya: "📒 Nasiya — ta'minotchiga qarz bo'lib yoziladi",
+  aralash: '🔀 Aralash',
+};
+
+function qtyText(q, unit) {
+  return `${roundQty(Number(q) || 0)} ${unit || 'dona'}`;
+}
+
+// Claude/ChatGPT foydalanuvchiga ko'rsatadigan ro'yxat (Markdown jadval).
+export function draftText(draft, { sent = false, id = null } = {}) {
+  const L = [];
+  L.push(sent ? `✅ Kutilayotgan kirim #${id} Posway'ga yuborildi.` : "📋 KIRIM RO'YXATI — hali hech narsa yuborilmadi.");
+  const s = draft.supplier;
+  if (s.status === 'bor') L.push(`Ta'minotchi: ${s.name} ✅ (Posway'da bor${s.phone ? `, tel ${s.phone}` : ''})`);
+  else if (s.status === 'yangi') L.push(`Ta'minotchi: ${s.name} 🆕 (yangi ta'minotchi${s.phone ? `, tel ${s.phone}` : " — telefoni Posway'da tekshirilganda so'raladi"})`);
+  else if (s.status === 'aniqlash') L.push(`Ta'minotchi: «${s.name}» ❓ — o'xshashlari bor: ${s.candidates.map((c) => `${c.name}${c.phone ? ` (${c.phone})` : ''}`).join('; ')}. Qaysi biri yoki yangi ta'minotchimi?`);
+  L.push(`Sana: ${draft.date || 'bugun'}`);
+  L.push('');
+  L.push('| # | Mahsulot | Posway\'da | Soni | Tan narx | Jami | Sotish narxi | Kafolat |');
+  L.push('|---|---|---|---|---|---|---|---|');
+  for (const it of draft.items) {
+    let where;
+    let sale;
+    if (it.status === 'bor') {
+      where = `✅ bor (#${it.product.id}${it.product.name !== it.said_name ? ` «${it.product.name}»` : ''}, qoldiq ${qtyText(it.product.qty, it.product.unit)}, eski tan narx ${money(it.product.cost)})`;
+      sale = it.sale_price ? (it.sale_price !== it.product.sale ? `${money(it.sale_price)} (hozir ${money(it.product.sale)} → o'zgaradi)` : money(it.sale_price)) : `${money(it.product.sale)} (o'zgarmaydi)`;
+    } else if (it.status === 'yangi') {
+      where = '🆕 yangi mahsulot ochiladi';
+      sale = it.sale_price ? money(it.sale_price) : '❗ aytilmadi';
+    } else {
+      where = `❓ aniqlash kerak${it.note ? ` — ${it.note}` : ''}`;
+      sale = it.sale_price ? money(it.sale_price) : '—';
+    }
+    const warranty = it.warranty_days === null ? (it.product ? `${it.product.warranty} kun (eskisi)` : '1 kun') : (it.warranty_days === 0 ? "yo'q" : `${it.warranty_days} kun`);
+    L.push(`| ${it.n} | ${it.said_name || it.product?.name || ''} | ${where} | ${qtyText(it.quantity, it.unit)} | ${money(it.unit_cost)} | ${money(it.quantity * it.unit_cost)} | ${sale} | ${warranty} |`);
+  }
+  L.push('');
+  L.push(`JAMI: ${money(draft.total)}`);
+  const p = draft.payment;
+  if (p.mode === 'aralash') {
+    L.push(`To'lov: 🔀 Aralash — naqd ${money(p.naqd)}, karta ${money(p.karta)}, nasiya ${money(p.nasiya)} (naqd/karta kassadan ayriladi, nasiya ta'minotchiga qarz)`);
+  } else if (p.mode) {
+    L.push(`To'lov: ${PAY_TEXT[p.mode]}`);
+  }
+  if (draft.note) L.push(`Izoh: ${draft.note}`);
+
+  const cands = draft.items.filter((it) => it.status === 'aniqlash' && it.candidates.length > 0);
+  if (cands.length > 0) {
+    L.push('');
+    L.push("O'xshash mahsulotlar (mahsulot_id bilan aniqlang):");
+    for (const it of cands) {
+      L.push(`${it.n}) «${it.said_name}»:`);
+      for (const c of it.candidates) L.push(`   • mahsulot_id ${c.id}: ${c.name}${c.brand ? ` (${c.brand})` : ''} — qoldiq ${qtyText(c.qty, c.unit)}, tan narx ${money(c.cost)}, sotish ${money(c.sale)}`);
+    }
+  }
+  if (draft.problems.length > 0) {
+    L.push('');
+    L.push('⚠️ Aniqlash kerak:');
+    for (const x of draft.problems) L.push(`- ${x}`);
+  }
+  if (!sent) {
+    L.push('');
+    if (draft.ready) {
+      L.push("HOLAT: TAYYOR. Shu ro'yxatni foydalanuvchiga to'liq ko'rsating va «tasdiqlaysizmi?» deb so'rang. Foydalanuvchi aniq «ha / tasdiqlayman / yubor» desagina kirim_yuborish ni AYNAN SHU ma'lumotlar bilan chaqiring.");
+    } else {
+      L.push("HOLAT: HALI TAYYOR EMAS. Yuqoridagi savollarni foydalanuvchidan so'rang (o'zingizdan to'qimang), javobini qo'shib kirim_tekshirish ni qayta chaqiring.");
+    }
+  } else {
+    L.push('');
+    L.push("Bu hali kirim EMAS: qoldiq, kassa va qarz o'zgarmadi. Posway → «📥 Kutilayotgan kirimlar» bo'limida tekshirilib «Saqlash» bosilganda kirim bo'ladi. Egasining Telegram botiga ham xabar ketdi.");
+  }
+  return L.join('\n');
+}
+
+// ---------- Saqlash ----------
+export function createPendingKirim(data, draft, { source = '', by = '' } = {}) {
+  const list = pendingList(data);
+  const id = nextId(data, 'pending_kirims');
+  const now = new Date().toISOString();
+  const rec = {
+    id,
+    status: 'pending',
+    source,
+    created_by: by,
+    created_at: now,
+    supplier_name: draft.supplier.name,
+    supplier_status: draft.supplier.status,
+    supplier_phone: draft.supplier.phone || '',
+    date: draft.date || '',
+    note: draft.note || '',
+    payment: draft.payment,
+    total: draft.total,
+    items: draft.items.map((it) => ({
+      n: it.n,
+      said_name: it.said_name,
+      status: it.status,
+      product_id: it.product_id,
+      product_name: it.product?.name || '',
+      quantity: it.quantity,
+      unit_cost: it.unit_cost,
+      sale_price: it.sale_price,
+      warranty_days: it.warranty_days,
+      brand: it.brand,
+      part_type: it.part_type,
+      car_models: it.car_models,
+      unit: it.unit,
+    })),
+    last_reminded_at: null,
+  };
+  list.push(rec);
+  return rec;
+}
+
+export function findPending(data, id) {
+  return pendingList(data).find((p) => Number(p.id) === Number(id)) || null;
+}
+
+export function pendingSummaryText(rec, { reminder = false } = {}) {
+  const count = rec.items.length;
+  const units = rec.items.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+  const p = rec.payment || {};
+  const pay = p.mode === 'aralash'
+    ? `Aralash (naqd ${money(p.naqd)}, karta ${money(p.karta)}, nasiya ${money(p.nasiya)})`
+    : ({ naqd: '💵 Naqd', karta: '💳 Karta', nasiya: '📒 Nasiya' }[p.mode] || '—');
+  const head = reminder
+    ? `⏰ Eslatma: kutilayotgan kirim #${rec.id} hali tasdiqlanmagan (${hoursAgo(rec.created_at)})`
+    : `📥 Yangi kutilayotgan kirim #${rec.id}`;
+  const lines = [
+    head,
+    `Ta'minotchi: ${rec.supplier_name}${rec.supplier_status === 'yangi' ? ' (yangi)' : ''}`,
+    `${count} xil mahsulot, ${roundQty(units)} dona/birlik`,
+    `Jami: ${money(rec.total)} · ${pay}`,
+    `Yubordi: ${rec.source || 'AI'}${rec.created_by ? ` (${rec.created_by})` : ''}`,
+    '',
+    ...rec.items.slice(0, 8).map((it) => `• ${it.product_name || it.said_name} — ${roundQty(it.quantity)} × ${money(it.unit_cost)}`),
+  ];
+  if (rec.items.length > 8) lines.push(`… yana ${rec.items.length - 8} ta`);
+  lines.push('', "Posway'da tekshirib «Saqlash» bosilgandagina kirim bo'ladi.");
+  return lines.join('\n');
+}
+
+function hoursAgo(iso) {
+  const h = Math.floor((Date.now() - Date.parse(iso)) / 3600000);
+  if (h >= 48) return `${Math.floor(h / 24)} kundan beri`;
+  if (h >= 24) return '1 kundan beri';
+  return `${h} soatdan beri`;
+}
+
+// Posway bildirishnomalari: yangi kelgan + har 24 soatda eslatma.
+export function pendingAlerts(data) {
+  const now = Date.now();
+  const events = [];
+  const open = pendingList(data).filter((p) => p.status === 'pending');
+  for (const p of open) {
+    const created = Date.parse(p.created_at);
+    events.push({ key: `new-${p.id}`, kind: 'new', id: p.id, at: p.created_at });
+    const days = Math.floor((now - created) / REMIND_AFTER_MS);
+    if (days >= 1) events.push({ key: `old-${p.id}-${days}`, kind: 'old', id: p.id, at: new Date(created + days * REMIND_AFTER_MS).toISOString() });
+  }
+  events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const byId = new Map(open.map((p) => [p.id, p]));
+  return {
+    server_time: new Date(now).toISOString(),
+    count: open.length,
+    events: events.slice(-20).map((e) => {
+      const p = byId.get(e.id);
+      return { ...e, supplier_name: p.supplier_name, total: p.total, items: p.items.length, created_at: p.created_at };
+    }),
+  };
+}

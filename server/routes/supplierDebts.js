@@ -11,6 +11,7 @@ import { validateUnitFields, generateBarcode } from './products.js';
 
 import { resolveSupplierName, setSupplierPhone, cleanSupplierName, existingSupplierNames, getSupplierProfiles } from '../lib/suppliers.js';
 import { liveProduct } from '../lib/productMerge.js';
+import { findPending } from '../lib/pendingKirim.js';
 
 const router = Router();
 
@@ -413,6 +414,18 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
   // taqsimotiga qarab kerak bo'lsa 2 ga bo'linib, mos payment_type bilan
   // alohida yozuv sifatida saqlanadi (masalan 12 mln.dan 8 mln. naqd bo'lib,
   // chegaraga to'g'ri kelib qolgan bitta mahsulot naqd+nasiya ga bo'linadi).
+  // (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirim tekshirilib
+  // saqlanmoqda — u hali ochiq ekanini O'ZGARISHDAN OLDIN tekshiramiz
+  // (ikki marta kirim qilinib qolmasin).
+  let pending = null;
+  if (req.body.pending_kirim_id != null && req.body.pending_kirim_id !== '') {
+    pending = findPending(data, req.body.pending_kirim_id);
+    if (!pending) return res.status(400).json({ error: 'Kutilayotgan kirim topilmadi' });
+    if (pending.status !== 'pending') {
+      return res.status(400).json({ error: pending.status === 'done' ? `Kutilayotgan kirim #${pending.id} allaqachon kirim qilingan` : `Kutilayotgan kirim #${pending.id} bekor qilingan` });
+    }
+  }
+
   const total = items.reduce((s, it) => s + (Number(it.quantity) || 0) * (Number(it.unit_cost) || 0), 0);
   const payment = req.body.payment || {};
   const paymentErr = validatePaymentSplit(payment, total);
@@ -494,8 +507,17 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
     },
     created_by: performed_by,
     labels_printed: false,
+    pending_kirim_id: pending ? pending.id : undefined,
     created_at: now,
   });
+
+  if (pending) {
+    pending.status = 'done';
+    pending.done_at = now;
+    pending.done_by = performed_by || '';
+    pending.document_id = documentId;
+    pending.final_supplier_name = supplier_name;
+  }
 
   writeData(data);
   res.json({ success: true, document_id: documentId, ids: results.map((r) => r.id), product_ids: productIds });

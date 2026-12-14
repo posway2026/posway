@@ -25,7 +25,9 @@ function defaultCopies(product, qty) {
   return Math.max(1, Math.round(q));
 }
 
-export default function KirimLabelsModal({ documentId, onClose, onDone }) {
+// (2026-12-14) priceOverrides — { [mahsulot_id]: yangi sotish narxi }: ovozli/tez
+// kirimda aytilgan narx shu yerda oldindan qo'yiladi (saqlansa — o'zgaradi).
+export default function KirimLabelsModal({ documentId, onClose, onDone, priceOverrides = null }) {
   const [doc, setDoc] = useState(null);
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
@@ -53,7 +55,9 @@ export default function KirimLabelsModal({ documentId, onClose, onDone }) {
             product: p || null,
             name: p?.name || r.name,
             unit: p?.unit || 'dona',
-            sale_price: p ? String(Math.round(Number(p.sale_price) || 0)) : '',
+            sale_price: p
+              ? String(priceOverrides && Number(priceOverrides[String(r.product_id)]) > 0 ? Math.round(Number(priceOverrides[String(r.product_id)])) : Math.round(Number(p.sale_price) || 0))
+              : '',
             original_price: p ? Math.round(Number(p.sale_price) || 0) : 0,
             copies: p ? defaultCopies(p, r.qty) : 0,
             checked: !!p,

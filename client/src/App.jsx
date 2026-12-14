@@ -20,6 +20,7 @@ import Users from './pages/Users.jsx';
 import Settings from './pages/Settings.jsx';
 import CustomerProfit from './pages/CustomerProfit.jsx';
 import BotOrders from './pages/BotOrders.jsx';
+import PendingKirims from './pages/PendingKirims.jsx';
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -63,7 +64,10 @@ function TelegramGate({ children }) {
         if (!alive) return;
         saveSession(r.token, r.user);
         setState('ok');
-        if (location.pathname === '/' || location.pathname === '/login') navigate('/sotuv', { replace: true });
+        // (2026-12-14) Botdagi «📱 Posway'da ochish» tugmasi — kerakli sahifaga (?goto=/...).
+        const goto = new URLSearchParams(location.search).get('goto');
+        if (goto && goto.startsWith('/') && !goto.startsWith('//')) navigate(goto, { replace: true });
+        else if (location.pathname === '/' || location.pathname === '/login') navigate('/sotuv', { replace: true });
       } catch (e) {
         if (!alive) return;
         setError(e.message || '');
@@ -116,6 +120,7 @@ export default function App() {
           <Route path="kassa-harakatlari" element={<CashMovements />} />
           <Route path="mijozlar" element={<Customers />} />
           <Route path="taminotchilar" element={<SupplierDebts />} />
+          <Route path="kutilayotgan-kirimlar" element={<PermRoute perm="kirim"><PendingKirims /></PermRoute>} />
           <Route path="harakatlar-tarixi" element={<StockMovements />} />
           <Route path="oxshash-mahsulotlar" element={<SimilarProducts />} />
           <Route path="kassa-yopish" element={<PermRoute perm="kassa_yopish"><CashClose /></PermRoute>} />

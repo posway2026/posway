@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import SupplierInput from '../components/SupplierInput.jsx';
 import { downloadReceiptPdf, buildKirimReceiptData, printReceipt } from '../lib/receipt.js';
@@ -70,6 +71,36 @@ function emptyKirimLine() {
   };
 }
 
+// (2026-12-14) AI (Tez kirim yoki Claude/ChatGPT'dan kelgan kutilayotgan
+// kirim) qatorini kirim formasining odatdagi qatoriga aylantirish.
+function lineFromAi(it) {
+  const base = emptyKirimLine();
+  const existing = it.status === 'bor' && it.product_id != null;
+  const s = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
+  return {
+    ...base,
+    isNew: !existing,
+    product_id: existing ? String(it.product_id) : '',
+    new_product_name: existing ? '' : (it.said_name || it.product_name || ''),
+    new_product_brand: it.brand || '',
+    new_product_part_type: it.part_type || base.new_product_part_type,
+    new_product_car_models: it.car_models || '',
+    new_product_unit: it.unit || 'dona',
+    new_product_sale_price: !existing ? s(it.sale_price) : '',
+    quantity: Number(it.quantity) > 0 ? String(it.quantity) : '',
+    unit_cost: Number(it.unit_cost) > 0 ? String(it.unit_cost) : '',
+    warranty_days: s(it.warranty_days),
+    // Mavjud mahsulotning yangi sotish narxi — saqlangach narx-etiketka oynasida qo'yiladi.
+    ai_sale_price: existing ? s(it.sale_price) : '',
+    ai_candidates: it.status === 'aniqlash' ? (it.candidates || []).map((c) => ({ id: c.id, name: c.name, brand: c.brand || '' })) : [],
+    ai_note: it.status === 'aniqlash' ? (it.note || "Posway'da o'xshash mahsulot bor — tekshiring") : '',
+  };
+}
+
+function lineIsEmpty(l) {
+  return !l.product_id && !String(l.new_product_name || '').trim() && !l.quantity && !l.unit_cost;
+}
+
 export default function SupplierDebts() {
   // (35) Ruxsatlar.
   const { can } = useAuth();
@@ -124,6 +155,17 @@ export default function SupplierDebts() {
   const [newSupplier, setNewSupplier] = useState(null); // { name, phone } | null
   const [labelsDocId, setLabelsDocId] = useState(null);
   const [supplierSearch, setSupplierSearch] = useState('');
+  // (2026-12-14) Telefondan (Claude/ChatGPT) kelgan kutilayotgan kirim — shu formada tekshirilmoqda.
+  const [pendingKirim, setPendingKirim] = useState(null);
+  const [labelPrices, setLabelPrices] = useState(null);
+  // (2026-12-14) ⚡ Tez kirim — gapirib yoki yozib.
+  const [tezText, setTezText] = useState('');
+  const [tezBusy, setTezBusy] = useState(false);
+  const [tezMsg, setTezMsg] = useState(null); // { ok, text, problems }
+  const [micOn, setMicOn] = useState(false);
+  const recRef = useRef(null);
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   function load() {
     api.listSupplierDebts().then(setSuppliers);
@@ -145,6 +187,7 @@ export default function SupplierDebts() {
   useDraftAutosave(KIRIM_DRAFT, kirimModal && !!detail && kirimDirty, {
     supplier_name: detail?.supplier_name,
     docDate, docNote, kirimLines, docPaymentMode, docMixedOpen, docMixedNaqd, docMixedKarta, docMixedNasiya, docLocationId,
+    pendingKirim,
   });
   useEffect(() => {
     const d = loadDraft(KIRIM_DRAFT);
@@ -161,6 +204,7 @@ export default function SupplierDebts() {
         setDocMixedKarta(d.docMixedKarta || '');
         setDocMixedNasiya(d.docMixedNasiya || '');
         if (d.docLocationId != null) setDocLocationId(d.docLocationId);
+        if (d.pendingKirim && d.pendingKirim.id) setPendingKirim(d.pendingKirim);
         setDraftRestored(true);
         setKirimModal(true);
       } catch {
@@ -172,6 +216,138 @@ export default function SupplierDebts() {
     clearDraft(KIRIM_DRAFT);
     setDraftRestored(false);
     setKirimModal(false);
+    // Kutilayotgan kirim o'z joyida qoladi (bekor qilinmaydi) — keyin yana ochsa bo'ladi.
+    setPendingKirim(null);
+    stopMic();
+  }
+
+  // ---------- (2026-12-14) Kutilayotgan kirimni formaga ochish ----------
+  // /taminotchilar?kutilayotgan=ID — «📥 Kutilayotgan kirimlar» sahifasidan.
+  useEffect(() => {
+    const id = searchParams.get('kutilayotgan');
+    if (!id) return;
+    navigate('/taminotchilar', { replace: true });
+    startPending(id);
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function startPending(id) {
+    try {
+      const rec = await api.getPendingKirim(id);
+      if (rec.status !== 'pending') {
+        alert(rec.status === 'done' ? `Kutilayotgan kirim #${rec.id} allaqachon kirim qilingan.` : `Kutilayotgan kirim #${rec.id} bekor qilingan.`);
+        return;
+      }
+      const list = await api.listSupplierDebts();
+      setSuppliers(list);
+      const low = (x) => String(x || '').trim().toLowerCase();
+      const sup = list.find((x) => low(x.supplier_name) === low(rec.supplier_name));
+      if (!sup || !sup.phone) {
+        // Ta'minotchi yangi yoki telefoni yo'q — avval telefon (kirim uchun shart).
+        setNewSupplier({ name: sup ? sup.supplier_name : rec.supplier_name, phone: rec.supplier_phone || '', pending: rec, exists: !!sup });
+        return;
+      }
+      await openPendingKirim(rec, sup.supplier_name);
+    } catch (e) {
+      alert(e.message || "Kutilayotgan kirimni ochib bo'lmadi");
+    }
+  }
+
+  async function openPendingKirim(rec, supplierName) {
+    await openDetail({ supplier_name: supplierName });
+    setDocDate(rec.date || localToday());
+    setDocNote(rec.note ? rec.note : `📥 ${rec.source || 'AI'} orqali (kutilayotgan kirim #${rec.id})`);
+    setKirimLines(rec.items.length ? rec.items.map(lineFromAi) : [emptyKirimLine()]);
+    applyAiPayment(rec.payment);
+    setAiError('');
+    setAiLoading(false);
+    setTezText('');
+    setTezMsg(null);
+    setDocLocationId(defaultKirimLocationId(locations, saleLocationId));
+    setDraftRestored(false);
+    setPendingKirim({ id: rec.id, source: rec.source || 'AI', created_by: rec.created_by || '' });
+    setKirimModal(true);
+  }
+
+  // Sahifa endigina ochilgan bo'lsa joylar ro'yxati keyinroq keladi — shunda tanlab qo'yamiz.
+  useEffect(() => {
+    if (kirimModal && docLocationId == null && locations.length > 0) setDocLocationId(defaultKirimLocationId(locations, saleLocationId));
+  }, [kirimModal, locations]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function applyAiPayment(p) {
+    if (!p || !p.mode) return;
+    if (p.mode === 'aralash') {
+      setDocPaymentMode('aralash');
+      setDocMixedOpen(true);
+      setDocMixedNaqd(String(Math.round(Number(p.naqd) || 0)));
+      setDocMixedKarta(String(Math.round(Number(p.karta) || 0)));
+      setDocMixedNasiya(String(Math.round(Number(p.nasiya) || 0)));
+    } else {
+      setDocPaymentMode(p.mode);
+      setDocMixedOpen(false);
+    }
+  }
+
+  // ---------- (2026-12-14) ⚡ Tez kirim ----------
+  function stopMic() {
+    try { recRef.current?.stop(); } catch { /* */ }
+    recRef.current = null;
+    setMicOn(false);
+  }
+  const SpeechRec = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+  function toggleMic() {
+    if (micOn) { stopMic(); return; }
+    if (!SpeechRec) return;
+    const rec = new SpeechRec();
+    rec.lang = 'uz-UZ';
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      let add = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) add += e.results[i][0].transcript;
+      if (add.trim()) setTezText((t) => (t ? `${t.trim()} ${add.trim()}` : add.trim()));
+    };
+    rec.onerror = (e) => {
+      setTezMsg({ ok: false, text: e.error === 'not-allowed' ? "Mikrofonga ruxsat berilmadi — brauzer sozlamasida ruxsat bering yoki klaviaturadagi 🎤 bilan gapiring." : "Ovozni tanib bo'lmadi — klaviaturadagi 🎤 bilan gapiring yoki yozing." });
+      stopMic();
+    };
+    rec.onend = () => { recRef.current = null; setMicOn(false); };
+    try {
+      rec.start();
+      recRef.current = rec;
+      setMicOn(true);
+      setTezMsg(null);
+    } catch {
+      setMicOn(false);
+    }
+  }
+
+  async function runTezKirim() {
+    stopMic();
+    const text = tezText.trim();
+    if (text.length < 5) { setTezMsg({ ok: false, text: 'Avval kirimni gapiring yoki yozing.' }); return; }
+    setTezBusy(true);
+    setTezMsg(null);
+    try {
+      const r = await api.parseKirimText(text, detail?.supplier_name);
+      const items = r.items || [];
+      if (items.length === 0) { setTezMsg({ ok: false, text: "AI matndan mahsulot topa olmadi — aniqroq ayting." }); return; }
+      setKirimLines((lines) => {
+        const base = lines.filter((l) => !lineIsEmpty(l));
+        return [...base, ...items.map(lineFromAi)];
+      });
+      if (r.payment && r.payment.mode) applyAiPayment(r.payment);
+      const unclear = items.filter((it) => it.status === 'aniqlash').length;
+      setTezMsg({
+        ok: true,
+        text: `✅ ${items.length} ta mahsulot formaga qo'shildi${r.payment?.mode ? '' : " — to'lov turini pastda tanlang"}. Tekshirib «Saqlash» ni bosing.${unclear ? ` ${unclear} tasida o'xshash mahsulot bor — sariq yozuvga qarang.` : ''}`,
+        problems: r.problems || [],
+      });
+      setTezText('');
+    } catch (e) {
+      setTezMsg({ ok: false, text: e.message || 'AI xatosi' });
+    } finally {
+      setTezBusy(false);
+    }
   }
 
   async function refreshDetail() {
@@ -242,6 +418,9 @@ export default function SupplierDebts() {
     setDocMixedNasiya('');
     setDocLocationId(defaultKirimLocationId(locations, saleLocationId));
     setDraftRestored(false);
+    setPendingKirim(null);
+    setTezText('');
+    setTezMsg(null);
     setKirimModal(true);
   }
 
@@ -405,12 +584,16 @@ export default function SupplierDebts() {
       };
     }
 
+    // (2026-12-14) AI aytgan, mavjud mahsulotlarning yangi sotish narxlari.
+    const aiPrices = kirimLines.map((l) => (!l.isNew && l.product_id && Number(l.ai_sale_price) > 0 ? Math.round(Number(l.ai_sale_price)) : null));
+    const pendingId = pendingKirim?.id ?? null;
     try {
       const saved = await api.addSupplierKirim(detail.supplier_name, {
         date: canBackdate ? docDate : undefined,
         note: docNote,
         location_id: docLocationId ?? undefined,
         payment,
+        pending_kirim_id: pendingId ?? undefined,
         items: kirimLines.map((line) => ({
           product_id: line.isNew ? null : line.product_id || null,
           new_product_name: line.isNew ? line.new_product_name : null,
@@ -458,6 +641,13 @@ export default function SupplierDebts() {
       if (kitErrors.length > 0) alert(`Kirim saqlandi, lekin qismlarni yozib bo'lmadi:\n${kitErrors.join('\n')}\n\nMahsulotlar → Tahrirlash orqali qismlarni qo'shing.`);
       api.listProducts().then(setProducts).catch(() => {});
       // (2026-12-10) Saqlangan zahoti — narx va etiketka oynasi.
+      if (pendingId != null) window.dispatchEvent(new Event('posway-pendingkirims-changed'));
+      const overrides = {};
+      aiPrices.forEach((price, i) => {
+        const pid = saved && Array.isArray(saved.product_ids) ? saved.product_ids[i] : null;
+        if (price && pid != null) overrides[String(pid)] = price;
+      });
+      setLabelPrices(Object.keys(overrides).length ? overrides : null);
       if (saved && saved.document_id) setLabelsDocId(saved.document_id);
     } catch (err) {
       alert(err.message || "Kirim qo'shishda xatolik yuz berdi");
@@ -561,9 +751,17 @@ export default function SupplierDebts() {
   async function handleCreateSupplier(e) {
     e.preventDefault();
     try {
-      const r = await api.createSupplier({ name: newSupplier.name, phone: newSupplier.phone });
+      // (2026-12-14) Kutilayotgan kirim uchun: ta'minotchi bor-u telefoni yo'q bo'lsa — faqat telefon yoziladi.
+      const r = newSupplier.exists
+        ? await api.setSupplierPhone(newSupplier.name, newSupplier.phone)
+        : await api.createSupplier({ name: newSupplier.name, phone: newSupplier.phone });
+      const pending = newSupplier.pending;
       setNewSupplier(null);
       load();
+      if (pending) {
+        await openPendingKirim(pending, r.supplier_name || newSupplier.name);
+        return;
+      }
       await openDetail({ supplier_name: r.supplier_name });
     } catch (err) {
       alert(err.message || "Ta'minotchi qo'shishda xatolik");
@@ -803,6 +1001,12 @@ export default function SupplierDebts() {
           <form className="modal modal--wide" onClick={(e) => e.stopPropagation()} onSubmit={handleAddKirim}>
             <h3 style={{ marginTop: 0 }}>{detail.supplier_name} — yangi kirim hujjati</h3>
             {draftRestored && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
+            {pendingKirim && (
+              <div style={{ background: '#eff6ff', border: '2px solid #2563eb', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 16, fontWeight: 700 }}>
+                📥 Kutilayotgan kirim #{pendingKirim.id} — {pendingKirim.source}{pendingKirim.created_by ? ` (${pendingKirim.created_by})` : ''} orqali telefondan yuborilgan.
+                <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>Hammasini tekshiring, xato bo'lsa tuzating. <b>Saqlash</b> bosilgandagina kirim bo'ladi (to'lov odatdagidek: naqd/karta — kassadan, nasiya — ta'minotchiga qarz).</div>
+              </div>
+            )}
             {locations.length > 1 && <LocationPicker locations={locations} value={docLocationId} onChange={setDocLocationId} label="Yuk qayerga tushadi? *" />}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 8 }}>
@@ -822,6 +1026,38 @@ export default function SupplierDebts() {
                 imkoniyat — hech narsa qo'lda kiritishni almashtirmaydi, va
                 AI natijalari saqlashdan oldin albatta tekshirilishi/
                 to'ldirilishi kerak (masalan sotish narxi AI'ga ko'rinmaydi). */}
+            {/* (2026-12-14) ⚡ Tez kirim — gapirib yoki yozib. AI matnni ajratib
+                pastdagi qatorlarni to'ldiradi; saqlashdan oldin hammasi ko'rinib turadi. */}
+            <div className="card tez-kirim" style={{ background: '#eff6ff', padding: 12, marginBottom: 14, border: '2px solid #bfdbfe' }}>
+              <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 6 }}>⚡ Tez kirim — gapiring yoki yozing</div>
+              <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>
+                Masalan: <i>«10 ta damas chexol qora 6 talik, tan narxi 100 ming, sotilishi 150 ming, kafolat 1 kun, do'konda bor edi. Keyingisi… To'lov nasiya»</i>.
+                Telefonda klaviaturadagi 🎤 bilan gapirsangiz ham bo'ladi. AI pastdagi qatorlarni to'ldiradi — tekshirib <b>Saqlash</b> ni bosasiz.
+              </div>
+              <textarea value={tezText} onChange={(e) => setTezText(e.target.value)} placeholder="Kirimni shu yerga gapiring yoki yozing..." disabled={tezBusy} />
+              <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                {SpeechRec && (
+                  <button type="button" className={`btn secondary ${micOn ? 'mic-on' : ''}`} onClick={toggleMic} disabled={tezBusy} style={{ fontSize: 16 }}>
+                    {micOn ? '⏹ To\'xtatish' : '🎤 Gapirish'}
+                  </button>
+                )}
+                <button type="button" className="btn" onClick={runTezKirim} disabled={tezBusy || !tezText.trim()} style={{ fontSize: 16, flex: '1 1 200px' }}>
+                  {tezBusy ? '⏳ AI ajratmoqda...' : '⚡ Formaga joylash'}
+                </button>
+              </div>
+              {micOn && <div style={{ marginTop: 6, fontWeight: 700, color: '#dc2626' }}>🔴 Eshityapman — gapiring, tugatgach «To'xtatish».</div>}
+              {tezMsg && (
+                <div style={{ marginTop: 8, fontWeight: 700, color: tezMsg.ok ? 'var(--green, #16a34a)' : 'var(--red)' }}>
+                  {tezMsg.text}
+                  {tezMsg.problems && tezMsg.problems.length > 0 && (
+                    <ul style={{ margin: '6px 0 0', paddingLeft: 20, color: '#92400e' }}>
+                      {tezMsg.problems.map((x, i) => <li key={i}>{x}</li>)}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="card" style={{ background: 'var(--panel-light)', padding: 12, marginBottom: 14 }}>
               <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>🤖 AI yordamida tez kiritish (ixtiyoriy)</div>
               <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>
@@ -858,6 +1094,21 @@ export default function SupplierDebts() {
                     Yangi mahsulot (ro'yxatda yo'q)
                   </label>
                 </div>
+
+                {/* (2026-12-14) AI: o'xshash mahsulot bor — qaysi biri? */}
+                {line.isNew && line.ai_candidates && line.ai_candidates.length > 0 && (
+                  <div className="ai-hint">
+                    🤖 {line.ai_note || "Posway'da o'xshash mahsulot bor"} — bosib tanlang:
+                    <div>
+                      {line.ai_candidates.map((c) => (
+                        <button key={c.id} type="button" className="btn secondary" onClick={() => updateKirimLine(line.key, { isNew: false, product_id: String(c.id), ai_candidates: [], ai_note: '', ai_sale_price: line.new_product_sale_price || '' })}>
+                          {c.name}{c.brand ? ` (${c.brand})` : ''}
+                        </button>
+                      ))}
+                      <button type="button" className="btn" onClick={() => updateKirimLine(line.key, { ai_candidates: [], ai_note: '' })}>🆕 Yo'q, yangi mahsulot</button>
+                    </div>
+                  </div>
+                )}
 
                 {line.isNew ? (
                   <>
@@ -994,6 +1245,15 @@ export default function SupplierDebts() {
                     unitCost={line.unit_cost}
                     onUseOld={(patch) => updateKirimLine(line.key, patch)}
                   />
+                )}
+                {!line.isNew && line.product_id && line.ai_sale_price !== undefined && line.ai_sale_price !== '' && (
+                  <div className="form-row" style={{ marginTop: 8 }}>
+                    <label>🏷 Yangi sotish narxi (aytilgan) — saqlagach narx-etiketka oynasida qo'yiladi</label>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <MoneyInput value={line.ai_sale_price} onFocus={(e) => e.target.select()} onChange={(v) => updateKirimLine(line.key, { ai_sale_price: v })} />
+                      <button type="button" className="btn secondary" onClick={() => updateKirimLine(line.key, { ai_sale_price: '' })} title="Eski sotish narxi qolsin">✕ Eskisi qolsin</button>
+                    </div>
+                  </div>
                 )}
                 {line.isNew && !line.new_product_dual_mode && (
                   <KitPartsEditor
@@ -1209,18 +1469,23 @@ export default function SupplierDebts() {
       {newSupplier && (
         <div className="modal-overlay">
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateSupplier} style={{ maxWidth: 460 }}>
-            <h3 style={{ marginTop: 0 }}>+ Yangi ta'minotchi</h3>
+            <h3 style={{ marginTop: 0 }}>{newSupplier.exists ? "📞 Ta'minotchi telefoni" : "+ Yangi ta'minotchi"}</h3>
+            {newSupplier.pending && (
+              <div style={{ fontSize: 15, marginBottom: 10, fontWeight: 600 }}>
+                📥 Kutilayotgan kirim #{newSupplier.pending.id}: {newSupplier.exists ? "bu ta'minotchining telefoni yozilmagan" : "bu ta'minotchi Posway'da hali yo'q"} — kirim qilish uchun telefon raqami kerak.
+              </div>
+            )}
             <div className="form-row">
               <label>Ismi *</label>
-              <input required autoFocus value={newSupplier.name} onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })} placeholder="Masalan: Farhod aka" />
+              <input required autoFocus={!newSupplier.pending} readOnly={!!newSupplier.exists} value={newSupplier.name} onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })} placeholder="Masalan: Farhod aka" />
             </div>
             <div className="form-row">
               <label>Telefon raqami *</label>
-              <input required inputMode="tel" value={newSupplier.phone} onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })} placeholder="+998 90 123 45 67" />
+              <input required autoFocus={!!newSupplier.pending} inputMode="tel" value={newSupplier.phone} onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })} placeholder="+998 90 123 45 67" />
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setNewSupplier(null)}>Bekor qilish</button>
-              <button className="btn" style={{ flex: 1 }} disabled={!newSupplier.name.trim() || newSupplier.phone.replace(/\D/g, '').length < 9}>Qo'shish va ochish</button>
+              <button className="btn" style={{ flex: 1 }} disabled={!newSupplier.name.trim() || newSupplier.phone.replace(/\D/g, '').length < 9}>{newSupplier.pending ? 'Saqlash va kirimni ochish' : "Qo'shish va ochish"}</button>
             </div>
           </form>
         </div>
@@ -1229,7 +1494,8 @@ export default function SupplierDebts() {
       {labelsDocId && (
         <KirimLabelsModal
           documentId={labelsDocId}
-          onClose={() => setLabelsDocId(null)}
+          priceOverrides={labelPrices}
+          onClose={() => { setLabelsDocId(null); setLabelPrices(null); }}
           onDone={() => { refreshDetail(); api.listProducts().then(setProducts).catch(() => {}); }}
         />
       )}

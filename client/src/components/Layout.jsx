@@ -8,6 +8,7 @@ import { ensurePrintDesign } from '../lib/printDesign.js';
 import { confirmLeave, hasUnsaved, setAskHandler } from '../lib/unsavedGuard.js';
 import PrintStation from './PrintStation.jsx';
 import BotOrderAlerts from './BotOrderAlerts.jsx';
+import KirimAlerts from './KirimAlerts.jsx';
 import { isMiniApp, MINI_APP_PATHS } from '../lib/telegramApp.js';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
@@ -28,6 +29,8 @@ const sections = [
     links: [
       { to: '/mahsulotlar', icon: '📦', label: 'Mahsulotlar' },
       { to: '/taminotchilar', icon: '🏭', label: "Ta'minotchilar" },
+      // (2026-12-14) Telefondan Claude/ChatGPT orqali yuborilgan kirimlar.
+      { to: '/kutilayotgan-kirimlar', icon: '📥', label: 'Kutilayotgan kirimlar', perm: 'kirim' },
       { to: '/harakatlar-tarixi', icon: '🕘', label: 'Harakatlar tarixi' },
       { to: '/oxshash-mahsulotlar', icon: '🔍', label: "O'xshash mahsulotlar" },
     ],
@@ -86,6 +89,7 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
   // (2026-12-13) Bot buyurtmalari: kutayotganlar soni (menyuda qizil raqam).
   const [botOrderCount, setBotOrderCount] = useState(0);
+  const [pendingKirimCount, setPendingKirimCount] = useState(0);
   const [pwOpen, setPwOpen] = useState(false);
   // (2026-09-18) Kompyuter/kassa ekranida chap menyuni yig'ib qo'yish
   // imkoniyati — ayniqsa Sotuv (kassa) sahifasida mahsulot ro'yxati va
@@ -273,6 +277,7 @@ export default function Layout() {
                       <span className="nav-icon">{l.icon}</span>
                       <span>{l.label}</span>
                       {l.to === '/bot-buyurtmalar' && botOrderCount > 0 && <span className="nav-badge">{botOrderCount}</span>}
+                      {l.to === '/kutilayotgan-kirimlar' && pendingKirimCount > 0 && <span className="nav-badge">{pendingKirimCount}</span>}
                     </NavLink>
                   );
                 })}
@@ -330,6 +335,8 @@ export default function Layout() {
       {!user?.must_change_password && !isMiniApp() && <PrintStation />}
       {/* (2026-12-13) Botdan buyurtma kelsa — xabar + ovoz, qaysi sahifada bo'lmasin. */}
       {!user?.must_change_password && can('sotuv') && <BotOrderAlerts enabled onCount={setBotOrderCount} />}
+      {/* (2026-12-14) Telefondan (AI orqali) kirim kelsa — xabar + ovoz. */}
+      {!user?.must_change_password && can('kirim') && <KirimAlerts enabled onCount={setPendingKirimCount} />}
       {askLeave && (
         <div className="modal-overlay" style={{ zIndex: 200 }}>
           <div className="modal" style={{ maxWidth: 440 }}>
