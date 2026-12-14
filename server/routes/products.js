@@ -9,6 +9,7 @@ import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
 import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, partAvailability } from '../lib/kits.js';
 import { saleLocationId, cleanWarranty } from '../lib/locations.js';
 import { adjustStock, markFound, allLosses } from '../lib/stockLosses.js';
+import { findPending } from '../lib/pendingKirim.js';
 
 const router = Router();
 
@@ -991,8 +992,18 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
     }
   }
 
+  // (2026-12-14) Telefondan (Claude/ChatGPT) kelgan «do'konda bor yuk» —
+  // hali ochiq ekanini o'zgarishdan OLDIN tekshiramiz.
+  let pending = null;
+  if (req.body?.pending_kirim_id != null && req.body.pending_kirim_id !== '') {
+    pending = findPending(data, req.body.pending_kirim_id);
+    if (!pending) return res.status(400).json({ error: 'Kutilayotgan kirim topilmadi' });
+    if (pending.status !== 'pending') return res.status(400).json({ error: pending.status === 'done' ? `Kutilayotgan kirim #${pending.id} allaqachon kirim qilingan` : `Kutilayotgan kirim #${pending.id} bekor qilingan` });
+  }
+
   const now = new Date().toISOString();
   const note = String(req.body?.note || '').trim();
+  const productIds = [];
   for (const row of prepared) {
     let product = row.product;
     if (!product) {
@@ -1037,10 +1048,17 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
       performed_by: req.user?.full_name,
       note: row.it.note || note || "Boshlang'ich qoldiq (oldindan bor edi, to'lovsiz)",
     });
+    productIds.push(product.id);
+  }
+
+  if (pending) {
+    pending.status = 'done';
+    pending.done_at = now;
+    pending.done_by = req.user?.full_name || '';
   }
 
   writeData(data);
-  res.json({ success: true, count: prepared.length });
+  res.json({ success: true, count: prepared.length, product_ids: productIds });
 });
 
 export default router;

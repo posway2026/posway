@@ -262,7 +262,7 @@ export const TOOLS = [
     name: 'kirim_tekshirish',
     title: "Ovozli yuk kirim — ro'yxatni tekshirish",
     readOnly: true,
-    description: "OVOZLI YUK KIRIM, 1-qadam. Foydalanuvchi ta'minotchidan kelgan yukni aytganda (kimdan, qaysi mahsulot, nechta, tan narxi, sotish narxi, kafolat, to'lov turi: naqd/karta/nasiya, do'konda bor edimi yoki yangi) — shu buyruq bilan ro'yxatni Posway mahsulotlari bilan solishtiring. HECH NARSA YOZMAYDI. Qaytgan jadvalni foydalanuvchiga TO'LIQ ko'rsating. «Aniqlash kerak» deyilgan joylarni foydalanuvchidan so'rang — narx, son yoki mahsulotni o'zingizdan to'qimang. O'xshash mahsulot chiqsa, foydalanuvchi qaysi birini aytsa mahsulot_id ni qo'ying yoki holat:'yangi' qiling. Foydalanuvchi 'ro'yxat' desa ham shu buyruqni chaqiring.",
+    description: "OVOZLI YUK KIRIM, 1-qadam. Foydalanuvchi ta'minotchidan kelgan yukni aytganda (kimdan, qaysi mahsulot, nechta, tan narxi, sotish narxi, kafolat, to'lov turi: naqd/karta/nasiya, mahsulot Posway'da bor edimi yoki yangi) YOKI do'konda oldindan bor yukni (qoldiqni) kiritayotganda — tolov: 'boshlangich', ta'minotchi va to'lov so'ralmaydi, kassa va qarzga tegmaydi, lekin tan narx kerak — shu buyruq bilan ro'yxatni Posway mahsulotlari bilan solishtiring. HECH NARSA YOZMAYDI. Qaytgan jadvalni foydalanuvchiga TO'LIQ ko'rsating. «Aniqlash kerak» deyilgan joylarni foydalanuvchidan so'rang — narx, son yoki mahsulotni o'zingizdan to'qimang. O'xshash mahsulot chiqsa, foydalanuvchi qaysi birini aytsa mahsulot_id ni qo'ying yoki holat:'yangi' qiling. Foydalanuvchi 'ro'yxat' desa ham shu buyruqni chaqiring.",
     inputSchema: null, // pastda KIRIM_SCHEMA
     run(data, args) {
       return draftText(buildKirimDraft(data, args));
@@ -335,18 +335,18 @@ const KIRIM_ITEM_SCHEMA = {
 const KIRIM_SCHEMA = {
   type: 'object',
   properties: {
-    taminotchi: { type: 'string', description: "Kimdan keldi (ta'minotchi ismi), masalan: Aziz aka" },
+    taminotchi: { type: 'string', description: "Kimdan keldi (ta'minotchi ismi), masalan: Aziz aka. tolov 'boshlangich' bo'lsa — kerak emas." },
     taminotchi_telefon: { type: 'string', description: "Ta'minotchi telefoni — yangi ta'minotchi bo'lsa va aytilsa" },
     yangi_taminotchi: { type: 'boolean', description: "Foydalanuvchi bu yangi ta'minotchi ekanini tasdiqlasa — true" },
     sana: { type: 'string', description: 'Yetkazib berilgan kun, YYYY-MM-DD. Aytilmasa qo\'ymang (bugun).' },
     izoh: { type: 'string' },
-    tolov: { type: 'string', enum: ['naqd', 'karta', 'nasiya', 'aralash'], description: "naqd/karta — kassadan ayriladi; nasiya — ta'minotchiga qarz bo'lib yoziladi; aralash — summalar bilan" },
+    tolov: { type: 'string', enum: ['naqd', 'karta', 'nasiya', 'aralash', 'boshlangich'], description: "naqd/karta — kassadan ayriladi; nasiya — ta'minotchiga qarz bo'lib yoziladi; aralash — summalar bilan; boshlangich — do'konda OLDINDAN BOR yuk (qoldiqni kiritish, sanab chiqish): ta'minotchisiz, to'lovsiz, kassa va qarzga tegmaydi. Yuk hozir sotib olinganmi yoki oldindan bor edimi — noaniq bo'lsa foydalanuvchidan so'rang." },
     naqd_summa: { type: 'number', description: 'Faqat aralash to\'lovda' },
     karta_summa: { type: 'number', description: 'Faqat aralash to\'lovda' },
     nasiya_summa: { type: 'number', description: 'Faqat aralash to\'lovda' },
     mahsulotlar: { type: 'array', items: KIRIM_ITEM_SCHEMA, minItems: 1 },
   },
-  required: ['taminotchi', 'tolov', 'mahsulotlar'],
+  required: ['tolov', 'mahsulotlar'],
   additionalProperties: false,
 };
 

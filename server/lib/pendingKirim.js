@@ -173,9 +173,15 @@ function partTypeKey(data, raw) {
 export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
   const problems = [];
   const src = input && typeof input === 'object' ? input : {};
-  const supplier = needSupplier
-    ? matchSupplier(data, src.taminotchi, src.taminotchi_telefon, !!src.yangi_taminotchi)
-    : { status: 'bor', name: cleanSupplierName(src.taminotchi) };
+  // (2026-12-14) «boshlangich» — do'konda oldindan bor yuk (qoldiqni kiritish):
+  // ta'minotchi ham, to'lov ham yo'q; kassa va qarzga tegmaydi.
+  const mode = ['naqd', 'karta', 'nasiya', 'aralash', 'boshlangich'].includes(String(src.tolov || '').toLowerCase()) ? String(src.tolov).toLowerCase() : '';
+  const opening = mode === 'boshlangich';
+  const supplier = opening
+    ? { status: 'boshlangich', name: '' }
+    : needSupplier
+      ? matchSupplier(data, src.taminotchi, src.taminotchi_telefon, !!src.yangi_taminotchi)
+      : { status: 'bor', name: cleanSupplierName(src.taminotchi) };
   if (needSupplier && supplier.status === 'yoq') problems.push("Ta'minotchi (kimdan kelgani) aytilmadi");
 
   const rawItems = Array.isArray(src.mahsulotlar) ? src.mahsulotlar : [];
@@ -225,10 +231,11 @@ export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
   const total = items.reduce((s, it) => s + (it.quantity || 0) * (it.unit_cost || 0), 0);
 
   // To'lov — oddiy kirimdagidek: naqd/karta kassadan ayriladi, nasiya ta'minotchiga qarz.
-  const mode = ['naqd', 'karta', 'nasiya', 'aralash'].includes(String(src.tolov || '').toLowerCase()) ? String(src.tolov).toLowerCase() : '';
   const payment = { mode, naqd: 0, karta: 0, nasiya: 0 };
-  if (!mode) problems.push("To'lov turi aytilmadi (naqd, karta, nasiya yoki aralash)");
-  else if (mode === 'aralash') {
+  if (!mode) problems.push("To'lov turi aytilmadi (naqd, karta, nasiya, aralash yoki «do'konda oldindan bor yuk»)");
+  else if (opening) {
+    // to'lov yo'q
+  } else if (mode === 'aralash') {
     const parts = { naqd: num(src.naqd_summa), karta: num(src.karta_summa), nasiya: num(src.nasiya_summa) };
     const missing = Object.keys(parts).filter((k) => !Number.isFinite(parts[k]));
     if (missing.length === 1) {
@@ -264,6 +271,7 @@ const PAY_TEXT = {
   karta: "💳 Karta — kassadan (karta) ayriladi",
   nasiya: "📒 Nasiya — ta'minotchiga qarz bo'lib yoziladi",
   aralash: '🔀 Aralash',
+  boshlangich: "📦 Do'konda oldindan bor yuk — to'lovsiz: kassaga ham, qarzga ham tegmaydi, faqat qoldiq qo'shiladi",
 };
 
 function qtyText(q, unit) {
@@ -275,7 +283,8 @@ export function draftText(draft, { sent = false, id = null } = {}) {
   const L = [];
   L.push(sent ? `✅ Kutilayotgan kirim #${id} Posway'ga yuborildi.` : "📋 KIRIM RO'YXATI — hali hech narsa yuborilmadi.");
   const s = draft.supplier;
-  if (s.status === 'bor') L.push(`Ta'minotchi: ${s.name} ✅ (Posway'da bor${s.phone ? `, tel ${s.phone}` : ''})`);
+  if (s.status === 'boshlangich') L.push("Turi: 📦 DO'KONDA OLDINDAN BOR YUK (qoldiqni kiritish) — ta'minotchi yo'q");
+  else if (s.status === 'bor') L.push(`Ta'minotchi: ${s.name} ✅ (Posway'da bor${s.phone ? `, tel ${s.phone}` : ''})`);
   else if (s.status === 'yangi') L.push(`Ta'minotchi: ${s.name} 🆕 (yangi ta'minotchi${s.phone ? `, tel ${s.phone}` : " — telefoni Posway'da tekshirilganda so'raladi"})`);
   else if (s.status === 'aniqlash') L.push(`Ta'minotchi: «${s.name}» ❓ — o'xshashlari bor: ${s.candidates.map((c) => `${c.name}${c.phone ? ` (${c.phone})` : ''}`).join('; ')}. Qaysi biri yoki yangi ta'minotchimi?`);
   L.push(`Sana: ${draft.date || 'bugun'}`);
@@ -385,13 +394,13 @@ export function pendingSummaryText(rec, { reminder = false } = {}) {
   const p = rec.payment || {};
   const pay = p.mode === 'aralash'
     ? `Aralash (naqd ${money(p.naqd)}, karta ${money(p.karta)}, nasiya ${money(p.nasiya)})`
-    : ({ naqd: '💵 Naqd', karta: '💳 Karta', nasiya: '📒 Nasiya' }[p.mode] || '—');
+    : ({ naqd: '💵 Naqd', karta: '💳 Karta', nasiya: '📒 Nasiya', boshlangich: "📦 to'lovsiz (oldindan bor edi)" }[p.mode] || '—');
   const head = reminder
     ? `⏰ Eslatma: kutilayotgan kirim #${rec.id} hali tasdiqlanmagan (${hoursAgo(rec.created_at)})`
     : `📥 Yangi kutilayotgan kirim #${rec.id}`;
   const lines = [
     head,
-    `Ta'minotchi: ${rec.supplier_name}${rec.supplier_status === 'yangi' ? ' (yangi)' : ''}`,
+    p.mode === 'boshlangich' ? "📦 Do'konda oldindan bor yuk (qoldiqni kiritish)" : `Ta'minotchi: ${rec.supplier_name}${rec.supplier_status === 'yangi' ? ' (yangi)' : ''}`,
     `${count} xil mahsulot, ${roundQty(units)} dona/birlik`,
     `Jami: ${money(rec.total)} · ${pay}`,
     `Yubordi: ${rec.source || 'AI'}${rec.created_by ? ` (${rec.created_by})` : ''}`,
@@ -428,7 +437,7 @@ export function pendingAlerts(data) {
     count: open.length,
     events: events.slice(-20).map((e) => {
       const p = byId.get(e.id);
-      return { ...e, supplier_name: p.supplier_name, total: p.total, items: p.items.length, created_at: p.created_at };
+      return { ...e, supplier_name: p.payment?.mode === 'boshlangich' ? "📦 Do'konda bor yuk" : p.supplier_name, opening: p.payment?.mode === 'boshlangich', total: p.total, items: p.items.length, created_at: p.created_at };
     }),
   };
 }

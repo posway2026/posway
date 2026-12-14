@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { printBarcodeLabel, downloadBarcodeLabelPdf, buildBarcodeLabelData, LABEL_SIZE_MM } from '../lib/receipt.js';
@@ -14,6 +15,8 @@ import SupplierInput from '../components/SupplierInput.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
+import { lineFromAi, lineIsEmpty } from '../lib/aiKirim.js';
+import TezKirimBox, { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
 
 // (2026-12-10) Tugallanmagan ish qoralamalari (F2 → kassa → qaytish).
 const DRAFT_FORM = 'product_form';
@@ -168,6 +171,11 @@ export default function Products() {
   // (2026-12-10) Kirimdan keyin narx/etiketka; qoldiqni tuzatish; yo'qolganlar.
   const canAdjust = can('qoldiq_tuzatish');
   const [labelsDocId, setLabelsDocId] = useState(null);
+  // (2026-12-14) Telefondan kelgan «do'konda bor yuk» (kutilayotgan kirim) va aytilgan sotish narxlari.
+  const [bulkPending, setBulkPending] = useState(null);
+  const [labelPrices, setLabelPrices] = useState(null);
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [adjustProduct, setAdjustProduct] = useState(null);
   const [lossesOpen, setLossesOpen] = useState(false);
   const [openLossCount, setOpenLossCount] = useState(0);
@@ -188,7 +196,7 @@ export default function Products() {
   useDraftAutosave(DRAFT_KIRIM, kirimDirty, { productId: kirimProduct?.id, kirimForm, kirimLocationId });
   const bulkDirty = bulkKirimModal && (bulkKirimLines.some((l) => l.product_id || String(l.new_product_name || '').trim() || l.quantity || l.unit_cost) || !!String(bulkKirimSupplier || '').trim());
   useDraftAutosave(DRAFT_BULK, bulkDirty, {
-    bulkKirimSupplier, bulkDocDate, bulkDocNote, bulkKirimLines, bulkPaymentMode, bulkMixedOpen, bulkMixedNaqd, bulkMixedKarta, bulkMixedNasiya, bulkLocationId,
+    bulkKirimSupplier, bulkDocDate, bulkDocNote, bulkKirimLines, bulkPaymentMode, bulkMixedOpen, bulkMixedNaqd, bulkMixedKarta, bulkMixedNasiya, bulkLocationId, bulkPending,
   });
   const draftsChecked = useRef(false);
   useEffect(() => {
@@ -215,6 +223,7 @@ export default function Products() {
       setBulkMixedKarta(b.bulkMixedKarta || '');
       setBulkMixedNasiya(b.bulkMixedNasiya || '');
       if (b.bulkLocationId != null) setBulkLocationId(b.bulkLocationId);
+      if (b.bulkPending && b.bulkPending.id) setBulkPending(b.bulkPending);
       setRestored((r) => ({ ...r, bulk: true }));
       setBulkKirimModal(true);
       return;
@@ -232,7 +241,60 @@ export default function Products() {
   }, [products]);
   function closeForm() { clearDraft(DRAFT_FORM); setRestored((r) => ({ ...r, form: false })); setModalOpen(false); }
   function closeKirim() { clearDraft(DRAFT_KIRIM); setRestored((r) => ({ ...r, kirim: false })); setKirimProduct(null); }
-  function closeBulk() { clearDraft(DRAFT_BULK); setRestored((r) => ({ ...r, bulk: false })); setBulkKirimModal(false); }
+  function closeBulk() { clearDraft(DRAFT_BULK); setRestored((r) => ({ ...r, bulk: false })); setBulkKirimModal(false); setBulkPending(null); }
+
+  // ---------- (2026-12-14) Kutilayotgan kirim: «📦 do'konda bor yuk» ----------
+  // /mahsulotlar?kutilayotgan=ID — kirim oynasi «Oldindan bor edi» bilan to'lgan holda ochiladi.
+  useEffect(() => {
+    const id = searchParams.get('kutilayotgan');
+    if (!id) return;
+    navigate('/mahsulotlar', { replace: true });
+    (async () => {
+      try {
+        const rec = await api.getPendingKirim(id);
+        if (rec.status !== 'pending') {
+          alert(rec.status === 'done' ? `Kutilayotgan kirim #${rec.id} allaqachon kirim qilingan.` : `Kutilayotgan kirim #${rec.id} bekor qilingan.`);
+          return;
+        }
+        if (rec.payment?.mode !== 'boshlangich') { navigate(`/taminotchilar?kutilayotgan=${rec.id}`); return; }
+        setRestored((r) => ({ ...r, bulk: false }));
+        setBulkKirimSupplier('');
+        setBulkDocDate(localTodayStr());
+        setBulkDocNote(rec.note || `📥 ${rec.source || 'AI'} orqali (kutilayotgan kirim #${rec.id}) — do'konda bor yuk`);
+        setBulkKirimLines(rec.items.length ? rec.items.map((it) => lineFromAi(it, emptyBulkKirimLine())) : [emptyBulkKirimLine()]);
+        setBulkAiError('');
+        setBulkAiLoading(false);
+        setBulkPaymentMode('boshlangich');
+        setBulkMixedOpen(false);
+        setBulkLocationId(defaultKirimLocationId(locations, saleLocationId));
+        setBulkPending({ id: rec.id, source: rec.source || 'AI', created_by: rec.created_by || '' });
+        // Eski «tugallanmagan ish» oynasi buning ustidan ochilmasin.
+        draftsChecked.current = true;
+        setBulkKirimModal(true);
+      } catch (e) {
+        alert(e.message || "Kutilayotgan kirimni ochib bo'lmadi");
+      }
+    })();
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (bulkKirimModal && bulkLocationId == null && locations.length > 0) setBulkLocationId(defaultKirimLocationId(locations, saleLocationId));
+  }, [bulkKirimModal, locations]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function addBulkAiItems(items, payment) {
+    setBulkKirimLines((lines) => [...lines.filter((l) => !lineIsEmpty(l)), ...items.map((it) => lineFromAi(it, emptyBulkKirimLine()))]);
+    if (payment && payment.mode) {
+      if (payment.mode === 'aralash') {
+        setBulkPaymentMode('aralash');
+        setBulkMixedOpen(true);
+        setBulkMixedNaqd(String(Math.round(Number(payment.naqd) || 0)));
+        setBulkMixedKarta(String(Math.round(Number(payment.karta) || 0)));
+        setBulkMixedNasiya(String(Math.round(Number(payment.nasiya) || 0)));
+      } else {
+        setBulkPaymentMode(payment.mode);
+        setBulkMixedOpen(false);
+      }
+    }
+  }
   const askDiscard = (dirty) => !dirty || confirm("Yozilganlar o'chib ketadi. Bekor qilinsinmi?");
 
   function load(s) {
@@ -363,6 +425,7 @@ export default function Products() {
     setBulkMixedKarta('');
     setBulkMixedNasiya('');
     setBulkLocationId(defaultKirimLocationId(locations, saleLocationId));
+    setBulkPending(null);
     setBulkKirimModal(true);
   }
 
@@ -483,12 +546,17 @@ export default function Products() {
       }
     }
 
+    // (2026-12-14) Aytilgan yangi sotish narxlari (mavjud mahsulotlar) va kutilayotgan kirim.
+    const aiPrices = bulkKirimLines.map((l) => (!l.isNew && l.product_id && Number(l.ai_sale_price) > 0 ? Math.round(Number(l.ai_sale_price)) : null));
+    const pendingId = bulkPending?.id ?? null;
+
     // "Oldindan bor edi": ta'minotchi va to'lovsiz — alohida yo'l.
     if (isOpening) {
       try {
-        await api.openingStock({
+        const savedOpening = await api.openingStock({
           location_id: bulkLocationId ?? undefined,
           note: bulkDocNote,
+          pending_kirim_id: pendingId ?? undefined,
           items: bulkKirimLines.map((line) => ({
             product_id: line.isNew ? null : line.product_id || null,
             new_product_name: line.isNew ? line.new_product_name : null,
@@ -511,6 +579,15 @@ export default function Products() {
           })),
         });
         closeBulk();
+        // Aytilgan yangi sotish narxlari.
+        const failed = [];
+        for (let i = 0; i < aiPrices.length; i++) {
+          const pid = savedOpening && Array.isArray(savedOpening.product_ids) ? savedOpening.product_ids[i] : null;
+          if (!aiPrices[i] || pid == null) continue;
+          try { await api.markPriceReviewed(pid, { sale_price: aiPrices[i] }); } catch { failed.push(bulkKirimLines[i]); }
+        }
+        if (failed.length) alert("Qoldiq saqlandi, lekin ba'zi sotish narxlarini o'zgartirib bo'lmadi — Mahsulotlar → Tahrirlash orqali qo'ying.");
+        if (pendingId != null) window.dispatchEvent(new Event('posway-pendingkirims-changed'));
         load(search);
       } catch (err) {
         alert(err.message || "Saqlashda xatolik yuz berdi");
@@ -545,6 +622,7 @@ export default function Products() {
         note: bulkDocNote,
         location_id: bulkLocationId ?? undefined,
         payment,
+        pending_kirim_id: pendingId ?? undefined,
         items: bulkKirimLines.map((line) => ({
           product_id: line.isNew ? null : line.product_id || null,
           new_product_name: line.isNew ? line.new_product_name : null,
@@ -568,6 +646,13 @@ export default function Products() {
       });
       closeBulk();
       load(search);
+      if (pendingId != null) window.dispatchEvent(new Event('posway-pendingkirims-changed'));
+      const overrides = {};
+      aiPrices.forEach((price, i) => {
+        const pid = saved && Array.isArray(saved.product_ids) ? saved.product_ids[i] : null;
+        if (price && pid != null) overrides[String(pid)] = price;
+      });
+      setLabelPrices(Object.keys(overrides).length ? overrides : null);
       if (saved && saved.document_id) setLabelsDocId(saved.document_id);
       api.listSupplierDebts().then((rows) => { setSupplierNames(rows.map((r) => r.supplier_name)); setSupplierRows(rows); }).catch(() => {});
     } catch (err) {
@@ -1292,7 +1377,7 @@ export default function Products() {
         // (3/c-fix1) Xuddi shu sabab bilan — kirim summasi/ta'minotchi kabi
         // ma'lumotlar tasodifan yo'qolib qolmasligi uchun.
         <div className="modal-overlay">
-          <form className="modal modal--wide" onClick={(e) => e.stopPropagation()} onSubmit={handleKirimSave} style={{ maxWidth: 760 }}>
+          <form className="modal modal--wide kirim-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleKirimSave} style={{ maxWidth: 760 }}>
             <h3 style={{ marginTop: 0 }}>Kirim: {kirimProduct.name}</h3>
             {restored.kirim && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
@@ -1372,9 +1457,15 @@ export default function Products() {
           qolmasligi uchun. */}
       {bulkKirimModal && (
         <div className="modal-overlay">
-          <form className="modal modal--wide" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim}>
+          <form className="modal modal--wide kirim-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim}>
             <h3 style={{ marginTop: 0 }}>Yuk kirim qilish</h3>
             {restored.bulk && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
+            {bulkPending && (
+              <div style={{ background: '#eff6ff', border: '2px solid #2563eb', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 16, fontWeight: 700 }}>
+                📥 Kutilayotgan kirim #{bulkPending.id} — {bulkPending.source}{bulkPending.created_by ? ` (${bulkPending.created_by})` : ''} orqali telefondan yuborilgan.
+                <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>Hammasini tekshiring, xato bo'lsa tuzating. <b>Saqlash</b> bosilgandagina qoldiq qo'shiladi.</div>
+              </div>
+            )}
 
             {locations.length > 1 && <LocationPicker locations={locations} value={bulkLocationId} onChange={setBulkLocationId} label="Yuk qayerga tushadi? *" />}
 
@@ -1400,6 +1491,13 @@ export default function Products() {
               </div>
             </div>
 
+            {/* (2026-12-14) ⚡ Tez kirim — gapirib yoki yozib (do'konda bor yuk ham). */}
+            <TezKirimBox
+              supplierName={bulkPaymentMode === 'boshlangich' ? '' : bulkKirimSupplier}
+              example={bulkPaymentMode === 'boshlangich' ? "do'konda bor yuk: antifriz qizil 5 litr 10 ta, tan narxi 130 ming, sotilishi 170 ming. Keyingisi…" : undefined}
+              onItems={addBulkAiItems}
+            />
+
             <div className="card" style={{ background: 'var(--panel-light)', padding: 12, marginBottom: 14 }}>
               <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>🤖 AI yordamida tez kiritish (ixtiyoriy)</div>
               <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>
@@ -1419,7 +1517,7 @@ export default function Products() {
                       width: 30, height: 30, borderRadius: '50%', background: 'var(--accent, #4a7dff)',
                       color: '#fff', fontWeight: 700, fontSize: 15, flexShrink: 0,
                     }}>{idx + 1}</span>
-                    <b style={{ fontSize: 16 }}>{idx + 1}-mahsulot</b>
+                    <b className="kirim-line-title">{idx + 1}-mahsulot</b>
                   </div>
                   {bulkKirimLines.length > 1 && (
                     <button type="button" className="btn danger" style={{ fontSize: 11, padding: '2px 8px' }} onClick={() => removeBulkKirimLine(line.key)}>O'chirish</button>
@@ -1432,6 +1530,7 @@ export default function Products() {
                     Yangi mahsulot (ro'yxatda yo'q)
                   </label>
                 </div>
+                <AiCandidatesHint line={line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
 
                 {line.isNew ? (
                   <>
@@ -1547,7 +1646,7 @@ export default function Products() {
                   />
                 </div>
                 {line.quantity > 0 && line.unit_cost > 0 && (
-                  <div style={{ fontWeight: 800, fontSize: 16 }}>Shu mahsulot jami: {Number(line.quantity)} × {money(line.unit_cost)} = {money(Number(line.quantity) * Number(line.unit_cost))}</div>
+                  <div className="kirim-line-total">Shu mahsulot jami: {Number(line.quantity)} × {money(line.unit_cost)} = {money(Number(line.quantity) * Number(line.unit_cost))}</div>
                 )}
                 {!line.isNew && line.product_id && (
                   <KirimCostHint
@@ -1556,6 +1655,7 @@ export default function Products() {
                     onUseOld={(patch) => updateBulkKirimLine(line.key, patch)}
                   />
                 )}
+                <AiSalePriceRow line={line} note={bulkPaymentMode === 'boshlangich' ? 'saqlaganda qo\'yiladi' : "saqlagach narx-etiketka oynasida qo'yiladi"} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 <WarrantyInput
                   value={line.warranty_days}
                   fallback={line.isNew ? 1 : productWarranty(products.find((p) => String(p.id) === String(line.product_id)))}
@@ -1566,7 +1666,7 @@ export default function Products() {
 
             <button type="button" className="btn secondary" style={{ width: '100%', marginBottom: 10 }} onClick={addBulkKirimLine}>+ Yana mahsulot qo'shish</button>
 
-            <div style={{ fontWeight: 700, marginBottom: 14, fontSize: 15 }}>
+            <div className="kirim-doc-total">
               Hujjat jami: {money(bulkKirimDocTotal())}
             </div>
 
@@ -1751,7 +1851,7 @@ export default function Products() {
       )}
 
       {labelsDocId && (
-        <KirimLabelsModal documentId={labelsDocId} onClose={() => setLabelsDocId(null)} onDone={() => load(search)} />
+        <KirimLabelsModal documentId={labelsDocId} priceOverrides={labelPrices} onClose={() => { setLabelsDocId(null); setLabelPrices(null); }} onDone={() => load(search)} />
       )}
       {adjustProduct && (
         <AdjustStockModal

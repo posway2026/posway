@@ -39,7 +39,7 @@ const PARSE_PROMPT = `Sen avtozapchast do'konining yuk kirimi yordamchisisan. Fo
 
 Matndan FAQAT quyidagi JSON obyektni qaytar, boshqa hech narsa yozma:
 {
-  "tolov": "naqd" | "karta" | "nasiya" | "aralash" | "",
+  "tolov": "naqd" | "karta" | "nasiya" | "aralash" | "boshlangich" | "",
   "naqd_summa": son yoki null, "karta_summa": son yoki null, "nasiya_summa": son yoki null,
   "izoh": "",
   "mahsulotlar": [
@@ -53,6 +53,7 @@ Qoidalar:
 - "do'konda bor edi" / "bor" / "eskisi" → holat "bor"; "yangi mahsulot" / "yangi" → holat "yangi"; aytilmasa "".
 - "kafolat bir kun" → kafolat_kun 1; "kafolat yo'q" / "kafolatsiz" → 0; aytilmasa null.
 - To'lov: "naqd" / "karta" / "nasiya" (qarzga) / bir nechtasi summalar bilan bo'lsa "aralash".
+- Yuk hozir sotib olinmagan, do'konda OLDINDAN bor bo'lsa ("oldindan bor yuk", "do'kondagi qoldiq", "boshlang'ich qoldiq", "sanab kiritaman", "to'lovsiz") → "boshlangich".
 - "turi": GM / original, OEM / xitoy, B/U / ishlatilgan — aytilsa yoz, aks holda "".
 - "birlik": dona, kg, gramm, metr, litr — aytilmasa "dona".
 - Matnda yo'q narsani TO'QIMA: aytilmagan narx — null, aytilmagan son — null.
@@ -111,7 +112,7 @@ router.post('/parse-text', authRequired, permRequired('kirim'), async (req, res)
   const data = readData();
   const draft = buildKirimDraft(data, { ...parsed, taminotchi: req.body?.supplier_name || '' }, { needSupplier: false });
   // Tez kirimda to'lov aytilmagan bo'lsa — formada odatdagidek tanlanadi.
-  const problems = draft.problems.filter((p) => !/^To'lov turi aytilmadi/.test(p));
+  const problems = draft.problems.filter((p) => !/^To'lov turi aytilmadi/.test(p) && !/^Ta'minotchi/.test(p));
   res.json({ items: draft.items, payment: draft.payment, total: draft.total, problems });
 });
 

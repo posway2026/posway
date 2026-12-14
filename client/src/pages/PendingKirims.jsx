@@ -18,7 +18,8 @@ function money(n) {
 function dt(iso) {
   return iso ? new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 }
-const PAY = { naqd: '💵 Naqd (kassadan)', karta: '💳 Karta (kassadan)', nasiya: "📒 Nasiya (ta'minotchiga qarz)" };
+const PAY = { naqd: '💵 Naqd (kassadan)', karta: '💳 Karta (kassadan)', nasiya: "📒 Nasiya (ta'minotchiga qarz)", boshlangich: "📦 To'lovsiz — do'konda oldindan bor edi (kassa va qarzga tegmaydi)" };
+const isOpening = (p) => p?.payment?.mode === 'boshlangich';
 function payText(p) {
   if (!p) return '—';
   if (p.mode === 'aralash') return `🔀 Aralash: naqd ${money(p.naqd)}, karta ${money(p.karta)}, nasiya ${money(p.nasiya)}`;
@@ -74,7 +75,7 @@ export default function PendingKirims() {
         <h2 style={{ margin: 0 }}>📥 Kutilayotgan kirimlar</h2>
       </div>
       <div className="card" style={{ marginBottom: 16, fontSize: 15, color: 'var(--text-dim)' }}>
-        Telefondan <b>Claude yoki ChatGPT</b> orqali ovoz bilan aytilib, AI'da tasdiqlangan kirimlar. Bu hali <b>kirim emas</b> — qoldiq, kassa va qarz o'zgarmagan.
+        Telefondan <b>Claude yoki ChatGPT</b> orqali ovoz bilan aytilib, AI'da tasdiqlangan kirimlar (ta'minotchidan kelgan yuk yoki 📦 do'konda oldindan bor yuk). Bu hali <b>kirim emas</b> — qoldiq, kassa va qarz o'zgarmagan.
         «Tekshirish va kirim qilish» ni bosing: ta'minotchining kirim formasi to'lgan holda ochiladi — xatosini tuzating va <b>Saqlash</b> ni bosing.
       </div>
       {err && <div className="card" style={{ color: 'var(--red)', fontWeight: 700 }}>{err}</div>}
@@ -87,7 +88,7 @@ export default function PendingKirims() {
         return (
           <div key={p.id} id={`pk-${p.id}`} className={`card pk-card ${old ? 'is-old' : ''}`} style={highlight === p.id ? { boxShadow: '0 0 0 4px rgba(37,99,235,0.45)' } : undefined}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}>
-              <div style={{ fontSize: 20, fontWeight: 900 }}>#{p.id} · 🏭 {p.supplier_name}{p.supplier_status === 'yangi' && <span className="pk-tag yangi">yangi ta'minotchi</span>}</div>
+              <div style={{ fontSize: 20, fontWeight: 900 }}>#{p.id} · {isOpening(p) ? "📦 Do'konda bor yuk (qoldiqni kiritish)" : <>🏭 {p.supplier_name}{p.supplier_status === 'yangi' && <span className="pk-tag yangi">yangi ta'minotchi</span>}</>}</div>
               <div style={{ fontSize: 20, fontWeight: 900 }}>{money(p.total)}</div>
             </div>
             <div style={{ fontSize: 15, color: 'var(--text-dim)', marginTop: 4 }}>
@@ -108,7 +109,7 @@ export default function PendingKirims() {
             </ol>
             {p.note && <div style={{ marginTop: 6 }}>Izoh: {p.note}</div>}
             <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-              <button type="button" className="btn" style={{ fontSize: 17, padding: '12px 18px' }} onClick={() => navigate(`/taminotchilar?kutilayotgan=${p.id}`)}>✅ Tekshirish va kirim qilish</button>
+              <button type="button" className="btn" style={{ fontSize: 17, padding: '12px 18px' }} onClick={() => navigate(isOpening(p) ? `/mahsulotlar?kutilayotgan=${p.id}` : `/taminotchilar?kutilayotgan=${p.id}`)}>✅ Tekshirish va kirim qilish</button>
               <button type="button" className="btn danger" onClick={() => cancel(p)}>❌ Bekor qilish</button>
             </div>
           </div>
@@ -127,7 +128,7 @@ export default function PendingKirims() {
                 {closed.map((p) => (
                   <tr key={p.id}>
                     <td data-label="#">#{p.id}</td>
-                    <td data-label="Ta'minotchi">{p.final_supplier_name || p.supplier_name}</td>
+                    <td data-label="Ta'minotchi">{isOpening(p) ? "📦 Do'konda bor yuk" : (p.final_supplier_name || p.supplier_name)}</td>
                     <td data-label="Jami">{money(p.total)}</td>
                     <td data-label="Holati">
                       {p.status === 'done'
