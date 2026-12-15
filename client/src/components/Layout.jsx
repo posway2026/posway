@@ -10,8 +10,9 @@ import PrintStation from './PrintStation.jsx';
 import BotOrderAlerts from './BotOrderAlerts.jsx';
 import KirimAlerts from './KirimAlerts.jsx';
 import OfflineBar from './OfflineBar.jsx';
-import { useOnline, isOnline } from '../lib/net.js';
+import { useOnline, isOnline, checkNow } from '../lib/net.js';
 import { listQueue } from '../lib/offlineSales.js';
+import { canLoginOffline } from '../lib/offlineLogin.js';
 import { isMiniApp, MINI_APP_PATHS } from '../lib/telegramApp.js';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
@@ -230,8 +231,11 @@ export default function Layout() {
 
   async function handleLogout() {
     if (!(await confirmLeave())) return;
+    await checkNow(); // internet hozirgina uzilgan bo'lsa ham ogohlantirish chiqsin
     const waiting = listQueue().length;
-    if (!isOnline() && !window.confirm("Internet yo'q. Chiqsangiz, internet kelguncha Posway'ga qayta KIRA OLMAYSIZ va sotuv to'xtaydi.\n\nBaribir chiqasizmi?")) return;
+    if (!isOnline() && !window.confirm(canLoginOffline(user?.username)
+      ? "Internet yo'q. Chiqsangiz, shu qurilmada o'z parolingiz bilan qayta kira olasiz.\n\nChiqasizmi?"
+      : "Internet yo'q. Chiqsangiz, internet kelguncha Posway'ga qayta KIRA OLMAYSIZ va sotuv to'xtaydi.\n\nBaribir chiqasizmi?")) return;
     if (isOnline() && waiting > 0 && !window.confirm(`${waiting} ta internetsiz chek hali yuborilmagan. Ular shu qurilmada saqlanib turadi va keyingi kirishda yuboriladi.\n\nBaribir chiqasizmi?`)) return;
     logout();
     navigate('/login');

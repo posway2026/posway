@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { rememberLogin, loginOffline } from './lib/offlineLogin.js';
 
 const AuthContext = createContext(null);
 
@@ -20,8 +21,18 @@ export function AuthProvider({ children }) {
   }
 
   async function login(username, password) {
-    const data = await api.login(username, password);
+    let data;
+    try {
+      data = await api.login(username, password);
+    } catch (err) {
+      // (2026-12-15) Server javob bermadi — shu qurilmadagi saqlangan kirish.
+      if (!err.network) throw err;
+      data = await loginOffline(username, password);
+      saveSession(data.token, data.user);
+      return;
+    }
     saveSession(data.token, data.user);
+    await rememberLogin(username, password, { token: data.token, user: data.user });
   }
 
   function logout() {
