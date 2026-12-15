@@ -1,0 +1,195 @@
+// ---------------------------------------------------------------------
+// (2026-12-15) ZAXIRA NUSXA va TIKLASH.
+//
+// Nusxa — butun Posway bitta faylda (siqilgan). Ikki joyda turadi:
+//   1) bazaning o'zida alohida jadvalda (oxirgi 14 kunlik + 10 ta boshqa),
+//   2) har kecha egasining Telegram botida fayl bo'lib (baza butunlay
+//      yo'qolsa ham Posway'ni shundan tiklasa bo'ladi).
+//
+// Tiklashdan OLDIN hozirgi holat doim avtomatik nusxalanadi — xato
+// bosilsa, orqaga qaytarish mumkin.
+// ---------------------------------------------------------------------
+
+import crypto from 'crypto';
+import zlib from 'zlib';
+import { readData, writeData, replaceData, saveSnapshot, whenSaved, dataVersion } from '../db/store.js';
+import { computeCashPosition } from './cashbook.js';
+import { TASHKENT_OFFSET_MS } from './snapshot.js';
+import { isConfigured, getOwnerIds, sendDocument } from './telegram.js';
+import { fmtDateTime } from './customerBot.js';
+
+const FORMAT = 'posway-zaxira';
+const VERSION = 1;
+const NIGHT_HOUR = 23; // Toshkent vaqti
+// Faylga (Telegram'ga) tushmaydigan maxfiy ulanish kalitlari.
+const SECRET_META = ['mcp_tokens', 'mcp_clients', 'mcp_log'];
+
+const arr = (x) => (Array.isArray(x) ? x : []);
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const tashkentDay = (ms) => new Date(ms + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
+
+// Nusxada nima borligini odam ko'rib tekshirishi uchun.
+export function describeData(data) {
+  const products = arr(data.products).filter((p) => !p.is_deleted);
+  const cash = computeCashPosition(data);
+  const sales = arr(data.sales).filter((s) => !s.is_manual_debt);
+  return {
+    products: products.length,
+    units: Math.round(products.reduce((s, p) => s + (Number(p.quantity) || 0), 0) * 1000) / 1000,
+    customers: arr(data.customers).filter((c) => !c.is_deleted).length,
+    sales: sales.length,
+    last_sale_id: sales.reduce((m, s) => Math.max(m, Number(s.id) || 0), 0),
+    debt: Math.round(arr(data.sales).reduce((s, x) => s + Number(x.debt_remaining ?? x.debt_amount ?? 0), 0)),
+    cash: Math.round(cash.cashOnHand),
+    card: Math.round(cash.cardOnHand),
+    users: arr(data.users).length,
+  };
+}
+
+export function buildBackup(data, { forFile = false } = {}) {
+  let src = data;
+  if (forFile) {
+    const meta = { ...(data.meta || {}) };
+    for (const k of SECRET_META) delete meta[k];
+    src = { ...data, meta, users: arr(data.users).map(({ password_vault, ...u }) => u) };
+  }
+  const created_at = new Date().toISOString();
+  const payload = JSON.stringify(src);
+  const info = describeData(data);
+  const buffer = zlib.gzipSync(JSON.stringify({ format: FORMAT, version: VERSION, created_at, info, sha256: sha(payload), payload }));
+  return { buffer, info, created_at };
+}
+
+export function backupFileName(iso) {
+  const d = new Date(Date.parse(iso) + TASHKENT_OFFSET_MS).toISOString();
+  return `Posway-zaxira-${d.slice(0, 10)}-${d.slice(11, 16).replace(':', '-')}.posway`;
+}
+
+// Faylni ochadi va butunligini tekshiradi. Xato bo'lsa { error }.
+export function parseBackup(buffer) {
+  let box;
+  try {
+    box = JSON.parse(zlib.gunzipSync(buffer, { maxOutputLength: 400 * 1024 * 1024 }).toString('utf8'));
+  } catch {
+    return { error: "Bu Posway zaxira fayli emas yoki fayl buzilgan" };
+  }
+  if (!box || box.format !== FORMAT || typeof box.payload !== 'string') return { error: 'Bu Posway zaxira fayli emas' };
+  if (Number(box.version) > VERSION) return { error: "Bu nusxa yangiroq Posway'dan olingan — avval Posway'ni yangilang" };
+  if (sha(box.payload) !== box.sha256) return { error: 'Fayl buzilgan (tekshiruv mos kelmadi) — boshqa nusxani tanlang' };
+  const data = JSON.parse(box.payload);
+  for (const k of ['users', 'products', 'customers', 'sales', 'sale_items', 'cash_movements']) {
+    if (!Array.isArray(data[k])) return { error: `Nusxa to'liq emas (${k} yo'q)` };
+  }
+  return { data, created_at: box.created_at, info: describeData(data) };
+}
+
+// Hozirgi holatni bazaga nusxalaydi. Nusxa yozilayotganda sotuv bo'lib
+// qolsa — yangisi bilan qayta olinadi, hech narsa nusxadan tushib qolmaydi.
+async function snapshotNow(reason) {
+  for (let i = 0; ; i++) {
+    const version = dataVersion();
+    const b = buildBackup(readData());
+    const id = await saveSnapshot({ reason, info: b.info, buffer: b.buffer });
+    if (dataVersion() === version || i >= 4) return { ...b, id };
+  }
+}
+
+export async function createBackup(reason = "qo'lda") {
+  return snapshotNow(reason);
+}
+
+export async function sendBackupToOwners(title) {
+  if (!isConfigured()) return 0;
+  const b = buildBackup(readData(), { forFile: true });
+  const i = b.info;
+  const caption = [
+    `💾 ${title} — ${fmtDateTime(b.created_at)}`,
+    `📦 ${i.products} mahsulot · 👥 ${i.customers} mijoz · 🧾 ${i.sales} chek`,
+    "Posway'ni tiklash uchun kerak bo'ladi: o'chirmang va hech kimga yubormang.",
+  ].join('\n');
+  let sent = 0;
+  for (const id of getOwnerIds()) {
+    try {
+      await sendDocument(id, b.buffer, backupFileName(b.created_at), caption, 'application/gzip');
+      sent += 1;
+    } catch (err) {
+      console.log(`❌ Zaxira nusxa ${id} ga yuborilmadi: ${err.message}`);
+    }
+  }
+  return sent;
+}
+
+// ---------- Tiklash ----------
+export async function restoreBackup(parsed, adminId) {
+  const before = await snapshotNow('tiklashdan oldin');
+  const cur = readData();
+  const next = parsed.data;
+  const admin = cur.users.find((u) => Number(u.id) === Number(adminId));
+
+  // Tiklayotgan egasi hozirgi login-paroli bilan qoladi — eski nusxadagi
+  // unutilgan parol bilan Posway'dan tashqarida qolib ketmasin.
+  next.users = arr(next.users).filter((u) => Number(u.id) !== Number(admin.id) && u.username !== admin.username);
+  next.users.unshift({ ...admin });
+  // Faylda xodim parolining egasiga ko'rinadigan nusxasi yo'q — hozirgisidan.
+  for (const u of next.users) {
+    if (u.password_vault) continue;
+    const same = cur.users.find((x) => Number(x.id) === Number(u.id) && x.password_hash === u.password_hash);
+    if (same?.password_vault) u.password_vault = same.password_vault;
+  }
+  // Raqamlar orqaga qaytmaydi: yo'qolgan davrdagi chek raqami boshqa sotuvga berilmasin.
+  next.seq = { ...(next.seq || {}) };
+  for (const [k, v] of Object.entries(cur.seq || {})) next.seq[k] = Math.max(Number(next.seq[k]) || 0, Number(v) || 0);
+  next.meta = { ...(next.meta || {}) };
+  for (const k of [...SECRET_META, 'license', 'backup', 'lastDailyDay', 'lastDailyAt', 'lastAutoReportDay', 'lastAutoReportAt']) {
+    if (cur.meta?.[k] !== undefined) next.meta[k] = cur.meta[k];
+  }
+  replaceData(next);
+  const saved = await whenSaved(20000);
+  return { saved, info: describeData(readData()), undo_id: before.id };
+}
+
+// ---------- Har kecha ----------
+let running = false;
+export async function runNightlyBackup(nowMs = Date.now()) {
+  if (running) return { skipped: true };
+  const hour = new Date(nowMs + TASHKENT_OFFSET_MS).getUTCHours();
+  // 23:00 dan keyin — bugungi nusxa; undan oldin — kechagisi olinganmi.
+  const due = hour >= NIGHT_HOUR ? tashkentDay(nowMs) : tashkentDay(nowMs - 86400000);
+  const st = readData().meta?.backup || {};
+  const needDb = !st.db_day || st.db_day < due;
+  const needBot = isConfigured() && getOwnerIds().length > 0 && (!st.bot_day || st.bot_day < due);
+  if (!needDb && !needBot) return { skipped: true };
+  running = true;
+  const patch = {};
+  try {
+    if (needDb) {
+      await snapshotNow('kunlik');
+      patch.db_day = due;
+      patch.db_at = new Date().toISOString();
+    }
+    if (needBot) {
+      const sent = await sendBackupToOwners('Kunlik zaxira nusxa');
+      if (sent > 0) {
+        patch.bot_day = due;
+        patch.bot_at = new Date().toISOString();
+      }
+    }
+  } finally {
+    running = false;
+    if (Object.keys(patch).length > 0) {
+      const data = readData();
+      if (!data.meta) data.meta = {};
+      data.meta.backup = { ...(data.meta.backup || {}), ...patch };
+      writeData(data);
+    }
+  }
+  return patch;
+}
+
+export function startBackupWatch() {
+  const tick = () => runNightlyBackup().catch((err) => console.log(`⚠️ Zaxira nusxa xatosi: ${err.message}`));
+  const first = setTimeout(tick, 60 * 1000);
+  const t = setInterval(tick, 10 * 60 * 1000);
+  first.unref?.();
+  t.unref?.();
+}

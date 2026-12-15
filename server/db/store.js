@@ -28,7 +28,10 @@ function emptyData() {
     stock_transfers: [],
     // Kassa tuzatishlari (boshlang'ich kassa, sanash bo'yicha tenglash).
     cash_adjustments: [],
-    meta: {},
+    // (2026-12-15) Yangi baza — eski ma'lumotni moslash (normalize) kerak emas.
+    // Bu belgilarsiz server birinchi qayta yonganda mijozning qarz to'lovi
+    // ikkinchi marta ayirilib ketardi.
+    meta: { salesMarginMigratedV1: true, paidSplitMigratedV1: true, wholeSomMigratedV1: true },
     seq: { users: 0, products: 0, customers: 0, sales: 0, sale_items: 0, debt_payments: 0, cash_movements: 0, supplier_debts: 0, supplier_debt_payments: 0, cash_closes: 0, stock_writeoffs: 0, stock_movements: 0, kirim_documents: 0, locations: 2, stock_transfers: 0, cash_adjustments: 0 },
   };
 }
@@ -228,6 +231,17 @@ async function initPostgres() {
     );
   `);
 
+  // (2026-12-15) Zaxira nusxalar (lib/backup.js) — asosiy ma'lumotdan alohida.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS shop_backups (
+      id SERIAL PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      reason TEXT NOT NULL,
+      info JSONB NOT NULL,
+      content BYTEA NOT NULL
+    );
+  `);
+
   const res = await pool.query('SELECT data FROM shop_data WHERE id = 1');
   if (res.rows.length === 0) {
     const initialData = emptyData();
@@ -335,11 +349,73 @@ export function writeData(data) {
   // bo'yicha qoldig'i yig'indisi jami qoldiq bilan mosligini tekshiradi.
   ensureLocations(data);
   cachedData = data;
+  changeCount += 1;
   if (DATABASE_URL) {
     persistToPostgres();
   } else {
     persistToFile(data);
   }
+}
+
+// (2026-12-15) Butun ma'lumotni almashtirish (zaxira nusxadan tiklash).
+// Obyektning O'ZI saqlanib, ichi almashadi: shu paytda ishlayotgan boshqa
+// amal (masalan bot xabari) eski ma'lumotni ustiga yozib yubormaydi.
+export function replaceData(next) {
+  const clean = normalize(next);
+  for (const k of Object.keys(cachedData)) delete cachedData[k];
+  Object.assign(cachedData, clean);
+  writeData(cachedData);
+}
+
+let changeCount = 0;
+export function dataVersion() {
+  return changeCount;
+}
+
+// ---------- Zaxira nusxalar ombori ----------
+const KEEP_DAILY = 14;
+const KEEP_OTHER = 10;
+const BACKUP_DIR = path.join(DATA_DIR, 'shop-backups');
+
+export async function saveSnapshot({ reason, info, buffer }) {
+  if (pool) {
+    const r = await pool.query('INSERT INTO shop_backups (reason, info, content) VALUES ($1, $2, $3) RETURNING id', [reason, JSON.stringify(info), buffer]);
+    await pool.query(
+      `DELETE FROM shop_backups WHERE id IN (
+         SELECT id FROM (
+           SELECT id, reason = 'kunlik' AS daily, row_number() OVER (PARTITION BY (reason = 'kunlik') ORDER BY id DESC) AS n FROM shop_backups
+         ) t WHERE (daily AND n > $1) OR (NOT daily AND n > $2)
+       )`,
+      [KEEP_DAILY, KEEP_OTHER]
+    ).catch((err) => console.error('⚠️ Eski nusxalarni tozalab bo\'lmadi:', err.message));
+    return r.rows[0].id;
+  }
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const id = Math.max(0, ...fs.readdirSync(BACKUP_DIR).map((f) => parseInt(f, 10) || 0)) + 1;
+  fs.writeFileSync(path.join(BACKUP_DIR, `${id}.posway`), buffer);
+  fs.writeFileSync(path.join(BACKUP_DIR, `${id}.json`), JSON.stringify({ id, created_at: new Date().toISOString(), reason, info, bytes: buffer.length }));
+  return id;
+}
+
+export async function listSnapshots() {
+  if (pool) {
+    const r = await pool.query('SELECT id, created_at, reason, info, octet_length(content) AS bytes FROM shop_backups ORDER BY id DESC');
+    return r.rows;
+  }
+  if (!fs.existsSync(BACKUP_DIR)) return [];
+  return fs.readdirSync(BACKUP_DIR).filter((f) => f.endsWith('.json'))
+    .map((f) => JSON.parse(fs.readFileSync(path.join(BACKUP_DIR, f), 'utf-8'))).sort((a, b) => b.id - a.id);
+}
+
+export async function readSnapshot(id) {
+  const n = Number(id);
+  if (!Number.isInteger(n) || n <= 0) return null;
+  if (pool) {
+    const r = await pool.query('SELECT content FROM shop_backups WHERE id = $1', [n]);
+    return r.rows[0]?.content || null;
+  }
+  const f = path.join(BACKUP_DIR, `${n}.posway`);
+  return fs.existsSync(f) ? fs.readFileSync(f) : null;
 }
 
 export function nextId(data, table) {

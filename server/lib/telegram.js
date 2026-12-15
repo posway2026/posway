@@ -127,13 +127,13 @@ export async function copyMessage(chatId, fromChatId, messageId, extra = {}) {
 // PUBLIC_URL bilan almashtirish mumkin).
 // Fayl (masalan PDF hisobot) yuborish — bu multipart so'rov, shuning uchun
 // callApi() (JSON) emas, alohida yoziladi.
-export async function sendDocument(chatId, buffer, fileName, caption = '') {
+export async function sendDocument(chatId, buffer, fileName, caption = '', mime = 'application/pdf') {
   const token = getToken();
   if (!token) throw new Error('Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN yo\'q)');
   const form = new FormData();
   form.append('chat_id', String(chatId));
   if (caption) form.append('caption', caption);
-  form.append('document', new Blob([buffer], { type: 'application/pdf' }), fileName);
+  form.append('document', new Blob([buffer], { type: mime }), fileName);
 
   let response;
   try {

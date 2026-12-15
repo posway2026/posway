@@ -170,6 +170,13 @@ export const api = {
   mcpRevoke: (id) => request(`/mcp-admin/connections/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   // (2026-12-12) Reklama qulfi.
   getLicense: () => request('/settings/license'),
+  // (2026-12-15) Zaxira nusxa (faqat admin).
+  backupList: () => request('/backup'),
+  backupCreate: () => request('/backup', { method: 'POST', body: '{}' }),
+  backupSend: () => request('/backup/send', { method: 'POST', body: '{}' }),
+  backupFile: () => request('/backup/file'),
+  backupCheck: (source) => request('/backup/check', { method: 'POST', body: JSON.stringify(source) }),
+  backupRestore: (source, password) => request('/backup/restore', { method: 'POST', body: JSON.stringify({ ...source, password }) }),
   unlockLicense: (code) => request('/settings/license/unlock', { method: 'POST', body: JSON.stringify({ code }) }),
   getPartTypes: () => request('/settings/part-types'),
   savePartTypes: (types) => request('/settings/part-types', { method: 'PUT', body: JSON.stringify({ types }) }),

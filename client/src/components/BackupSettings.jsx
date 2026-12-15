@@ -1,0 +1,203 @@
+import React, { useEffect, useState } from 'react';
+import { api } from '../api.js';
+
+// ---------------------------------------------------------------------
+// (2026-12-15) 💾 ZAXIRA NUSXA (Sozlamalar, faqat do'kon egasi).
+// Nusxa har kecha o'zi olinadi va botga keladi. Bu yerda: hozir olish,
+// yuklab olish, ro'yxat va nusxadan tiklash (parol bilan).
+// ---------------------------------------------------------------------
+
+const REASONS = {
+  kunlik: '🌙 Kunlik (avtomatik)',
+  "qo'lda": "✋ Qo'lda olingan",
+  'tiklashdan oldin': '↩️ Tiklashdan oldingi holat',
+};
+
+function money(n) {
+  return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
+}
+function when(iso) {
+  return iso ? new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+}
+function short(i) {
+  return `${i.products} mahsulot · ${i.customers} mijoz · ${i.sales} chek`;
+}
+const ROWS = [
+  ['Mahsulotlar', (i) => `${i.products} xil`],
+  ['Jami qoldiq', (i) => `${i.units} birlik`],
+  ['Mijozlar', (i) => `${i.customers} ta`],
+  ['Cheklar', (i) => `${i.sales} ta (oxirgisi #${i.last_sale_id})`],
+  ['Mijozlar qarzi', (i) => money(i.debt)],
+  ['Kassada naqd', (i) => money(i.cash)],
+  ['Kartada', (i) => money(i.card)],
+];
+
+function toBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onerror = () => reject(new Error("Faylni o'qib bo'lmadi"));
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.readAsDataURL(file);
+  });
+}
+
+export default function BackupSettings() {
+  const [data, setData] = useState(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState('');
+  // Tiklash oynasi: { source, created_at, info, now }
+  const [plan, setPlan] = useState(null);
+  const [password, setPassword] = useState('');
+  const [planErr, setPlanErr] = useState('');
+  const [done, setDone] = useState(false);
+
+  const load = () => api.backupList().then(setData).catch((e) => setMsg('❌ ' + e.message));
+  useEffect(() => { load(); }, []);
+
+  async function run(name, fn, okText) {
+    setBusy(name);
+    setMsg('');
+    try {
+      await fn();
+      if (okText) setMsg('✅ ' + okText);
+      await load();
+    } catch (e) {
+      setMsg('❌ ' + e.message);
+    }
+    setBusy('');
+  }
+
+  async function download() {
+    const r = await api.backupFile();
+    const bytes = Uint8Array.from(atob(r.file), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/gzip' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = r.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  // Avval nusxa tekshiriladi va ichida nima borligi ko'rsatiladi.
+  const check = (source) => run('check', async () => {
+    const r = await api.backupCheck(source);
+    setPassword('');
+    setPlanErr('');
+    setPlan({ source, ...r });
+  });
+  async function onFile(e) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > 14 * 1024 * 1024) { setMsg('❌ Fayl juda katta'); return; }
+    let file;
+    try {
+      file = await toBase64(f);
+    } catch (err) {
+      setMsg('❌ ' + err.message);
+      return;
+    }
+    check({ file });
+  }
+
+  async function restore(e) {
+    e.preventDefault();
+    setBusy('restore');
+    setPlanErr('');
+    try {
+      const r = await api.backupRestore(plan.source, password);
+      setPlan(null);
+      setDone(true);
+      setMsg(r.saved ? '✅ Posway tiklandi' : '✅ Posway tiklandi (baza sekin — 1 daqiqa kutib, sahifani yangilang)');
+    } catch (err) {
+      setPlanErr(err.message);
+    }
+    setBusy('');
+  }
+
+  if (done) {
+    return (
+      <div className="card" style={{ maxWidth: 720, borderColor: 'var(--green)', borderWidth: 2 }}>
+        <h3 style={{ marginTop: 0 }}>{msg}</h3>
+        <div style={{ fontSize: 16, marginBottom: 14 }}>Boshqa kompyuter va telefonlarda ham Posway'ni yopib, qayta oching. Xato tanlagan bo'lsangiz: ro'yxatda «↩️ Tiklashdan oldingi holat» turibdi, shundan qaytarsa bo'ladi.</div>
+        <button type="button" className="btn" style={{ width: '100%', minHeight: 52 }} onClick={() => { window.location.href = '/'; }}>Posway'ni qayta ochish</button>
+      </div>
+    );
+  }
+
+  const n = data?.nightly || {};
+  return (
+    <div style={{ maxWidth: 820 }}>
+      {msg && <div className="card" style={{ marginBottom: 12, fontWeight: 700, borderColor: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3 style={{ marginTop: 0 }}>💾 Zaxira nusxa</h3>
+        <div style={{ fontSize: 16, marginBottom: 12 }}>
+          Bu Posway'dagi hamma narsaning (mahsulot, mijoz, chek, qarz, kassa, sozlamalar) to'liq nusxasi. Har kecha soat 23:00 dan keyin o'zi olinadi va Telegram botingizga fayl bo'lib keladi.
+        </div>
+        {data && (
+          <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.8, marginBottom: 12 }}>
+            <div>{n.db_at ? `✅ Oxirgi avtomatik nusxa: ${when(n.db_at)}` : '⏳ Birinchi avtomatik nusxa tez orada olinadi'}</div>
+            <div>{!data.bot ? '⚠️ Telegram bot sozlanmagan — nusxa botga bormaydi' : n.bot_at ? `✅ Botga oxirgi yuborilgan: ${when(n.bot_at)}` : '⏳ Botga hali yuborilmagan'}</div>
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button type="button" className="btn" disabled={!!busy} onClick={() => run('create', api.backupCreate, 'Nusxa olindi')}>{busy === 'create' ? '⏳ Olinmoqda...' : '💾 Hozir nusxa olish'}</button>
+          <button type="button" className="btn secondary" disabled={!!busy || !data?.bot} onClick={() => run('send', api.backupSend, 'Botingizga yuborildi')}>{busy === 'send' ? '⏳ Yuborilmoqda...' : '📨 Botga yuborish'}</button>
+          <button type="button" className="btn secondary" disabled={!!busy} onClick={() => run('file', download)}>{busy === 'file' ? '⏳ Tayyorlanmoqda...' : '⬇️ Kompyuterga yuklash'}</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>♻️ Nusxadan tiklash</h3>
+        <div style={{ fontSize: 16, marginBottom: 12 }}>Faqat ma'lumot buzilsa yoki yo'qolsa kerak bo'ladi. Posway tanlangan kundagi holatiga qaytadi.</div>
+        {!data && <div>Yuklanmoqda...</div>}
+        {data?.items.length === 0 && <div style={{ color: 'var(--text-dim)', marginBottom: 10 }}>Hali nusxa yo'q</div>}
+        {data?.items.map((b) => (
+          <div key={b.id} className="offline-row">
+            <div>
+              <b>{when(b.created_at)}</b> · {REASONS[b.reason] || b.reason}
+              <div style={{ fontSize: 14, color: 'var(--text-dim)' }}>{short(b.info)}</div>
+            </div>
+            <div className="offline-row-right"><button type="button" className="btn secondary" disabled={!!busy} onClick={() => check({ id: b.id })}>Tiklash</button></div>
+          </div>
+        ))}
+        <label className="btn secondary" style={{ display: 'inline-block', marginTop: 14, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
+          📂 Botdan kelgan fayldan tiklash
+          <input type="file" accept=".posway,application/gzip" style={{ display: 'none' }} disabled={!!busy} onChange={onFile} />
+        </label>
+      </div>
+
+      {plan && (
+        <div className="modal-overlay" style={{ zIndex: 210 }}>
+          <form className="modal" style={{ maxWidth: 640 }} onSubmit={restore}>
+            <h3 style={{ marginTop: 0 }}>♻️ {when(plan.created_at)} dagi holatga qaytarish</h3>
+            <table>
+              <thead><tr><th></th><th>Hozir</th><th>Tiklangach</th></tr></thead>
+              <tbody>
+                {ROWS.map(([label, f]) => {
+                  const a = f(plan.now);
+                  const b = f(plan.info);
+                  return <tr key={label}><td>{label}</td><td>{a}</td><td style={{ fontWeight: 800, color: a === b ? undefined : 'var(--red)' }}>{b}</td></tr>;
+                })}
+              </tbody>
+            </table>
+            <div className="card" style={{ margin: '14px 0', borderColor: 'var(--red)', borderWidth: 2, fontSize: 16, fontWeight: 700 }}>
+              ⚠️ {when(plan.created_at)} dan keyin yozilgan sotuv, kirim, qarz va to'lovlar Posway'dan yo'qoladi. Hozirgi holat avval o'zi nusxalanadi, keyin qaytarsa bo'ladi.
+            </div>
+            <div className="form-row">
+              <label>Tasdiqlash uchun parolingiz</label>
+              <input type="password" autoFocus autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            </div>
+            {planErr && <div style={{ color: 'var(--red)', fontWeight: 700, marginBottom: 10 }}>❌ {planErr}</div>}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} disabled={busy === 'restore'} onClick={() => setPlan(null)}>Bekor qilish</button>
+              <button className="btn danger" style={{ flex: 1 }} disabled={busy === 'restore' || !password}>{busy === 'restore' ? '⏳ Tiklanmoqda...' : 'Tiklash'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -21,6 +21,8 @@ import customerProfitRoutes from './routes/customerProfit.js';
 import botOrderRoutes from './routes/botOrders.js';
 import mcpRoutes from './routes/mcp.js';
 import pendingKirimRoutes from './routes/pendingKirims.js';
+import backupRoutes from './routes/backup.js';
+import { startBackupWatch } from './lib/backup.js';
 import { setupBot } from './lib/telegram.js';
 import { startPaymentWatch } from './lib/deliveryBot.js';
 import { startPickupWatch } from './lib/shopBot.js';
@@ -57,6 +59,8 @@ app.use('/api/customer-profit', customerProfitRoutes);
 app.use('/api/bot-orders', botOrderRoutes);
 // (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirimlar + Tez kirim.
 app.use('/api/pending-kirims', pendingKirimRoutes);
+// (2026-12-15) Zaxira nusxa va tiklash — faqat admin.
+app.use('/api/backup', backupRoutes);
 
 // `offline: 1` — server internetsiz cheklarni bir martadan yozishni biladi.
 // Kassa shuni ko'rmaguncha saqlangan cheklarni yubormaydi (yangilanish paytida
@@ -75,4 +79,6 @@ app.listen(PORT, () => {
   startPickupWatch();
   // (2026-12-14) Kutilayotgan kirim 1 kun tasdiqlanmasa — egasining botiga eslatma.
   startPendingKirimWatch();
+  // (2026-12-15) Har kecha to'liq zaxira nusxa: bazaga va egasining botiga.
+  startBackupWatch();
 });

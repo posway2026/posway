@@ -1,0 +1,79 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import { readData, listSnapshots, readSnapshot } from '../db/store.js';
+import { authRequired, roleRequired } from '../middleware/auth.js';
+import { isConfigured } from '../lib/telegram.js';
+import { buildBackup, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup } from '../lib/backup.js';
+
+// (2026-12-15) Zaxira nusxa — faqat do'kon egasi (admin). Tiklash uchun
+// parol qayta so'raladi: ochiq qolgan kassadan hech kim bosib yubormasin.
+const router = Router();
+router.use(authRequired, roleRequired('admin'));
+
+const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
+  console.error('❌ Zaxira nusxa:', err);
+  if (!res.headersSent) res.status(500).json({ error: "Bajarib bo'lmadi — hech narsa o'chirilmadi. Birozdan keyin qayta urinib ko'ring." });
+});
+
+function passwordOk(req, res) {
+  const u = readData().users.find((x) => Number(x.id) === Number(req.user.id));
+  if (u && bcrypt.compareSync(String(req.body?.password || ''), u.password_hash)) return true;
+  res.status(400).json({ error: "Parol noto'g'ri" });
+  return false;
+}
+
+// Tanlangan nusxa: bazadagi (id) yoki yuklangan fayl (base64).
+async function pick(req, res) {
+  let buffer = null;
+  if (req.body?.id) buffer = await readSnapshot(req.body.id);
+  else if (typeof req.body?.file === 'string') buffer = Buffer.from(req.body.file, 'base64');
+  if (!buffer || buffer.length === 0) {
+    res.status(404).json({ error: 'Nusxa topilmadi' });
+    return null;
+  }
+  const parsed = parseBackup(buffer);
+  if (parsed.error) {
+    res.status(400).json({ error: parsed.error });
+    return null;
+  }
+  return parsed;
+}
+
+router.get('/', wrap(async (req, res) => {
+  const data = readData();
+  res.json({
+    now: describeData(data),
+    nightly: data.meta?.backup || {},
+    bot: isConfigured(),
+    items: await listSnapshots(),
+  });
+}));
+
+router.post('/', wrap(async (req, res) => {
+  const b = await createBackup();
+  res.json({ success: true, id: b.id });
+}));
+
+router.post('/send', wrap(async (req, res) => {
+  const sent = await sendBackupToOwners('Zaxira nusxa');
+  if (sent === 0) return res.status(400).json({ error: "Botga yuborib bo'lmadi — Telegram bot sozlanganini tekshiring" });
+  res.json({ success: true, sent });
+}));
+
+router.get('/file', wrap(async (req, res) => {
+  const b = buildBackup(readData(), { forFile: true });
+  res.json({ name: backupFileName(b.created_at), file: b.buffer.toString('base64') });
+}));
+
+router.post('/check', wrap(async (req, res) => {
+  const p = await pick(req, res);
+  if (p) res.json({ created_at: p.created_at, info: p.info, now: describeData(readData()) });
+}));
+
+router.post('/restore', wrap(async (req, res) => {
+  if (!passwordOk(req, res)) return;
+  const p = await pick(req, res);
+  if (p) res.json({ success: true, ...(await restoreBackup(p, req.user.id)) });
+}));
+
+export default router;
