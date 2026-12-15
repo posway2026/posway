@@ -204,6 +204,12 @@ export default function SupplierDebts() {
         alert(rec.status === 'done' ? `Kutilayotgan kirim #${rec.id} allaqachon kirim qilingan.` : `Kutilayotgan kirim #${rec.id} bekor qilingan.`);
         return;
       }
+      // Do'konda oldindan bor yuk — ta'minotchi yo'q va so'ralmaydi: Mahsulotlardagi
+      // «Oldindan bor edi (to'lovsiz)» kirim oynasida ochiladi.
+      if (rec.payment?.mode === 'boshlangich') {
+        navigate(`/mahsulotlar?kutilayotgan=${rec.id}`, { replace: true });
+        return;
+      }
       const list = await api.listSupplierDebts();
       setSuppliers(list);
       const low = (x) => String(x || '').trim().toLowerCase();
