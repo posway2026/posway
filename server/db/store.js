@@ -375,6 +375,8 @@ export function dataVersion() {
 // ---------- Zaxira nusxalar ombori ----------
 const KEEP_DAILY = 14;
 const KEEP_OTHER = 10;
+// "Noldan boshlash"dan oldingi nusxa uzoq turadi — qo'lda olingan nusxalar uni siqib chiqarmasin.
+const KEEP_RESET = 3;
 const BACKUP_DIR = path.join(DATA_DIR, 'shop-backups');
 
 export async function saveSnapshot({ reason, info, buffer }) {
@@ -383,10 +385,12 @@ export async function saveSnapshot({ reason, info, buffer }) {
     await pool.query(
       `DELETE FROM shop_backups WHERE id IN (
          SELECT id FROM (
-           SELECT id, reason = 'kunlik' AS daily, row_number() OVER (PARTITION BY (reason = 'kunlik') ORDER BY id DESC) AS n FROM shop_backups
-         ) t WHERE (daily AND n > $1) OR (NOT daily AND n > $2)
+           SELECT id, kind, row_number() OVER (PARTITION BY kind ORDER BY id DESC) AS n FROM (
+             SELECT id, CASE reason WHEN 'kunlik' THEN 1 WHEN 'noldan boshlashdan oldin' THEN 2 ELSE 3 END AS kind FROM shop_backups
+           ) k
+         ) t WHERE n > CASE kind WHEN 1 THEN $1::int WHEN 2 THEN $2::int ELSE $3::int END
        )`,
-      [KEEP_DAILY, KEEP_OTHER]
+      [KEEP_DAILY, KEEP_RESET, KEEP_OTHER]
     ).catch((err) => console.error('⚠️ Eski nusxalarni tozalab bo\'lmadi:', err.message));
     return r.rows[0].id;
   }

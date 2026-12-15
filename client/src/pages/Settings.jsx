@@ -9,6 +9,7 @@ import PrinterHelperSettings from '../components/PrinterHelperSettings.jsx';
 import BotSettingsPanel from '../components/BotSettingsPanel.jsx';
 import AiConnectSettings from '../components/AiConnectSettings.jsx';
 import BackupSettings from '../components/BackupSettings.jsx';
+import StartCleanSettings from '../components/StartCleanSettings.jsx';
 import { confirmLeave, setGuard, clearGuard } from '../lib/unsavedGuard.js';
 
 // ---------------------------------------------------------------------
@@ -133,6 +134,7 @@ export default function Settings() {
     { key: 'backup', icon: '💾', title: 'Zaxira nusxa', hint: "Har kecha botga keladi — kerak bo'lsa Posway shundan tiklanadi", admin: true },
     { key: 'types', icon: '🗂️', title: 'Mahsulot turlari', hint: 'GM / OEM XITOY / B/U va boshqalar', admin: true },
     { key: 'qr', icon: '💳', title: "Karta orqali to'lov QR kodi", hint: 'Dastavkada mijozga yuboriladigan QR', admin: true },
+    { key: 'clean', icon: '🧹', title: 'Noldan boshlash', hint: "Sinov yozuvlarini o'chirib, haqiqiy savdoni boshlash", admin: true },
   ].filter((x) => !x.admin || isAdmin);
   const current = SECTIONS.find((x) => x.key === section) || null;
 
@@ -233,6 +235,7 @@ export default function Settings() {
       {isAdmin && section === 'bot' && <BotSettingsPanel />}
       {isAdmin && section === 'ai' && <AiConnectSettings />}
       {isAdmin && section === 'backup' && <BackupSettings />}
+      {isAdmin && section === 'clean' && <StartCleanSettings />}
       {isAdmin && ['label', 'receipt', 'promos', 'ads'].includes(section) && <PrintDesignSettings key={section} section={section} />}
     </div>
   );

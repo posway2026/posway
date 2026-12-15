@@ -11,6 +11,7 @@ const REASONS = {
   kunlik: '🌙 Kunlik (avtomatik)',
   "qo'lda": "✋ Qo'lda olingan",
   'tiklashdan oldin': '↩️ Tiklashdan oldingi holat',
+  'noldan boshlashdan oldin': '🧹 Noldan boshlashdan oldingi holat',
 };
 
 function money(n) {

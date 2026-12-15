@@ -45,6 +45,12 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     }
     return replySaved(res, saleResult(already, { duplicate: true }));
   }
+  // (2026-12-15) "Noldan boshlash"dan OLDIN sotilib, boshqa qurilmada qolib
+  // ketgan sinov cheki toza hisobga qo'shilib ketmasin.
+  const cleanAt = data.meta?.started_clean_at;
+  if (offline && cleanAt && new Date(offline.at) < new Date(cleanAt)) {
+    return res.status(400).json({ error: "Bu chek Posway noldan boshlanishidan oldin sotilgan — hisobga qo'shilmadi" });
+  }
   if (offline && (isPending || bot_order_id)) {
     return res.status(400).json({ error: "Dastavka va bot buyurtmasi internetsiz sotilmaydi" });
   }

@@ -1187,3 +1187,11 @@ th { font-size: 17px; color: #334155; }
   .offline-pill { left: auto; right: 10px; transform: none; padding: 7px 12px; font-size: 14px; line-height: 1.2; border-radius: 14px; white-space: normal; max-width: calc(100vw - 160px); }
 }
 @media print { .offline-pill { display: none; } }
+
+/* (2026-12-15) Sozlamalar → Noldan boshlash. */
+.clean-box { border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; font-size: 16px; border: 2px solid; }
+.clean-box ul { margin: 6px 0 0; padding-left: 22px; line-height: 1.7; font-weight: 600; }
+.clean-box.is-del { border-color: #fca5a5; background: #fef2f2; }
+.clean-box.is-keep { border-color: #86efac; background: #f0fdf4; }
+.clean-choice { display: flex; gap: 14px; align-items: center; padding: 12px 14px; margin-bottom: 8px; border: 2px solid var(--border); border-radius: 12px; cursor: pointer; font-size: 17px; }
+.clean-choice input { width: 28px; height: 28px; flex: 0 0 auto; }

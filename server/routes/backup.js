@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { readData, listSnapshots, readSnapshot } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { isConfigured } from '../lib/telegram.js';
-import { buildBackup, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup } from '../lib/backup.js';
+import { buildBackup, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup, startFromZero } from '../lib/backup.js';
 
 // (2026-12-15) Zaxira nusxa — faqat do'kon egasi (admin). Tiklash uchun
 // parol qayta so'raladi: ochiq qolgan kassadan hech kim bosib yubormasin.
@@ -45,6 +45,7 @@ router.get('/', wrap(async (req, res) => {
     now: describeData(data),
     nightly: data.meta?.backup || {},
     bot: isConfigured(),
+    started_clean_at: data.meta?.started_clean_at || null,
     items: await listSnapshots(),
   });
 }));
@@ -74,6 +75,25 @@ router.post('/restore', wrap(async (req, res) => {
   if (!passwordOk(req, res)) return;
   const p = await pick(req, res);
   if (p) res.json({ success: true, ...(await restoreBackup(p, req.user.id)) });
+}));
+
+// (2026-12-15) Noldan boshlash: parol + "NOLDAN" so'zi.
+let resetting = false;
+router.post('/reset', wrap(async (req, res) => {
+  if (String(req.body?.confirm || '').trim().toUpperCase() !== 'NOLDAN') return res.status(400).json({ error: 'Tasdiqlash uchun NOLDAN deb yozing' });
+  if (!passwordOk(req, res)) return;
+  if (resetting) return res.status(409).json({ error: 'Hozir bajarilmoqda — kuting' });
+  resetting = true;
+  try {
+    const r = await startFromZero({
+      keepProducts: req.body?.keep_products !== false,
+      keepCustomers: req.body?.keep_customers !== false,
+      keepSuppliers: req.body?.keep_suppliers !== false,
+    }, req.user.full_name);
+    res.json({ success: true, ...r });
+  } finally {
+    resetting = false;
+  }
 }));
 
 export default router;

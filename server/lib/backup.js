@@ -98,9 +98,9 @@ export async function createBackup(reason = "qo'lda") {
   return snapshotNow(reason);
 }
 
-export async function sendBackupToOwners(title) {
+export async function sendBackupToOwners(title, prepared = null) {
   if (!isConfigured()) return 0;
-  const b = buildBackup(readData(), { forFile: true });
+  const b = prepared || buildBackup(readData(), { forFile: true });
   const i = b.info;
   const caption = [
     `💾 ${title} — ${fmtDateTime(b.created_at)}`,
@@ -146,6 +146,78 @@ export async function restoreBackup(parsed, adminId) {
   replaceData(next);
   const saved = await whenSaved(20000);
   return { saved, info: describeData(readData()), undo_id: before.id };
+}
+
+// ---------- Noldan boshlash ----------
+// Sinov yozuvlarini o'chirib, haqiqiy savdoni toza daftardan boshlash.
+const WIPE = [
+  'sales', 'sale_items', 'debt_payments', 'cash_movements', 'cash_adjustments', 'cash_closes',
+  'supplier_debts', 'supplier_debt_payments', 'kirim_documents', 'pending_kirims',
+  'stock_movements', 'stock_transfers', 'stock_writeoffs', 'stock_losses', 'kit_disassemblies',
+  'low_stock_alerts', 'bot_orders',
+];
+const WIPE_META = ['owner_bot_state', 'shop_bot_state', 'deleted_old_debts', 'product_merges', 'ad_counts'];
+
+// Toza ma'lumotni hisoblab beradi (berilgan obyektni o'zgartirmaydi).
+export function cleanStart(source, { keepProducts = true, keepCustomers = true, keepSuppliers = true } = {}) {
+  const d = structuredClone(source);
+  for (const k of WIPE) {
+    d[k] = [];
+    if (d.seq) d.seq[k] = 0; // cheklar yana #1 dan boshlanadi
+  }
+  if (!d.meta) d.meta = {};
+  for (const k of WIPE_META) delete d.meta[k];
+  // Mahsulot va mijoz sanog'i davom etadi: shtrix-kod mahsulot raqamidan
+  // yasaladi — eski etiketka yangi mahsulotga to'g'ri kelib qolmasin.
+  if (keepProducts) {
+    d.products = arr(d.products).filter((p) => !p.is_deleted);
+    const live = new Set(d.products.map((p) => Number(p.id)));
+    for (const p of d.products) {
+      p.quantity = 0;
+      p.stock = {};
+      p.sold_count = 0;
+      p.sales_count = 0;
+      delete p.last_sold_at;
+      delete p.merged_from;
+      // Hammasi birdan 0 bo'ladi — zakas guruhiga "TUGADI" yog'ilmasin.
+      p.low_alert_active = true;
+      p.low_alert_id = null;
+      p.out_alert_active = true;
+      if (p.kit_parent_id != null && !live.has(Number(p.kit_parent_id))) {
+        delete p.kit_parent_id;
+        delete p.kit_qty_per;
+      }
+      if (Array.isArray(p.kit_parts)) p.kit_parts = p.kit_parts.filter((k) => live.has(Number(k.product_id)));
+    }
+  } else {
+    d.products = [];
+    delete d.meta.product_pairs_dismissed;
+  }
+  d.customers = keepCustomers ? arr(d.customers).filter((c) => !c.is_deleted) : [];
+  if (keepSuppliers) {
+    // Telefoni yozilmagan, faqat kirimda uchragan ta'minotchilar ham qolsin.
+    const profiles = { ...(d.meta.supplier_profiles || {}) };
+    for (const s of [...arr(source.supplier_debts), ...arr(source.supplier_debt_payments)]) {
+      if (s.supplier_name && !profiles[s.supplier_name]) profiles[s.supplier_name] = { phone: '' };
+    }
+    d.meta.supplier_profiles = profiles;
+  } else {
+    delete d.meta.supplier_profiles;
+  }
+  return d;
+}
+
+export async function startFromZero(options, byName) {
+  // Nusxa bazaga yozilmasa — xato chiqadi va hech narsa o'chirilmaydi.
+  const before = await snapshotNow('noldan boshlashdan oldin');
+  const file = buildBackup(readData(), { forFile: true });
+  const next = cleanStart(readData(), options);
+  next.meta.started_clean_at = new Date().toISOString();
+  next.meta.started_clean_by = byName || '';
+  replaceData(next);
+  const saved = await whenSaved(20000);
+  const sent = await sendBackupToOwners("Noldan boshlashdan OLDINGI to'liq nusxa", file).catch(() => 0);
+  return { saved, sent_to_bot: sent, undo_id: before.id, info: describeData(readData()) };
 }
 
 // ---------- Har kecha ----------

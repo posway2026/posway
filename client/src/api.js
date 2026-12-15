@@ -170,6 +170,7 @@ export const api = {
   mcpRevoke: (id) => request(`/mcp-admin/connections/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   // (2026-12-12) Reklama qulfi.
   getLicense: () => request('/settings/license'),
+  startFromZero: (payload) => request('/backup/reset', { method: 'POST', body: JSON.stringify(payload) }),
   // (2026-12-15) Zaxira nusxa (faqat admin).
   backupList: () => request('/backup'),
   backupCreate: () => request('/backup', { method: 'POST', body: '{}' }),
