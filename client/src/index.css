@@ -246,7 +246,7 @@ td { font-weight: 700; }
   background: #fff; margin: 0 -48px; padding: 36px 48px;
   display: flex; align-items: center; justify-content: center;
 }
-.login-panel__logo-strip img { max-width: 100%; height: auto; max-height: 140px; }
+.login-panel__logo-strip img { max-width: 100%; width: auto; height: auto; max-height: 140px; }
 .login-panel__tagline h2 { font-size: 28px; margin-bottom: 10px; line-height: 1.3; }
 .login-panel__tagline p { opacity: 0.85; font-size: 15px; max-width: 360px; }
 .login-form-side { flex: 1 1 55%; display: flex; align-items: center; justify-content: center; padding: 24px; }
@@ -908,20 +908,6 @@ div:has(> input[type="checkbox"] + label) > label { flex: 1; cursor: pointer; fo
 @media print { .kassa-fab { display: none; } }
 .main-content { padding-bottom: 96px; }
 
-/* (2026-12-09) Sozlamalar — telefon sozlamalaridek ro'yxat. */
-.settings-row {
-  display: flex; align-items: center; gap: 14px; width: 100%;
-  padding: 16px 18px; background: transparent; border: none; border-bottom: 1px solid var(--border, #e3e7ef);
-  text-align: left; cursor: pointer; color: inherit; font: inherit;
-}
-.settings-row:last-child { border-bottom: none; }
-.settings-row:hover { background: rgba(0, 51, 160, 0.06); }
-.settings-row-icon { font-size: 26px; width: 36px; text-align: center; flex: 0 0 auto; }
-.settings-row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.settings-row-title { font-size: 17px; font-weight: 800; }
-.settings-row-hint { font-size: 13px; color: var(--text-dim, #5b6476); margin-top: 2px; }
-.settings-row-arrow { font-size: 28px; color: var(--text-dim, #5b6476); flex: 0 0 auto; }
-
 /* (2026-12-10) Bosiladigan jadval qatori (Ta'minotchilar ro'yxati). */
 tr.row-click:hover td { background: rgba(37, 99, 235, 0.07); }
 
@@ -1117,8 +1103,6 @@ th { font-size: 17px; color: #334155; }
 .pk-tag.aniqlash { background: #fef3c7; color: #92400e; }
 .ai-hint { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: #fef9c3; border: 1px solid #fde047; font-size: 15px; font-weight: 600; }
 .ai-hint .btn { margin: 6px 6px 0 0; padding: 6px 10px; font-size: 14px; }
-.tez-kirim textarea { width: 100%; min-height: 110px; font-size: 17px; padding: 10px; border-radius: 10px; box-sizing: border-box; }
-.tez-kirim .mic-on { background: #dc2626 !important; color: #fff !important; animation: navBadgePulse 1.2s ease-in-out infinite; }
 
 /* ------------------------------------------------------------------
    (2026-12-14) YUK KIRIM OYNASI — YOZUVLAR KATTA.
@@ -1195,3 +1179,78 @@ th { font-size: 17px; color: #334155; }
 .clean-box.is-keep { border-color: #86efac; background: #f0fdf4; }
 .clean-choice { display: flex; gap: 14px; align-items: center; padding: 12px 14px; margin-bottom: 8px; border: 2px solid var(--border); border-radius: 12px; cursor: pointer; font-size: 17px; }
 .clean-choice input { width: 28px; height: 28px; flex: 0 0 auto; }
+
+/* ------------------------------------------------------------------
+   (2026-12-15) SOZLAMALAR — telefondagi ilovalardek katta logolar.
+   ------------------------------------------------------------------ */
+.app-group { margin-bottom: 26px; max-width: 1080px; }
+.app-group h3 { margin: 0 0 12px; font-size: 19px; font-weight: 800; color: var(--text-dim); }
+.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 20px 12px; }
+.app-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 2px;
+  background: none; border: none; border-radius: 18px; cursor: pointer; color: var(--text); font: inherit;
+}
+.app-icon {
+  width: 92px; height: 92px; border-radius: 24px; background: #fff; border: 1px solid #d5deec;
+  display: flex; align-items: center; justify-content: center; font-size: 50px; line-height: 1;
+  box-shadow: 0 4px 12px rgba(15, 35, 80, 0.10); transition: transform 0.12s ease;
+}
+.app-tile:hover .app-icon { border-color: var(--accent); transform: translateY(-2px); }
+.app-tile:active .app-icon { transform: scale(0.94); }
+.app-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.app-name { font-size: 18px; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.app-group.is-danger h3 { color: #b91c1c; }
+.app-group.is-danger .app-icon { border: 2px solid #fca5a5; background: #fef2f2; }
+.settings-head { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.settings-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.settings-back { font-size: 19px; min-height: 54px; padding: 10px 22px; flex: 0 0 auto; }
+.settings-lead { font-size: 17px; font-weight: 600; color: var(--text-dim); margin: 0 0 14px; }
+@media (max-width: 600px) {
+  .app-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 8px; }
+  .app-icon { width: 74px; height: 74px; border-radius: 20px; font-size: 40px; }
+  .app-name { font-size: 15px; }
+  .settings-head { gap: 10px; }
+  .settings-head h2 { font-size: 20px; }
+  .settings-back { font-size: 17px; min-height: 48px; padding: 8px 14px; }
+}
+
+/* (2026-12-15) Do'kon nomi menyuda, tagida kichik Posway. */
+.sidebar-shop { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
+.sidebar-brand .sidebar-logo { object-fit: contain; }
+.sidebar-brand .powered-by { display: flex; align-items: center; gap: 5px; margin-top: 4px; }
+.powered-by img { width: 17px; height: 17px; border-radius: 50%; background: #fff; }
+.shop-preview { display: flex; align-items: center; gap: 14px; padding: 16px; margin-bottom: 18px; border-radius: 14px; background: var(--side-bg-1); color: #fff; }
+.shop-preview > img { width: 64px; height: 64px; object-fit: contain; border-radius: 14px; background: #fff; flex: 0 0 auto; }
+.shop-preview b { display: block; font-size: 24px; line-height: 1.15; overflow-wrap: anywhere; }
+.shop-preview span { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 15px; font-weight: 700; color: var(--side-text); }
+.shop-preview span img { width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+
+/* (2026-12-15) Foyda foizi. */
+.markup-hint { margin-top: 6px; font-size: 16px; font-weight: 700; color: #92400e; }
+.markup-hint.is-ok { color: #15803d; }
+.markup-hint--btn { display: block; width: 100%; text-align: left; padding: 9px 12px; min-height: 44px; border: 2px solid #fcd34d; border-radius: 10px; background: #fffbeb; cursor: pointer; font-family: inherit; }
+.markup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 110px 54px; gap: 10px; align-items: center; }
+.markup-grid input { font-size: 19px; font-weight: 800; min-height: 52px; width: 100%; box-sizing: border-box; }
+.markup-grid--head { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
+.markup-row { margin-bottom: 12px; }
+.markup-example { margin-top: 5px; font-size: 16px; font-weight: 600; }
+@media (max-width: 600px) {
+  .markup-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 66px 46px; gap: 6px; }
+  .markup-grid input { font-size: 17px; padding-left: 8px; padding-right: 8px; }
+  .markup-grid .btn { min-width: 0; padding: 8px 4px; }
+}
+
+/* (2026-12-15) Qolgan mayda yozuvlar ham katta va tiniq. */
+.sidebar-brand span { font-size: 15px; color: #a9b9dd; }
+.nav-section-title { font-size: 15px; color: #a9b9dd; letter-spacing: 0.8px; }
+.sidebar .nav-link { font-size: 17px; }
+.sidebar-user-name { font-size: 17px; }
+.sidebar-user-role { font-size: 15px; color: #a9b9dd; }
+.sidebar-collapse-btn { font-size: 16px; }
+.mini-clock-date { font-size: 15px; color: #c9d6f2; }
+.kassa-fab-key, .receipt-key-hint { font-size: 15px; }
+.pay-choice, .bot-warn, .pk-tag { font-size: 16px; }
+.supplier-hint, .supplier-hint .btn, .similar-dim, .ai-hint .btn { font-size: 16px; }
+.main-content [style*="font-size: 10px"], .main-content [style*="font-size: 11px"],
+.modal [style*="font-size: 10px"], .modal [style*="font-size: 11px"] { font-size: 15px !important; }
+.dash-hero .pill { font-size: 15px; }

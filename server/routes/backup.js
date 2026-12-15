@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { readData, listSnapshots, readSnapshot } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { isConfigured } from '../lib/telegram.js';
-import { buildBackup, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup, startFromZero } from '../lib/backup.js';
+import { buildBackup, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup, startFromZero, removeBackup } from '../lib/backup.js';
 
 // (2026-12-15) Zaxira nusxa — faqat do'kon egasi (admin). Tiklash uchun
 // parol qayta so'raladi: ochiq qolgan kassadan hech kim bosib yubormasin.
@@ -59,6 +59,11 @@ router.post('/send', wrap(async (req, res) => {
   const sent = await sendBackupToOwners('Zaxira nusxa');
   if (sent === 0) return res.status(400).json({ error: "Botga yuborib bo'lmadi — Telegram bot sozlanganini tekshiring" });
   res.json({ success: true, sent });
+}));
+
+router.delete('/:id', wrap(async (req, res) => {
+  const { status, ...r } = await removeBackup(req.params.id);
+  res.status(status || 200).json(r);
 }));
 
 router.get('/file', wrap(async (req, res) => {

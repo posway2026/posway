@@ -33,7 +33,9 @@ export default function BotSettingsPanel() {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.saveBotSettings(form);
+      // Nom va aloqa bu yerdan yuborilmaydi — Sozlamalar → Do'kon nomida.
+      const { shop_name, channel_url, contact_phone, contact_telegram, shop_name_set, ...rest } = form;
+      await api.saveBotSettings(rest);
       loadInfo();
       alert('Saqlandi ✅');
     } catch (err) {
@@ -116,12 +118,7 @@ export default function BotSettingsPanel() {
 
             <form className="card" onSubmit={handleSave}>
               <h4 style={{ marginTop: 0 }}>⚙️ Sozlamalar</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', columnGap: 16 }}>
-                <div className="form-row"><label>Do'kon nomi (xabarlarda)</label><input value={form.shop_name} onChange={set('shop_name')} /></div>
-                <div className="form-row"><label>Telegram kanal havolasi</label><input value={form.channel_url} onChange={set('channel_url')} placeholder="https://t.me/..." /></div>
-                <div className="form-row"><label>Aloqa telefoni</label><input value={form.contact_phone} onChange={set('contact_phone')} /></div>
-                <div className="form-row"><label>Aloqa Telegram</label><input value={form.contact_telegram} onChange={set('contact_telegram')} placeholder="https://t.me/..." /></div>
-              </div>
+              <div style={{ fontSize: 16, marginBottom: 12 }}>🏪 Do'kon nomi, telefon, Telegram va kanal endi <b>Sozlamalar → Do'kon nomi</b> da.</div>
 
               <div style={{ display: 'grid', gap: 8, margin: '6px 0 14px' }}>
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700 }}>

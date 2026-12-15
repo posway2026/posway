@@ -43,6 +43,7 @@ import { handleCustomerPayCallback, handleCustomerReceipt, handleOwnerPayCallbac
 import { notifyOwners } from '../lib/customerBot.js';
 import bcrypt from 'bcryptjs';
 import { buildSearchText } from '../lib/productSearch.js';
+import { shopName } from '../lib/shopInfo.js';
 import { consumeLinkCode, webAppButton } from '../lib/tgLink.js';
 import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 import { isVendor, makeUnlockCode, normalizeId, formatCode } from '../lib/license.js';
@@ -85,7 +86,7 @@ function buildHolatText() {
   // (lib/snapshot.js) — ikki joyda ikki xil hisob bo'lib qolmasligi uchun.
   const s = computeShopSnapshot(readData());
   const lines = [
-    "📊 Posway — do'konning hozirgi holati",
+    `📊 ${shopName(readData()) || 'Posway'} — do'konning hozirgi holati`,
     `🕒 ${tashkentNowText()} (Toshkent vaqti)`,
     '',
     `Bugun: ${s.todaySales.count} ta sotuv, jami ${money(s.todaySales.total)}`,

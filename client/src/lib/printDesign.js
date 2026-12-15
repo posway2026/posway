@@ -113,7 +113,9 @@ export function pickAd(list, date = new Date()) {
 // (2026-12-12) REKLAMA QULFI. Posway birinchi ishga tushgan kundan 1 oy
 // (yoki ochish kodi kiritilguncha) chek pastidagi reklama joyida FAQAT
 // shu Posway reklamasi chiqadi. Aksiyalar qulfga kirmaydi.
-// Hozircha o'zgarmas — keyinchalik faqat shu yerda o'zgartiriladi.
+// (2026-12-16) Muddat tugagach ham Posway reklamasi O'CHIRILMAYDI: do'kon
+// o'z reklamasini qo'shsa — u katta chiqadi, tagida bir qator Posway; o'z
+// reklamasi bo'lmasa — Posway reklamasining o'zi to'liq chiqadi.
 // ---------------------------------------------------------------------
 export const POSWAY_AD = {
   id: 'posway',
@@ -126,6 +128,17 @@ export const POSWAY_AD = {
   dateTo: '',
   weekdays: [],
 };
+
+export const POSWAY_LINE = 'Posway — biznes boshqaruv tizimi +998\u00a094\u00a0547\u00a054\u00a078';
+// Do'konning reklamasi o'zi Posway haqida bo'lsa — ikki marta yozilmaydi.
+const isPosway = (ad) => /posway/i.test(String(ad?.text || ''));
+
+// Chek pastida nima chiqadi: { ad, line }.
+export function receiptAds(shopAd, license) {
+  const has = shopAd && (String(shopAd.text || '').trim() || shopAd.image);
+  if (!has || isAdLocked(license)) return { ad: POSWAY_AD, line: '' };
+  return { ad: shopAd, line: isPosway(shopAd) ? '' : POSWAY_LINE };
+}
 
 // license — serverdan: { shop_id, lock_until, unlocked, locked }.
 // Muddat o'tgan bo'lsa (internet yo'q, eski xotira) ham qulf o'zi ochiladi.

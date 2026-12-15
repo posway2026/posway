@@ -11,6 +11,7 @@
 
 import PDFDocument from 'pdfkit';
 import { buildFullReport, localDateTime } from './fullReport.js';
+import { shopName } from './shopInfo.js';
 
 const FONT_BASE = 'https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/';
 let fontCache = null;
@@ -111,7 +112,7 @@ export async function renderFullReportPdf(data) {
   }
 
   // ================= 1. SARLAVHA VA UMUMIY HOLAT =================
-  doc.font('B').fontSize(18).text("Posway — umumiy hisobot", { width: W });
+  doc.font('B').fontSize(18).text(`${shopName(data) || 'Posway'} — umumiy hisobot`, { width: W });
   para(`Tuzilgan vaqt: ${localDateTime(report.generatedAt)} (Toshkent vaqti)`, { size: 10 });
   para(`Davr: ${report.periodStart ? localDateTime(report.periodStart) : '—'} dan shu kungacha (hamma yozuvlar)`, { size: 10 });
   if (!fonts) para("Diqqat: maxsus shrift yuklanmadi — ba'zi harflar noto'g'ri chiqishi mumkin.", { color: RED });
@@ -321,7 +322,7 @@ export async function renderFullReportPdf(data) {
     doc.switchToPage(i);
     doc.page.margins.bottom = 0;
     doc.font('R').fontSize(7).fillColor(GRAY).text(
-      `Posway umumiy hisobot • ${localDateTime(report.generatedAt)} • ${i + 1} / ${range.count}`,
+      `${shopName(data) ? `${shopName(data)} • ` : ''}Posway umumiy hisobot • ${localDateTime(report.generatedAt)} • ${i + 1} / ${range.count}`,
       MARGIN, doc.page.height - MARGIN + 6, { width: W, align: 'center', lineBreak: false }
     );
   }

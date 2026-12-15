@@ -12,7 +12,7 @@
 
 import crypto from 'crypto';
 import zlib from 'zlib';
-import { readData, writeData, replaceData, saveSnapshot, whenSaved, dataVersion } from '../db/store.js';
+import { readData, writeData, replaceData, saveSnapshot, whenSaved, dataVersion, listSnapshots, readSnapshot, deleteSnapshot, markSnapshotSent } from '../db/store.js';
 import { computeCashPosition } from './cashbook.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 import { isConfigured, getOwnerIds, sendDocument } from './telegram.js';
@@ -46,14 +46,13 @@ export function describeData(data) {
   };
 }
 
-export function buildBackup(data, { forFile = false } = {}) {
+export function buildBackup(data, { forFile = false, created_at = new Date().toISOString() } = {}) {
   let src = data;
   if (forFile) {
     const meta = { ...(data.meta || {}) };
     for (const k of SECRET_META) delete meta[k];
     src = { ...data, meta, users: arr(data.users).map(({ password_vault, ...u }) => u) };
   }
-  const created_at = new Date().toISOString();
   const payload = JSON.stringify(src);
   const info = describeData(data);
   const buffer = zlib.gzipSync(JSON.stringify({ format: FORMAT, version: VERSION, created_at, info, sha256: sha(payload), payload }));
@@ -117,6 +116,36 @@ export async function sendBackupToOwners(title, prepared = null) {
     }
   }
   return sent;
+}
+
+// ---------- (2026-12-15) Ro'yxatdagi nusxani o'chirish ----------
+// Eng oxirgi kechki nusxa o'chirilmaydi: Telegram ochilmay qolsa, Posway'ni
+// shu qutqaradi. Boshqasi botga bormagan bo'lsa — AVVAL fayli botga
+// yuboriladi, yetib bormasa o'chirilmaydi.
+const deleting = new Set();
+export async function removeBackup(id) {
+  const list = await listSnapshots();
+  const row = list.find((b) => Number(b.id) === Number(id));
+  if (!row) return { status: 404, error: 'Bu nusxa allaqachon o\'chirilgan' };
+  const lastNightly = list.find((b) => b.reason === 'kunlik');
+  if (lastNightly && Number(lastNightly.id) === Number(row.id)) return { status: 400, error: "Oxirgi kechki nusxani o'chirib bo'lmaydi — Posway'ni shu qutqaradi. Ertaga yangisi olingach, buni o'chirsa bo'ladi." };
+  if (deleting.has(row.id)) return { status: 409, error: "O'chirilmoqda — kuting" };
+  deleting.add(row.id);
+  try {
+    let sent = false;
+    if (!row.info?.sent && isConfigured() && getOwnerIds().length > 0) {
+      const parsed = parseBackup(await readSnapshot(row.id));
+      if (!parsed.error) {
+        const file = buildBackup(parsed.data, { forFile: true, created_at: parsed.created_at });
+        if ((await sendBackupToOwners("Ro'yxatdan o'chirilgan nusxa", file)) === 0) return { status: 400, error: "Nusxani botga yuborib bo'lmadi, shuning uchun o'chirilmadi. Birozdan keyin qayta urinib ko'ring." };
+        sent = true;
+      }
+    }
+    await deleteSnapshot(row.id);
+    return { success: true, sent_to_bot: sent };
+  } finally {
+    deleting.delete(row.id);
+  }
 }
 
 // ---------- Tiklash ----------
@@ -217,6 +246,7 @@ export async function startFromZero(options, byName) {
   replaceData(next);
   const saved = await whenSaved(20000);
   const sent = await sendBackupToOwners("Noldan boshlashdan OLDINGI to'liq nusxa", file).catch(() => 0);
+  if (sent > 0) await markSnapshotSent(before.id).catch(() => {});
   return { saved, sent_to_bot: sent, undo_id: before.id, info: describeData(readData()) };
 }
 
@@ -234,14 +264,16 @@ export async function runNightlyBackup(nowMs = Date.now()) {
   running = true;
   const patch = {};
   try {
+    let snapId = null;
     if (needDb) {
-      await snapshotNow('kunlik');
+      snapId = (await snapshotNow('kunlik')).id;
       patch.db_day = due;
       patch.db_at = new Date().toISOString();
     }
     if (needBot) {
       const sent = await sendBackupToOwners('Kunlik zaxira nusxa');
       if (sent > 0) {
+        if (snapId != null) await markSnapshotSent(snapId).catch(() => {});
         patch.bot_day = due;
         patch.bot_at = new Date().toISOString();
       }

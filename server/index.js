@@ -11,7 +11,6 @@ import cashMovementRoutes from './routes/cashMovements.js';
 import supplierDebtRoutes from './routes/supplierDebts.js';
 import cashCloseRoutes from './routes/cashCloses.js';
 import stockMovementRoutes from './routes/stockMovements.js';
-import aiExtractRoutes from './routes/aiExtract.js';
 import reminderRoutes from './routes/reminders.js';
 import telegramRoutes from './routes/telegram.js';
 import locationRoutes from './routes/locations.js';
@@ -32,9 +31,7 @@ dotenv.config();
 
 const app = express();
 app.use(cors());
-// (2026-09-20) Standart limit (100kb) hisob-faktura rasmlari (base64)
-// uchun juda kichik — AI orqali rasmdan mahsulot o'qish funksiyasi bir
-// necha rasmni birga yuborishi mumkin, shuning uchun limitni oshiramiz.
+// Standart limit (100kb) logotip, QR rasm va zaxira nusxa fayli uchun kichik.
 app.use(express.json({ limit: '20mb' }));
 
 // (2026-12-12) Claude/ChatGPT ulanishi (MCP + OAuth): /mcp, /oauth/..., /.well-known/...
@@ -48,7 +45,6 @@ app.use('/api/cash-movements', cashMovementRoutes);
 app.use('/api/supplier-debts', supplierDebtRoutes);
 app.use('/api/cash-closes', cashCloseRoutes);
 app.use('/api/stock-movements', stockMovementRoutes);
-app.use('/api/ai', aiExtractRoutes);
 app.use('/api/reminders', reminderRoutes);
 app.use('/api/telegram', telegramRoutes);
 app.use('/api/locations', locationRoutes);
@@ -57,7 +53,7 @@ app.use('/api/print-jobs', printJobRoutes);
 // (2026-12-12) Mijozlar foydasi — admin + alohida PIN.
 app.use('/api/customer-profit', customerProfitRoutes);
 app.use('/api/bot-orders', botOrderRoutes);
-// (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirimlar + Tez kirim.
+// (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirimlar.
 app.use('/api/pending-kirims', pendingKirimRoutes);
 // (2026-12-15) Zaxira nusxa va tiklash — faqat admin.
 app.use('/api/backup', backupRoutes);

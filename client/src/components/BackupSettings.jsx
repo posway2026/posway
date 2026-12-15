@@ -51,6 +51,7 @@ export default function BackupSettings() {
   const [password, setPassword] = useState('');
   const [planErr, setPlanErr] = useState('');
   const [done, setDone] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   const load = () => api.backupList().then(setData).catch((e) => setMsg('❌ ' + e.message));
   useEffect(() => { load(); }, []);
@@ -103,6 +104,22 @@ export default function BackupSettings() {
     check({ file });
   }
 
+  // (2026-12-15) Nusxani ro'yxatdan butunlay o'chirish.
+  async function remove(b) {
+    const fate = b.info.sent ? 'Uning fayli botingizda bor.' : data.bot ? 'Avval fayli botingizga yuboriladi, keyin o\'chiriladi.' : "⚠️ Telegram bot sozlanmagan — bu nusxa BUTUNLAY yo'qoladi.";
+    if (!window.confirm(`${when(b.created_at)} — ${REASONS[b.reason] || b.reason}\n${short(b.info)}\n\nShu nusxa ro'yxatdan o'chirilsinmi?\n${fate}`)) return;
+    setBusy('delete');
+    setMsg('');
+    try {
+      const r = await api.backupDelete(b.id);
+      setMsg(`✅ Nusxa o'chirildi${r.sent_to_bot ? ' — fayli botingizga yuborildi' : ''}`);
+    } catch (e) {
+      setMsg('❌ ' + e.message);
+    }
+    await load();
+    setBusy('');
+  }
+
   async function restore(e) {
     e.preventDefault();
     setBusy('restore');
@@ -129,6 +146,9 @@ export default function BackupSettings() {
   }
 
   const n = data?.nightly || {};
+  const items = data?.items || [];
+  const lastNightlyId = items.find((b) => b.reason === 'kunlik')?.id;
+  const visible = showAll ? items : items.slice(0, 3);
   return (
     <div style={{ maxWidth: 820 }}>
       {msg && <div className="card" style={{ marginBottom: 12, fontWeight: 700, borderColor: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}
@@ -155,15 +175,19 @@ export default function BackupSettings() {
         <div style={{ fontSize: 16, marginBottom: 12 }}>Faqat ma'lumot buzilsa yoki yo'qolsa kerak bo'ladi. Posway tanlangan kundagi holatiga qaytadi.</div>
         {!data && <div>Yuklanmoqda...</div>}
         {data?.items.length === 0 && <div style={{ color: 'var(--text-dim)', marginBottom: 10 }}>Hali nusxa yo'q</div>}
-        {data?.items.map((b) => (
+        {visible.map((b) => (
           <div key={b.id} className="offline-row">
             <div>
               <b>{when(b.created_at)}</b> · {REASONS[b.reason] || b.reason}
               <div style={{ fontSize: 14, color: 'var(--text-dim)' }}>{short(b.info)}</div>
             </div>
-            <div className="offline-row-right"><button type="button" className="btn secondary" disabled={!!busy} onClick={() => check({ id: b.id })}>Tiklash</button></div>
+            <div className="offline-row-right"><button type="button" className="btn secondary" disabled={!!busy} onClick={() => check({ id: b.id })}>Tiklash</button>
+              {b.id !== lastNightlyId && <button type="button" className="btn secondary" style={{ color: 'var(--red)' }} title="Nusxani o'chirish" disabled={!!busy} onClick={() => remove(b)}>🗑 O'chirish</button>}
+            </div>
           </div>
         ))}
+        {items.length > 3 && <button type="button" className="btn secondary" style={{ display: 'block', marginTop: 12 }} onClick={() => setShowAll(!showAll)}>{showAll ? 'Yashirish' : `Hammasini ko'rsatish (${items.length} ta)`}</button>}
+        {lastNightlyId && <div style={{ fontSize: 15, color: 'var(--text-dim)', marginTop: 10 }}>🔒 Oxirgi kechki nusxa o'chirilmaydi — Posway'ni shu qutqaradi.</div>}
         <label className="btn secondary" style={{ display: 'inline-block', marginTop: 14, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
           📂 Botdan kelgan fayldan tiklash
           <input type="file" accept=".posway,application/gzip" style={{ display: 'none' }} disabled={!!busy} onChange={onFile} />

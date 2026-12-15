@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import MoneyInput from './MoneyInput.jsx';
+import MarkupHint from './MarkupHint.jsx';
+import { useMarkup } from '../lib/markup.js';
 import { buildBarcodeLabelData, printLabelsBatch, LABEL_SIZE_MM } from '../lib/receipt.js';
 
 // ---------------------------------------------------------------------
@@ -32,6 +34,7 @@ export default function KirimLabelsModal({ documentId, onClose, onDone, priceOve
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const markup = useMarkup();
 
   useEffect(() => {
     let alive = true;
@@ -163,9 +166,12 @@ export default function KirimLabelsModal({ documentId, onClose, onDone, priceOve
                         {margin !== null && (
                           <div style={{ fontSize: 12, fontWeight: 700, color: margin < 0 ? 'var(--red)' : 'var(--green)' }}>
                             {margin < 0 ? `⚠️ tan narxdan past (${margin}%)` : `ustama +${margin}%`}
-                            {Number(r.sale_price) !== r.original_price && r.original_price > 0 ? ` • avval ${money(r.original_price)}` : ''}
                           </div>
                         )}
+                        {r.product && Number(r.sale_price) !== r.original_price && r.original_price > 0 && (
+                          <button type="button" className="markup-hint markup-hint--btn" onClick={() => patch(i, { sale_price: String(r.original_price) })}>↩ avvalgisi {money(r.original_price)} qolsin</button>
+                        )}
+                        {r.product && !r.product.dual_mode && <MarkupHint cfg={markup} cost={r.unit_cost} value={r.sale_price} onUse={(v) => patch(i, { sale_price: v })} />}
                       </td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

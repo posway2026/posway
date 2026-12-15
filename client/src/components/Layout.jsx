@@ -14,6 +14,7 @@ import { useOnline, isOnline, checkNow } from '../lib/net.js';
 import { listQueue } from '../lib/offlineSales.js';
 import { canLoginOffline } from '../lib/offlineLogin.js';
 import { isMiniApp, MINI_APP_PATHS } from '../lib/telegramApp.js';
+import { useShopInfo } from '../lib/shopInfo.js';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
 // chap panel, faol bo'lim yorqin ko'k "tabletka" bilan ajralib turadi.
@@ -52,9 +53,9 @@ const sections = [
   {
     // (2026-12-08) Sozlamalar hammaga ochiq: xodim u yerda faqat o'z
     // parolini o'zgartiradi, qolgan bo'limlar faqat do'kon egasiga.
+    // (2026-12-15) Xodimlar ham endi Sozlamalar ichida.
     title: 'Boshqaruv',
     links: [
-      { to: '/xodimlar', icon: '🧑‍💼', label: 'Xodimlar', adminOnly: true },
       { to: '/sozlamalar', icon: '⚙️', label: 'Sozlamalar' },
     ],
   },
@@ -84,6 +85,7 @@ function labelModalTables() {
 
 export default function Layout() {
   const { user, logout, can } = useAuth();
+  const shop = useShopInfo();
   useEffect(() => {
     let t = null;
     const obs = new MutationObserver(() => {
@@ -252,10 +254,10 @@ export default function Layout() {
       >
         <div className="sidebar-brand">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <img src="/icon-192.png" alt="" width="38" height="38" className="sidebar-logo" />
-            <div>
-              Posway
-              <span>Do'kon boshqaruvi</span>
+            <img src={(shop.name && shop.logo) || '/icon-192.png'} alt="" width="42" height="42" className="sidebar-logo" />
+            <div className="sidebar-shop">
+              {shop.name || 'Posway'}
+              {shop.name ? <span className="powered-by"><img src="/icon-192.png" alt="" /> Posway</span> : <span>Do'kon boshqaruvi</span>}
             </div>
           </div>
         </div>

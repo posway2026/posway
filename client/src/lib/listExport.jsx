@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getShopInfo } from './shopInfo.js';
 import { loadJsPdf, registerPdfFonts, printHtmlSilently, RECEIPT_PAPER_WIDTH_MM } from './receipt.js';
 
 // ---------------------------------------------------------------------
@@ -83,7 +84,7 @@ ${data.subtitle ? `<div class="sub">${esc(data.subtitle)}</div>` : ''}
 <div class="sub">${nowText()} • ${(data.rows || []).length} ta</div>
 ${rowsHtml}
 ${totalsHtml}
-<div class="foot">Posway</div>
+<div class="foot">${esc(getShopInfo().name ? `${getShopInfo().name} · Posway` : 'Posway')}</div>
 </body></html>`;
   printHtmlSilently(html, { kind: 'chek', thermalWidthMm: RECEIPT_PAPER_WIDTH_MM });
 }

@@ -561,7 +561,7 @@ export default function PrintDesignSettings({ section = 'label' }) {
           <div style={{ flex: '1 1 340px', minWidth: 280 }}>
             <div className="form-row">
               <label>Do'kon nomi (chek tepasida, katta)</label>
-              <input value={receipt.shopName} maxLength={60} placeholder="masalan: GM_0064 avto qismlar" onChange={(e) => rc({ shopName: e.target.value })} />
+              <input value={receipt.shopName} maxLength={60} placeholder="masalan: Baraka avto qismlar" onChange={(e) => rc({ shopName: e.target.value })} />
             </div>
             <div className="form-row">
               <label>Logo (oq-qora, oddiy logo yaxshi chiqadi)</label>
@@ -692,7 +692,7 @@ function AdLockBox({ license, onUnlocked }) {
   if (!locked) {
     return (
       <div style={{ border: '2px solid var(--green)', borderRadius: 12, padding: '10px 14px', marginBottom: 14, fontWeight: 700 }}>
-        🔓 Reklamalar ochiq — chekda o'zingizning reklamalaringiz chiqadi.
+        🔓 Reklamalar ochiq — chekda o'zingizning reklamangiz chiqadi, tagida bir qator Posway turadi. Posway reklamasi o'chirilmaydi; o'z reklamangiz bo'lmasa, uning o'zi chiqadi.
         <span style={{ fontWeight: 600, color: 'var(--text-dim)', marginLeft: 8 }}>Do'kon ID: {license.shop_id}</span>
       </div>
     );
@@ -702,7 +702,7 @@ function AdLockBox({ license, onUnlocked }) {
       <div style={{ fontWeight: 800, fontSize: 17 }}>🔒 Reklama joyi hozircha Posway'niki — {until} gacha</div>
       <div style={{ fontSize: 14, margin: '6px 0 10px' }}>
         Shu kungacha chek pastida faqat Posway reklamasi chiqadi (aksiyalar erkin ishlaydi). Muddat tugagach yoki ochish kodi kiritilsa — quyidagi
-        o'zingizning reklamalaringiz chiqa boshlaydi. Reklamalarni hozirdan tayyorlab qo'yishingiz mumkin.
+        o'zingizning reklamalaringiz chiqa boshlaydi, tagida bir qator Posway qoladi. Reklamalarni hozirdan tayyorlab qo'yishingiz mumkin.
       </div>
       <div style={{ fontSize: 15, marginBottom: 8 }}>
         Do'kon ID: <b style={{ fontSize: 18, letterSpacing: 1 }}>{license.shop_id}</b>

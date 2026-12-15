@@ -17,7 +17,6 @@ import SimilarProducts from './pages/SimilarProducts.jsx';
 import StockMovements from './pages/StockMovements.jsx';
 import CashClose from './pages/CashClose.jsx';
 import Reports from './pages/Reports.jsx';
-import Users from './pages/Users.jsx';
 import Settings from './pages/Settings.jsx';
 import CustomerProfit from './pages/CustomerProfit.jsx';
 import BotOrders from './pages/BotOrders.jsx';
@@ -138,14 +137,8 @@ export default function App() {
           <Route path="hisobotlar" element={<PermRoute perm={['hisobot', 'qaytarish']}><Reports /></PermRoute>} />
           <Route path="sozlamalar" element={<Settings />} />
           <Route path="mijozlar-foydasi" element={<AdminRoute><CustomerProfit /></AdminRoute>} />
-          <Route
-            path="xodimlar"
-            element={
-              <AdminRoute>
-                <Users />
-              </AdminRoute>
-            }
-          />
+          {/* (2026-12-15) Xodimlar Sozlamalar ichiga ko'chdi — eski havola ham ishlaydi. */}
+          <Route path="xodimlar" element={<Navigate to="/sozlamalar?bolim=users" replace />} />
         </Route>
       </Routes>
       </TelegramGate>

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import TelegramLinkCard from '../components/TelegramLinkCard.jsx';
 import { api } from '../api.js';
 import { setPartTypesCache } from '../lib/partTypes.jsx';
@@ -10,6 +11,9 @@ import BotSettingsPanel from '../components/BotSettingsPanel.jsx';
 import AiConnectSettings from '../components/AiConnectSettings.jsx';
 import BackupSettings from '../components/BackupSettings.jsx';
 import StartCleanSettings from '../components/StartCleanSettings.jsx';
+import ShopInfoSettings from '../components/ShopInfoSettings.jsx';
+import MarkupSettings from '../components/MarkupSettings.jsx';
+import Users from './Users.jsx';
 import { confirmLeave, setGuard, clearGuard } from '../lib/unsavedGuard.js';
 
 // ---------------------------------------------------------------------
@@ -30,11 +34,14 @@ export default function Settings() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [pwOpen, setPwOpen] = useState(false);
-  const [section, setSection] = useState(null);
+  // (2026-12-15) Ochiq bo'lim manzilda turadi (?bolim=...) — telefonning
+  // "orqaga" tugmasi ham sozlamalar ro'yxatiga qaytaradi.
+  const [params, setParams] = useSearchParams();
   async function openSection(key) {
     // Saqlanmagan o'zgarish bo'lsa — avval so'raymiz.
     if (!(await confirmLeave())) return;
-    setSection(key);
+    setMessage('');
+    setParams(key ? { bolim: key } : {});
     setTimeout(() => {
       window.scrollTo(0, 0);
       document.querySelector('.main-content')?.scrollTo?.(0, 0);
@@ -103,6 +110,36 @@ export default function Settings() {
     return ok;
   }
 
+  // (2026-12-15) Telefondagi ilovalardek: katta logolar, guruhlarga bo'lingan.
+  // Bo'lim ichida chap tepada "‹ Orqaga" — shu logolarga qaytaradi.
+  const GROUPS = [
+    { title: "Do'konim", items: [
+      { key: 'shop', icon: '🏪', title: "Do'kon nomi", hint: "Nomi, logotipi, telefoni — hamma joyda shu chiqadi", admin: true },
+      { key: 'markup', icon: '💰', title: 'Foyda foizi', hint: "Sotish narxini o'zingiz belgilaysiz yoki jadval hisoblaydi", admin: true },
+      { key: 'types', icon: '🗂️', title: 'Mahsulot turlari', hint: 'GM / OEM XITOY / B/U va boshqalar', admin: true },
+      { key: 'qr', icon: '💳', title: "To'lov QR kodi", hint: 'Dastavkada mijozga yuboriladigan QR', admin: true },
+    ] },
+    { title: 'Chek va etiketka', items: [
+      { key: 'printer', icon: '🖨️', title: 'Posway printer', hint: 'Shu kompyuterdagi chek va etiketka printerlari' },
+      { key: 'receipt', icon: '🧾', title: 'Chek dizayni', hint: "Chekdagi nom, logo, telefonlar va yozuvlar", admin: true },
+      { key: 'label', icon: '🏷️', title: 'Etiketka dizayni', hint: "Nom, narx, shtrix-kod — tartibi, kattaligi, joyi", admin: true },
+      { key: 'promos', icon: '🎁', title: 'Aksiyalar', hint: "Chekka chiqadigan 10 tagacha aksiya", admin: true },
+      { key: 'ads', icon: '📢', title: 'Reklamalar', hint: 'Chek pastidagi 10 tagacha reklama', admin: true },
+    ] },
+    { title: isAdmin ? 'Xodimlar va ulanishlar' : 'Kirish', items: [
+      { key: 'users', icon: '🧑‍💼', title: 'Xodimlar', hint: "Xodim qo'shish, paroli va nima qila olishi", admin: true },
+      { key: 'password', icon: '🔑', title: 'Parolim va Telegram', hint: "Parolni o'zgartirish, Telegram'ni ulash" },
+      { key: 'bot', icon: '🤖', title: 'Telegram bot', hint: "Mijozlarga xabar, ertalabki salom, qarz eslatmasi", admin: true },
+      { key: 'ai', icon: '✳️', title: 'Claude va ChatGPT', hint: "Do'kon ma'lumotini so'rash, ovoz yoki rasm bilan kirim", admin: true },
+    ] },
+    { title: "Ehtiyot bo'ling", danger: true, items: [
+      { key: 'backup', icon: '💾', title: 'Zaxira nusxa', hint: "Har kecha botga keladi — kerak bo'lsa Posway shundan tiklanadi", admin: true },
+      { key: 'clean', icon: '🧹', title: 'Noldan boshlash', hint: "Sinov yozuvlarini o'chirib, haqiqiy savdoni boshlash", admin: true },
+    ] },
+  ].map((g) => ({ ...g, items: g.items.filter((x) => !x.admin || isAdmin) })).filter((g) => g.items.length > 0);
+  const current = GROUPS.flatMap((g) => g.items).find((x) => x.key === params.get('bolim')) || null;
+  const section = current ? current.key : null;
+
   // (2026-12-09) Mahsulot turlari ochiq va saqlanmagan o'zgarish bo'lsa —
   // chiqishda "Saqlansinmi?" so'raladi.
   const typesSnap = useRef('');
@@ -120,54 +157,40 @@ export default function Settings() {
     return () => clearGuard(g);
   }, [section]);
 
-  // (2026-12-09) Telefon sozlamalaridek: avval yopiq RO'YXAT, bo'lim
-  // bosilganda batafsili ochiladi, "‹ Orqaga" bilan ro'yxatga qaytiladi.
-  const SECTIONS = [
-    { key: 'password', icon: '🔑', title: 'Parolim va Telegram', hint: `${user?.full_name || ''} — login: ${user?.username || ''}${user?.telegram_linked ? ' • 📱 Telegram ulangan' : ''}` },
-    { key: 'printer', icon: '🖨️', title: 'Posway printer', hint: 'Shu kompyuterdagi chek va etiketka printerlari' },
-    { key: 'label', icon: '🏷️', title: 'Etiketka dizayni', hint: "Nom, narx, shtrix-kod — tartibi, kattaligi, joyi", admin: true },
-    { key: 'receipt', icon: '🧾', title: 'Chek dizayni', hint: "Do'kon nomi, logo, telefonlar, yozuvlar", admin: true },
-    { key: 'promos', icon: '🎁', title: 'Aksiyalar', hint: '10 tagacha aksiya — yoqish, jadval, tasodifiy', admin: true },
-    { key: 'ads', icon: '📢', title: 'Reklamalar', hint: '10 tagacha reklama — yoqish, jadval, hisoblagich', admin: true },
-    { key: 'ai', icon: '✳️', title: 'Claude va ChatGPT', hint: "Do'kon ma'lumotlarini AI'dan so'rash (faqat o'qiydi)", admin: true },
-    { key: 'bot', icon: '🤖', title: 'Telegram bot', hint: "Mijozlarga xabar, ertalabki salom, qarz eslatmasi", admin: true },
-    { key: 'backup', icon: '💾', title: 'Zaxira nusxa', hint: "Har kecha botga keladi — kerak bo'lsa Posway shundan tiklanadi", admin: true },
-    { key: 'types', icon: '🗂️', title: 'Mahsulot turlari', hint: 'GM / OEM XITOY / B/U va boshqalar', admin: true },
-    { key: 'qr', icon: '💳', title: "Karta orqali to'lov QR kodi", hint: 'Dastavkada mijozga yuboriladigan QR', admin: true },
-    { key: 'clean', icon: '🧹', title: 'Noldan boshlash', hint: "Sinov yozuvlarini o'chirib, haqiqiy savdoni boshlash", admin: true },
-  ].filter((x) => !x.admin || isAdmin);
-  const current = SECTIONS.find((x) => x.key === section) || null;
-
   return (
     <div>
-      {/* (2026-12-11) Sarlavha va "Orqaga" tepada qotib turadi — pastga
-          tushganda ham qaysi bo'limda turgani va chiqish tugmasi ko'rinadi. */}
+      {/* Sarlavha va "Orqaga" tepada qotib turadi — pastga tushganda ham ko'rinadi. */}
       <div className={`topbar${current ? ' settings-sticky-head' : ''}`}>
-        <h2 style={{ margin: 0 }}>⚙️ Sozlamalar{current ? ` — ${current.title}` : ''}</h2>
-        {current && (
-          <button type="button" className="btn secondary" onClick={() => openSection(null)}>‹ Orqaga — Sozlamalar</button>
-        )}
+        {current ? (
+          <div className="settings-head">
+            <button type="button" className="btn settings-back" onClick={() => openSection(null)}>‹ Orqaga</button>
+            <h2>{current.icon} {current.title}</h2>
+          </div>
+        ) : <h2 style={{ margin: 0 }}>⚙️ Sozlamalar</h2>}
       </div>
+      {current && <div className="settings-lead">{current.hint}</div>}
 
       {message && (
         <div className="card" style={{ marginBottom: 12, borderColor: message.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{message}</div>
       )}
 
-      {!current && (
-        <div className="card settings-list" style={{ maxWidth: 720, padding: 0, overflow: 'hidden' }}>
-          {SECTIONS.map((x) => (
-            <button key={x.key} type="button" className="settings-row" onClick={() => openSection(x.key)}>
-              <span className="settings-row-icon">{x.icon}</span>
-              <span className="settings-row-text">
-                <span className="settings-row-title">{x.title}</span>
-                <span className="settings-row-hint">{x.hint}</span>
-              </span>
-              <span className="settings-row-arrow">›</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {!current && GROUPS.map((g) => (
+        <section key={g.title} className={`app-group${g.danger ? ' is-danger' : ''}`}>
+          <h3>{g.title}</h3>
+          <div className="app-grid">
+            {g.items.map((x) => (
+              <button key={x.key} type="button" className="app-tile" onClick={() => openSection(x.key)}>
+                <span className="app-icon">{x.icon}</span>
+                <span className="app-name">{x.title}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
 
+      {isAdmin && section === 'shop' && <ShopInfoSettings />}
+      {isAdmin && section === 'markup' && <MarkupSettings />}
+      {isAdmin && section === 'users' && <Users />}
 
       {section === 'password' && (
         <div className="card" style={{ maxWidth: 720, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

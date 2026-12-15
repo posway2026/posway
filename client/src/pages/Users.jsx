@@ -11,6 +11,7 @@ import { useAuth } from '../AuthContext.jsx';
 const ROLE_LABEL = { admin: "Do'kon egasi (admin)", kassir: 'Kassir', omborchi: 'Omborchi' };
 const emptyForm = { id: null, full_name: '', username: '', password: '', role: 'kassir', permissions: [], active: true };
 
+// (2026-12-15) Endi Sozlamalar → 🧑‍💼 Xodimlar ichida ochiladi.
 export default function Users() {
   const { user: me, saveSession } = useAuth();
   const [users, setUsers] = useState([]);
@@ -119,10 +120,7 @@ export default function Users() {
 
   return (
     <div>
-      <div className="topbar">
-        <h2 style={{ margin: 0 }}>Xodimlar</h2>
-        <button className="btn" onClick={openNew}>+ Yangi xodim</button>
-      </div>
+      <button className="btn" style={{ minHeight: 54, marginBottom: 14 }} onClick={openNew}>+ Yangi xodim</button>
 
       {notice && (
         <div className="card" style={{ color: 'var(--red)', fontWeight: 700 }} onClick={() => setNotice('')}>{notice}</div>

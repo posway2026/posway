@@ -176,9 +176,16 @@ export const api = {
   backupCreate: () => request('/backup', { method: 'POST', body: '{}' }),
   backupSend: () => request('/backup/send', { method: 'POST', body: '{}' }),
   backupFile: () => request('/backup/file'),
+  backupDelete: (id) => request(`/backup/${id}`, { method: 'DELETE' }),
   backupCheck: (source) => request('/backup/check', { method: 'POST', body: JSON.stringify(source) }),
   backupRestore: (source, password) => request('/backup/restore', { method: 'POST', body: JSON.stringify({ ...source, password }) }),
   unlockLicense: (code) => request('/settings/license/unlock', { method: 'POST', body: JSON.stringify({ code }) }),
+  // (2026-12-15) Foyda foizi jadvali; do'kon nomi, logotipi, aloqasi.
+  getMarkup: () => request('/settings/markup'),
+  saveMarkup: (cfg) => request('/settings/markup', { method: 'PUT', body: JSON.stringify(cfg) }),
+  getShop: () => request('/settings/shop'),
+  getShopFull: () => request('/settings/shop/full'),
+  saveShop: (payload) => request('/settings/shop', { method: 'PUT', body: JSON.stringify(payload) }),
   getPartTypes: () => request('/settings/part-types'),
   savePartTypes: (types) => request('/settings/part-types', { method: 'PUT', body: JSON.stringify({ types }) }),
 
@@ -224,11 +231,6 @@ export const api = {
   retryPrintJob: (id) => request(`/print-jobs/${id}/retry`, { method: 'POST' }),
   createSupplier: (payload) => request('/supplier-debts/supplier', { method: 'POST', body: JSON.stringify(payload) }),
   markKirimLabelsPrinted: (id) => request(`/supplier-debts/kirim-document/${id}/labels-printed`, { method: 'POST' }),
-  // (2026-09-20) Hisob-faktura/narxlar ro'yxati rasmidan AI yordamida
-  // mahsulotlarni avtomatik o'qib olish (ixtiyoriy — server ANTHROPIC_API_KEY
-  // sozlanmagan bo'lsa, aniq xato xabari qaytadi, oddiy kiritish davom etadi).
-  extractInvoiceImages: (images) => request('/ai/extract-invoice', { method: 'POST', body: JSON.stringify({ images }) }),
-
   listSales: (from, to) => request(`/sales${from && to ? `?from=${from}&to=${to}` : ''}`),
   getSale: (id) => request(`/sales/${id}`),
   // (2026-12-15) 12 soniyada javob kelmasa — kassa chekni o'zida saqlaydi
@@ -245,12 +247,11 @@ export const api = {
   // (2026-12-13) Bot-magazin buyurtmalari.
   listBotOrders: () => request('/bot-orders'),
   botOrderAlerts: () => request('/bot-orders/alerts'),
-  // (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirimlar + Tez kirim.
+  // (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirimlar.
   listPendingKirims: () => request('/pending-kirims'),
   pendingKirimAlerts: () => request('/pending-kirims/alerts'),
   getPendingKirim: (id) => request(`/pending-kirims/${id}`),
   cancelPendingKirim: (id, reason) => request(`/pending-kirims/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
-  parseKirimText: (text, supplierName) => request('/pending-kirims/parse-text', { method: 'POST', body: JSON.stringify({ text, supplier_name: supplierName }) }),
   saveBotShopSettings: (payload) => request('/bot-orders/settings', { method: 'PUT', body: JSON.stringify(payload) }),
   offerBotOrder: (id, finalTotal) => request(`/bot-orders/${id}/offer`, { method: 'POST', body: JSON.stringify({ final_total: finalTotal }) }),
   rejectBotOrder: (id) => request(`/bot-orders/${id}/reject`, { method: 'POST', body: '{}' }),

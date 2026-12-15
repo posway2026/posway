@@ -15,8 +15,10 @@ import SupplierInput from '../components/SupplierInput.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
-import { lineFromAi, lineIsEmpty } from '../lib/aiKirim.js';
-import TezKirimBox, { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
+import { lineFromAi } from '../lib/aiKirim.js';
+import { useMarkup, withMarkup, lineWithMarkup, newPriceForExisting } from '../lib/markup.js';
+import MarkupHint from '../components/MarkupHint.jsx';
+import { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
 
 // (2026-12-10) Tugallanmagan ish qoralamalari (F2 → kassa → qaytish).
 const DRAFT_FORM = 'product_form';
@@ -128,8 +130,8 @@ export default function Products() {
   const [bulkDocDate, setBulkDocDate] = useState(() => localTodayStr());
   const [bulkDocNote, setBulkDocNote] = useState('');
   const [bulkKirimLines, setBulkKirimLines] = useState([]);
-  const [bulkAiLoading, setBulkAiLoading] = useState(false);
-  const [bulkAiError, setBulkAiError] = useState('');
+  // (2026-12-15) Foyda foizi jadvali (Sozlamalar → 💰 Foyda foizi).
+  const markup = useMarkup();
   const [bulkPaymentMode, setBulkPaymentMode] = useState('naqd');
   const [bulkMixedOpen, setBulkMixedOpen] = useState(false);
   const [bulkMixedNaqd, setBulkMixedNaqd] = useState('');
@@ -262,8 +264,6 @@ export default function Products() {
         setBulkDocDate(localTodayStr());
         setBulkDocNote(rec.note || `📥 ${rec.source || 'AI'} orqali (kutilayotgan kirim #${rec.id}) — do'konda bor yuk`);
         setBulkKirimLines(rec.items.length ? rec.items.map((it) => lineFromAi(it, emptyBulkKirimLine())) : [emptyBulkKirimLine()]);
-        setBulkAiError('');
-        setBulkAiLoading(false);
         setBulkPaymentMode('boshlangich');
         setBulkMixedOpen(false);
         setBulkLocationId(defaultKirimLocationId(locations, saleLocationId));
@@ -280,21 +280,6 @@ export default function Products() {
     if (bulkKirimModal && bulkLocationId == null && locations.length > 0) setBulkLocationId(defaultKirimLocationId(locations, saleLocationId));
   }, [bulkKirimModal, locations]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function addBulkAiItems(items, payment) {
-    setBulkKirimLines((lines) => [...lines.filter((l) => !lineIsEmpty(l)), ...items.map((it) => lineFromAi(it, emptyBulkKirimLine()))]);
-    if (payment && payment.mode) {
-      if (payment.mode === 'aralash') {
-        setBulkPaymentMode('aralash');
-        setBulkMixedOpen(true);
-        setBulkMixedNaqd(String(Math.round(Number(payment.naqd) || 0)));
-        setBulkMixedKarta(String(Math.round(Number(payment.karta) || 0)));
-        setBulkMixedNasiya(String(Math.round(Number(payment.nasiya) || 0)));
-      } else {
-        setBulkPaymentMode(payment.mode);
-        setBulkMixedOpen(false);
-      }
-    }
-  }
   const askDiscard = (dirty) => !dirty || confirm("Yozilganlar o'chib ketadi. Bekor qilinsinmi?");
 
   function load(s) {
@@ -417,8 +402,6 @@ export default function Products() {
     setBulkDocDate(localTodayStr());
     setBulkDocNote('');
     setBulkKirimLines([emptyBulkKirimLine()]);
-    setBulkAiError('');
-    setBulkAiLoading(false);
     setBulkPaymentMode('naqd');
     setBulkMixedOpen(false);
     setBulkMixedNaqd('');
@@ -430,7 +413,7 @@ export default function Products() {
   }
 
   function updateBulkKirimLine(key, patch) {
-    setBulkKirimLines((lines) => lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    setBulkKirimLines((lines) => lines.map((l) => (l.key === key ? lineWithMarkup(l, patch, markup) : l)));
   }
 
   function bulkLineUnit(line) {
@@ -441,73 +424,6 @@ export default function Products() {
 
   function bulkKirimDocTotal() {
     return bulkKirimLines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unit_cost || 0), 0);
-  }
-
-  // (2026-09-20) Rasmni serverga yuborishdan oldin kichraytirib olamiz.
-  function resizeBulkImageFile(file, maxDim = 1600, quality = 0.82) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            const scale = maxDim / Math.max(width, height);
-            width = Math.round(width * scale);
-            height = Math.round(height * scale);
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        };
-        img.onerror = reject;
-        img.src = reader.result;
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
-
-  async function handleBulkAiImagesSelected(e) {
-    const files = Array.from(e.target.files || []);
-    e.target.value = '';
-    if (files.length === 0) return;
-    if (files.length > 5) {
-      setBulkAiError("Bir vaqtda ko'pi bilan 5 ta rasm yuborish mumkin");
-      return;
-    }
-    setBulkAiError('');
-    setBulkAiLoading(true);
-    try {
-      const images = await Promise.all(files.map((f) => resizeBulkImageFile(f)));
-      const res = await api.extractInvoiceImages(images);
-      const items = res.items || [];
-      if (items.length === 0) {
-        setBulkAiError("AI rasmda mahsulot topa olmadi. Aniqroq/yorug'roq rasm bilan urinib ko'ring yoki qo'lda kiriting.");
-        return;
-      }
-      setBulkKirimLines((lines) => {
-        const isSingleEmpty = lines.length === 1 && !lines[0].new_product_name && !lines[0].product_id && !lines[0].quantity;
-        const base = isSingleEmpty ? [] : lines;
-        const newLines = items.map((it) => ({
-          ...emptyBulkKirimLine(),
-          isNew: true,
-          new_product_name: it.name || '',
-          new_product_brand: it.brand || '',
-          new_product_unit: it.unit || 'dona',
-          quantity: it.quantity || '',
-          unit_cost: it.unit_cost || '',
-        }));
-        return [...base, ...newLines];
-      });
-    } catch (err) {
-      setBulkAiError(err.message || "AI bilan bog'lanishda xatolik yuz berdi");
-    } finally {
-      setBulkAiLoading(false);
-    }
   }
 
   function addBulkKirimLine() {
@@ -648,8 +564,11 @@ export default function Products() {
       load(search);
       if (pendingId != null) window.dispatchEvent(new Event('posway-pendingkirims-changed'));
       const overrides = {};
-      aiPrices.forEach((price, i) => {
+      aiPrices.forEach((said, i) => {
         const pid = saved && Array.isArray(saved.product_ids) ? saved.product_ids[i] : null;
+        // Aytilgan narx bo'lmasa va tan narx o'zgargan bo'lsa — foiz jadvalidagi yangi narx.
+        const l = bulkKirimLines[i];
+        const price = said || (l && !l.isNew ? newPriceForExisting(markup, products.find((x) => String(x.id) === String(l.product_id)), l.unit_cost) : null);
         if (price && pid != null) overrides[String(pid)] = price;
       });
       setLabelPrices(Object.keys(overrides).length ? overrides : null);
@@ -728,6 +647,7 @@ export default function Products() {
       whole_price: form.dual_mode ? Number(form.whole_price || 0) : 0,
     };
     delete payload.stockEdit;
+    delete payload.sale_auto;
     delete payload.kit_rows;
     delete payload.kit_enabled;
     delete payload.had_kit;
@@ -1291,11 +1211,12 @@ export default function Products() {
                 value={form.costPrice ?? form.purchase_price ?? 0}
                 usd={form.cost_usd}
                 rate={usdRate}
-                onChange={({ currency, value, usd }) => setForm({ ...form, cost_currency: currency, cost_usd: usd, costPrice: value, purchase_price: value })}
+                onChange={({ currency, value, usd }) => setForm(withMarkup(form, { cost_currency: currency, cost_usd: usd, costPrice: value, purchase_price: value }, markup, { cost: 'costPrice', sale: 'sale_price' }, !editingId && !form.dual_mode))}
               />
               <div className="form-row">
                 <label>{form.dual_mode ? `1 ${form.unit} narxi (o'lchovga bo'lib sotilganda) *` : 'Sotish narxi *'}</label>
-                <MoneyInput required value={form.sale_price} onFocus={(e) => e.target.select()} onChange={(v) => setForm({ ...form, sale_price: v })} />
+                <MoneyInput required value={form.sale_price} onFocus={(e) => e.target.select()} onChange={(v) => setForm({ ...form, sale_price: v, sale_auto: false })} />
+                {!form.dual_mode && <MarkupHint cfg={markup} cost={form.costPrice} value={form.sale_price} onUse={(v) => setForm({ ...form, sale_price: v, sale_auto: false })} />}
               </div>
             </div>
             <div className="span-all" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -1491,23 +1412,6 @@ export default function Products() {
               </div>
             </div>
 
-            {/* (2026-12-14) ⚡ Tez kirim — gapirib yoki yozib (do'konda bor yuk ham). */}
-            <TezKirimBox
-              supplierName={bulkPaymentMode === 'boshlangich' ? '' : bulkKirimSupplier}
-              example={bulkPaymentMode === 'boshlangich' ? "do'konda bor yuk: antifriz qizil 5 litr 10 ta, tan narxi 130 ming, sotilishi 170 ming. Keyingisi…" : undefined}
-              onItems={addBulkAiItems}
-            />
-
-            <div className="card" style={{ background: 'var(--panel-light)', padding: 12, marginBottom: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>🤖 AI yordamida tez kiritish (ixtiyoriy)</div>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>
-                Hisob-faktura yoki narxlar ro'yxatining rasmini (bir nechtasini ham) yuklang — AI mahsulotlarni o'qib, pastga avtomatik qator qilib qo'shadi. Qo'shilgandan keyin albatta tekshirib, sotish narxini kiritib saqlang.
-              </div>
-              <input type="file" accept="image/*" multiple onChange={handleBulkAiImagesSelected} disabled={bulkAiLoading} />
-              {bulkAiLoading && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>⏳ AI rasmni o'qimoqda, biroz kuting...</div>}
-              {bulkAiError && <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 6 }}>{bulkAiError}</div>}
-            </div>
-
             {bulkKirimLines.map((line, idx) => (
               <div key={line.key} className="kirim-line" style={{ border: '2px solid var(--border, #333)', borderLeft: '5px solid var(--accent, #4a7dff)', borderRadius: 10, padding: 16, marginBottom: 16, background: 'var(--panel)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -1613,6 +1517,7 @@ export default function Products() {
                       <div className="form-row">
                         <label>{line.new_product_dual_mode ? `1 ${line.new_product_unit} narxi (o'lchovga bo'lib sotilganda) *` : 'Sotish narxi *'}</label>
                         <MoneyInput required value={line.new_product_sale_price} onFocus={(e) => e.target.select()} onChange={(v) => updateBulkKirimLine(line.key, { new_product_sale_price: v })} />
+                        <MarkupHint cfg={markup} cost={line.unit_cost} value={line.new_product_sale_price} onUse={(v) => updateBulkKirimLine(line.key, { new_product_sale_price: v })} />
                       </div>
                       <div className="form-row">
                         <label>Minimal qoldiq</label>

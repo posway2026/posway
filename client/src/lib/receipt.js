@@ -11,7 +11,7 @@ import { shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
 // muharriri orqali qo'lda joylashda katta lockfile faylini almashtirish
 // shart bo'lmaydi).
 
-import { getPrintDesign, ensurePrintDesign, pickAd, reportAdShown, isAdLocked, POSWAY_AD } from './printDesign.js';
+import { getPrintDesign, ensurePrintDesign, pickAd, reportAdShown, isAdLocked, receiptAds } from './printDesign.js';
 import { getHelperConfig, printViaHelper } from './printHelper.js';
 import { loadLib } from './localLib.js';
 import { offlineBarcode } from './offlineSales.js';
@@ -241,10 +241,11 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
     : '';
   const footer = isSale ? lines(design.footerText) : data.footerLines || [];
   // (2026-12-12) Reklama qulfi: 1 oy (yoki kod kiritilguncha) — faqat Posway reklamasi.
-  const ad = isAdLocked(getPrintDesign().license) ? POSWAY_AD : chosen.ad;
+  // (2026-12-16) Keyin ham Posway qoladi: do'kon reklamasi tagida bir qator.
+  const { ad, line: poswayLine } = receiptAds(chosen.ad, getPrintDesign().license);
   const adW = Math.max(10, Math.min(70, Number(ad?.imageWidth) || 50));
   const adHtml = isSale && ad && (lines(ad.text).length || ad.image)
-    ? `<div class="ad">${ad.image ? `<img src="${ad.image}" style="width:${adW}mm" alt="">` : ''}${lines(ad.text).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</div>`
+    ? `<div class="ad">${ad.image ? `<img src="${ad.image}" style="width:${adW}mm" alt="">` : ''}${lines(ad.text).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}${poswayLine ? `<div class="pw">${escapeHtml(poswayLine)}</div>` : ''}</div>`
     : '';
   const qrItems = isSale ? receiptQrList(design).filter((q) => receiptQrCache.has(q.key)) : [];
   const qrsHtml = qrItems.length
@@ -286,6 +287,7 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
       .footer{margin-top:12px; font-size:${pxs(12, 'footer')}; font-weight:400; color:#000; text-align:center;}
       .ad{ margin-top:12px; padding-top:8px; border-top:1px dashed #000; text-align:center; font-size:${pxs(11, 'ad')}; }
       .ad img{ max-width:100%; height:auto; display:block; margin:0 auto 4px; filter: grayscale(1) contrast(1.4); }
+      .pw{ margin-top:6px; padding-top:5px; border-top:1px dotted #000; font-size:11px; font-weight:400; }
     </style></head><body>
       ${brandHtml}
       <h2>${escapeHtml(data.title)}</h2>

@@ -31,7 +31,7 @@ function emptyData() {
     // (2026-12-15) Yangi baza — eski ma'lumotni moslash (normalize) kerak emas.
     // Bu belgilarsiz server birinchi qayta yonganda mijozning qarz to'lovi
     // ikkinchi marta ayirilib ketardi.
-    meta: { salesMarginMigratedV1: true, paidSplitMigratedV1: true, wholeSomMigratedV1: true },
+    meta: { salesMarginMigratedV1: true, paidSplitMigratedV1: true, wholeSomMigratedV1: true, shopInfoMigratedV1: true },
     seq: { users: 0, products: 0, customers: 0, sales: 0, sale_items: 0, debt_payments: 0, cash_movements: 0, supplier_debts: 0, supplier_debt_payments: 0, cash_closes: 0, stock_writeoffs: 0, stock_movements: 0, kirim_documents: 0, locations: 2, stock_transfers: 0, cash_adjustments: 0 },
   };
 }
@@ -190,6 +190,23 @@ function normalize(data) {
       if (sale.cost_amount != null) sale.margin = Math.round((Number(sale.total_amount || 0) - Number(sale.cost_amount || 0)) * 100) / 100;
     }
     normalized.meta.wholeSomMigratedV1 = true;
+  }
+
+  // (2026-12-15) BIR MARTALIK: do'kon nomi va aloqasi endi kodda emas, har
+  // do'konning o'z sozlamasida. Ishlab turgan do'konda bot sozlamasi hech
+  // saqlanmagan bo'lsa, shu paytgacha ishlatilgan qiymatlar yozib qo'yiladi —
+  // mijozlarga xabarlar o'zgarmaydi. (Yangi do'konda bu ishlamaydi.)
+  if (!normalized.meta.shopInfoMigratedV1) {
+    if (normalized.products.length > 0 || normalized.sales.length > 0) {
+      normalized.meta.bot_settings = {
+        shop_name: 'GM_0064',
+        channel_url: 'https://t.me/GM_0064',
+        contact_phone: '+998901120078',
+        contact_telegram: 'https://t.me/GM_0064_BOSS',
+        ...(normalized.meta.bot_settings || {}),
+      };
+    }
+    normalized.meta.shopInfoMigratedV1 = true;
   }
 
   // (2026-12-08) Ta'minotchi nomlari: "Farxod" va "Farxod " bitta bo'ladi.
@@ -420,6 +437,28 @@ export async function readSnapshot(id) {
   }
   const f = path.join(BACKUP_DIR, `${n}.posway`);
   return fs.existsSync(f) ? fs.readFileSync(f) : null;
+}
+
+// (2026-12-15) Ro'yxatdagi bitta nusxani butunlay o'chirish.
+export async function deleteSnapshot(id) {
+  const n = Number(id);
+  if (!Number.isInteger(n) || n <= 0) return false;
+  if (pool) return (await pool.query('DELETE FROM shop_backups WHERE id = $1', [n])).rowCount > 0;
+  const had = fs.existsSync(path.join(BACKUP_DIR, `${n}.posway`));
+  for (const ext of ['posway', 'json']) fs.rmSync(path.join(BACKUP_DIR, `${n}.${ext}`), { force: true });
+  return had;
+}
+
+// Shu nusxaning fayli egasining botiga yetib borgani belgilanadi.
+export async function markSnapshotSent(id) {
+  if (pool) {
+    await pool.query(`UPDATE shop_backups SET info = info || '{"sent":true}'::jsonb WHERE id = $1`, [id]);
+    return;
+  }
+  const f = path.join(BACKUP_DIR, `${id}.json`);
+  if (!fs.existsSync(f)) return;
+  const j = JSON.parse(fs.readFileSync(f, 'utf-8'));
+  fs.writeFileSync(f, JSON.stringify({ ...j, info: { ...j.info, sent: true } }));
 }
 
 export function nextId(data, table) {

@@ -24,10 +24,11 @@ import { TASHKENT_OFFSET_MS } from './snapshot.js';
 
 // ---------- Sozlamalar (ilovadagi "Telegram bot" oynasidan o'zgartiriladi) ----------
 export const DEFAULT_BOT_SETTINGS = {
-  shop_name: 'GM_0064',
-  channel_url: 'https://t.me/GM_0064',
-  contact_phone: '+998901120078',
-  contact_telegram: 'https://t.me/GM_0064_BOSS',
+  // (2026-12-15) Do'kon o'zi yozadi: Sozlamalar → 🏪 Do'kon nomi.
+  shop_name: '',
+  channel_url: '',
+  contact_phone: '',
+  contact_telegram: '',
   greeting_enabled: true,
   greeting_text:
     "☀️ Xayrli tong, {ism}!\n\n{dokon} do'koni bugun ham ochiq va sizni kutmoqda. Yangi mahsulotlarni kanalimizda kuzatib boring: {kanal}\n\nShikoyat va takliflar: {telefon} yoki {telegram}\n\nKuningiz barakali o'tsin! 🙂",
@@ -39,28 +40,53 @@ export const DEFAULT_BOT_SETTINGS = {
 
 export function getBotSettings(data) {
   const saved = (data.meta && data.meta.bot_settings) || {};
-  return { ...DEFAULT_BOT_SETTINGS, ...saved };
+  const s = { ...DEFAULT_BOT_SETTINGS, ...saved };
+  const set = String(s.shop_name || '').trim();
+  return { ...s, shop_name: set || "Do'konimiz", shop_name_set: !!set };
 }
 
 export function saveBotSettings(data, patch) {
   const current = getBotSettings(data);
-  const next = { ...current };
+  const { shop_name_set: wasSet, ...next } = current;
+  if (!wasSet) next.shop_name = '';
   for (const key of ['shop_name', 'channel_url', 'contact_phone', 'contact_telegram', 'greeting_text', 'news_text']) {
     if (patch[key] !== undefined) next[key] = String(patch[key] ?? '').trim().slice(0, 2000);
   }
   for (const key of ['greeting_enabled', 'reminders_enabled', 'notify_sales', 'notify_payments']) {
     if (patch[key] !== undefined) next[key] = !!patch[key];
   }
-  if (!next.shop_name) next.shop_name = DEFAULT_BOT_SETTINGS.shop_name;
   if (!data.meta) data.meta = {};
   data.meta.bot_settings = next;
   return next;
 }
 
+// (2026-12-15) Kanal yoki aloqa yozilmagan do'konda "… kuzatib boring: " kabi
+// chala gap chiqmasin: aloqasi yo'q gap xabardan tushib qoladi.
+function dropEmptyContacts(text, s) {
+  const has = { '{kanal}': !!s.channel_url, '{telefon}': !!s.contact_phone, '{telegram}': !!s.contact_telegram };
+  if (has['{kanal}'] && has['{telefon}'] && has['{telegram}']) return text;
+  return text
+    .split('\n')
+    .map((line) => {
+      if (!/\{(kanal|telefon|telegram)\}/.test(line)) return line;
+      return line
+        .split(/(?<=[.!?])\s+/)
+        .filter((part) => {
+          const used = Object.keys(has).filter((k) => part.includes(k));
+          return used.length === 0 || used.some((k) => has[k]);
+        })
+        .join(' ')
+        .replace(has['{telefon}'] ? / yoki \{telegram\}/g : /\{telefon\} yoki /g, has['{telefon}'] && has['{telegram}'] ? ' yoki {telegram}' : '');
+    })
+    .filter((line, i, all) => line !== '' || all[i - 1] !== '')
+    .join('\n');
+}
+
 // {ism}, {dokon}, {kanal}, {telefon}, {telegram} o'rniga qiymat qo'yadi.
 export function fillTemplate(text, settings, customer) {
   const firstName = customer ? String(customer.full_name || '').trim().split(/\s+/)[0] || '' : '';
-  return String(text || '')
+  return dropEmptyContacts(String(text || ''), settings)
+    .replace(/\{dokon\} do['’‘]koni/g, settings.shop_name_set === false ? "Do'konimiz" : "{dokon} do'koni")
     .replace(/\{ism\}/g, firstName || 'hurmatli mijoz')
     .replace(/\{dokon\}/g, settings.shop_name || '')
     .replace(/\{kanal\}/g, settings.channel_url || '')

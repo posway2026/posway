@@ -14,8 +14,10 @@ import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import { KitPartsEditor, emptyKitRow } from '../components/KitEditor.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
-import { lineFromAi as aiLine, lineIsEmpty } from '../lib/aiKirim.js';
-import TezKirimBox, { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
+import { lineFromAi as aiLine } from '../lib/aiKirim.js';
+import { useMarkup, lineWithMarkup, newPriceForExisting } from '../lib/markup.js';
+import MarkupHint from '../components/MarkupHint.jsx';
+import { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
 
 const KIRIM_DRAFT = 'supplier_kirim';
 
@@ -110,10 +112,8 @@ export default function SupplierDebts() {
   const [docDate, setDocDate] = useState(() => localToday());
   const [docNote, setDocNote] = useState('');
   const [kirimLines, setKirimLines] = useState([emptyKirimLine()]);
-  // (2026-09-20) AI orqali hisob-faktura/narxlar ro'yxati rasmidan
-  // mahsulotlarni avtomatik o'qib, pastdagi qatorlarga joylash.
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState('');
+  // (2026-12-15) Foyda foizi jadvali (Sozlamalar → 💰 Foyda foizi).
+  const markup = useMarkup();
   // (2026-09-23) To'lov turi endi har bir mahsulot-qatorida emas, BUTUN
   // hujjat uchun BIR MARTA — Sotuv (kassa) sahifasidagi kabi naqd/karta/
   // nasiya yoki ularning aralashmasi.
@@ -231,8 +231,6 @@ export default function SupplierDebts() {
     setDocNote(rec.note ? rec.note : `📥 ${rec.source || 'AI'} orqali (kutilayotgan kirim #${rec.id})`);
     setKirimLines(rec.items.length ? rec.items.map(lineFromAi) : [emptyKirimLine()]);
     applyAiPayment(rec.payment);
-    setAiError('');
-    setAiLoading(false);
     setDocLocationId(defaultKirimLocationId(locations, saleLocationId));
     setDraftRestored(false);
     setPendingKirim({ id: rec.id, source: rec.source || 'AI', created_by: rec.created_by || '' });
@@ -256,12 +254,6 @@ export default function SupplierDebts() {
       setDocPaymentMode(p.mode);
       setDocMixedOpen(false);
     }
-  }
-
-  // ---------- (2026-12-14) ⚡ Tez kirim ----------
-  function addAiItems(items, payment) {
-    setKirimLines((lines) => [...lines.filter((l) => !lineIsEmpty(l)), ...items.map(lineFromAi)]);
-    if (payment && payment.mode && payment.mode !== 'boshlangich') applyAiPayment(payment);
   }
 
   async function refreshDetail() {
@@ -323,8 +315,6 @@ export default function SupplierDebts() {
     setDocDate(localToday());
     setDocNote('');
     setKirimLines([emptyKirimLine()]);
-    setAiError('');
-    setAiLoading(false);
     setDocPaymentMode('naqd');
     setDocMixedOpen(false);
     setDocMixedNaqd('');
@@ -343,7 +333,7 @@ export default function SupplierDebts() {
   }
 
   function updateKirimLine(key, patch) {
-    setKirimLines((lines) => lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    setKirimLines((lines) => lines.map((l) => (l.key === key ? lineWithMarkup(l, patch, markup) : l)));
   }
 
   // (3/c-fix3) Bitta qatorning "hozirgi o'lchov birligi"ni topish — yangi
@@ -354,76 +344,6 @@ export default function SupplierDebts() {
     if (line.isNew) return line.new_product_unit || 'dona';
     const p = products.find((pp) => pp.id == line.product_id);
     return p?.unit || 'dona';
-  }
-
-  // (2026-09-20) Rasmni serverga yuborishdan oldin kichraytirib olamiz —
-  // shunda ham yuklash tezroq, ham AI xarajati (token) kamroq bo'ladi.
-  function resizeImageFile(file, maxDim = 1600, quality = 0.82) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          let { width, height } = img;
-          if (width > maxDim || height > maxDim) {
-            const scale = maxDim / Math.max(width, height);
-            width = Math.round(width * scale);
-            height = Math.round(height * scale);
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        };
-        img.onerror = reject;
-        img.src = reader.result;
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
-
-  async function handleAiImagesSelected(e) {
-    const files = Array.from(e.target.files || []);
-    e.target.value = ''; // xuddi shu faylni qayta tanlasa ham ishga tushishi uchun
-    if (files.length === 0) return;
-    if (files.length > 5) {
-      setAiError("Bir vaqtda ko'pi bilan 5 ta rasm yuborish mumkin");
-      return;
-    }
-    setAiError('');
-    setAiLoading(true);
-    try {
-      const images = await Promise.all(files.map((f) => resizeImageFile(f)));
-      const res = await api.extractInvoiceImages(images);
-      const items = res.items || [];
-      if (items.length === 0) {
-        setAiError("AI rasmda mahsulot topa olmadi. Aniqroq/yorug'roq rasm bilan urinib ko'ring yoki qo'lda kiriting.");
-        return;
-      }
-      setKirimLines((lines) => {
-        // Agar hozircha ro'yxatda faqat bitta to'ldirilmagan qator bo'lsa,
-        // shuni AI natijalariga almashtiramiz; aks holda oxiriga qo'shamiz.
-        const isSingleEmpty = lines.length === 1 && !lines[0].new_product_name && !lines[0].product_id && !lines[0].quantity;
-        const base = isSingleEmpty ? [] : lines;
-        const newLines = items.map((it) => ({
-          ...emptyKirimLine(),
-          isNew: true,
-          new_product_name: it.name || '',
-          new_product_brand: it.brand || '',
-          new_product_unit: it.unit || 'dona',
-          quantity: it.quantity || '',
-          unit_cost: it.unit_cost || '',
-        }));
-        return [...base, ...newLines];
-      });
-    } catch (err) {
-      setAiError(err.message || "AI bilan bog'lanishda xatolik yuz berdi");
-    } finally {
-      setAiLoading(false);
-    }
   }
 
   function addKirimLine() {
@@ -555,8 +475,11 @@ export default function SupplierDebts() {
       // (2026-12-10) Saqlangan zahoti — narx va etiketka oynasi.
       if (pendingId != null) window.dispatchEvent(new Event('posway-pendingkirims-changed'));
       const overrides = {};
-      aiPrices.forEach((price, i) => {
+      aiPrices.forEach((said, i) => {
         const pid = saved && Array.isArray(saved.product_ids) ? saved.product_ids[i] : null;
+        // Aytilgan narx bo'lmasa va tan narx o'zgargan bo'lsa — foiz jadvalidagi yangi narx.
+        const l = kirimLines[i];
+        const price = said || (l && !l.isNew ? newPriceForExisting(markup, products.find((x) => String(x.id) === String(l.product_id)), l.unit_cost) : null);
         if (price && pid != null) overrides[String(pid)] = price;
       });
       setLabelPrices(Object.keys(overrides).length ? overrides : null);
@@ -932,25 +855,6 @@ export default function SupplierDebts() {
               </div>
             </div>
 
-            {/* (2026-09-20) AI yordamida tez kiritish — hisob-faktura yoki
-                narxlar ro'yxati rasmi(lari) yuklansa, AI mahsulotlarni o'qib
-                pastga avtomatik qator qilib qo'shadi. Bu FAQAT qo'shimcha
-                imkoniyat — hech narsa qo'lda kiritishni almashtirmaydi, va
-                AI natijalari saqlashdan oldin albatta tekshirilishi/
-                to'ldirilishi kerak (masalan sotish narxi AI'ga ko'rinmaydi). */}
-            {/* (2026-12-14) ⚡ Tez kirim — gapirib yoki yozib. */}
-            <TezKirimBox supplierName={detail.supplier_name} onItems={addAiItems} />
-
-            <div className="card" style={{ background: 'var(--panel-light)', padding: 12, marginBottom: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>🤖 AI yordamida tez kiritish (ixtiyoriy)</div>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>
-                Hisob-faktura yoki narxlar ro'yxatining rasmini (bir nechtasini ham) yuklang — AI mahsulotlarni o'qib, pastga avtomatik qator qilib qo'shadi. Qo'shilgandan keyin albatta tekshirib, sotish narxini kiritib saqlang.
-              </div>
-              <input type="file" accept="image/*" multiple onChange={handleAiImagesSelected} disabled={aiLoading} />
-              {aiLoading && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>⏳ AI rasmni o'qimoqda, biroz kuting...</div>}
-              {aiError && <div style={{ fontSize: 12, color: 'var(--red)', marginTop: 6 }}>{aiError}</div>}
-            </div>
-
             {kirimLines.map((line, idx) => (
               // (2026-09-23) Har bir mahsulot alohida, aniq ko'rinishli karta
               // sifatida — chapda katta, qalin raqam bilan ("1", "2", "3"...),
@@ -1074,6 +978,7 @@ export default function SupplierDebts() {
                       <div className="form-row">
                         <label>{line.new_product_dual_mode ? `1 ${line.new_product_unit} narxi (o'lchovga bo'lib sotilganda) *` : 'Sotish narxi *'}</label>
                         <MoneyInput required value={line.new_product_sale_price} onFocus={(e) => e.target.select()} onChange={(v) => updateKirimLine(line.key, { new_product_sale_price: v })} />
+                        <MarkupHint cfg={markup} cost={line.unit_cost} value={line.new_product_sale_price} onUse={(v) => updateKirimLine(line.key, { new_product_sale_price: v })} />
                       </div>
                       <div className="form-row">
                         <label>Minimal qoldiq</label>
@@ -1300,6 +1205,7 @@ export default function SupplierDebts() {
                 <div className="form-row">
                   <label>Sotish narxi</label>
                   <MoneyInput value={editForm.sale_price} onFocus={(e) => e.target.select()} onChange={(v) => setEditForm({ ...editForm, sale_price: v })} />
+                  {!products.find((x) => String(x.id) === String(editingEntry.product_id))?.dual_mode && <MarkupHint cfg={markup} cost={editForm.unit_cost} value={editForm.sale_price} onUse={(v) => setEditForm({ ...editForm, sale_price: v })} />}
                   {Number(editForm.sale_price) > 0 && Number(editForm.unit_cost) > 0 && (() => {
                     const m = Math.round(((Number(editForm.sale_price) - Number(editForm.unit_cost)) / Number(editForm.unit_cost)) * 100);
                     return <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4, color: m < 0 ? 'var(--red)' : 'var(--green)' }}>{m < 0 ? `⚠️ tan narxdan past (${m}%)` : `ustama +${m}%`}{editForm.sale_price !== editForm.orig_sale_price ? ` • avval ${money(editForm.orig_sale_price)}` : ''}</div>;

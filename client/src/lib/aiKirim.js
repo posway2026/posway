@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------
-// (2026-12-14) AI KIRIM QATORLARI — Tez kirim (Posway ichida) va
+// (2026-12-14) AI KIRIM QATORLARI —
 // telefondan (Claude/ChatGPT) kelgan kutilayotgan kirim qatorlarini
 // kirim formasining odatdagi qatoriga aylantirish. Ta'minotchi sahifasi
 // va Mahsulotlar sahifasidagi kirim oynalari ikkalasi ham shundan foydalanadi.
@@ -18,6 +18,7 @@ export function lineFromAi(it, base) {
     new_product_car_models: it.car_models || '',
     new_product_unit: it.unit || 'dona',
     new_product_sale_price: !existing ? s(it.sale_price) : '',
+    sale_auto: !existing && it.sale_price_auto != null,
     quantity: Number(it.quantity) > 0 ? String(it.quantity) : '',
     unit_cost: Number(it.unit_cost) > 0 ? String(it.unit_cost) : '',
     warranty_days: s(it.warranty_days),
@@ -26,8 +27,4 @@ export function lineFromAi(it, base) {
     ai_candidates: it.status === 'aniqlash' ? (it.candidates || []).map((c) => ({ id: c.id, name: c.name, brand: c.brand || '' })) : [],
     ai_note: it.status === 'aniqlash' ? (it.note || "Posway'da o'xshash mahsulot bor — tekshiring") : '',
   };
-}
-
-export function lineIsEmpty(l) {
-  return !l.product_id && !String(l.new_product_name || '').trim() && !l.quantity && !l.unit_cost;
 }

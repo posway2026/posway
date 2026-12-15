@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------
-// (2026-12-14) KUTILAYOTGAN KIRIM VA TEZ KIRIM.
+// (2026-12-14) KUTILAYOTGAN KIRIM.
 //
 // Do'kon egasi telefonda Claude yoki ChatGPT'ga ovoz bilan kirimni aytadi
 // ("Aziz akadan 10 ta damas chexol, tan narxi 100 ming, sotish 150 ming,
@@ -11,9 +11,6 @@
 //      kirim formasi to'lgan holda; xato tuzatiladi va «Saqlash» bosiladi.
 //      Faqat shunda haqiqiy kirim bo'ladi (odatdagi kirim qoidalari bilan:
 //      naqd/karta — kassadan, nasiya — ta'minotchiga qarz).
-//
-// Posway ichidagi «⚡ Tez kirim» ham shu yerdagi solishtirishdan
-// foydalanadi: gapirilgan/yozilgan matnni AI ajratadi, keyin forma to'ladi.
 // ---------------------------------------------------------------------
 import { nextId } from '../db/store.js';
 import { searchProducts, normalizeText, skeleton } from './productSearch.js';
@@ -21,6 +18,7 @@ import { existingSupplierNames, resolveSupplierName, getSupplierProfiles, cleanS
 import { cleanWarranty, roundQty } from './locations.js';
 import { liveProduct } from './productMerge.js';
 import { getPartTypes } from '../routes/settings.js';
+import { getMarkup, markupPrice } from './markup.js';
 
 const VALID_UNITS = ['dona', 'kg', 'gramm', 'metr', 'litr'];
 export const REMIND_AFTER_MS = 24 * 3600 * 1000;
@@ -216,6 +214,12 @@ export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
       car_models: String(r.mashina || '').trim(),
       unit: m.product ? (m.product.unit || 'dona') : unit,
     };
+    // (2026-12-15) Yangi mahsulotning sotish narxi aytilmagan, lekin foiz
+    // jadvali yoqilgan bo'lsa — jadvaldan hisoblanadi.
+    if (it.status === 'yangi' && !(it.sale_price > 0)) {
+      const auto = markupPrice(getMarkup(data), it.unit_cost);
+      if (auto) { it.sale_price = auto.price; it.sale_price_auto = auto.percent; }
+    }
     if (!said && !m.product) problems.push(`${label}: mahsulot nomi yo'q`);
     if (!(it.quantity > 0)) problems.push(`${label}: soni aytilmadi`);
     if (!(it.unit_cost > 0)) problems.push(`${label}: tan narxi aytilmadi`);
@@ -299,7 +303,7 @@ export function draftText(draft, { sent = false, id = null } = {}) {
       sale = it.sale_price ? (it.sale_price !== it.product.sale ? `${money(it.sale_price)} (hozir ${money(it.product.sale)} → o'zgaradi)` : money(it.sale_price)) : `${money(it.product.sale)} (o'zgarmaydi)`;
     } else if (it.status === 'yangi') {
       where = '🆕 yangi mahsulot ochiladi';
-      sale = it.sale_price ? money(it.sale_price) : '❗ aytilmadi';
+      sale = it.sale_price ? `${money(it.sale_price)}${it.sale_price_auto != null ? ` (jadval bo'yicha +${it.sale_price_auto}%)` : ''}` : '❗ aytilmadi';
     } else {
       where = `❓ aniqlash kerak${it.note ? ` — ${it.note}` : ''}`;
       sale = it.sale_price ? money(it.sale_price) : '—';
@@ -372,6 +376,7 @@ export function createPendingKirim(data, draft, { source = '', by = '' } = {}) {
       quantity: it.quantity,
       unit_cost: it.unit_cost,
       sale_price: it.sale_price,
+      sale_price_auto: it.sale_price_auto,
       warranty_days: it.warranty_days,
       brand: it.brand,
       part_type: it.part_type,

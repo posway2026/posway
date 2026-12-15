@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
+import { useShopInfo } from '../lib/shopInfo.js';
+// (2026-12-16) Logotip sahifaning O'ZI bilan birga keladi (alohida yuklanmaydi) —
+// oldin yozuvlar chiqib, rasm keyinroq ochilardi. Bu joyda har do'konda Posway turadi.
+import loginLogo from '../assets/login-logo.webp?inline';
+import loginIcon from '../assets/login-icon.webp?inline';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -8,6 +13,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
+  const shop = useShopInfo();
   const navigate = useNavigate();
 
   // (2026-10-01) api.js endi 401 (token muddati tugagan) holatini shu
@@ -39,11 +45,11 @@ export default function Login() {
     <div className="login-split">
       <div className="login-panel">
         <div className="login-panel__brand">
-          <img src="/icon-192.png" alt="Posway" />
+          <img src={loginIcon} width="36" height="36" decoding="sync" alt="Posway" />
           Posway
         </div>
         <div className="login-panel__logo-strip">
-          <img src="/logo-wordmark.png" alt="Posway" />
+          <img src={loginLogo} width="822" height="248" decoding="sync" alt="Posway" />
         </div>
         <div className="login-panel__tagline">
           <h2>Biznesingizni bir joydan boshqaring</h2>
@@ -54,8 +60,9 @@ export default function Login() {
       <div className="login-form-side">
         <form className="login-box" onSubmit={handleSubmit}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--accent)' }}>Posway</div>
-          <div style={{ color: 'var(--text-dim)', fontSize: 13 }}>Do'kon boshqaruv tizimi</div>
+          {shop.name && shop.logo && <img src={shop.logo} alt="" style={{ maxWidth: 140, maxHeight: 110, marginBottom: 8 }} />}
+          <div style={{ fontSize: shop.name ? 28 : 22, fontWeight: 800, color: 'var(--accent)', overflowWrap: 'anywhere' }}>{shop.name || 'Posway'}</div>
+          <div style={{ color: 'var(--text-dim)', fontSize: 13 }}>{shop.name ? 'Posway — do\'kon boshqaruv tizimi' : "Do'kon boshqaruv tizimi"}</div>
         </div>
         {error && (
           <div style={{ background: 'rgba(239,68,68,0.15)', color: 'var(--red)', padding: 10, borderRadius: 8, marginBottom: 14, fontSize: 14 }}>

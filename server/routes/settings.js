@@ -11,6 +11,8 @@ import { Router } from 'express';
 import { readData, writeData } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { ensureLicense, licenseState, checkUnlockCode } from '../lib/license.js';
+import { getMarkup, cleanMarkup } from '../lib/markup.js';
+import { publicShop, fullShop, saveShop } from '../lib/shopInfo.js';
 
 const router = Router();
 
@@ -191,6 +193,45 @@ router.post('/print-design/shown', authRequired, (req, res) => {
   for (const id of ids) data.meta.ad_counts[id] = (Number(data.meta.ad_counts[id]) || 0) + 1;
   writeData(data);
   res.json({ success: true });
+});
+
+// ---------- (2026-12-15) Foyda foizi jadvali ----------
+// O'qish — hamma xodimga (kirimda narx taklif qilinadi), o'zgartirish — admin.
+router.get('/markup', authRequired, (req, res) => res.json(getMarkup(readData())));
+
+router.put('/markup', authRequired, roleRequired('admin'), (req, res) => {
+  const r = cleanMarkup(req.body);
+  if (r.error) return res.status(400).json({ error: r.error });
+  const data = readData();
+  if (!data.meta) data.meta = {};
+  data.meta.markup = r.value;
+  writeData(data);
+  res.json(r.value);
+});
+
+// ---------- (2026-12-15) Do'kon nomi, logotipi, aloqasi ----------
+// Login sahifasi uchun ochiq: faqat nom va logotip.
+router.get('/shop', (req, res) => res.json(publicShop(readData())));
+router.get('/shop/full', authRequired, roleRequired('admin'), (req, res) => res.json(fullShop(readData())));
+
+router.put('/shop', authRequired, roleRequired('admin'), (req, res) => {
+  const b = req.body || {};
+  const name = text(b.name, 40).trim();
+  if (!name) return res.status(400).json({ error: "Do'kon nomini yozing" });
+  let logo;
+  if (b.logo !== undefined) {
+    const r = image(b.logo, 'Logotip');
+    if (r.error) return res.status(400).json({ error: r.error });
+    logo = r.value;
+  }
+  const data = readData();
+  const saved = saveShop(data, {
+    name, logo,
+    phone: text(b.phone, 60).trim(), telegram: text(b.telegram, 120).trim(), channel: text(b.channel, 120).trim(),
+    applyToReceipt: !!b.apply_to_receipt,
+  });
+  writeData(data);
+  res.json(saved);
 });
 
 const MAX_ADS = 10;
