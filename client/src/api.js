@@ -1,4 +1,6 @@
-const BASE = 'https://posway-api.onrender.com/api';
+import { BASE, isOnline, markOnline, checkNow, markOffline } from './lib/net.js';
+import { cacheGet, cachePut } from './lib/offlineCache.js';
+import { offlineProducts, offlineByBarcode } from './lib/offlineSales.js';
 
 function getToken() {
   return localStorage.getItem('posway_token');
@@ -21,8 +23,30 @@ function handleUnauthorized(message) {
   }
 }
 
-async function request(path, options = {}) {
+// (2026-12-15) Server umuman javob bermagan holat — `network: true` belgisi
+// bilan: kassa shunda chekni qurilmaning o'zida saqlaydi.
+function networkError() {
+  const err = new Error("Internet yo'q — bu ish internet kelganda qilinadi");
+  err.network = true;
+  return err;
+}
+
+// timeoutMs — shu vaqtda javob kelmasa kutmaymiz. strict — javob yarmida
+// uzilib qolsa ham "bo'ldi" deb hisoblanmaydi (sotuv uchun).
+async function request(path, { timeoutMs = 0, strict = false, ...options } = {}) {
   const token = getToken();
+  // Internet yo'qligi ma'lum bo'lsa, o'qish so'rovlari kutib o'tirmaydi.
+  if (!isOnline() && (!options.method || options.method === 'GET')) throw networkError();
+  const ctl = timeoutMs ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+  try {
+    return await send(path, token, strict, ctl ? { ...options, signal: ctl.signal } : options);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function send(path, token, strict, options) {
   let res;
   try {
     res = await fetch(BASE + path, {
@@ -37,9 +61,20 @@ async function request(path, options = {}) {
     // (2026-10-01) Internet uzilgan yoki server umuman javob bermagan
     // holatda fetch() o'zi "Failed to fetch" kabi tushunarsiz ingliz xato
     // beradi — buning o'rniga aniq, o'zbekcha xabar ko'rsatamiz.
-    throw new Error("Internetga ulanishda muammo — qaytadan urinib ko'ring");
+    // (Vaqt tugagan bo'lsa — internet bormi-yo'qmi alohida tekshiriladi.)
+    if (options.signal?.aborted) checkNow();
+    else markOffline();
+    throw networkError();
   }
-  const data = await res.json().catch(() => ({}));
+  if (res.status >= 502 && res.status <= 504) {
+    checkNow();
+    throw networkError();
+  }
+  markOnline();
+  const data = await res.json().catch(() => {
+    if (strict && res.ok) throw networkError();
+    return {};
+  });
   if (res.status === 401) handleUnauthorized(data.error);
   if (!res.ok) {
     const err = new Error(data.error || "Xatolik yuz berdi");
@@ -49,6 +84,23 @@ async function request(path, options = {}) {
   }
   return data;
 }
+
+// Ro'yxatni serverdan oladi va qurilmaga nusxa qilib qo'yadi; internet
+// bo'lmasa (yoki javob juda cho'zilsa) — oxirgi nusxani qaytaradi.
+async function withCopy(key, path, save, fallback) {
+  const at = Date.now();
+  try {
+    const value = await request(path, { timeoutMs: (await cacheGet(key)) ? 12000 : 0 });
+    if (save) cachePut(key, value, at);
+    return value;
+  } catch (err) {
+    if (!err.network) throw err;
+    const copy = await fallback();
+    if (copy == null) throw err;
+    return copy;
+  }
+}
+const copyOf = (key) => async () => (await cacheGet(key))?.value ?? null;
 
 export const api = {
   login: (username, password) =>
@@ -67,7 +119,7 @@ export const api = {
     if (search) params.set('search', search);
     if (includeDeleted) params.set('includeDeleted', 'true');
     const qs = params.toString();
-    return request(`/products${qs ? `?${qs}` : ''}`);
+    return withCopy('products', `/products${qs ? `?${qs}` : ''}`, !qs, () => offlineProducts(search));
   },
   lowStock: () => request('/products/low-stock'),
   createProduct: (payload) => request('/products', { method: 'POST', body: JSON.stringify(payload) }),
@@ -85,7 +137,7 @@ export const api = {
   productMovements: (id) => request(`/products/${id}/movements`),
   // (6) Shtrix-kod skaneri uchun aniq mos mahsulotni topish, va eski
   // (hali kodsiz) mahsulotga bittasini avtomatik yaratib berish.
-  getProductByBarcode: (code) => request(`/products/barcode/${encodeURIComponent(code)}`),
+  getProductByBarcode: (code) => withCopy('products', `/products/barcode/${encodeURIComponent(code)}`, false, () => offlineByBarcode(code)),
   generateProductBarcode: (id) => request(`/products/${id}/generate-barcode`, { method: 'POST' }),
   // (2026-12-10) Qoldiqni tuzatish: yaroqsiz / yo'qolgan / topildi.
   adjustProductStock: (id, payload) => request(`/products/${id}/adjust-stock`, { method: 'POST', body: JSON.stringify(payload) }),
@@ -122,7 +174,7 @@ export const api = {
   getPartTypes: () => request('/settings/part-types'),
   savePartTypes: (types) => request('/settings/part-types', { method: 'PUT', body: JSON.stringify({ types }) }),
 
-  listCustomers: () => request('/customers'),
+  listCustomers: () => withCopy('customers', '/customers', true, copyOf('customers')),
   getCustomer: (id) => request(`/customers/${id}`),
   createCustomer: (payload) => request('/customers', { method: 'POST', body: JSON.stringify(payload) }),
   updateCustomer: (id, payload) => request(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
@@ -171,7 +223,10 @@ export const api = {
 
   listSales: (from, to) => request(`/sales${from && to ? `?from=${from}&to=${to}` : ''}`),
   getSale: (id) => request(`/sales/${id}`),
-  createSale: (payload) => request('/sales', { method: 'POST', body: JSON.stringify(payload) }),
+  // (2026-12-15) 12 soniyada javob kelmasa — kassa chekni o'zida saqlaydi
+  // (client_uid tufayli server uni ikki marta yozmaydi).
+  createSale: (payload) => request('/sales', { method: 'POST', body: JSON.stringify(payload), timeoutMs: 12000, strict: true }),
+  findOfflineSale: (code) => request(`/sales/offline/${encodeURIComponent(code)}`),
   // (29/39) `payload` endi { itemConditions, returnItemIds, refund } ko'rinishida
   // bo'lishi mumkin — returnItemIds bilan chekdagi faqat ba'zi mahsulotlarni
   // tanlab qaytarish, refund bilan esa mijozga naqd/karta qanday qaytarib
@@ -213,7 +268,7 @@ export const api = {
     try {
       res = await fetch(BASE + '/reports/full-pdf', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     } catch {
-      throw new Error("Internetga ulanishda muammo — qaytadan urinib ko'ring");
+      throw networkError();
     }
     if (res.status === 401) handleUnauthorized();
     if (!res.ok) {
@@ -251,7 +306,7 @@ export const api = {
   adjustCash: (payload) => request('/cash-closes/adjust', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Joylar (do'kon / ombor) va ular orasida ko'chirish.
-  listLocations: (includeArchived) => request(`/locations${includeArchived ? '?includeArchived=1' : ''}`),
+  listLocations: (includeArchived) => (includeArchived ? request('/locations?includeArchived=1') : withCopy('locations', '/locations', true, copyOf('locations'))),
   createLocation: (payload) => request('/locations', { method: 'POST', body: JSON.stringify(payload) }),
   updateLocation: (id, payload) => request(`/locations/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   transferStock: (payload) => request('/locations/transfer', { method: 'POST', body: JSON.stringify(payload) }),

@@ -215,6 +215,9 @@ async function initPostgres() {
     connectionString: DATABASE_URL,
     ssl: { rejectUnauthorized: false },
   });
+  // (2026-12-15) Baza bo'sh turgan ulanishni uzsa, bu hodisa ushlanmagani uchun
+  // butun server yiqilib tushardi. Endi ulanish keyingi so'rovda yangilanadi.
+  pool.on('error', (err) => console.error('⚠️ Postgres ulanishi uzildi:', err.message));
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS shop_data (
@@ -237,13 +240,61 @@ async function initPostgres() {
   console.log('✅ Ma\'lumotlar bazasi: Postgres (Supabase) ga ulandi — ma\'lumotlar doimiy saqlanadi');
 }
 
-function persistToPostgres(data) {
-  if (!pool) return;
-  pool.query('UPDATE shop_data SET data = $1, updated_at = now() WHERE id = 1', [JSON.stringify(data)])
-    .catch((err) => {
-      console.error('❌ Postgres bazasiga yozishda xato:', err.message);
-    });
+// (2026-12-15) Yozishlar endi NAVBAT bilan, bittadan boradi. Avval har bir
+// saqlash alohida so'rov edi: ketma-ket kelgan bir nechta chekda (internet
+// kelib, saqlangan cheklar birdan yuborilganda) eski holat yangisining
+// ustiga yozilib qolishi mumkin edi. Yozish paytida yangi o'zgarish bo'lsa —
+// tugagach eng oxirgi holat yoziladi. Baza javob bermasa — qayta uriniladi.
+let wantedVersion = 0;
+let savedVersion = 0;
+let writerRunning = false;
+let saveWaiters = []; // { version, done }
+
+async function runWriter() {
+  if (writerRunning) return;
+  writerRunning = true;
+  while (savedVersion < wantedVersion) {
+    const version = wantedVersion;
+    try {
+      await pool.query('UPDATE shop_data SET data = $1, updated_at = now() WHERE id = 1', [JSON.stringify(cachedData)]);
+      savedVersion = version;
+      saveWaiters = saveWaiters.filter((w) => {
+        if (w.version > savedVersion) return true;
+        w.done(true);
+        return false;
+      });
+    } catch (err) {
+      console.error('❌ Postgres bazasiga yozishda xato (qayta uriniladi):', err.message);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  writerRunning = false;
 }
+
+function persistToPostgres() {
+  if (!pool) return;
+  wantedVersion += 1;
+  runWriter();
+}
+
+// Shu paytgacha qilingan hamma o'zgarish bazaga yozilganda true; berilgan
+// vaqtda yozilmasa — false.
+export function whenSaved(timeoutMs = 10000) {
+  if (!pool || savedVersion >= wantedVersion) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const waiter = { version: wantedVersion, done: resolve };
+    saveWaiters.push(waiter);
+    setTimeout(() => {
+      saveWaiters = saveWaiters.filter((w) => w !== waiter);
+      resolve(false);
+    }, timeoutMs);
+  });
+}
+
+// Render serverni yangilashda avval SIGTERM yuboradi — oxirgi yozuv tugasin.
+process.once('SIGTERM', () => {
+  whenSaved(8000).then(() => process.exit(0));
+});
 
 // ---------- JSON FAYL REJIMI (zaxira/lokal rejim) ----------
 const DATA_DIR = process.env.DATA_DIR || __dirname;
@@ -285,7 +336,7 @@ export function writeData(data) {
   ensureLocations(data);
   cachedData = data;
   if (DATABASE_URL) {
-    persistToPostgres(data);
+    persistToPostgres();
   } else {
     persistToFile(data);
   }

@@ -1,11 +1,13 @@
 import { Router } from 'express';
-import { readData, writeData, nextId } from '../db/store.js';
+import { readData, writeData, nextId, whenSaved } from '../db/store.js';
 import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { saleLocationId, getStock, addStock, activeLocations, roundQty, cleanWarranty } from '../lib/locations.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { findOrder as findBotOrder, markSold as markBotOrderSold, markPaid as markBotOrderPaid } from '../lib/shopBot.js';
-import { notifyLater, notifySale, notifyDelivery, notifyDeliveryCancelled, notifyReturn } from '../lib/customerBot.js';
+import { notifyLater, notifySale, notifyDelivery, notifyDeliveryCancelled, notifyReturn, notifyOwners, fmtDateTime } from '../lib/customerBot.js';
+import { cleanUid, readOffline, findOfflineSale, saleResult } from '../lib/offlineSale.js';
+import { liveProduct } from '../lib/productMerge.js';
 import { settleSale } from '../lib/settle.js';
 import { performSaleReturn } from '../lib/saleReturn.js';
 import { planAutoDisassembly, disassembleKit } from '../lib/kits.js';
@@ -13,13 +15,45 @@ import { computeItemsValue, processReturnItems, computeReturnFinancials, applyRe
 
 const router = Router();
 
+// (2026-12-15) Internetsiz chek qurilmadan o'chirilishidan oldin u bazaga
+// ANIQ yozilgan bo'lishi shart. Yozilmagan bo'lsa — 503: qurilma chekni
+// o'zida saqlab turadi va keyinroq qayta yuboradi (ikki marta yozilmaydi).
+async function replySaved(res, payload) {
+  if (await whenSaved(12000)) return res.json(payload);
+  return res.status(503).json({ error: "Baza hozir band — chek birozdan keyin qayta yuboriladi" });
+}
+
 router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
-  const { customer_id, items, paid_amount, payment_type, discount_type, discount_value, paid_naqd, paid_karta, due_date, payment_pending, delivery, bot_order_id } = req.body;
+  const { customer_id, paid_amount, payment_type, discount_type, discount_value, paid_naqd, paid_karta, due_date, payment_pending, delivery, bot_order_id } = req.body;
   // (Dastavka) Mol kuryer bilan jo'natiladi, to'lov keyin belgilanadi.
   const isPending = !!payment_pending;
-  if (!items || items.length === 0) return res.status(400).json({ error: 'Mahsulot tanlanmagan' });
+  if (!Array.isArray(req.body.items) || req.body.items.length === 0) return res.status(400).json({ error: 'Mahsulot tanlanmagan' });
 
   const data = readData();
+
+  // (2026-12-15) Shu chek avval yozilganmi (qayta yuborilgan so'rov)?
+  const clientUid = cleanUid(req.body.client_uid);
+  const offline = readOffline(req.body);
+  const already = clientUid ? data.sales.find((s) => s.client_uid === clientUid) : null;
+  if (already) {
+    if (!offline) return res.json(saleResult(already, { duplicate: true }));
+    // Server yozib ulgurgan-u, javobi yetib bormagan: mijoz qo'lida OFF-N
+    // raqamli chek bor — o'sha chek ham shu sotuvni ochadigan bo'lsin.
+    if (!already.offline) {
+      already.offline = { ref: offline.ref, code: offline.code, synced_at: new Date().toISOString(), warnings: [] };
+      writeData(data);
+    }
+    return replySaved(res, saleResult(already, { duplicate: true }));
+  }
+  if (offline && (isPending || bot_order_id)) {
+    return res.status(400).json({ error: "Dastavka va bot buyurtmasi internetsiz sotilmaydi" });
+  }
+  const soldAt = offline ? offline.at : new Date().toISOString();
+  const offlineWarnings = [];
+  // Internet yo'qligida mahsulot boshqasiga qo'shilgan bo'lsa — o'shanga yoziladi.
+  const items = offline
+    ? req.body.items.map((it) => ({ ...it, product_id: liveProduct(data, it.product_id)?.id ?? it.product_id }))
+    : req.body.items;
 
   // Joylar: kassa DO'KON qoldig'idan sotadi. Bir mahsulot savatda ikki
   // qatorda bo'lishi mumkin (ikki xil rejim: butun + o'lchov), shuning
@@ -37,7 +71,10 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   // REJA tuziladi (hech narsa o'zgarmaydi), tekshiruvlar o'tgandan keyin
   // bajariladi.
   const razborPlan = planAutoDisassembly(data, neededByProduct, locationId);
-  if (razborPlan.error) return res.status(400).json({ error: razborPlan.error });
+  if (razborPlan.error) {
+    if (!offline) return res.status(400).json({ error: razborPlan.error });
+    razborPlan.plan = []; // qism qoldig'i pastda ogohlantirish bilan minusga tushadi
+  }
   const razborAdds = {};
   for (const { kit, count } of razborPlan.plan) {
     for (const kp of kit.kit_parts) {
@@ -51,6 +88,10 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     const p = data.products.find((pp) => pp.id == pid);
     const here = roundQty(getStock(p, locationId) + (razborAdds[p.id] || 0) - (razborUses[p.id] || 0));
     if (here + 1e-6 < needed) {
+      if (offline) {
+        offlineWarnings.push(`"${p.name}": do'konda ${here} ta edi, ${needed} ta sotilgan — qoldiq ${roundQty(here - needed)} bo'ldi`);
+        continue;
+      }
       const elsewhere = activeLocations(data)
         .filter((l) => Number(l.id) !== locationId && getStock(p, l.id) > 0)
         .map((l) => `${l.name}da ${getStock(p, l.id)}`);
@@ -125,7 +166,10 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   else resolvedPaymentType = 'naqd';
 
   // (35) Ruxsatlar — hech narsa o'zgartirilishidan OLDIN tekshiriladi.
-  if (debt_amount > 0 && !ensurePerm(req, res, 'nasiya', "Qarzga (nasiya) sotishga ruxsatingiz yo'q — to'liq to'lov oling.")) return;
+  // Internetsiz chekda esa mol allaqachon berib yuborilgan: rad etish chekni
+  // yo'qotadi. Shuning uchun u yoziladi, egasiga ogohlantirish boradi.
+  if (offline && debt_amount > 0 && !req.user.permissions.includes('nasiya')) offlineWarnings.push("Sotuvchida nasiyaga sotish ruxsati yo'q edi");
+  if (!offline && debt_amount > 0 && !ensurePerm(req, res, 'nasiya', "Qarzga (nasiya) sotishga ruxsatingiz yo'q — to'liq to'lov oling.")) return;
   // (2026-12-13) Bot buyurtmasi: egasi botda tasdiqlagan narx/chegirma —
   // chegirmaga ruxsati yo'q xodim ham shu chegaragacha sota oladi.
   const botOrder = bot_order_id ? findBotOrder(data, bot_order_id) : null;
@@ -145,7 +189,8 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     });
     if ((discount_amount > 0.5 && discount_amount > botAllowedDiscount) || cheaper) {
       const what = cheaper ? `"${data.products.find((pp) => pp.id == cheaper.product_id).name}" narxi pasaytirilgan` : 'chekka chegirma berilgan';
-      return res.status(403).json({ error: `Chegirma berishga ruxsatingiz yo'q (${what}). Narxni asl holiga qaytaring.` });
+      if (!offline) return res.status(403).json({ error: `Chegirma berishga ruxsatingiz yo'q (${what}). Narxni asl holiga qaytaring.` });
+      offlineWarnings.push(`Sotuvchida chegirma ruxsati yo'q: ${what}`);
     }
   }
 
@@ -179,6 +224,8 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   const saleId = nextId(data, 'sales');
   data.sales.push({
     id: saleId,
+    ...(clientUid ? { client_uid: clientUid } : {}),
+    ...(offline ? { offline: { ref: offline.ref, code: offline.code, synced_at: new Date().toISOString(), warnings: offlineWarnings } } : {}),
     customer_id: customer_id || null,
     // (2026-12-13) Bot-magazin buyurtmasidan sotilgan — botdagi xabarlarda
     // har bir mol narxi ko'rsatilmaydi (faqat jami), narxlar faqat chekda.
@@ -218,7 +265,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
         ...(delivery?.type === 'olib_ketish' ? { type: 'olib_ketish', ready_at: delivery?.ready_at || null } : {}),
       }
       : null,
-    created_at: new Date().toISOString(),
+    created_at: soldAt,
   });
 
   const customerName = customer_id ? data.customers.find((c) => c.id == customer_id)?.full_name || null : null;
@@ -261,7 +308,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     p.sales_count = Number(p.sales_count || 0) + Number(it.quantity || 0);
     // (27) "Uzoq vaqt sotilmagan" filtri uchun — har bir mahsulot oxirgi
     // marta qachon sotilganini kuzatib boramiz.
-    p.last_sold_at = new Date().toISOString();
+    if (!p.last_sold_at || new Date(p.last_sold_at) < new Date(soldAt)) p.last_sold_at = soldAt;
 
     // (32/42) Har bir sotilgan band harakatlar jurnaliga yoziladi — bu
     // yozuv sotuv keyinchalik qaytarilib/o'chirilib ketsa ham O'ZGARMAY
@@ -280,23 +327,22 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       source_type: 'sale',
       source_id: saleId,
       performed_by: req.user?.full_name,
+      // Jurnal tartibi (qoldiq zanjiri) buzilmasligi uchun yozuv vaqti —
+      // hozir; haqiqiy sotilgan vaqti izohda.
+      ...(offline ? { note: `Internetsiz sotuv (${offline.ref}), sotilgan vaqti: ${fmtDateTime(soldAt)}` } : {}),
     });
   }
 
   if (botOrder) markBotOrderSold(data, botOrder.id, saleId, isPending && delivery?.type === 'olib_ketish');
   writeData(data);
-  res.json({
-    id: saleId,
-    subtotal_amount,
-    discount_amount,
-    total_amount,
-    paid_amount: paid,
-    paid_naqd: paidNaqd,
-    paid_karta: paidKarta,
-    debt_amount,
-    pending_amount,
-    payment_type: resolvedPaymentType,
-  });
+  const result = saleResult(data.sales.find((s) => s.id === saleId));
+  if (offline) replySaved(res, result);
+  else res.json(result);
+  if (offlineWarnings.length > 0) {
+    notifyLater(() => notifyOwners(
+      `⚠️ Internetsiz sotilgan chek — tekshiring\n\nChek #${saleId} (${offline.ref}), ${fmtDateTime(soldAt)}\nSotuvchi: ${req.user?.full_name || '—'}\n\n${offlineWarnings.map((w) => `• ${w}`).join('\n')}`
+    ));
+  }
   // Mijoz Telegram botga ulangan bo'lsa — chek haqida xabar (to'lovi
   // kutilayotgan dastavka uchun emas: unga to'lov belgilanganda boradi).
   if (customer_id && !isPending) notifyLater(() => notifySale(saleId));
@@ -328,6 +374,13 @@ router.get('/', authRequired, (req, res) => {
     seller_name: data.users.find((u) => u.id == s.user_id)?.full_name || '',
   }));
   res.json(withNames);
+});
+
+// (2026-12-15) Internetsiz chiqqan chekdagi shtrix-kod (98...) yoki "OFF-3".
+router.get('/offline/:code', authRequired, (req, res) => {
+  const sale = findOfflineSale(readData(), req.params.code);
+  if (!sale) return res.status(404).json({ error: "Bu chek topilmadi — balki u sotilgan qurilmadan hali yuborilmagandir" });
+  res.json({ id: sale.id });
 });
 
 router.get('/:id', authRequired, (req, res) => {

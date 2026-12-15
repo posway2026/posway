@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
+import { parseOfflineBarcode } from '../lib/offlineSales.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import SaleDeliveryInfo from '../components/SaleDeliveryInfo.jsx';
@@ -131,13 +132,34 @@ export default function Reports() {
       searchParams.delete('chek');
       setSearchParams(searchParams, { replace: true });
     }
+    const off = searchParams.get('offchek');
+    if (off) {
+      openOfflineChek(off);
+      searchParams.delete('offchek');
+      setSearchParams(searchParams, { replace: true });
+    }
   }, [searchParams]);
+
+  // (2026-12-15) Internetsiz chiqqan chek: shtrix-kodi (98...) yoki "OFF-3".
+  async function openOfflineChek(code) {
+    try {
+      const r = await api.findOfflineSale(code);
+      openViewModal({ id: r.id });
+    } catch (e) {
+      alert(e.message || 'Chek topilmadi');
+    }
+  }
 
   const [chekCode, setChekCode] = useState('');
   function handleChekCodeKeyDown(e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const raw = chekCode.trim().replace(/^#/, '');
+    if (parseOfflineBarcode(raw) || /^off-?\d+$/i.test(raw)) {
+      setChekCode('');
+      openOfflineChek(parseOfflineBarcode(raw) || `OFF-${raw.replace(/\D/g, '')}`);
+      return;
+    }
     const id = parseSaleBarcode(raw) || (/^\d{1,9}$/.test(raw) ? Number(raw) : null);
     setChekCode('');
     if (!id) {

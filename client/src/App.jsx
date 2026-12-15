@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-
 import { api } from './api.js';
 import { isMiniApp, initMiniApp, getInitData } from './lib/telegramApp.js';
 import { AuthProvider, useAuth } from './AuthContext.jsx';
+import { useOnline } from './lib/net.js';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -21,6 +22,16 @@ import Settings from './pages/Settings.jsx';
 import CustomerProfit from './pages/CustomerProfit.jsx';
 import BotOrders from './pages/BotOrders.jsx';
 import PendingKirims from './pages/PendingKirims.jsx';
+
+// (2026-12-15) Posway internetsiz ochilsa — to'g'ri kassadan boshlanadi
+// (Bosh sahifadagi raqamlar serversiz chiqmaydi).
+const OPENED_AT = Date.now();
+function Home() {
+  const online = useOnline();
+  const { can } = useAuth();
+  if (isMiniApp() || (!online && can('sotuv') && Date.now() - OPENED_AT < 15000)) return <Navigate to="/sotuv" replace />;
+  return <Dashboard />;
+}
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -112,7 +123,7 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route index element={isMiniApp() ? <Navigate to="/sotuv" replace /> : <Dashboard />} />
+          <Route index element={<Home />} />
           <Route path="bosh/:kind" element={<DashboardDetail />} />
           <Route path="sotuv" element={<Pos />} />
           <Route path="bot-buyurtmalar" element={<PermRoute perm="sotuv"><BotOrders /></PermRoute>} />

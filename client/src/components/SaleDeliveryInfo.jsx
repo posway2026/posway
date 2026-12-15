@@ -98,7 +98,8 @@ export function returnInfoLines(sale) {
 }
 
 export function saleInfoLines(sale) {
-  return [...deliveryInfoLines(sale), ...returnInfoLines(sale)];
+  const offline = sale?.offline?.ref ? [`📴 Internetsiz sotilgan (${sale.offline.ref})`] : [];
+  return [...offline, ...deliveryInfoLines(sale), ...returnInfoLines(sale)];
 }
 
 export default function SaleDeliveryInfo({ sale }) {

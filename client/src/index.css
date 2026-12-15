@@ -1161,3 +1161,29 @@ th { font-size: 17px; color: #334155; }
 }
 .kirim-modal label:has(> input[type="checkbox"]),
 .kirim-modal div:has(> input[type="checkbox"] + label) > label { font-size: 21px !important; font-weight: 800; }
+
+/* (2026-12-15) Offline rejim: tepadagi belgi va cheklar ro'yxati. */
+.offline-pill {
+  position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 95;
+  border: none; border-radius: 999px; padding: 10px 20px; cursor: pointer;
+  font-size: 17px; font-weight: 800; color: #fff; white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+.offline-pill.is-red { background: #b91c1c; }
+.offline-pill.is-orange { background: #c2410c; }
+.offline-pill.is-blue { background: #1e3a8a; }
+.offline-pill.is-green { background: #15803d; }
+.offline-row {
+  display: flex; justify-content: space-between; gap: 12px; align-items: center;
+  padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 16px;
+}
+.offline-row-right { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.offline-row-right > b { white-space: nowrap; }
+.offline-page-note { border: 2px solid #b91c1c; font-size: 17px; font-weight: 700; margin-bottom: 14px; }
+/* Chek yozilayotganda (internet sekin bo'lsa) — ikki marta bosilmasin. */
+.sale-saving { animation: saleSavingIn 0.2s ease 0.5s both; }
+@keyframes saleSavingIn { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 768px) {
+  .offline-pill { left: auto; right: 10px; transform: none; padding: 7px 12px; font-size: 14px; line-height: 1.2; border-radius: 14px; white-space: normal; max-width: calc(100vw - 160px); }
+}
+@media print { .offline-pill { display: none; } }

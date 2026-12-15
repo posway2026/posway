@@ -9,6 +9,9 @@ import { confirmLeave, hasUnsaved, setAskHandler } from '../lib/unsavedGuard.js'
 import PrintStation from './PrintStation.jsx';
 import BotOrderAlerts from './BotOrderAlerts.jsx';
 import KirimAlerts from './KirimAlerts.jsx';
+import OfflineBar from './OfflineBar.jsx';
+import { useOnline, isOnline } from '../lib/net.js';
+import { listQueue } from '../lib/offlineSales.js';
 import { isMiniApp, MINI_APP_PATHS } from '../lib/telegramApp.js';
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
@@ -58,6 +61,9 @@ const sections = [
 
 const ROLE_LABELS = { admin: "Do'kon egasi", kassir: 'Kassir', omborchi: 'Omborchi' };
 
+// (2026-12-15) Internetsiz ham (qurilmadagi nusxadan) ochiladigan sahifalar.
+const OFFLINE_PAGES = ['/sotuv', '/mahsulotlar', '/mijozlar'];
+
 const SIDEBAR_COLLAPSED_KEY = 'gm0064_sidebar_collapsed';
 
 // (2026-12-08) Telefonda oynadagi jadvallar kartochka ko'rinishida chiqadi —
@@ -106,6 +112,7 @@ export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const onKassa = location.pathname === '/sotuv';
+  const online = useOnline();
   // (2026-12-09) Istalgan sahifadan BITTA bosish bilan kassaga qaytish:
   // pastki o'ng burchakdagi "🛒 Kassa" tugmasi yoki klaviaturada F2.
   // Kassada turganda F2 — kursorni skaner/qidiruv maydoniga qaytaradi.
@@ -223,6 +230,9 @@ export default function Layout() {
 
   async function handleLogout() {
     if (!(await confirmLeave())) return;
+    const waiting = listQueue().length;
+    if (!isOnline() && !window.confirm("Internet yo'q. Chiqsangiz, internet kelguncha Posway'ga qayta KIRA OLMAYSIZ va sotuv to'xtaydi.\n\nBaribir chiqasizmi?")) return;
+    if (isOnline() && waiting > 0 && !window.confirm(`${waiting} ta internetsiz chek hali yuborilmagan. Ular shu qurilmada saqlanib turadi va keyingi kirishda yuboriladi.\n\nBaribir chiqasizmi?`)) return;
     logout();
     navigate('/login');
   }
@@ -324,6 +334,12 @@ export default function Layout() {
             sahifalar ochilmaydi (server ham boshqa so'rovlarni bajarmaydi). */}
         {/* (2026-12-08) Mijoz botda dastavka to'lovini tanlagan — to'lov belgilanguncha turadi. */}
         {!user?.must_change_password && can('sotuv') && <PaymentAlerts />}
+        {!online && !user?.must_change_password && !OFFLINE_PAGES.includes(location.pathname) && (
+          <div className="card offline-page-note">
+            🔴 Internet yo'q — bu sahifa internet kelganda ishlaydi.
+            {can('sotuv') && <button type="button" className="btn" style={{ marginLeft: 12 }} onClick={goKassa}>🛒 Kassaga o'tish</button>}
+          </div>
+        )}
         {user?.must_change_password ? null : <Outlet />}
       </div>
       {!user?.must_change_password && can('sotuv') && !onKassa && (
@@ -337,6 +353,8 @@ export default function Layout() {
       {!user?.must_change_password && can('sotuv') && <BotOrderAlerts enabled onCount={setBotOrderCount} />}
       {/* (2026-12-14) Telefondan (AI orqali) kirim kelsa — xabar + ovoz. */}
       {!user?.must_change_password && can('kirim') && <KirimAlerts enabled onCount={setPendingKirimCount} />}
+      {/* (2026-12-15) Offline rejim: internet holati va yuborilmagan cheklar. */}
+      {!user?.must_change_password && can('sotuv') && <OfflineBar />}
       {askLeave && (
         <div className="modal-overlay" style={{ zIndex: 200 }}>
           <div className="modal" style={{ maxWidth: 440 }}>

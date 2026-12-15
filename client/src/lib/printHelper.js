@@ -13,6 +13,8 @@
 // shuning uchun brauzer xotirasida (localStorage) saqlanadi.
 // ---------------------------------------------------------------------
 
+import { libText } from './localLib.js';
+
 export const HELPER_URL = 'http://localhost:17890';
 const CFG_KEY = 'posway_printer_helper';
 // Termoprinterlar aniqligi: 203 nuqta/dyuym. Rasmni aynan shu aniqlikda
@@ -67,10 +69,17 @@ export async function helperStatus() {
 
 const H2C_URL = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
 
-function loadScriptInto(win, src) {
+async function loadScriptInto(win, src) {
+  const code = await libText('html2canvas.js');
   return new Promise((resolve, reject) => {
     if (win.html2canvas) return resolve(win.html2canvas);
     const s = win.document.createElement('script');
+    // (2026-12-15) Posway'ning o'zidagi nusxa — internetsiz ham ishlaydi.
+    if (code) {
+      s.textContent = code;
+      win.document.head.appendChild(s);
+      if (win.html2canvas) return resolve(win.html2canvas);
+    }
     s.src = src;
     s.onload = () => (win.html2canvas ? resolve(win.html2canvas) : reject(new Error('html2canvas yuklanmadi')));
     s.onerror = () => reject(new Error('html2canvas yuklanmadi'));

@@ -13,74 +13,28 @@ import { shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
 
 import { getPrintDesign, ensurePrintDesign, pickAd, reportAdShown, isAdLocked, POSWAY_AD } from './printDesign.js';
 import { getHelperConfig, printViaHelper } from './printHelper.js';
+import { loadLib } from './localLib.js';
+import { offlineBarcode } from './offlineSales.js';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
 
-let jsPdfLoadPromise = null;
+// (2026-12-15) Kutubxonalar endi Posway'ning o'zidan (public/lib) — internetsiz ham ishlaydi.
 export function loadJsPdf() {
-  if (typeof window !== 'undefined' && window.jspdf && window.jspdf.jsPDF) {
-    return Promise.resolve(window.jspdf.jsPDF);
-  }
-  if (jsPdfLoadPromise) return jsPdfLoadPromise;
-  jsPdfLoadPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js';
-    script.onload = () => {
-      if (window.jspdf && window.jspdf.jsPDF) resolve(window.jspdf.jsPDF);
-      else reject(new Error("PDF kutubxonasi yuklanmadi"));
-    };
-    script.onerror = () => {
-      jsPdfLoadPromise = null;
-      reject(new Error("PDF kutubxonasini yuklab bo'lmadi — internet aloqasini tekshiring"));
-    };
-    document.head.appendChild(script);
-  });
-  return jsPdfLoadPromise;
+  return loadLib('jspdf.js', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js', () => window.jspdf?.jsPDF, "PDF kutubxonasini yuklab bo'lmadi — internet aloqasini tekshiring");
 }
 
 // (6) Shtrix-kod (Code128/EAN-13 chizib berish) uchun JsBarcode kutubxonasi
 // ham xuddi jsPDF kabi FAQAT KERAK BO'LGANDA CDN orqali yuklanadi.
-let jsBarcodeLoadPromise = null;
 function loadJsBarcode() {
-  if (typeof window !== 'undefined' && window.JsBarcode) {
-    return Promise.resolve(window.JsBarcode);
-  }
-  if (jsBarcodeLoadPromise) return jsBarcodeLoadPromise;
-  jsBarcodeLoadPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js';
-    script.onload = () => {
-      if (window.JsBarcode) resolve(window.JsBarcode);
-      else reject(new Error("Shtrix-kod kutubxonasi yuklanmadi"));
-    };
-    script.onerror = () => {
-      jsBarcodeLoadPromise = null;
-      reject(new Error("Shtrix-kod kutubxonasini yuklab bo'lmadi — internet aloqasini tekshiring"));
-    };
-    document.head.appendChild(script);
-  });
-  return jsBarcodeLoadPromise;
+  return loadLib('jsbarcode.js', 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js', () => window.JsBarcode, "Shtrix-kod kutubxonasini yuklab bo'lmadi — internet aloqasini tekshiring");
 }
 
 // (2026-12-10) QR kod (etiketkada "QR kod" yoki "Ikkalasi" tanlansa) — kutubxona
 // ham faqat kerak bo'lganda CDN'dan yuklanadi.
-let qrLoadPromise = null;
 function loadQrLib() {
-  if (typeof window !== 'undefined' && window.qrcode) return Promise.resolve(window.qrcode);
-  if (qrLoadPromise) return qrLoadPromise;
-  qrLoadPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
-    script.onload = () => (window.qrcode ? resolve(window.qrcode) : reject(new Error('QR kutubxonasi yuklanmadi')));
-    script.onerror = () => {
-      qrLoadPromise = null;
-      reject(new Error("QR kutubxonasini yuklab bo'lmadi — internet aloqasini tekshiring"));
-    };
-    document.head.appendChild(script);
-  });
-  return qrLoadPromise;
+  return loadLib('qrcode.js', 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', () => window.qrcode, "QR kutubxonasini yuklab bo'lmadi — internet aloqasini tekshiring");
 }
 
 // Kvadrat QR — toza SVG (har bir qora katak — bitta to'rtburchak yo'lda).
@@ -642,7 +596,8 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
 
   return {
     kind: 'sale',
-    title: `Chek #${sale.id ?? ''}`,
+    // Internetsiz chek: asl raqami hali yo'q — vaqtinchalik (OFF-3).
+    title: !sale.id && sale.offline ? `Chek ${sale.offline.ref}` : `Chek #${sale.id ?? ''}`,
     subtitleLines,
     columns: ['Mahsulot', 'Miqdor', 'Summa'],
     rows,
@@ -650,7 +605,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     totals,
     warningLines,
     // (Chek) Qaytarishda shu shtrix-kod skanerlansa, chek darhol ochiladi.
-    barcode: sale.id ? saleBarcode(sale.id) : null,
+    barcode: sale.id ? saleBarcode(sale.id) : sale.offline?.code ? offlineBarcode(sale.offline.code) : null,
     footerLines: ['Xaridingiz uchun rahmat!'],
   };
 }

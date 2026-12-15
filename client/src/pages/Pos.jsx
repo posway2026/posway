@@ -10,6 +10,9 @@ import { useAuth } from '../AuthContext.jsx';
 import { productWarranty } from '../components/WarrantyInput.jsx';
 import { BigClock } from '../components/Clock.jsx';
 import { PayChoiceBadge } from '../components/PaymentAlerts.jsx';
+import { isOnline, onNetChange } from '../lib/net.js';
+import { createOfflineSale, newUid, parseOfflineBarcode, findLocalOffline } from '../lib/offlineSales.js';
+import { useOfflineQueue } from '../components/OfflineBar.jsx';
 
 // Qurilmaning o'z (Toshkent) vaqti bo'yicha YYYY-MM-DD.
 function localDayStr(d = new Date()) {
@@ -156,6 +159,14 @@ export default function Pos() {
   // (Dastavka) Jo'natilgan, lekin to'lovi hali belgilanmagan sotuvlar.
   const [pendingSales, setPendingSales] = useState([]);
   const [settleSale, setSettleSale] = useState(null);
+  // (2026-12-15) Offline rejim: yuborilmagan cheklar "Bugungi cheklar"da ham turadi.
+  const { queue: offlineQueue } = useOfflineQueue();
+  // Chek yozilayotgan payt — tugmalar va skaner kutib turadi.
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  // Savatning shu holati uchun chek belgisi: javob kelmay qayta bosilsa ham
+  // server bitta chek yozadi. Savat o'zgarsa — belgi ham yangilanadi.
+  const saleUidRef = useRef({ key: '', uid: '' });
 
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState([]);
@@ -321,8 +332,16 @@ export default function Pos() {
 
   useEffect(() => {
     loadProducts();
-    api.listCustomers().then(setCustomers);
+    api.listCustomers().then(setCustomers).catch(() => {});
     loadTodaySales();
+    // (2026-12-15) Internet ketganda/kelganda va saqlangan chek yuborilganda
+    // qoldiqlar yangilanadi.
+    const reloadLists = () => {
+      loadProducts(searchTextRef.current);
+      api.listCustomers().then(setCustomers).catch(() => {});
+    };
+    const offNet = onNetChange((v) => { reloadLists(); if (v) loadTodaySales(); });
+    window.addEventListener('posway:offline-synced', reloadLists);
     // (2026-12-08) Dastavka to'lovi boshqa joyda (sariq ogohlantirish, botdagi
     // «✅ Pul tushdi») belgilansa — "Yo'ldagi dastavkalar" darhol yangilanadi,
     // aks holda har 30 soniyada.
@@ -331,6 +350,8 @@ export default function Pos() {
     window.addEventListener('focus', refreshPending);
     const pendingTimer = setInterval(refreshPending, 30000);
     return () => {
+      offNet();
+      window.removeEventListener('posway:offline-synced', reloadLists);
       window.removeEventListener('posway:sales-changed', loadTodaySales);
       window.removeEventListener('focus', refreshPending);
       clearInterval(pendingTimer);
@@ -359,11 +380,13 @@ export default function Pos() {
   // mumkin. Faqat ENG OXIRGI so'rovning javobi ro'yxatga yoziladi, aks
   // holda tozalangandan keyin ham eski (yarim kod bo'yicha) ro'yxat qolardi.
   const productReqSeq = useRef(0);
+  const searchTextRef = useRef('');
+  searchTextRef.current = search;
   function loadProducts(s = '') {
     const seq = ++productReqSeq.current;
     return api.listProducts(s).then((list) => {
       if (seq === productReqSeq.current) setProducts(list);
-    });
+    }).catch(() => {});
   }
   function search_(s) {
     setSearch(s);
@@ -457,12 +480,24 @@ export default function Pos() {
   async function processScannedCode(rawCode, fromScanner) {
     const code = String(rawCode || '').trim();
     if (!code) return;
+    // Oldingi chek yozilib bo'lguncha kutamiz — mol keyingi savatga tushsin.
+    while (savingRef.current) await new Promise((r) => setTimeout(r, 80));
+    const offCode = parseOfflineBarcode(code);
+    if (offCode) {
+      setSearch('');
+      const local = findLocalOffline(offCode);
+      if (local && !local.id) setMessage(`⏳ Bu chek (${local.ref}) hali yuborilmagan — internet kelib yuborilgach ochiladi`);
+      else if (!isOnline()) setMessage("❌ Internet yo'q — chek internet kelganda ochiladi");
+      else navigate(local?.id ? `/hisobotlar?chek=${local.id}` : `/hisobotlar?offchek=${offCode}`);
+      return;
+    }
     // (Chek skaneri) Chekdagi shtrix-kod skanerlansa — o'sha chek darhol
     // ochiladi (Hisobotlar sahifasida, u yerdan qaytarish mumkin). Savat
     // saqlanib qoladi, qaytib kelinganda o'z joyida turadi.
     const saleId = parseSaleBarcode(code);
     if (saleId) {
       setSearch('');
+      if (!isOnline()) { setMessage(`❌ Internet yo'q — chek #${saleId} internet kelganda ochiladi`); return; }
       navigate(`/hisobotlar?chek=${saleId}`);
       return;
     }
@@ -470,8 +505,8 @@ export default function Pos() {
     let product;
     try {
       product = await api.getProductByBarcode(code);
-    } catch {
-      if (fromScanner) setMessage(`❌ "${code}" — bu shtrix-kodli mahsulot topilmadi`);
+    } catch (err) {
+      if (fromScanner) setMessage(err.network && isOnline() ? '❌ Internet uzilib qoldi — qayta skanerlang' : `❌ "${code}" — bu shtrix-kodli mahsulot topilmadi`);
       // Qo'lda yozilganda — oddiy matn qidiruvi, hech qanday xatolik yo'q.
       return;
     }
@@ -676,6 +711,7 @@ export default function Pos() {
   }
 
   function openQuickAdd() {
+    if (!isOnline()) { alert("Internet yo'q — yangi mijoz internet kelganda qo'shiladi. Hozir ro'yxatdagi mijozni tanlang."); return; }
     setQuickAddForm({ full_name: activeCart.customerSearch && !activeCart.customerId ? activeCart.customerSearch : '', phone: '' });
     setQuickAddOpen(true);
     setCustomerDropdownOpen(false);
@@ -699,8 +735,10 @@ export default function Pos() {
 
   // (34) `mode` — 'naqd' | 'karta' | 'aralash' | 'qarz'.
   async function handleCheckout(mode) {
+    if (cart.length === 0 || savingRef.current) return;
     setMessage('');
-    if (cart.length === 0) return;
+    savingRef.current = true;
+    setSaving(true);
     try {
       let paidNaqd = 0;
       let paidKarta = 0;
@@ -727,7 +765,7 @@ export default function Pos() {
           ...(activeCart.pickupAt ? { type: 'olib_ketish', ready_at: activeCart.pickupAt } : {}),
         }
         : null;
-      const result = await api.createSale({
+      const payload = {
         customer_id: activeCart.customerId || null,
         // (3/c) `quantity`/`unit_price` serverga HAR DOIM asosiy o'lchov
         // birligida (masalan litr) yuboriladi — ombor/tan narx hisob-
@@ -761,10 +799,40 @@ export default function Pos() {
         delivery: delivery || undefined,
         // (2026-12-13) Bot-magazin buyurtmasidan yuklangan savat.
         bot_order_id: activeCart.botOrderId || undefined,
-      });
-      setMessage('✅ Sotuv muvaffaqiyatli amalga oshirildi!');
+      };
+      const customerName = activeCart.customerId ? customers.find((c) => c.id == activeCart.customerId)?.full_name || null : null;
+      const displayItems = cart.map((it) => ({
+        product_name: it.product_name,
+        quantity: it.quantity,
+        unit_price: it.unit_price,
+        total_price: it.quantity * it.unit_price,
+        warranty_days: Number(it.warranty_days) || 0,
+        display_quantity: it.quantity,
+        display_unit: it.unit || 'dona',
+      }));
+      const key = activeCart.uid + JSON.stringify(payload);
+      if (saleUidRef.current.key !== key) saleUidRef.current = { key, uid: newUid() };
+      const uid = saleUidRef.current.uid;
+      let result = null;
+      let offlineReceipt = null;
+      try {
+        if (!isOnline()) throw Object.assign(new Error("Internet yo'q"), { network: true });
+        result = await api.createSale({ ...payload, client_uid: uid });
+      } catch (err) {
+        // (2026-12-15) Server rad etgan bo'lsa — odatdagi xato. Javob umuman
+        // kelmagan bo'lsa — chek qurilmada saqlanadi, keyin o'zi yuboriladi.
+        if (!err.network) throw err;
+        if (isDelivery || payload.bot_order_id) {
+          throw new Error(`Internet yo'q — ${payload.bot_order_id ? 'bot buyurtmasi' : 'dastavka'} internet kelganda yoziladi. Savat saqlanib turibdi.`);
+        }
+        offlineReceipt = await createOfflineSale({ uid, payload, displayItems, customerName, user });
+      }
+      saleUidRef.current = { key: '', uid: '' };
+      setMessage(offlineReceipt
+        ? `✅ Chek ${offlineReceipt.sale.offline.ref} shu qurilmada saqlandi (internet yo'q). Internet kelganda o'zi yuboriladi.`
+        : '✅ Sotuv muvaffaqiyatli amalga oshirildi!');
       // (29/40) Chek ma'lumotini savat tozalanishidan OLDIN saqlab qolamiz.
-      setLastReceipt({
+      setLastReceipt(offlineReceipt || {
         sale: {
           id: result.id,
           created_at: new Date().toISOString(),
@@ -777,16 +845,8 @@ export default function Pos() {
           pending_amount: result.pending_amount,
           delivery,
         },
-        items: cart.map((it) => ({
-          product_name: it.product_name,
-          quantity: it.quantity,
-          unit_price: it.unit_price,
-          total_price: it.quantity * it.unit_price,
-          warranty_days: Number(it.warranty_days) || 0,
-          display_quantity: it.quantity,
-          display_unit: it.unit || 'dona',
-        })),
-        customerName: activeCart.customerId ? customers.find((c) => c.id == activeCart.customerId)?.full_name || null : null,
+        items: displayItems,
+        customerName,
       });
       // (36) Faqat shu savat tozalanadi — boshqa ochiq savatlar (masalan
       // navbatda kutayotgan boshqa mijoz uchun) tegilmay qoladi.
@@ -812,9 +872,14 @@ export default function Pos() {
       }));
       setCartDrawerOpen(false);
       loadProducts(search);
+      // Qidiruv yozilgan bo'lsa ham qurilmadagi to'liq nusxa yangi qoldiq bilan tursin.
+      if (search && !offlineReceipt) api.listProducts().catch(() => {});
       loadTodaySales();
     } catch (e) {
       setMessage('❌ ' + e.message);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   }
 
@@ -1479,13 +1544,25 @@ export default function Pos() {
           style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}
           onClick={() => { if (!showTodaySales) loadTodaySales(); setShowTodaySales((v) => !v); }}
         >
-          <span>🧾 Bugungi cheklar ({todaySales.length} ta)</span>
+          <span>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length} ta)</span>
           <span>{showTodaySales ? '▲ Yopish' : '▼ Ochish'}</span>
         </button>
         {showTodaySales && (
           <table style={{ marginTop: 10 }}>
             <thead><tr><th>Chek</th><th>Vaqt</th><th>Mijoz</th><th>To'lov</th><th>Jami</th><th></th></tr></thead>
             <tbody>
+              {[...offlineQueue].reverse().map((e) => (
+                <tr key={e.uid} style={{ background: '#fff7ed' }}>
+                  <td><b>⏳ {e.ref}</b></td>
+                  <td>{new Date(e.at).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}</td>
+                  <td>{e.receipt.customerName || '—'}</td>
+                  <td>Hali yuborilmagan</td>
+                  <td><b>{money(e.receipt.sale.total_amount)}</b></td>
+                  <td>
+                    <button type="button" className="btn secondary" onClick={() => printReceipt(lastReceiptData(e.receipt))}>🖨️ Chek</button>
+                  </td>
+                </tr>
+              ))}
               {todaySales.map((s) => (
                 <tr key={s.id}>
                   <td><b>#{s.id}</b></td>
@@ -1505,7 +1582,7 @@ export default function Pos() {
                   </td>
                 </tr>
               ))}
-              {todaySales.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Bugun hali sotuv yo'q</td></tr>}
+              {todaySales.length === 0 && offlineQueue.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Bugun hali sotuv yo'q</td></tr>}
             </tbody>
           </table>
         )}
@@ -1547,10 +1624,21 @@ export default function Pos() {
         </div>
       )}
 
+      {saving && (
+        <div className="modal-overlay sale-saving" style={{ zIndex: 220 }}>
+          <div className="modal" style={{ maxWidth: 340, textAlign: 'center', fontSize: 20, fontWeight: 800 }}>⏳ Chek yozilmoqda...</div>
+        </div>
+      )}
+
       {lastReceipt && (
         <div className="modal-overlay" onClick={closeLastReceipt}>
           <div className="modal receipt-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0 }}>✅ Chek #{lastReceipt.sale.id}</h3>
+            <h3 style={{ marginTop: 0 }}>✅ Chek {lastReceipt.sale.id ? `#${lastReceipt.sale.id}` : lastReceipt.sale.offline?.ref}</h3>
+            {!lastReceipt.sale.id && (
+              <div className="card" style={{ padding: 10, marginBottom: 10, borderColor: '#c2410c', fontWeight: 700 }}>
+                📴 Internet yo'q — chek qurilmada saqlandi, o'zi yuboriladi
+              </div>
+            )}
             <table>
               <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Summa</th></tr></thead>
               <tbody>
@@ -1590,7 +1678,7 @@ export default function Pos() {
               type="button"
               className="btn secondary"
               style={{ width: '100%', marginTop: 10 }}
-              onClick={() => downloadReceiptPdf(lastReceiptData(lastReceipt), `chek-${lastReceipt.sale.id}.pdf`)}
+              onClick={() => downloadReceiptPdf(lastReceiptData(lastReceipt), `chek-${lastReceipt.sale.id || lastReceipt.sale.offline?.ref}.pdf`)}
             >
               ⬇️ PDF yuklab olish
             </button>

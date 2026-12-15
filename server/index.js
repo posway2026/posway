@@ -58,7 +58,10 @@ app.use('/api/bot-orders', botOrderRoutes);
 // (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirimlar + Tez kirim.
 app.use('/api/pending-kirims', pendingKirimRoutes);
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+// `offline: 1` — server internetsiz cheklarni bir martadan yozishni biladi.
+// Kassa shuni ko'rmaguncha saqlangan cheklarni yubormaydi (yangilanish paytida
+// yangi sahifa eski serverga duch kelib qolishi mumkin).
+app.get('/api/health', (req, res) => res.json({ status: 'ok', offline: 1 }));
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {

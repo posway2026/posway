@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { cacheGet, cachePut } from './offlineCache.js';
 
 // ---------------------------------------------------------------------
 // MAHSULOT TURLARI (GM / OEM XITOY / B/U ...) — Sozlamalarda o'zgartiriladi.
@@ -26,11 +27,12 @@ export function reloadPartTypes() {
     .getPartTypes()
     .then((list) => {
       cache = Array.isArray(list) && list.length > 0 ? list : DEFAULT_PART_TYPES;
+      cachePut('part_types', cache);
       notify();
       return cache;
     })
-    .catch(() => {
-      if (!cache) cache = DEFAULT_PART_TYPES;
+    .catch(async () => {
+      if (!cache) cache = (await cacheGet('part_types'))?.value || DEFAULT_PART_TYPES;
       notify();
       return cache;
     })

@@ -7,6 +7,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // (2026-12-15) Internetsiz ham ochilishi uchun qurilmada saqlanadi.
+      includeAssets: ['icon-192.png', 'logo-wordmark.png', 'apple-touch-icon.png', 'lib/*.js'],
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
