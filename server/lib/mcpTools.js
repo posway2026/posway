@@ -9,6 +9,7 @@
 // ---------------------------------------------------------------------
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeProfit } from './profit.js';
+import { movementText } from './cashbook.js';
 import { debtorRows, buildDebtorDetail } from './ownerBot.js';
 import { buildLowListText } from './lowStock.js';
 import { buildSearchText } from './productSearch.js';
@@ -110,7 +111,7 @@ export const TOOLS = [
       ];
       if (expenses.length) {
         lines.push('', 'Xarajatlar:');
-        for (const m of expenses.slice(0, 30)) lines.push(`- ${fmtDateTime(m.date_time || m.created_at)}: ${m.category || ''} ${m.description ? `(${m.description})` : ''} — ${money(m.amount)}`);
+        for (const m of expenses.slice(0, 30)) lines.push(`- ${fmtDateTime(m.date_time || m.created_at)}: ${m.category || ''} ${movementText(m) ? `(${movementText(m)})` : ''} — ${money(m.amount)}`);
       }
       return lines.join('\n');
     },

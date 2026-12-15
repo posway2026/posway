@@ -4,6 +4,7 @@ import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed
 import { computeShopSnapshot, getPeriodRange, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { computeDashboardDetail } from '../lib/dashboardDetail.js';
 import { computeProfit } from '../lib/profit.js';
+import { movementText } from '../lib/cashbook.js';
 import { lossSummary } from '../lib/stockLosses.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
 
@@ -123,7 +124,7 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
       id: m.id,
       date_time: m.date_time || m.created_at,
       category: m.category || '',
-      description: m.description || '',
+      description: movementText(m),
       payment_method: m.payment_method || 'naqd',
       recorded_by: m.recorded_by || '',
       amount: Number(m.amount || 0),

@@ -1,47 +1,80 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 
-const categories = [
-  'Xodim maoshi/pul olish',
-  'Kommunalka (suv, chiroq)',
-  'Musr/tozalash',
-  'Boshqa kunlik xarajat',
-];
+// ---------------------------------------------------------------------
+// KASSA HARAKATI — kassadan chiqqan pul.
+// (2026-12-16) Ixcham ko'rinish: 4 ta yopiq bo'lim (xodimlar olgan pul, boshqa
+// xarajatlar, mijozga qaytarilgan, mahsulot kirimi), bosilsa ochiladi. Odatda
+// shu oy ko'rsatiladi. Yozish va tahrirlash — alohida oynada.
+// ---------------------------------------------------------------------
 
-// Vozvrat qilinganda server avtomatik yozadigan kategoriya (server/lib/cashbook.js
-// dagi REFUND_CATEGORY bilan bir xil bo'lishi SHART).
+// server/lib/cashbook.js dagi STAFF_CATEGORY / REFUND_CATEGORY bilan bir xil bo'lishi SHART.
+const STAFF_CATEGORY = 'Xodim maoshi/pul olish';
 const REFUND_CATEGORY = 'Mijozga pul qaytarish';
+const OTHER_CATEGORIES = ['Kommunalka (suv, chiroq)', 'Musr/tozalash', 'Boshqa kunlik xarajat'];
+const NO_NAME = 'Ismi yozilmagan';
+const OTHER_PERSON = '__boshqa__';
+const PAGE = 30;
 
-// datetime-local maydoni uchun MAHALLIY (Toshkent) vaqt — avval UTC
-// ishlatilgani uchun vaqt 5 soat orqaga surilib ko'rinardi.
+// datetime-local maydoni uchun mahalliy (Toshkent) vaqt.
 function localInput(d) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-
-const emptyForm = {
-  amount: '',
-  category: categories[0],
-  description: '',
-  recorded_by: '',
-  date_time: localInput(new Date()),
-};
-
-function formatMoney(value) {
-  return Math.round(Number(value || 0)).toLocaleString('uz-UZ') + ' so\'m';
+const money = (v) => `${Math.round(Number(v || 0)).toLocaleString('uz-UZ')} so'm`;
+const sumOf = (list) => list.reduce((s, m) => s + Number(m.amount || 0), 0);
+const payLabel = (m) => (m.payment_method === 'karta' ? '💳 Karta' : '💵 Naqd');
+function when(value) {
+  const d = new Date(value || NaN);
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('uz-UZ', { dateStyle: 'short', timeStyle: 'short' });
+}
+function inThisMonth(value) {
+  const d = new Date(value);
+  const n = new Date();
+  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth();
 }
 
-function formatDateTime(value) {
-  if (!value) return '-';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString('uz-UZ', { dateStyle: 'short', timeStyle: 'short' });
+// Yopilib-ochiladigan bo'lim.
+function Fold({ icon, title, list, children, small }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`fold${open ? ' is-open' : ''}${small ? ' fold--small' : ''}`}>
+      <button type="button" className="fold-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="fold-icon">{icon}</span>
+        <span className="fold-title">{title}<small>{list.length} ta yozuv</small></span>
+        <b className="fold-sum">{money(sumOf(list))}</b>
+        <span className="fold-arrow">▾</span>
+      </button>
+      {open && <div className="fold-body">{list.length === 0 ? <div className="fold-empty">Yozuv yo'q</div> : children}</div>}
+    </div>
+  );
+}
+
+function Rows({ list, title, actions }) {
+  const [limit, setLimit] = useState(PAGE);
+  return (
+    <>
+      {list.slice(0, limit).map((m) => (
+        <div key={m.id} className="cash-row">
+          <div className="cash-row-text">
+            <b>{title(m)}</b>
+            <span>{when(m.date_time)} · {payLabel(m)}{m.recorded_by ? ` · yozgan: ${m.recorded_by}` : ''}</span>
+          </div>
+          <b className="cash-row-sum">{money(m.amount)}</b>
+          {actions && <div className="cash-row-act">{actions(m)}</div>}
+        </div>
+      ))}
+      {list.length > limit && <button type="button" className="btn secondary" style={{ marginTop: 10 }} onClick={() => setLimit(limit + PAGE)}>Yana ko'rsatish ({list.length - limit} ta qoldi)</button>}
+    </>
+  );
 }
 
 export default function CashMovements() {
+  const navigate = useNavigate();
   const { user, can } = useAuth();
   // (35) Ruxsatlar.
   const canAdd = can('kassa_harakat');
@@ -49,83 +82,100 @@ export default function CashMovements() {
   const canBackdate = can('orqa_sana');
   const isAdmin = user?.role === 'admin';
   const [entries, setEntries] = useState([]);
-  const [form, setForm] = useState(emptyForm);
-  const [editingId, setEditingId] = useState(null);
+  const [people, setPeople] = useState([]);
   const [breakdown, setBreakdown] = useState(null);
+  const [allTime, setAllTime] = useState(false);
+  const [form, setForm] = useState(null); // ochiq oyna; id bo'lsa — tahrirlash
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState('');
 
   function load() {
-    api.listCashMovements().then(setEntries).catch(() => {});
-  }
-
-  function loadBreakdown() {
+    api.listCashMovements().then(setEntries).catch((e) => setMsg('❌ ' + e.message));
+    api.cashPeople().then(setPeople).catch(() => {});
     api.dashboard().then((d) => setBreakdown(d.todayBreakdown)).catch(() => {});
   }
+  useEffect(load, []);
 
-  useEffect(() => {
-    load();
-    loadBreakdown();
-  }, []);
+  const list = entries.filter((m) => allTime || inThisMonth(m.date_time));
+  const refunds = list.filter((m) => m.category === REFUND_CATEGORY);
+  const kirims = list.filter((m) => m.is_inventory && m.category !== REFUND_CATEGORY);
+  const manual = list.filter((m) => !m.is_inventory && m.category !== REFUND_CATEGORY);
+  const staff = manual.filter((m) => m.category === STAFF_CATEGORY);
+  const others = manual.filter((m) => m.category !== STAFF_CATEGORY);
+  const byPerson = [...staff.reduce((map, m) => {
+    const name = String(m.employee || '').trim() || NO_NAME;
+    return map.set(name, [...(map.get(name) || []), m]);
+  }, new Map())].sort(([a, x], [b, y]) => (a === NO_NAME) - (b === NO_NAME) || sumOf(y) - sumOf(x));
 
-  const refundEntries = entries.filter((item) => item.category === REFUND_CATEGORY);
-  const manualEntries = entries.filter((item) => !item.is_inventory && item.category !== REFUND_CATEGORY);
-  const inventoryEntries = entries.filter((item) => item.is_inventory && item.category !== REFUND_CATEGORY);
-  const manualTotal = manualEntries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const inventoryTotal = inventoryEntries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const refundTotal = refundEntries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-
-  function openNew() {
-    setEditingId(null);
+  function openNew(category) {
+    setError('');
+    setMsg('');
+    setForm({ id: null, amount: '', category, person: '', otherPerson: '', description: '', method: 'naqd', recorded_by: user?.full_name || '', date_time: localInput(new Date()) });
+  }
+  function openEdit(m) {
+    setError('');
+    setMsg('');
+    const known = people.includes(m.employee);
     setForm({
-      ...emptyForm,
-      recorded_by: user?.full_name || '',
-      date_time: localInput(new Date()),
+      id: m.id, amount: String(Math.round(Number(m.amount) || 0)), category: m.category,
+      person: known ? m.employee : m.employee ? OTHER_PERSON : '', otherPerson: known ? '' : m.employee || '',
+      description: m.description || '', method: m.payment_method === 'karta' ? 'karta' : 'naqd',
+      recorded_by: m.recorded_by || '', date_time: localInput(new Date(m.date_time || Date.now())), orig_time: m.date_time,
     });
   }
 
-  function openEdit(item) {
-    setEditingId(item.id);
-    setForm({
-      amount: item.amount,
-      category: item.category,
-      description: item.description || '',
-      recorded_by: item.recorded_by || user?.full_name || '',
-      date_time: item.date_time ? localInput(new Date(item.date_time)) : localInput(new Date()),
-    });
-  }
-
-  async function handleSubmit(e) {
+  async function submit(e) {
     e.preventDefault();
-
+    const employee = form.category !== STAFF_CATEGORY ? '' : form.person === OTHER_PERSON ? form.otherPerson.trim() : form.person;
+    if (!(Number(form.amount) > 0)) { setError(form.id ? "Summani yozing. Bu yozuv kerak bo'lmasa — ro'yxatdan O'chirish ni bosing." : 'Summani yozing'); return; }
+    if (form.category === STAFF_CATEGORY && !employee) { setError('Pulni kim olganini tanlang'); return; }
+    // Sana tegilmagan bo'lsa — asl vaqti (soniyasi bilan) qoladi.
+    const sameTime = form.orig_time && localInput(new Date(form.orig_time)) === form.date_time;
     const payload = {
-      amount: Number(form.amount || 0),
-      category: form.category,
-      description: form.description,
-      recorded_by: form.recorded_by || user?.full_name || 'Noma\'lum',
-      date_time: form.date_time ? new Date(form.date_time).toISOString() : new Date().toISOString(),
+      amount: Number(form.amount), category: form.category, employee, description: form.description.trim(),
+      payment_method: form.method, recorded_by: form.recorded_by || user?.full_name,
+      date_time: sameTime ? form.orig_time : new Date(form.date_time || Date.now()).toISOString(),
     };
-
-    if (editingId) {
-      await api.updateCashMovement(editingId, payload);
-    } else {
-      await api.createCashMovement(payload);
+    setSaving(true);
+    setError('');
+    try {
+      if (form.id) await api.updateCashMovement(form.id, payload);
+      else await api.createCashMovement(payload);
+      setMsg(`✅ Saqlandi: ${employee ? `${employee} — ` : ''}${money(payload.amount)}`);
+      setForm(null);
+      load();
+    } catch (err) {
+      setError(err.message || "Saqlab bo'lmadi");
     }
-
-    setEditingId(null);
-    setForm({
-      ...emptyForm,
-      recorded_by: user?.full_name || '',
-      date_time: localInput(new Date()),
-    });
-    load();
-    loadBreakdown();
+    setSaving(false);
   }
 
-  async function handleDelete(id) {
-    if (!confirm('Kassa harakatini o\'chirishga ishonchingiz komilmi?')) return;
-    await api.deleteCashMovement(id);
+  async function remove(m) {
+    const what = [m.employee, m.description || m.category].filter(Boolean).join(' — ');
+    if (!window.confirm(`${money(m.amount)} (${what}) o'chirilsinmi?\n\nShu pul kassaga qaytadi (${m.payment_method === 'karta' ? 'karta' : 'naqd'}). Pul kassadan rostdan olingan bo'lsa — o'chirmang.`)) return;
+    try {
+      await api.deleteCashMovement(m.id);
+      setMsg(`✅ O'chirildi, ${money(m.amount)} kassaga qaytdi`);
+    } catch (err) {
+      setMsg('❌ ' + (err.message || "O'chirib bo'lmadi"));
+    }
     load();
-    loadBreakdown();
   }
+
+  const editButtons = canChange ? (m) => (
+    <>
+      <button type="button" className="btn secondary" onClick={() => openEdit(m)}>✏️ Tahrirlash</button>
+      <button type="button" className="btn danger" onClick={() => remove(m)}>O'chirish</button>
+    </>
+  ) : null;
+  // Kirimga ketgan pul faqat kirimning o'zidan tuzatiladi — pul ham, mol ham birga.
+  const kirimButtons = (m) => (m.kirim_document_id
+    ? <button type="button" className="btn secondary" onClick={() => navigate(`/taminotchilar?hujjat=${encodeURIComponent(m.kirim_document_id)}`)}>📄 Kirimni ochish</button>
+    : canChange && <button type="button" className="btn danger" onClick={() => remove(m)}>O'chirish</button>);
+
+  const set = (patch) => { setError(''); setForm((f) => ({ ...f, ...patch })); };
+  const personOptions = form?.person && form.person !== OTHER_PERSON && !people.includes(form.person) ? [form.person, ...people] : people;
 
   return (
     <div>
@@ -133,19 +183,14 @@ export default function CashMovements() {
         <h2 style={{ margin: 0 }}>Kassa harakati</h2>
         <ListExportButtons
           getData={() => {
-            const pay = (m) => (m === 'karta' ? 'Karta' : 'Naqd');
-            const all = [
-              ...manualEntries.map((i) => ({ i, part: 'Xarajat', kind: i.category })),
-              ...refundEntries.map((i) => ({ i, part: 'Mijozga qaytarilgan', kind: pay(i.payment_method) })),
-              ...inventoryEntries.map((i) => ({ i, part: 'Mahsulot kirimi', kind: pay(i.payment_method) })),
-            ].sort((a, b) => new Date(b.i.date_time) - new Date(a.i.date_time));
-            const total = all.reduce((t, x) => t + Number(x.i.amount || 0), 0);
+            const part = (m) => (m.category === REFUND_CATEGORY ? 'Mijozga qaytarilgan' : m.is_inventory ? 'Mahsulot kirimi' : m.category === STAFF_CATEGORY ? 'Xodim olgan pul' : m.category);
+            const rows = [...list].sort((a, b) => new Date(b.date_time) - new Date(a.date_time));
             return {
-              title: 'Kassa harakati (chiqimlar)',
-              subtitle: `Xarajat: ${formatMoney(manualTotal)} • Qaytarilgan: ${formatMoney(refundTotal)} • Kirim: ${formatMoney(inventoryTotal)}`,
-              columns: [{ label: 'Sana' }, { label: "Bo'lim" }, { label: 'Summa', align: 'right' }, { label: 'Turi / kategoriya' }, { label: "Ta'rif" }, { label: 'Qaydnoma' }],
-              rows: all.map(({ i, part, kind }) => [formatDateTime(i.date_time), part, formatMoney(i.amount), kind || '-', i.description || '-', i.recorded_by || '-']),
-              totals: ['Jami', '', formatMoney(total), '', '', ''],
+              title: `Kassa harakati — ${allTime ? 'hammasi' : 'shu oy'}`,
+              subtitle: `Xodimlar: ${money(sumOf(staff))} • Boshqa xarajat: ${money(sumOf(others))} • Qaytarilgan: ${money(sumOf(refunds))} • Kirim: ${money(sumOf(kirims))}`,
+              columns: [{ label: 'Sana' }, { label: "Bo'lim" }, { label: 'Summa', align: 'right' }, { label: 'Usul' }, { label: 'Kim / nima uchun' }, { label: 'Yozgan' }],
+              rows: rows.map((m) => [when(m.date_time), part(m), money(m.amount), m.payment_method === 'karta' ? 'Karta' : 'Naqd', [m.employee, m.description].filter(Boolean).join(' — ') || '-', m.recorded_by || '-']),
+              totals: ['Jami', '', money(sumOf(list)), '', '', ''],
             };
           }}
         />
@@ -153,175 +198,93 @@ export default function CashMovements() {
 
       {breakdown && (
         <div className="stat-grid" style={{ marginBottom: 16 }}>
-          <div className="stat-card"><div className="label">Bugungi naqd</div><div className="value" style={{ color: 'var(--green)' }}>{formatMoney(breakdown.naqd)}</div></div>
-          <div className="stat-card"><div className="label">Bugungi karta</div><div className="value" style={{ color: 'var(--green)' }}>{formatMoney(breakdown.karta)}</div></div>
-          <div className="stat-card"><div className="label">Bugungi qarzga berilgan</div><div className="value" style={{ color: 'var(--red)' }}>{formatMoney(breakdown.qarz)}</div></div>
+          <div className="stat-card"><div className="label">Bugungi naqd</div><div className="value" style={{ color: 'var(--green)' }}>{money(breakdown.naqd)}</div></div>
+          <div className="stat-card"><div className="label">Bugungi karta</div><div className="value" style={{ color: 'var(--green)' }}>{money(breakdown.karta)}</div></div>
+          <div className="stat-card"><div className="label">Bugungi qarzga berilgan</div><div className="value" style={{ color: 'var(--red)' }}>{money(breakdown.qarz)}</div></div>
         </div>
       )}
 
-      {(canAdd || editingId) && <div className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Yangi harakat</h3>
-        <form onSubmit={handleSubmit}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-            <div className="form-row">
-              <label>Sana va vaqt</label>
-              <input
-                type="datetime-local"
-                disabled={!canBackdate}
-                value={form.date_time}
-                onChange={(e) => setForm({ ...form, date_time: e.target.value })}
-              />
-            </div>
-            <div className="form-row">
-              <label>Miqdor</label>
-              <MoneyInput
-                required
-                value={form.amount}
-                onFocus={(e) => e.target.select()}
-                onChange={(v) => setForm({ ...form, amount: v })}
-              />
-            </div>
-            <div className="form-row">
-              <label>Kategoriya</label>
-              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                {categories.map((item) => <option key={item} value={item}>{item}</option>)}
-              </select>
-            </div>
-          </div>
+      {canAdd && (
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+          <button type="button" className="btn" style={{ minHeight: 56, fontSize: 18 }} onClick={() => openNew(STAFF_CATEGORY)}>🧑‍💼 Xodim pul oldi</button>
+          <button type="button" className="btn" style={{ minHeight: 56, fontSize: 18 }} onClick={() => openNew(OTHER_CATEGORIES[0])}>🧾 Boshqa xarajat yozish</button>
+        </div>
+      )}
+      {msg && <div className="card" role="status" style={{ marginBottom: 14, fontWeight: 800, fontSize: 17, borderColor: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10 }}>
-            <div className="form-row">
-              <label>Kimga / nima uchun</label>
-              <input
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                placeholder="Masalan: Ismoil, suv to'lovi..."
-              />
-            </div>
-            <div className="form-row">
-              <label>Qaydnoma qilgan</label>
-              <input
-                value={form.recorded_by}
-                readOnly={!isAdmin}
-                onChange={(e) => setForm({ ...form, recorded_by: e.target.value })}
-                placeholder={user?.full_name || 'Ism'}
-              />
-            </div>
-          </div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <button type="button" className={`btn ${allTime ? 'secondary' : ''}`} onClick={() => setAllTime(false)}>📅 Shu oy</button>
+        <button type="button" className={`btn ${allTime ? '' : 'secondary'}`} onClick={() => setAllTime(true)}>Hammasi</button>
+      </div>
 
-          <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-            <button type="submit" className="btn">{editingId ? 'Yangilash' : 'Saqlash'}</button>
-            {editingId && (
-              <button type="button" className="btn secondary" onClick={openNew}>Bekor qilish</button>
+      <Fold icon="🧑‍💼" title="Xodimlar olgan pul" list={staff}>
+        {byPerson.map(([name, rows]) => (
+          <Fold key={name} small icon={name === NO_NAME ? '❔' : '👤'} title={name} list={rows}>
+            <Rows list={rows} title={(m) => m.description || 'Pul oldi'} actions={editButtons} />
+          </Fold>
+        ))}
+      </Fold>
+      <Fold icon="🧾" title="Boshqa xarajatlar" list={others}>
+        <Rows list={others} title={(m) => [m.category, m.description].filter(Boolean).join(' — ')} actions={editButtons} />
+      </Fold>
+      <Fold icon="↩️" title="Mijozga qaytarilgan pul" list={refunds}>
+        <div className="fold-note">Mijozga pul qaytarilganda o'zi yoziladi. O'zgartirib yoki o'chirib bo'lmaydi.</div>
+        <Rows list={refunds} title={(m) => m.description || 'Qaytarildi'} />
+      </Fold>
+      <Fold icon="📥" title="Mahsulot kirimlari (yuk)" list={kirims}>
+        <div className="fold-note">Xato bo'lsa, kirimning o'zini ochib tuzating — pul ham, mol ham birga to'g'rilanadi.</div>
+        <Rows list={kirims} title={(m) => m.description || 'Yuk kirimi'} actions={kirimButtons} />
+      </Fold>
+
+      {form && (
+        <div className="modal-overlay">
+          <form className="modal" onSubmit={submit}>
+            <h3 style={{ marginTop: 0 }}>{form.id ? '✏️ Harakatni tahrirlash' : form.category === STAFF_CATEGORY ? '🧑‍💼 Xodim pul oldi' : '🧾 Xarajat yozish'}</h3>
+            <div className="form-row">
+              <label>Summa *</label>
+              <MoneyInput autoFocus value={form.amount} onFocus={(e) => e.target.select()} onChange={(v) => set({ amount: v })} />
+            </div>
+            {(form.id || form.category !== STAFF_CATEGORY) && (
+              <div className="form-row">
+                <label>Nimaga</label>
+                <select value={form.category} onChange={(e) => set({ category: e.target.value })}>
+                  {[...new Set([...(form.id ? [STAFF_CATEGORY] : []), ...OTHER_CATEGORIES, form.category])].map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
             )}
-          </div>
-        </form>
-      </div>}
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Kunlik xarajatlar</h3>
-          <div style={{ fontWeight: 700, color: 'var(--red)' }}>Jami: {formatMoney(manualTotal)}</div>
+            {form.category === STAFF_CATEGORY && (
+              <div className="form-row">
+                <label>Kim oldi? *</label>
+                <select value={form.person} onChange={(e) => set({ person: e.target.value })}>
+                  <option value="">— tanlang —</option>
+                  {personOptions.map((n) => <option key={n} value={n}>{n}</option>)}
+                  <option value={OTHER_PERSON}>✍️ Boshqa odam — ismini yozaman</option>
+                </select>
+                {form.person === OTHER_PERSON && <input style={{ marginTop: 8 }} maxLength={60} placeholder="Ismi" aria-label="Ismi" value={form.otherPerson} onChange={(e) => set({ otherPerson: e.target.value })} />}
+              </div>
+            )}
+            <div className="form-row">
+              <label>Qaysi puldan?</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {[['naqd', '💵 Naqd'], ['karta', '💳 Karta']].map(([k, t]) => <button key={k} type="button" className={`btn ${form.method === k ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => set({ method: k })}>{t}</button>)}
+              </div>
+            </div>
+            <div className="form-row">
+              <label>Izoh</label>
+              <input value={form.description} placeholder={form.category === STAFF_CATEGORY ? 'masalan: oylik, kiyimga' : "masalan: suv to'lovi"} onChange={(e) => set({ description: e.target.value })} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', columnGap: 12 }}>
+              <div className="form-row"><label>Sana va vaqt</label><input type="datetime-local" disabled={!canBackdate} value={form.date_time} onChange={(e) => set({ date_time: e.target.value })} /></div>
+              <div className="form-row"><label>Kim yozdi</label><input value={form.recorded_by} readOnly={!isAdmin} onChange={(e) => set({ recorded_by: e.target.value })} /></div>
+            </div>
+            {error && <div role="alert" style={{ color: 'var(--red)', fontWeight: 800, margin: '0 0 12px' }}>❌ {error}</div>}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} disabled={saving} onClick={() => setForm(null)}>Bekor qilish</button>
+              <button className="btn" style={{ flex: 1 }} disabled={saving}>{saving ? 'Saqlanmoqda...' : '💾 Saqlash'}</button>
+            </div>
+          </form>
         </div>
-
-        <table>
-          <thead>
-            <tr>
-              <th>Sana</th>
-              <th>Miqdor</th>
-              <th>Kategoriya</th>
-              <th>Ta'rif</th>
-              <th>Qaydnoma</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {manualEntries.map((item) => (
-              <tr key={item.id}>
-                <td>{formatDateTime(item.date_time)}</td>
-                <td style={{ color: 'var(--red)', fontWeight: 700 }}>{formatMoney(item.amount)}</td>
-                <td>{item.category}</td>
-                <td>{item.description || '-'}</td>
-                <td>{item.recorded_by || '-'}</td>
-                <td style={{ display: 'flex', gap: 6 }}>
-                  {canChange && <button className="btn secondary" onClick={() => openEdit(item)}>Tahrirlash</button>}
-                  {canChange && <button className="btn danger" onClick={() => handleDelete(item.id)}>O'chirish</button>}
-                </td>
-              </tr>
-            ))}
-            {manualEntries.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Kunlik xarajat yo'q</td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>↩️ Mijozga qaytarilgan pul (vozvrat)</h3>
-          <div style={{ fontWeight: 700, color: 'var(--red)' }}>Jami: {formatMoney(refundTotal)}</div>
-        </div>
-        <div style={{ color: 'var(--text-dim)', marginBottom: 10 }}>
-          Bu yozuvlar mijozga pul qaytarilganda avtomatik yoziladi. Ularni o'zgartirib yoki o'chirib bo'lmaydi.
-        </div>
-
-        <table>
-          <thead>
-            <tr>
-              <th>Sana</th>
-              <th>Miqdor</th>
-              <th>To'lov turi</th>
-              <th>Ta'rif</th>
-              <th>Qaydnoma</th>
-            </tr>
-          </thead>
-          <tbody>
-            {refundEntries.map((item) => (
-              <tr key={item.id}>
-                <td>{formatDateTime(item.date_time)}</td>
-                <td style={{ color: 'var(--red)', fontWeight: 700 }}>{formatMoney(item.amount)}</td>
-                <td>{item.payment_method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
-                <td>{item.description || '-'}</td>
-                <td>{item.recorded_by || '-'}</td>
-              </tr>
-            ))}
-            {refundEntries.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--text-dim)' }}>Mijozga qaytarilgan pul yo'q</td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>📥 Mahsulot kirimlari (yuk)</h3>
-          <div style={{ fontWeight: 700, color: 'var(--red)' }}>Jami: {formatMoney(inventoryTotal)}</div>
-        </div>
-
-        <table>
-          <thead>
-            <tr>
-              <th>Sana</th>
-              <th>Miqdor</th>
-              <th>To'lov turi</th>
-              <th>Ta'rif</th>
-              <th>Qaydnoma</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {inventoryEntries.map((item) => (
-              <tr key={item.id}>
-                <td>{formatDateTime(item.date_time)}</td>
-                <td style={{ color: 'var(--red)', fontWeight: 700 }}>{formatMoney(item.amount)}</td>
-                <td>{item.payment_method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
-                <td>{item.description || '-'}</td>
-                <td>{item.recorded_by || '-'}</td>
-                <td style={{ display: 'flex', gap: 6 }}>
-                  {canChange && <button className="btn danger" onClick={() => handleDelete(item.id)}>O'chirish</button>}
-                </td>
-              </tr>
-            ))}
-            {inventoryEntries.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Mahsulot kirimi yo'q</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      )}
     </div>
   );
 }

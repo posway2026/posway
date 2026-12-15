@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
-import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
-import { REFUND_CATEGORY } from '../lib/cashbook.js';
+import { authRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
+import { REFUND_CATEGORY, STAFF_CATEGORY } from '../lib/cashbook.js';
 
 const router = Router();
 
@@ -11,6 +11,37 @@ const router = Router();
 const REFUND_LOCKED_ERROR =
   "Mijozga pul qaytarish yozuvini o'zgartirib yoki o'chirib bo'lmaydi — u vozvrat qilinganda avtomatik yoziladi va kassa hisobining bir qismi.";
 
+// (2026-12-16) Kirimga ketgan pul shu kirimning o'zidan boshqariladi. Avval bu
+// yerdan o'chirilsa pul kassaga qaytib, mol esa qoldiqda qolib ketardi.
+const KIRIM_LOCKED_ERROR =
+  "Bu pul yuk kirimiga ketgan. Kirimning o'zini oching va o'sha yerda tuzating yoki o'chiring — shunda pul ham, mol ham birga to'g'rilanadi.";
+
+function linkedKirim(data, m) {
+  if (!m?.is_inventory) return null;
+  return (data.supplier_debts || []).find((d) => Number(d.cash_movement_id) === Number(m.id)
+    || (m.supplier_debt_id != null && Number(d.id) === Number(m.supplier_debt_id))) || null;
+}
+
+// Pul olishi mumkin bo'lgan odamlar: xodimlar va avval yozilgan ismlar.
+function peopleNames(data) {
+  const byKey = new Map();
+  const add = (n) => {
+    const name = String(n || '').trim().replace(/\s+/g, ' ');
+    const key = name.toLowerCase();
+    if (name && !byKey.has(key)) byKey.set(key, name);
+  };
+  for (const u of data.users || []) if (u.active !== false) add(u.full_name);
+  for (const m of data.cash_movements || []) add(m.employee);
+  return [...byKey.values()];
+}
+
+// "sherzod" va "Sherzod" ikki odam bo'lib qolmasin.
+function cleanEmployee(data, category, value) {
+  if (category !== STAFF_CATEGORY) return '';
+  const name = String(value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  return peopleNames(data).find((n) => n.toLowerCase() === name.toLowerCase()) || name;
+}
+
 function parseDateTime(value) {
   const date = new Date(value || new Date());
   return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
@@ -19,14 +50,20 @@ function parseDateTime(value) {
 router.get('/', authRequired, (req, res) => {
   const data = readData();
   const rows = [...(data.cash_movements || [])].sort((a, b) => new Date(b.date_time) - new Date(a.date_time));
-  res.json(rows);
+  res.json(rows.map((m) => {
+    const k = linkedKirim(data, m);
+    return k ? { ...m, kirim_document_id: k.kirim_document_id || `legacy-${k.id}` } : m;
+  }));
 });
+
+router.get('/people', authRequired, (req, res) => res.json(peopleNames(readData())));
 
 router.post('/', authRequired, permRequired('kassa_harakat'), (req, res) => {
   const { amount, category, description, date_time, payment_method } = req.body;
-  if (!amount || !category) {
+  if (!(Number(amount) > 0) || !category) {
     return res.status(400).json({ error: 'Miqdor va kategoriya majburiy' });
   }
+  if (category === REFUND_CATEGORY) return res.status(400).json({ error: REFUND_LOCKED_ERROR });
   if (!ensureDateAllowed(req, res, date_time)) return;
   // Kim yozgani — admin boshqa ismni yoza oladi, xodim esa faqat o'zini.
   const recorded_by = req.user.role === 'admin' ? req.body.recorded_by : req.user.full_name;
@@ -43,6 +80,7 @@ router.post('/', authRequired, permRequired('kassa_harakat'), (req, res) => {
     id,
     amount: Number(amount) || 0,
     category,
+    employee: cleanEmployee(data, category, req.body.employee),
     description: description || '',
     recorded_by: recorded_by || req.user?.full_name || 'Noma\'lum',
     date_time: parseDateTime(date_time),
@@ -68,14 +106,21 @@ router.put('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) => {
   if (data.cash_movements[idx].category === REFUND_CATEGORY) {
     return res.status(400).json({ error: REFUND_LOCKED_ERROR });
   }
+  if (data.cash_movements[idx].is_inventory) return res.status(400).json({ error: KIRIM_LOCKED_ERROR });
 
-  const { amount, category, description, recorded_by, date_time, payment_method } = req.body;
+  const { amount, category, description, date_time, payment_method } = req.body;
+  if (!(Number(amount) > 0) || !category || category === REFUND_CATEGORY) {
+    return res.status(400).json({ error: "Miqdorni yozing. Bu yozuv kerak bo'lmasa — O'chirish ni bosing." });
+  }
+  const recorded_by = req.user.role === 'admin' ? req.body.recorded_by : '';
+  const old = data.cash_movements[idx];
   data.cash_movements[idx] = {
     ...data.cash_movements[idx],
     amount: Number(amount) || 0,
     category,
+    employee: cleanEmployee(data, category, req.body.employee === undefined ? old.employee : req.body.employee),
     description: description || '',
-    recorded_by: recorded_by || data.cash_movements[idx].recorded_by,
+    recorded_by: recorded_by || old.recorded_by,
     date_time: parseDateTime(date_time),
     updated_at: new Date().toISOString(),
     payment_method: payment_method === 'karta' ? 'karta' : (payment_method === 'naqd' ? 'naqd' : data.cash_movements[idx].payment_method || 'naqd'),
@@ -95,6 +140,8 @@ router.delete('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) =
   if (target && target.category === REFUND_CATEGORY) {
     return res.status(400).json({ error: REFUND_LOCKED_ERROR });
   }
+
+  if (linkedKirim(data, target)) return res.status(400).json({ error: KIRIM_LOCKED_ERROR });
 
   data.cash_movements = data.cash_movements.filter((item) => item.id != req.params.id);
   writeData(data);

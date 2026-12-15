@@ -29,6 +29,12 @@
 
 export const REFUND_CATEGORY = 'Mijozga pul qaytarish';
 
+// (2026-12-16) Xodim olgan pul: kim olgani `employee` da turadi.
+export const STAFF_CATEGORY = 'Xodim maoshi/pul olish';
+export function movementText(m) {
+  return [m?.employee, m?.description].map((x) => String(x || '').trim()).filter(Boolean).join(' — ');
+}
+
 export function isRefundMovement(m) {
   return Boolean(m) && m.category === REFUND_CATEGORY;
 }

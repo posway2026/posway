@@ -1254,3 +1254,49 @@ th { font-size: 17px; color: #334155; }
 .main-content [style*="font-size: 10px"], .main-content [style*="font-size: 11px"],
 .modal [style*="font-size: 10px"], .modal [style*="font-size: 11px"] { font-size: 15px !important; }
 .dash-hero .pill { font-size: 15px; }
+
+/* (2026-12-16) Bosh sahifa: raqamlarni ko'rsatish / yashirish. */
+.dash-hero-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.eye-btn {
+  display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 12px 22px; border-radius: 16px;
+  border: 2px solid var(--accent); background: #fff; color: var(--accent); font: inherit; font-size: 19px; font-weight: 800; cursor: pointer;
+}
+.eye-btn span { font-size: 26px; line-height: 1; }
+.eye-btn:hover { background: #e0ecff; }
+.eye-btn.is-on { border-color: var(--border); color: var(--text); }
+
+/* (2026-12-16) Kassa harakati: yopilib-ochiladigan bo'limlar. */
+.fold { background: var(--panel); border: 1px solid #dde5f0; border-radius: 16px; margin-bottom: 12px; overflow: hidden; box-shadow: var(--shadow-soft); }
+.fold-head { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 12px 18px; border: none; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.fold-head:hover { background: rgba(0, 51, 160, 0.05); }
+.fold-icon { font-size: 30px; flex: 0 0 auto; }
+.fold-title { flex: 1; min-width: 0; font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+.fold-title small { display: block; font-size: 15px; font-weight: 600; color: var(--text-dim); }
+.fold-sum { font-size: 20px; color: var(--red); white-space: nowrap; }
+.fold-arrow { font-size: 26px; line-height: 1; transition: transform 0.15s ease; }
+.fold.is-open > .fold-head .fold-arrow { transform: rotate(180deg); }
+.fold-body { padding: 4px 18px 16px; border-top: 1px solid var(--border); }
+.fold-empty, .fold-note { padding: 10px 0 4px; font-size: 16px; font-weight: 600; color: var(--text-dim); }
+.fold--small { box-shadow: none; margin: 10px 0 0; border-radius: 12px; background: var(--panel-light); }
+.fold--small .fold-head { min-height: 62px; padding: 8px 14px; }
+.fold--small .fold-icon { font-size: 24px; }
+.fold--small .fold-title, .fold--small .fold-sum { font-size: 18px; }
+.cash-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.cash-row:last-of-type { border-bottom: none; }
+.cash-row-text { flex: 1; min-width: 0; font-size: 17px; overflow-wrap: anywhere; }
+.cash-row-text span { display: block; font-size: 15px; font-weight: 600; color: var(--text-dim); }
+.cash-row-sum { font-size: 18px; color: var(--red); white-space: nowrap; }
+.cash-row-act { display: flex; gap: 8px; flex: 0 0 auto; }
+@media (max-width: 700px) {
+  .dash-hero-right { width: 100%; }
+  .eye-btn { width: 100%; justify-content: center; }
+  .fold-head, .fold--small .fold-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px; }
+  .fold-title { font-size: 18px; }
+  .fold-icon, .fold-arrow { grid-row: 1 / span 2; }
+  .fold-arrow { grid-column: 3; }
+  .fold-sum { grid-column: 2; font-size: 18px; }
+  .fold-body { padding: 4px 12px 14px; }
+  .cash-row { flex-wrap: wrap; }
+  .cash-row-act { flex: 1 1 100%; }
+  .cash-row-act .btn { flex: 1; }
+}

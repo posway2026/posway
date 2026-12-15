@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------
 
 import { manualDebtCollections } from './profit.js';
-import { computeCashPosition, isRefundMovement, refundNetting } from './cashbook.js';
+import { computeCashPosition, isRefundMovement, refundNetting, movementText } from './cashbook.js';
 import { getPeriodRange } from './snapshot.js';
 
 const round = (n) => Math.round(Number(n || 0));
@@ -62,7 +62,7 @@ function cashDetail(data, method) {
     if ((m.payment_method || 'naqd') !== method) continue;
     const row = {
       date: m.date_time || m.created_at,
-      text: `${m.category || 'Chiqim'}${m.description ? ' · ' + m.description : ''}`,
+      text: `${m.category || 'Chiqim'}${movementText(m) ? ' · ' + movementText(m) : ''}`,
       amount: Number(m.amount || 0),
     };
     (m.is_inventory ? inventoryRows : expenseRows).push(row);

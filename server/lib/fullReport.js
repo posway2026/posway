@@ -15,7 +15,7 @@
 // ---------------------------------------------------------------------
 
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
-import { computeCashPosition, refundNetting, isRefundMovement } from './cashbook.js';
+import { computeCashPosition, refundNetting, isRefundMovement, movementText } from './cashbook.js';
 import { getStock } from './locations.js';
 import { computeProfit } from './profit.js';
 import { allLosses } from './stockLosses.js';
@@ -379,7 +379,7 @@ export function buildFullReport(data) {
     })),
     cashMovements: cashMovements.slice().sort(byDate('created_at')).map((m) => ({
       at: m.created_at || m.date_time, category: m.category || '', amount: num(m.amount), method: method(m),
-      description: m.description || '', by: m.recorded_by || '',
+      description: movementText(m), by: m.recorded_by || '',
     })),
   };
 }

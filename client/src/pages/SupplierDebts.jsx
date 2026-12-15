@@ -197,6 +197,14 @@ export default function SupplierDebts() {
     startPending(id);
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // (2026-12-16) /taminotchilar?hujjat=ID — «Kassa harakati»dan kirimning o'zini ochish.
+  useEffect(() => {
+    const id = searchParams.get('hujjat');
+    if (!id) return;
+    navigate('/taminotchilar', { replace: true });
+    openDocView({ id });
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function startPending(id) {
     try {
       const rec = await api.getPendingKirim(id);

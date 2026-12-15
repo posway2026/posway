@@ -260,6 +260,7 @@ export const api = {
   closeSaleDebt: (id, payload) => request(`/sales/${id}/close-debt`, { method: 'POST', body: JSON.stringify(payload || {}) }),
 
   listCashMovements: () => request('/cash-movements'),
+  cashPeople: () => request('/cash-movements/people'),
   createCashMovement: (payload) => request('/cash-movements', { method: 'POST', body: JSON.stringify(payload) }),
   updateCashMovement: (id, payload) => request(`/cash-movements/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteCashMovement: (id) => request(`/cash-movements/${id}`, { method: 'DELETE' }),

@@ -22,6 +22,10 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [lowStock, setLowStock] = useState([]);
   const [error, setError] = useState('');
+  // (2026-12-16) Raqamlar har safar YASHIRIN ochiladi: Posway ochilganda ham,
+  // boshqa bo'limdan qaytganda ham. «Ko'rsatish» bosilgandagina ko'rinadi.
+  const [shown, setShown] = useState(false);
+  const hide = (v) => (shown ? v : '••••••');
 
   // (2026-10-01) Ilgari bu yerdagi xato jimgina yutib yuborilardi
   // (`.catch(() => {})`), shuning uchun biror muammo bo'lsa (internet
@@ -58,12 +62,12 @@ export default function Dashboard() {
 
   // Bosh sahifadagi har bir karta bosiladi: ichiga kirsa shu raqam
   // nimadan tashkil topgani ko'rinadi.
-  const Card = ({ to, label, value, color, sub, icon, tint }) => (
+  const Card = ({ to, label, value, color, sub, icon, tint, open }) => (
     <Link to={`/bosh/${to}`} className="stat-card stat-card--link">
       {icon && <div className={`stat-icon ${tint || 'blue'}`}>{icon}</div>}
       <div className="label">{label}</div>
-      <div className="value" style={color ? { color } : undefined}>{value}</div>
-      {sub && <div className="sub">{sub}</div>}
+      <div className="value" style={color && (shown || open) ? { color } : undefined}>{open ? value : hide(value)}</div>
+      {sub && <div className="sub">{shown ? sub : '•••'}</div>}
       <div className="more">Batafsil →</div>
     </Link>
   );
@@ -75,7 +79,12 @@ export default function Dashboard() {
           <div className="pill">Real vaqtdagi hisobot</div>
           <h2>{greeting()}, {user?.full_name || "do'kon egasi"}!</h2>
         </div>
-        <BigClock />
+        <div className="dash-hero-right">
+          <button type="button" className={`eye-btn${shown ? ' is-on' : ''}`} aria-pressed={shown} onClick={() => setShown(!shown)}>
+            <span>{shown ? '🙈' : '👁️'}</span> {shown ? 'Yashirish' : "Ko'rsatish"}
+          </button>
+          <BigClock />
+        </div>
       </div>
 
       <div className="dash-section-title">💵 Kassa va bugungi savdo</div>
@@ -94,7 +103,7 @@ export default function Dashboard() {
         <Card to="qarz" icon="👥" tint="red" label="Umumiy qarzdorlik" value={money(data.totalDebt)} color="var(--red)" />
         <Card to="mahsulotlar" icon="📦" tint="blue" label="Mahsulot turi" value={data.productTypeCount} />
         <Card to="mahsulotlar" icon="🔢" tint="violet" label="Mahsulotlar soni" value={data.productUnitCount} />
-        <Card to="kam" icon="⚠️" tint="orange" label="Kam qolgan" value={data.lowStockCount} color={data.lowStockCount > 0 ? '#c2410c' : 'var(--green)'} />
+        <Card to="kam" icon="⚠️" tint="orange" label="Kam qolgan" open value={data.lowStockCount} color={data.lowStockCount > 0 ? '#c2410c' : 'var(--green)'} />
       </div>
 
       <div className="dash-panels">
@@ -106,8 +115,8 @@ export default function Dashboard() {
               {data.topProducts.map((p, i) => (
                 <tr key={i}>
                   <td>{p.product_name}</td>
-                  <td>{p.total_qty}</td>
-                  <td>{money(p.total_sum)}</td>
+                  <td>{hide(p.total_qty)}</td>
+                  <td>{hide(money(p.total_sum))}</td>
                 </tr>
               ))}
               {data.topProducts.length === 0 && <tr><td colSpan={3} style={{ color: 'var(--text-dim)' }}>Hali sotuv yo'q</td></tr>}
