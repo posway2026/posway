@@ -23,7 +23,7 @@ import {
   preloadReceiptQrs,
   LABEL_SIZE_MM,
   RECEIPT_PAPER_WIDTH_MM,
-  printBarcodeLabel,
+  printLabelsBatch,
   makeCostCode,
   printReceipt,
 } from '../lib/receipt.js';
@@ -35,6 +35,9 @@ import { setGuard, clearGuard } from '../lib/unsavedGuard.js';
 // ko'rinish — chop etiladigan HTML'ning o'zi.
 // ---------------------------------------------------------------------
 
+// (2026-12-18) Ikkinchi namuna — nomi ikki qatorga tushadigan mahsulot: dizayn
+// uzun nomda qanday chiqishi ham shu yerda ko'rinib tursin.
+const SAMPLE_LABEL_LONG = { name: "Vertex antifriz ko'k 5 kg", price: "130,000 so'm", barcode: '2000000000732', costCode: '001100FHC', costBase: { usd: false, value: 100 } };
 const SAMPLE_LABEL = { name: 'Damas sharavoy', price: "50,000 so'm", barcode: '2000000000534', costCode: '00130XYE', costBase: { usd: false, value: 30 } };
 
 // (2026-12-10) Yashirin kod qolipi uchun belgilar (tugma bosilsa qolipga qo'shiladi).
@@ -235,6 +238,7 @@ export default function PrintDesignSettings({ section = 'label' }) {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [labelHtml, setLabelHtml] = useState('');
+  const [labelHtmlLong, setLabelHtmlLong] = useState('');
   const [receiptHtml, setReceiptHtml] = useState('');
   const [labelOverflow, setLabelOverflow] = useState(false);
   const [openId, setOpenId] = useState(null);
@@ -297,6 +301,9 @@ export default function PrintDesignSettings({ section = 'label' }) {
     labelBarcodeSvg(SAMPLE_LABEL, label)
       .catch(() => '')
       .then((svg) => { if (alive) setLabelHtml(buildLabelHtml(SAMPLE_LABEL, svg, label, 1)); });
+    labelBarcodeSvg(SAMPLE_LABEL_LONG, label)
+      .catch(() => '')
+      .then((svg) => { if (alive) setLabelHtmlLong(buildLabelHtml(SAMPLE_LABEL_LONG, svg, label, 1)); });
     return () => { alive = false; };
   }, [label]);
   useEffect(() => {
@@ -502,31 +509,33 @@ export default function PrintDesignSettings({ section = 'label' }) {
           </div>
           <div className="label-preview-sticky" style={{ flex: `0 0 ${labelPx.w * labelScale + 32}px`, maxWidth: '100%', position: 'sticky', top: 10, alignSelf: 'flex-start' }}>
             <div style={{ fontWeight: 800, marginBottom: 6 }}>Ko'rinishi (haqiqiy o'lchamdan {labelScale} barobar katta):</div>
-            <div style={{ background: '#9aa3b2', padding: 16, borderRadius: 10, display: 'inline-block' }}>
-              <div style={{ width: labelPx.w * labelScale, height: labelPx.h * labelScale, overflow: 'hidden', background: '#fff', borderRadius: 6, boxShadow: '0 0 0 2px #1f2937' }}>
-                <iframe
-                  title="Etiketka ko'rinishi"
-                  srcDoc={labelHtml}
-                  scrolling="no"
-                  onLoad={(e) => {
-                    try {
-                      const el = e.currentTarget.contentDocument.querySelector('.label');
-                      setLabelOverflow(!!el && el.scrollHeight > el.clientHeight + 1);
-                    } catch {
-                      setLabelOverflow(false);
-                    }
-                  }}
-                  style={{ width: labelPx.w, height: labelPx.h, border: 0, display: 'block', overflow: 'hidden', transform: `scale(${labelScale})`, transformOrigin: '0 0', pointerEvents: 'none' }}
-                />
-              </div>
+            <div style={{ background: '#9aa3b2', padding: 16, borderRadius: 10, display: 'inline-flex', flexDirection: 'column', gap: 12 }}>
+              {[{ key: 'short', html: labelHtml }, { key: 'long', html: labelHtmlLong }].map((v) => (
+                <div key={v.key} style={{ width: labelPx.w * labelScale, height: labelPx.h * labelScale, overflow: 'hidden', background: '#fff', borderRadius: 6, boxShadow: '0 0 0 2px #1f2937' }}>
+                  <iframe
+                    title={v.key === 'long' ? "Etiketka ko'rinishi (uzun nom)" : "Etiketka ko'rinishi"}
+                    srcDoc={v.html}
+                    scrolling="no"
+                    onLoad={(e) => {
+                      if (v.key !== 'long') return;
+                      try {
+                        setLabelOverflow(!!e.currentTarget.contentDocument.querySelector('.label[data-overflow]'));
+                      } catch {
+                        setLabelOverflow(false);
+                      }
+                    }}
+                    style={{ width: labelPx.w, height: labelPx.h, border: 0, display: 'block', overflow: 'hidden', transform: `scale(${labelScale})`, transformOrigin: '0 0', pointerEvents: 'none' }}
+                  />
+                </div>
+              ))}
             </div>
             {labelOverflow && (
               <div style={{ color: 'var(--red)', fontWeight: 800, marginTop: 8 }}>
                 ⚠️ Hammasi etiketkaga sig'mayapti — nom, narx yoki shtrix-kod kattaligini kichraytiring.
               </div>
             )}
-            <button type="button" className="btn secondary" style={{ marginTop: 10, width: '100%' }} onClick={() => testPrint(() => printBarcodeLabel(SAMPLE_LABEL, 1))}>
-              🖨️ Sinov etiketkasini chop etish
+            <button type="button" className="btn secondary" style={{ marginTop: 10, width: '100%' }} onClick={() => testPrint(() => printLabelsBatch([{ data: SAMPLE_LABEL, copies: 1 }, { data: SAMPLE_LABEL_LONG, copies: 1 }]))}>
+              🖨️ Sinov etiketkasini chop etish (2 ta)
             </button>
             {/* (2026-12-09) Surish tugmalari ko'rinishning tagida — surganda natija darrov ko'rinadi. */}
             <div style={{ fontWeight: 800, margin: '16px 0 6px' }}>↔ Ozgina surish (har bosishda 0.5 mm):</div>

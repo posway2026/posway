@@ -757,82 +757,222 @@ async function renderBarcodeSvgString(code, { height = 40, fontSize = 14, width 
 // (2026-12-09) Etiketka HTML'i — Sozlamalardagi "Etiketka dizayni" bo'yicha:
 // nom / narx / shtrix-kod tartibi (tepadan pastga), kattaliklar va yashirin
 // kod joyi. O'lcham (40×30) o'zgarmaydi.
+//
+// (2026-12-18) JOYLASHUV HISOBLANADI. Avval nom ikki qatorga tushsa, qolgan
+// hammasi pastga surilib, shtrix-kod raqamlari yashirin kodning ustiga chiqib
+// ketardi. Surish (◀ ▶ ▲ ▼) esa hamma etiketkaga bir xil ta'sir qilgani uchun
+// buni to'g'irlay olmasdi. Endi har bir narsaning bo'yi oldindan o'lchanadi:
+//   - yashirin kod uchun alohida qator ajratiladi, unga hech narsa tushmaydi;
+//   - sig'masa avval shtrix chiziqlari pasayadi, keyin nom, oxirida narx kichrayadi;
+//   - surilganda ham narsalar bir-birining ustiga chiqmaydi.
+const PT_MM = 25.4 / 72;
+const PX_MM = 25.4 / 96;
+const LABEL_PAD_X = 1.5; // mm
+const LABEL_PAD_Y = 1.2;
+const LABEL_GAP = 0.5; // narsalar orasidagi eng kichik oraliq
+const NAME_LH = 1.12;
+const PRICE_LH = 1.1;
+const CODE_LH = 1.1;
+const labelClamp = (v, lo, hi, d) => Math.max(lo, Math.min(hi, Number(v) || d));
+
+let measureCtx = null;
+function textWidthMm(text, pt, weight) {
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  measureCtx.font = `${weight} 100px Arial, sans-serif`;
+  return (measureCtx.measureText(String(text)).width / 100) * pt * PT_MM;
+}
+
+// Nomni qatorlarga bo'lish (juda uzun bitta so'z ham bo'linadi).
+function wrapLabelName(name, pt, maxMm) {
+  const fits = (t) => textWidthMm(t, pt, 700) <= maxMm;
+  const lines = [];
+  let cur = '';
+  for (let w of String(name || '').trim().split(/\s+/)) {
+    if (cur && fits(`${cur} ${w}`)) { cur = `${cur} ${w}`; continue; }
+    if (cur) { lines.push(cur); cur = ''; }
+    while (w.length > 1 && !fits(w)) {
+      let k = w.length - 1;
+      while (k > 1 && !fits(w.slice(0, k))) k -= 1;
+      lines.push(w.slice(0, k));
+      w = w.slice(k);
+    }
+    cur = w;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+// Yashirin kod joyi va qolgan narsalarga qoladigan oraliq (mm).
+function labelArea(data, design) {
+  const H = LABEL_SIZE_MM.height;
+  const codeSize = labelClamp(design.costCodeSize, 4, 12, 5.5);
+  const codeH = codeSize * PT_MM * CODE_LH;
+  const atTop = String(design.costCodePos || 'bottom-right').startsWith('top');
+  const oy = labelClamp(design.offsets?.code?.y, -10, 10, 0);
+  const codeTop = Math.max(0, Math.min(H - codeH, (atTop ? 0.6 : H - 0.6 - codeH) + oy));
+  const shown = design.showCostCode !== false && !!(data.costBase || data.costCode);
+  let top = LABEL_PAD_Y;
+  let bottom = H - LABEL_PAD_Y;
+  // Kod 3 mm dan ko'p surilgan bo'lsa — egasi uni ataylab boshqa joyga qo'ygan.
+  if (shown && Math.abs(oy) <= 3) {
+    if (atTop) top = Math.max(top, codeTop + codeH + 0.3);
+    else bottom = Math.min(bottom, codeTop - 0.3);
+  }
+  return { codeSize, codeTop, top, bottom };
+}
+
+// Nom/narx kattaligi va kod blokiga qoladigan bo'y. blockMm — xohlangan,
+// minBlockMm — eng kichik bo'y.
+function fitLabel(data, design, blockMm, minBlockMm) {
+  const { top, bottom } = labelArea(data, design);
+  const avail = bottom - top - 2 * LABEL_GAP;
+  const maxW = (LABEL_SIZE_MM.width - 2 * LABEL_PAD_X) * 0.96;
+  const wantName = labelClamp(design.nameSize, 5, 20, 8);
+  const minName = Math.min(wantName, Math.max(5, Math.min(7, wantName * 0.6)));
+  let priceSize = labelClamp(design.priceSize, 6, 28, 11);
+  while (priceSize > 6 && textWidthMm(data.price, priceSize, 800) > maxW) priceSize -= 0.25;
+  const softBlock = Math.max(minBlockMm, blockMm * 0.7);
+  let nameSize = wantName;
+  let lines = wrapLabelName(data.name, nameSize, maxW);
+  const rest = () => avail - lines.length * nameSize * PT_MM * NAME_LH - priceSize * PT_MM * PRICE_LH;
+  const smaller = () => {
+    nameSize = Math.max(minName, nameSize - 0.25);
+    lines = wrapLabelName(data.name, nameSize, maxW);
+  };
+  while (nameSize > minName && (lines.length > 2 || rest() < softBlock)) smaller();
+  const minPrice = Math.min(priceSize, 8);
+  while (priceSize > minPrice && rest() < minBlockMm) priceSize -= 0.25;
+  // Eng kichik harfda ham sig'masa — oxirgi qator(lar) "…" bilan qisqaradi.
+  while (lines.length > 1 && rest() < minBlockMm) {
+    lines = lines.slice(0, -1);
+    lines[lines.length - 1] = `${lines[lines.length - 1].replace(/.$/, '')}…`;
+  }
+  return { nameSize, priceSize, lines, blockMm: Math.max(minBlockMm, Math.min(blockMm, rest())), overflow: rest() < minBlockMm - 0.05 };
+}
+
+// SVG'ning qog'ozdagi haqiqiy o'lchami (eniga sig'dirilgandan keyin), mm.
+// extraPx — kutubxona raqamlarning eng pastki chizig'ini kesib qo'ymasligi uchun.
+function svgSizeMm(svg, maxW, extraPx = 0) {
+  const w = parseFloat((/\bwidth="([\d.]+)/.exec(svg || '') || [])[1]) * PX_MM;
+  const h = (parseFloat((/\bheight="([\d.]+)/.exec(svg || '') || [])[1]) + extraPx) * PX_MM;
+  if (!(w > 0) || !(h > 0)) return { w: 0, h: 0, k: 1 };
+  const k = Math.min(1, maxW / w);
+  return { w: w * k, h: h * k, k };
+}
+
 export function buildLabelHtml(data, svgString, design = getPrintDesign().label, copies = 1) {
   const { width, height } = LABEL_SIZE_MM;
   const n = Math.max(1, Math.min(200, Math.round(Number(copies) || 1)));
-  const clamp = (v, lo, hi, d) => Math.max(lo, Math.min(hi, Number(v) || d));
-  const nameSize = clamp(design.nameSize, 5, 20, 8);
-  const priceSize = clamp(design.priceSize, 6, 28, 11);
-  const codeSize = clamp(design.costCodeSize, 4, 12, 5.5);
-  const pos = String(design.costCodePos || 'bottom-right');
-  const posCss = `${pos.startsWith('top') ? 'top: 0.6mm;' : 'bottom: 0.6mm;'} ${pos.endsWith('left') ? 'left: 1.2mm;' : 'right: 1.2mm;'}`;
-  // (2026-12-09) Har bir narsani ozgina surish (mm) — Sozlamalardagi ◀ ▶ ▲ ▼.
-  const off = design.offsets || {};
-  const mv = (k) => {
-    const o = off[k] || {};
-    const x = Math.max(-10, Math.min(10, Number(o.x) || 0));
-    const y = Math.max(-10, Math.min(10, Number(o.y) || 0));
-    return x || y ? ` style="transform: translate(${x}mm, ${y}mm)"` : '';
+  const { codeSize, codeTop, top, bottom } = labelArea(data, design);
+  const blockH = Number((/data-h="([\d.]+)"/.exec(svgString || '') || [])[1]) || 0;
+  const fit = fitLabel(data, design, blockH, blockH);
+  const heights = {
+    name: fit.lines.length * fit.nameSize * PT_MM * NAME_LH,
+    price: fit.priceSize * PT_MM * PRICE_LH,
+    barcode: blockH,
   };
-  const parts = {
-    name: `<div class="name"${mv('name')}>${escapeHtml(data.name)}</div>`,
-    price: `<div class="price"${mv('price')}>${escapeHtml(data.price)}</div>`,
-    barcode: `<div class="bc"${mv('barcode')}>${svgString || ''}</div>`,
+  const off = (k, axis) => labelClamp(design.offsets?.[k]?.[axis], -10, 10, 0);
+  const order = (design.order || ['name', 'price', 'barcode']).filter((k) => k in heights);
+  // Bo'sh joy teng taqsimlanadi, keyin surish qo'shiladi, oxirida esa
+  // ustma-ust tushganlari ajratiladi.
+  const free = Math.max(0, bottom - top - order.reduce((sum, k) => sum + heights[k], 0));
+  const gap = free / Math.max(1, order.length - 1);
+  const minGap = Math.min(gap, LABEL_GAP);
+  const y = [];
+  let cursor = top;
+  order.forEach((k, i) => {
+    y[i] = cursor + off(k, 'y');
+    cursor += heights[k] + gap;
+  });
+  order.forEach((k, i) => { y[i] = Math.max(y[i], i === 0 ? Math.min(top, 0.6) : y[i - 1] + heights[order[i - 1]] + minGap); });
+  for (let i = order.length - 1; i >= 0; i--) {
+    y[i] = Math.min(y[i], (i === order.length - 1 ? bottom : y[i + 1] - minGap) - heights[order[i]]);
+  }
+  const mm = (v) => `${Math.round(v * 100) / 100}mm`;
+  const inner = {
+    name: fit.lines.map((l) => escapeHtml(l)).join('<br>'),
+    price: escapeHtml(data.price),
+    barcode: svgString || '',
   };
-  const order = (design.order || ['name', 'price', 'barcode']).filter((k) => parts[k]);
+  const cls = { name: 'name', price: 'price', barcode: 'bc' };
+  // Harf kattaligi har etiketkaning O'ZIDA (umumiy <style>'da emas) — bir yo'la
+  // chiqarilganda har mahsulotniki har xil bo'lishi mumkin.
+  const font = { name: `font-size: ${fit.nameSize}pt; `, price: `font-size: ${fit.priceSize}pt; `, barcode: '' };
   // Kod chop etish paytidagi (eng yangi) qolip bilan yasaladi.
   const costCode = data.costBase ? makeCostCode(data.costBase, design) : data.costCode;
   const showCode = design.showCostCode !== false && costCode;
+  const codeLeft = String(design.costCodePos || '').endsWith('left');
+  const codeX = codeLeft ? `left: ${mm(1.2 + off('code', 'x'))}` : `right: ${mm(1.2 - off('code', 'x'))}`;
   const one = `
-      <div class="label">
-        ${order.map((k) => parts[k]).join('')}
-        ${showCode ? `<div class="code"${mv('code')}>${escapeHtml(costCode)}</div>` : ''}
+      <div class="label"${fit.overflow ? ' data-overflow="1"' : ''}>
+        ${order.map((k, i) => `<div class="el ${cls[k]}" style="${font[k]}top: ${mm(y[i])}; left: ${mm(LABEL_PAD_X + off(k, 'x'))}; height: ${mm(heights[k])}">${inner[k]}</div>`).join('')}
+        ${showCode ? `<div class="code" style="top: ${mm(codeTop)}; ${codeX}">${escapeHtml(costCode)}</div>` : ''}
       </div>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Narx yorlig'i</title>
     <style>
       @page { size: ${width}mm ${height}mm; margin: 0; }
       html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; }
       body { font-family: Arial, sans-serif; color: #000; }
-      .label { width: ${width}mm; height: ${height}mm; box-sizing: border-box; padding: 1.2mm 1.5mm; position: relative; background: #fff;
-               display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; page-break-after: always; break-after: page; }
+      .label { width: ${width}mm; height: ${height}mm; box-sizing: border-box; position: relative; background: #fff; overflow: hidden; page-break-after: always; break-after: page; }
       .label:last-child { page-break-after: auto; break-after: auto; }
-      .name { font-size: ${nameSize}pt; font-weight: 700; line-height: 1.1; text-align: center; max-height: 2.2em; overflow: hidden; width: 100%; }
-      .price { font-size: ${priceSize}pt; font-weight: 800; margin: 0.4mm 0; line-height: 1.05; white-space: nowrap; }
-      .bc { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden; min-height: 0; }
-      .bc svg { max-width: 100%; max-height: 100%; height: auto; }
-      .bc .qr { display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; }
-      .bc .qr svg { max-width: none; max-height: none; }
+      .el { position: absolute; width: ${width - 2 * LABEL_PAD_X}mm; text-align: center; white-space: nowrap; }
+      .name { font-weight: 700; line-height: ${NAME_LH}; }
+      .price { font-weight: 800; line-height: ${PRICE_LH}; }
+      .bc, .bc .both { display: flex; align-items: center; justify-content: center; }
+      .bc svg { display: block; flex-shrink: 0; }
+      .bc .both { gap: 1mm; }
+      .bc .qr { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
       .bc .qrt { line-height: 1; margin-top: 0.3mm; font-weight: 700; }
-      .bc .both { display: flex; align-items: center; justify-content: center; gap: 1mm; width: 100%; height: 100%; }
-      .bc .both .b { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
-      .code { position: absolute; ${posCss} font-size: ${codeSize}pt; color: #000; }
+      .code { position: absolute; font-size: ${codeSize}pt; line-height: ${CODE_LH}; white-space: nowrap; color: #000; }
     </style></head><body>${Array.from({ length: n }, () => one).join('')}</body></html>`;
 }
 
 // (2026-12-10) Kod turi: 'barcode' (shtrix-kod, odatiy) | 'qr' | 'both' (ikkalasi).
+// Bo'yi shu mahsulotning etiketkasiga moslanadi (nom ikki qator bo'lsa
+// chiziqlar biroz pasayadi; ENI o'zgarmaydi — skaner bir xil o'qiydi).
 export async function labelBarcodeSvg(data, design) {
   const type = ['barcode', 'qr', 'both'].includes(design.codeType) ? design.codeType : 'barcode';
   const h = Math.max(10, Math.min(60, Number(design.barcodeHeight) || 24));
   const textSize = Math.max(6, Math.min(16, Number(design.barcodeTextSize) || 10));
   const showText = design.showBarcodeText !== false;
-  const bc = type === 'qr'
-    ? ''
-    : await renderBarcodeSvgString(data.barcode, {
-      height: h,
-      fontSize: textSize,
-      width: type === 'both' ? 1.1 : 1.4,
-      displayValue: showText,
+  const fullW = LABEL_SIZE_MM.width - 2 * LABEL_PAD_X;
+  const qrTextPt = Math.max(4, textSize * 0.6);
+  const qrTextH = type === 'qr' && showText ? qrTextPt * PT_MM + 0.3 : 0;
+  const wantQr = Math.max(8, Math.min(26, Number(design.qrSize) || 14));
+  // Nom va narxdan keyin QR'ga qancha joy qolishini bilib olamiz.
+  const qrSize = type === 'barcode' ? 0 : Math.round((fitLabel(data, design, wantQr + qrTextH, 8 + qrTextH).blockMm - qrTextH) * 10) / 10;
+  let bc = '';
+  let bcH = 0;
+  if (type !== 'qr') {
+    const maxW = type === 'both' ? fullW - qrSize - 1 : fullW;
+    const draw = (barH) => renderBarcodeSvgString(data.barcode, { height: barH, fontSize: textSize, width: type === 'both' ? 1.1 : 1.4, displayValue: showText });
+    const extra = showText ? 2 : 0;
+    bc = await draw(h);
+    let size = svgSizeMm(bc, maxW, extra);
+    const minBar = Math.min(h, 12);
+    const minH = Math.max(qrSize, size.h - (h - minBar) * PX_MM * size.k);
+    const room = fitLabel(data, design, Math.max(qrSize, size.h), minH).blockMm;
+    if (size.h > room + 0.01) {
+      bc = await draw(Math.max(minBar, Math.floor(h - (size.h - room) / (PX_MM * size.k))));
+      size = svgSizeMm(bc, maxW, extra);
+    }
+    bcH = size.h;
+    // Aniq o'lcham — etiketkada boshqa kichraymaydi ham, kattalashmaydi ham.
+    bc = bc.replace(/<svg\b([^>]*)>/, (m, attrs) => {
+      const w0 = parseFloat(/\bwidth="([\d.]+)/.exec(attrs)[1]);
+      const h0 = parseFloat(/\bheight="([\d.]+)/.exec(attrs)[1]) + extra;
+      const clean = attrs.replace(/\s(width|height|viewBox)="[^"]*"/g, '');
+      return `<svg${clean} viewBox="0 0 ${w0} ${h0}" width="${size.w.toFixed(2)}mm" height="${size.h.toFixed(2)}mm">`;
     });
-  if (type === 'barcode') return bc;
-  const qrSize = Math.max(8, Math.min(26, Number(design.qrSize) || 14));
+  }
+  const blockH = Math.max(bcH, qrSize ? qrSize + qrTextH : 0).toFixed(2);
+  if (type === 'barcode') return `<div class="both" data-h="${blockH}">${bc}</div>`;
   const qr = await qrSvgString(data.barcode, qrSize);
-  const o = (design.offsets && design.offsets.qr) || {};
-  const x = Math.max(-10, Math.min(10, Number(o.x) || 0));
-  const y = Math.max(-10, Math.min(10, Number(o.y) || 0));
+  const x = labelClamp(design.offsets?.qr?.x, -10, 10, 0);
+  const y = labelClamp(design.offsets?.qr?.y, -10, 10, 0);
   const mv = x || y ? ` style="transform: translate(${x}mm, ${y}mm)"` : '';
-  const qrBlock = `<div class="qr"${mv}>${qr}${type === 'qr' && showText ? `<div class="qrt" style="font-size:${Math.max(4, textSize * 0.6)}pt">${escapeHtml(data.barcode)}</div>` : ''}</div>`;
-  if (type === 'qr') return qrBlock;
-  return `<div class="both"><div class="b">${bc}</div>${qrBlock}</div>`;
+  const qrBlock = `<div class="qr"${mv}>${qr}${qrTextH ? `<div class="qrt" style="font-size:${qrTextPt}pt">${escapeHtml(data.barcode)}</div>` : ''}</div>`;
+  return `<div class="both" data-h="${blockH}">${bc}${qrBlock}</div>`;
 }
 
 // Narx yorlig'ini chop etish. `copies` — nechta yorliq (har biri alohida
