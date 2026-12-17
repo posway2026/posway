@@ -6,12 +6,14 @@ import { printBarcodeLabel, downloadBarcodeLabelPdf, buildBarcodeLabelData, LABE
 import MoneyInput from '../components/MoneyInput.jsx';
 import WarrantyInput, { warrantyPayload, productWarranty } from '../components/WarrantyInput.jsx';
 import CostInput from '../components/CostInput.jsx';
+import RateReview from '../components/RateReview.jsx';
 import { useLocations, stockAt, defaultKirimLocationId, LocationPicker, StockBreakdown, TransferModal, LocationsModal } from '../components/Locations.jsx';
 import { usePartTypes, partTypeMeta as partTypeMetaFrom, defaultPartTypeKey, PartTypeFilter } from '../lib/partTypes.jsx';
 import { KitPartsEditor, RazborModal, emptyKitRow, kitRowsFromProduct } from '../components/KitEditor.jsx';
 import ProductStats from '../components/ProductStats.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import SupplierInput from '../components/SupplierInput.jsx';
+import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
@@ -60,6 +62,11 @@ function normalizeProduct(p = {}) {
     whole_size: p.whole_size || '',
     whole_price: p.whole_price || '',
   };
+}
+
+// "Kam qolgan" qoidasi — serverdagi lib/lowRule.js bilan bir xil bo'lishi shart.
+function isLow(p) {
+  return !p.is_deleted && p.kit_parent_id == null && (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0);
 }
 
 function money(n) {
@@ -144,13 +151,13 @@ export default function Products() {
   const [historyProduct, setHistoryProduct] = useState(null);
   const [historyRows, setHistoryRows] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyDoc, setHistoryDoc] = useState(null);
   // (6) Shtrix-kod / narx yorlig'i chop etish oynasi.
   const [labelProduct, setLabelProduct] = useState(null);
   const [labelCopies, setLabelCopies] = useState(1);
   // Dollar kursi va kurs o'zgargandan keyin narxni ko'rib chiqish.
   const [usdRate, setUsdRate] = useState(0);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [reviewPrices, setReviewPrices] = useState({});
   const [generatingBarcode, setGeneratingBarcode] = useState(false);
   const { user, can } = useAuth();
   // (35) Har bir tugma o'z ruxsati bilan ko'rinadi.
@@ -293,33 +300,6 @@ export default function Products() {
     api.getUsdRate().then((r) => setUsdRate(Number(r.rate) || 0)).catch(() => {});
   }
 
-  async function handleChangeRate() {
-    const raw = prompt("1 dollar necha so'm? (masalan 12800)", usdRate ? String(usdRate) : '');
-    if (raw === null) return;
-    const rate = Math.round(Number(String(raw).replace(/[\s,]/g, '')) || 0);
-    if (!(rate > 0)) { alert("Kursni to'g'ri kiriting"); return; }
-    try {
-      const res = await api.setUsdRate(rate);
-      setUsdRate(res.rate);
-      load(search);
-      if ((res.changed || []).length > 0) {
-        alert(`Kurs yangilandi. ${res.changed.length} ta mahsulotning tannarxi o'zgardi — narxini qayta ko'rib chiqing.`);
-        setReviewOpen(true);
-      }
-    } catch (e) {
-      alert(e.message || 'Xatolik yuz berdi');
-    }
-  }
-
-  async function handleReviewSave(p) {
-    try {
-      const raw = reviewPrices[p.id];
-      await api.markPriceReviewed(p.id, raw !== undefined && raw !== '' ? { sale_price: Number(raw) } : {});
-      load(search);
-    } catch (e) {
-      alert(e.message || 'Xatolik yuz berdi');
-    }
-  }
   useEffect(() => {
     // (31) Ta'minotchi nomi kiritilganda mavjud nomlardan avtomatik
     // taklif (autocomplete) chiqishi uchun.
@@ -784,6 +764,7 @@ export default function Products() {
   }
 
   const activeProducts = products.filter((p) => !p.is_deleted);
+  const toReview = activeProducts.filter((p) => p.price_review);
   // Joy filtri tanlangan bo'lsa — statistika va ro'yxat faqat shu joy bo'yicha.
   const scopedProducts = locationFilter ? activeProducts.filter((p) => stockAt(p, locationFilter) > 0) : activeProducts;
   const stats = {
@@ -791,7 +772,7 @@ export default function Products() {
     totalUnits: Math.round(scopedProducts.reduce((s, p) => s + qtyOf(p), 0) * 1000) / 1000,
     costValue: scopedProducts.reduce((s, p) => s + qtyOf(p) * (Number(p.costPrice ?? p.purchase_price) || 0), 0),
     saleValue: scopedProducts.reduce((s, p) => s + qtyOf(p) * (Number(p.sale_price) || 0), 0),
-    lowStockCount: activeProducts.filter((p) => !p.kit_parent && (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0)).length,
+    lowStockCount: activeProducts.filter(isLow).length,
   };
   stats.potentialProfit = stats.saleValue - stats.costValue;
 
@@ -809,7 +790,7 @@ export default function Products() {
   const typeCounts = {};
   for (const p of activeProducts) typeCounts[p.part_type] = (typeCounts[p.part_type] || 0) + 1;
   if (showLowStockOnly) {
-    visibleProducts = visibleProducts.filter((p) => !p.kit_parent && (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0));
+    visibleProducts = visibleProducts.filter(isLow);
   }
   if (showStaleOnly) {
     visibleProducts = visibleProducts.filter((p) => {
@@ -926,65 +907,23 @@ export default function Products() {
         </button>
       </div>
 
-      {/* Dollar kursi va kurs o'zgargach narxi qayta ko'rilishi kerak bo'lgan mahsulotlar. */}
-      {(() => {
-        const toReview = activeProducts.filter((p) => p.price_review);
-        return (
-          <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ fontWeight: 700, fontSize: 17 }}>💵 1$ = {usdRate ? `${usdRate.toLocaleString('uz-UZ')} so'm` : 'kiritilmagan'}</div>
-            {canEdit && <button type="button" className="btn secondary" onClick={handleChangeRate}>Kursni o'zgartirish</button>}
-            {toReview.length > 0 && (
-              <button type="button" className="btn danger" style={{ marginLeft: 'auto' }} onClick={() => setReviewOpen(true)}>
-                ⚠️ {toReview.length} ta mahsulot tannarxi kurs bo'yicha o'zgardi — narxni qayta ko'ring
-              </button>
-            )}
-          </div>
-        );
-      })()}
+      {/* Kurs o'zgargach narxi qayta ko'rilishi kerak bo'lgan mahsulotlar.
+          Kursning o'zi — Sozlamalar → Dollar kursi (2026-12-18). */}
+      {toReview.length > 0 && (
+        <button type="button" className="btn danger" style={{ width: '100%', marginBottom: 16, minHeight: 54 }} onClick={() => setReviewOpen(true)}>
+          ⚠️ {toReview.length} ta mahsulot tannarxi kurs bo'yicha o'zgardi — narxni qayta ko'ring
+        </button>
+      )}
 
-      {reviewOpen && (() => {
-        const toReview = activeProducts.filter((p) => p.price_review);
-        return (
-          <div className="modal-overlay" onClick={() => setReviewOpen(false)}>
-            <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
-              <h3 style={{ marginTop: 0 }}>💵 Kurs o'zgardi — narxni qayta ko'rib chiqing</h3>
-              <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
-                Dollarda olingan mahsulotlarning so'mdagi tannarxi yangi kurs bo'yicha qayta hisoblandi. Kerak bo'lsa sotish narxini o'zgartiring,
-                yangi narx yorlig'ini chiqaring va "Ko'rib chiqildi"ni bosing. O'tgan sotuvlarning foydasi o'zgarmaydi.
-              </div>
-              <table>
-                <thead><tr><th>Mahsulot</th><th>Tannarx ($)</th><th>Tannarx (so'm): eski → yangi</th><th>Sotish narxi</th><th>Foyda</th><th></th></tr></thead>
-                <tbody>
-                  {toReview.map((p) => {
-                    const draft = reviewPrices[p.id] ?? String(p.sale_price ?? '');
-                    const margin = Number(draft || 0) - Number(p.costPrice || 0);
-                    return (
-                      <tr key={p.id}>
-                        <td><b>{p.name}</b><div style={{ fontSize: 12, color: 'var(--text-dim)' }}>qoldiq: {p.quantity} {p.unit || 'dona'}</div></td>
-                        <td>${p.cost_usd}</td>
-                        <td>
-                          {money(p.price_review.old_cost)} → <b>{money(p.price_review.new_cost)}</b>
-                          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>kurs: {Number(p.price_review.old_rate || 0).toLocaleString('uz-UZ')} → {Number(p.price_review.new_rate || 0).toLocaleString('uz-UZ')}</div>
-                        </td>
-                        <td style={{ minWidth: 150 }}>
-                          <MoneyInput value={draft} onFocus={(e) => e.target.select()} onChange={(v) => setReviewPrices((m) => ({ ...m, [p.id]: v }))} />
-                        </td>
-                        <td style={{ color: margin < 0 ? 'var(--red)' : 'var(--green)', fontWeight: 700 }}>{money(margin)}</td>
-                        <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button type="button" className="btn secondary" onClick={() => openLabel({ ...p, sale_price: Number(draft) || p.sale_price })} title="Yangi narx yorlig'i">🏷️</button>
-                          <button type="button" className="btn" onClick={() => handleReviewSave(p)}>✅ Ko'rib chiqildi</button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {toReview.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--green)' }}>✅ Hammasi ko'rib chiqildi</td></tr>}
-                </tbody>
-              </table>
-              <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setReviewOpen(false)}>Yopish</button>
-            </div>
+      {reviewOpen && (
+        <div className="modal-overlay" onClick={() => setReviewOpen(false)}>
+          <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0 }}>💵 Kurs o'zgardi — narxni qayta ko'rib chiqing</h3>
+            <RateReview products={toReview} onChanged={() => load(search)} onLabel={openLabel} />
+            <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setReviewOpen(false)}>Yopish</button>
           </div>
-        );
-      })()}
+        </div>
+      )}
 
       {/* (26) Mahsulotlar sahifasi uchun umumiy statistika paneli — tan
           narxga bog'liq ko'rsatkichlar (tan narx qiymati, potensial
@@ -1060,7 +999,7 @@ export default function Products() {
                   ) : money(p.sale_price)}
                 </td>
                 <td data-label="Qoldiq">
-                  <span className={`badge ${!p.kit_parent && p.quantity <= p.min_quantity ? 'red' : 'green'}`}>{Math.round(qtyOf(p) * 1000) / 1000} {p.unit || 'dona'}</span>
+                  <span className={`badge ${isLow(p) ? 'red' : 'green'}`}>{Math.round(qtyOf(p) * 1000) / 1000} {p.unit || 'dona'}</span>
                   {locationFilter
                     ? <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>jami: {p.quantity}</div>
                     : <StockBreakdown product={p} locations={locations} />}
@@ -1702,7 +1641,7 @@ export default function Products() {
 
       {historyProduct && (
         <div className="modal-overlay" onClick={() => setHistoryProduct(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 720 }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 980 }}>
             <h3 style={{ marginTop: 0 }}>{historyProduct.name} — harakatlar tarixi</h3>
             {!historyLoading && <ProductStats product={historyProduct} rows={historyRows} />}
             {historyLoading ? (
@@ -1725,7 +1664,7 @@ export default function Products() {
                         <td style={{ color: m.quantity_delta < 0 ? 'var(--red)' : m.quantity_delta > 0 ? 'var(--green)' : undefined }}>
                           {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} {historyProduct.unit || 'dona'}
                           {(m.unit_cost || m.unit_price) ? (
-                            <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                            <div className="nowrap-lines" style={{ fontSize: 11, color: 'var(--text-dim)' }}>
                               {m.unit_cost ? <div>tan narx: {money(m.unit_cost)}</div> : null}
                               {m.unit_price ? <div>sotuv narx: {money(m.unit_price)}</div> : null}
                             </div>
@@ -1741,6 +1680,7 @@ export default function Products() {
                           {m.supplier_name || m.customer_name || '-'}
                           {m.payment_type && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.payment_type === 'boshlangich' ? "📦 oldindan bor edi (to'lovsiz)" : m.payment_type}</div>}
                           {m.note && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.note}</div>}
+                          <MovementDocButton doc={m.doc} onOpen={setHistoryDoc} />
                         </td>
                         <td>{m.performed_by || '-'}</td>
                       </tr>
@@ -1754,6 +1694,8 @@ export default function Products() {
           </div>
         </div>
       )}
+
+      {historyDoc && <MovementDocModal doc={historyDoc} onClose={() => setHistoryDoc(null)} />}
 
       {labelsDocId && (
         <KirimLabelsModal documentId={labelsDocId} priceOverrides={labelPrices} onClose={() => { setLabelsDocId(null); setLabelPrices(null); }} onDone={() => load(search)} />

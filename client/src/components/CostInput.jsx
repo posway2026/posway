@@ -48,7 +48,7 @@ export default function CostInput({ label, currency = 'UZS', value, usd, rate, o
           <div style={{ fontSize: 12, marginTop: 4, color: rateOk ? 'var(--text-dim)' : 'var(--red)' }}>
             {rateOk
               ? `≈ ${Math.round((Number(usd) || 0) * Number(rate)).toLocaleString('uz-UZ')} so'm (1$ = ${Number(rate).toLocaleString('uz-UZ')})`
-              : "Avval Mahsulotlar sahifasida dollar kursini kiriting"}
+              : "Avval dollar kursini kiriting: Sozlamalar → Dollar kursi"}
           </div>
         </>
       ) : (

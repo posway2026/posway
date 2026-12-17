@@ -1,0 +1,60 @@
+import React, { useEffect, useState } from 'react';
+import { confirmLeave } from '../lib/unsavedGuard.js';
+
+// ---------------------------------------------------------------------
+// (2026-12-18) YANGI VERSIYA. Posway qurilmada nusxa saqlaydi (internetsiz
+// ochilishi uchun), shu sabab yangilanishdan keyin birinchi ochilishda eski
+// versiya ko'rinib qolardi. Endi:
+//  - Posway endigina ochilgan va hali hech narsa bosilmagan bo'lsa —
+//    o'zi yangilanadi;
+//  - ish ketayotgan bo'lsa — sahifaga tegilmaydi, pastda tugma chiqadi.
+// Kassa kun bo'yi ochiq turadi, shuning uchun har 30 daqiqada tekshiriladi.
+// ---------------------------------------------------------------------
+
+const FRESH_MS = 15 * 1000;
+const CHECK_MS = 30 * 60 * 1000;
+
+let touched = false;
+for (const ev of ['pointerdown', 'keydown']) {
+  window.addEventListener(ev, () => { touched = true; }, { capture: true, passive: true });
+}
+
+// Tinglash ilova yuklanishi bilan boshlanadi (login tekshirilishini kutmaydi) —
+// aks holda yangilanish xabari o'tib ketishi mumkin edi.
+let ready = false;
+let notify = null;
+const sw = navigator.serviceWorker;
+if (sw) {
+  // Birinchi o'rnatilishda ham shu hodisa keladi — u yangilanish emas.
+  let had = !!sw.controller;
+  sw.addEventListener('controllerchange', () => {
+    if (!had) { had = true; return; }
+    if (!touched && performance.now() < FRESH_MS) { window.location.reload(); return; }
+    ready = true;
+    if (notify) notify();
+  });
+  const check = () => {
+    if (navigator.onLine === false) return;
+    sw.getRegistration().then((r) => r && r.update()).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  setInterval(check, CHECK_MS);
+}
+
+export default function UpdateBar() {
+  const [show, setShow] = useState(ready);
+  useEffect(() => {
+    notify = () => setShow(true);
+    if (ready) setShow(true);
+    return () => { notify = null; };
+  }, []);
+
+  if (!show) return null;
+  return (
+    <div className="update-bar" role="status">
+      <span>🆕 Posway'ning yangi versiyasi tayyor</span>
+      <button type="button" className="btn" onClick={async () => { if (await confirmLeave()) window.location.reload(); }}>Yangilash</button>
+      <button type="button" className="btn secondary" onClick={() => { ready = false; setShow(false); }}>Keyinroq</button>
+    </div>
+  );
+}

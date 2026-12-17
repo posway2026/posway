@@ -22,6 +22,7 @@ import { readData, writeData, nextId } from '../db/store.js';
 import { isConfigured, getOwnerIds, sendMessage, editMessageText } from './telegram.js';
 import { locationName } from './locations.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
+import { isLow } from './lowRule.js';
 
 function p2(x) {
   return String(x).padStart(2, '0');
@@ -34,13 +35,6 @@ export function fmtNow(iso = new Date().toISOString()) {
 
 function qtyText(n) {
   return String(Math.round(Number(n || 0) * 100) / 100);
-}
-
-export function isLow(p) {
-  if (!p || p.is_deleted) return false;
-  // Komplekt qismi — komplektdan chiqadi, alohida zakaz qilinmaydi.
-  if (p.kit_parent_id != null) return false;
-  return Number(p.quantity || 0) <= Number(p.min_quantity || 0);
 }
 
 export function lowProducts(data) {

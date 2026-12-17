@@ -4,6 +4,8 @@ import { findSimilarProducts, dismissPair, planMerge, applyMerge } from '../lib/
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
+import { attachMovementDocs } from '../lib/movementDocs.js';
+import { isLow } from '../lib/lowRule.js';
 import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId, roundQty } from '../lib/locations.js';
 import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
 import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, partAvailability } from '../lib/kits.js';
@@ -419,7 +421,7 @@ router.post('/:id/price-reviewed', authRequired, permRequired('mahsulot_tahrir')
 
 router.get('/low-stock', authRequired, (req, res) => {
   const data = readData();
-  const rows = data.products.map(normalizeProduct).filter((p) => !p.is_deleted && p.quantity <= p.min_quantity).sort((a, b) => a.quantity - b.quantity);
+  const rows = data.products.filter(isLow).map(normalizeProduct).sort((a, b) => a.quantity - b.quantity);
   res.json(rows);
 });
 
@@ -467,7 +469,7 @@ router.get('/:id/movements', authRequired, (req, res) => {
   const rows = (data.stock_movements || [])
     .filter((m) => m.product_id == product.id)
     .sort((a, b) => (new Date(b.created_at) - new Date(a.created_at)) || ((b.id || 0) - (a.id || 0)));
-  res.json(rows);
+  res.json(attachMovementDocs(data, rows));
 });
 
 // ---------- YANGI MAHSULOT YARATISH ----------

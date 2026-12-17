@@ -12,6 +12,7 @@
 import { manualDebtCollections } from './profit.js';
 import { computeCashPosition, isRefundMovement, refundNetting, movementText } from './cashbook.js';
 import { getPeriodRange } from './snapshot.js';
+import { isLow } from './lowRule.js';
 
 const round = (n) => Math.round(Number(n || 0));
 const byDateDesc = (a, b) => new Date(b.date) - new Date(a.date);
@@ -236,7 +237,7 @@ function productRow(p) {
 function productsDetail(data, kind) {
   let rows = activeProducts(data);
   if (kind === 'kam') {
-    rows = rows.filter((p) => Number(p.quantity || 0) <= Number(p.min_quantity || 0));
+    rows = rows.filter(isLow);
   }
   const out = rows.map(productRow).sort((a, b) => (kind === 'kam' ? a.quantity - b.quantity : a.name.localeCompare(b.name)));
   return {

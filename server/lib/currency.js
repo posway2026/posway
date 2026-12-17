@@ -23,7 +23,7 @@ export function resolveCost(data, { cost_currency, cost_usd, costPrice }) {
     const usd = Number(cost_usd);
     if (!(usd > 0)) return { error: "Dollardagi tannarxni to'g'ri kiriting" };
     const rate = getUsdRate(data);
-    if (!(rate > 0)) return { error: "Avval dollar kursini kiriting (Mahsulotlar sahifasida \"1$ = ... so'm\")" };
+    if (!(rate > 0)) return { error: "Avval dollar kursini kiriting (Sozlamalar → Dollar kursi)" };
     return { costPrice: Math.round(usd * rate), cost_currency: 'USD', cost_usd: Math.round(usd * 100) / 100, usd_rate: rate };
   }
   return { costPrice: Number(costPrice) || 0, cost_currency: 'UZS', cost_usd: null, usd_rate: null };

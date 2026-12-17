@@ -10,6 +10,7 @@ import PrintStation from './PrintStation.jsx';
 import BotOrderAlerts from './BotOrderAlerts.jsx';
 import KirimAlerts from './KirimAlerts.jsx';
 import OfflineBar from './OfflineBar.jsx';
+import UpdateBar from './UpdateBar.jsx';
 import ServerPaymentAlert from './ServerPaymentAlert.jsx';
 import { api } from '../api.js';
 import { useOnline, isOnline, checkNow } from '../lib/net.js';
@@ -390,6 +391,7 @@ export default function Layout() {
       {!user?.must_change_password && can('kirim') && <KirimAlerts enabled onCount={setPendingKirimCount} />}
       {/* (2026-12-15) Offline rejim: internet holati va yuborilmagan cheklar. */}
       {!user?.must_change_password && can('sotuv') && <OfflineBar />}
+      <UpdateBar />
       {askLeave && (
         <div className="modal-overlay" style={{ zIndex: 200 }}>
           <div className="modal" style={{ maxWidth: 440 }}>

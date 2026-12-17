@@ -13,6 +13,7 @@ import BackupSettings from '../components/BackupSettings.jsx';
 import StartCleanSettings from '../components/StartCleanSettings.jsx';
 import ShopInfoSettings from '../components/ShopInfoSettings.jsx';
 import MarkupSettings from '../components/MarkupSettings.jsx';
+import RateSettings from '../components/RateSettings.jsx';
 import ServerPaymentSettings from '../components/ServerPaymentSettings.jsx';
 import Users from './Users.jsx';
 import { confirmLeave, setGuard, clearGuard } from '../lib/unsavedGuard.js';
@@ -32,7 +33,8 @@ const COLOR_OPTIONS = [
 ];
 
 export default function Settings() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const canRate = can('mahsulot_tahrir');
   const isAdmin = user?.role === 'admin';
   const [pwOpen, setPwOpen] = useState(false);
   // (2026-12-15) Ochiq bo'lim manzilda turadi (?bolim=...) — telefonning
@@ -117,6 +119,7 @@ export default function Settings() {
     { title: "Do'konim", items: [
       { key: 'shop', icon: '🏪', title: "Do'kon nomi", hint: "Nomi, logotipi, telefoni — hamma joyda shu chiqadi", admin: true },
       { key: 'markup', icon: '💰', title: 'Foyda foizi', hint: "Sotish narxini o'zingiz belgilaysiz yoki jadval hisoblaydi", admin: true },
+      { key: 'kurs', icon: '💵', title: 'Dollar kursi', hint: "1 dollar necha so'm — tannarxi dollarda yozilgan mahsulotlar uchun", show: canRate },
       { key: 'types', icon: '🗂️', title: 'Mahsulot turlari', hint: 'GM / OEM XITOY / B/U va boshqalar', admin: true },
       { key: 'qr', icon: '💳', title: "To'lov QR kodi", hint: 'Dastavkada mijozga yuboriladigan QR', admin: true },
     ] },
@@ -140,7 +143,7 @@ export default function Settings() {
       { key: 'backup', icon: '💾', title: 'Zaxira nusxa', hint: "Har kecha botga keladi — kerak bo'lsa Posway shundan tiklanadi", admin: true },
       { key: 'clean', icon: '🧹', title: 'Noldan boshlash', hint: "Sinov yozuvlarini o'chirib, haqiqiy savdoni boshlash", admin: true },
     ] },
-  ].map((g) => ({ ...g, items: g.items.filter((x) => !x.admin || isAdmin) })).filter((g) => g.items.length > 0);
+  ].map((g) => ({ ...g, items: g.items.filter((x) => (x.show === undefined ? !x.admin || isAdmin : x.show)) })).filter((g) => g.items.length > 0);
   const current = GROUPS.flatMap((g) => g.items).find((x) => x.key === params.get('bolim')) || null;
   const section = current ? current.key : null;
 
@@ -194,6 +197,7 @@ export default function Settings() {
 
       {isAdmin && section === 'shop' && <ShopInfoSettings />}
       {isAdmin && section === 'markup' && <MarkupSettings />}
+      {section === 'kurs' && <RateSettings />}
       {isAdmin && section === 'users' && <Users />}
       {isAdmin && section === 'server' && <ServerPaymentSettings />}
 

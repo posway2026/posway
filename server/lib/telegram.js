@@ -230,6 +230,7 @@ export async function setupBot() {
       try {
         await callApi('setMyCommands', {
           commands: [
+            { command: 'start', description: 'Boshlash' },
             { command: 'menyu', description: 'Ega tugmalarini ochish' },
             { command: 'holat', description: "Do'konning hozirgi holati" },
             { command: 'qarzdorlar', description: "Qarzdor mijozlar (batafsil)" },

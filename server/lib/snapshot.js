@@ -15,6 +15,7 @@
 
 import { computeCashPosition } from './cashbook.js';
 import { manualDebtCollections } from './profit.js';
+import { isLow } from './lowRule.js';
 
 // Do'kon Toshkentda joylashgan (UTC+5, yozgi vaqtga o'tish yo'q).
 // Render kabi hosting serverlari odatda UTC vaqt zonasida ishlaydi, shuning
@@ -79,7 +80,7 @@ export function computeShopSnapshot(data) {
   // O'chirilgan (is_deleted) mahsulotlar sanoqqa kirmaydi — aks holda
   // "Kam qolgan mahsulot" soni ro'yxatdagidan ko'p chiqib qolardi.
   const activeProducts = (data.products || []).filter((p) => !p.is_deleted);
-  const lowStockCount = activeProducts.filter((p) => Number(p.quantity || 0) <= Number(p.min_quantity || 0)).length;
+  const lowStockCount = activeProducts.filter(isLow).length;
 
   const validSaleItems = currentSaleItems.filter((it) => currentSaleIds.has(Number(it.sale_id)));
   const productAgg = {};

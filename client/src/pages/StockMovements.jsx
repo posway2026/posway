@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useLocations } from '../components/Locations.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
+import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -51,6 +52,7 @@ export default function StockMovements() {
   // Joylar (do'kon/ombor) bo'yicha filtr.
   const { locations } = useLocations();
   const [locationId, setLocationId] = useState('');
+  const [openDoc, setOpenDoc] = useState(null);
   // Har bir mahsulotning o'lchov birligi (dona/litr/kg...) — miqdor yonida
   // to'g'ri birlik ko'rinishi uchun.
   const [unitById, setUnitById] = useState({});
@@ -92,7 +94,7 @@ export default function StockMovements() {
               m.product_name || '-',
               `${m.quantity_delta > 0 ? '+' : ''}${m.quantity_delta} ${unitById[m.product_id] || 'dona'}`,
               String(m.balance_after ?? '-'),
-              [m.supplier_name || m.customer_name, m.note].filter(Boolean).join(' — ') || '-',
+              [m.supplier_name || m.customer_name, m.note, m.doc?.kind === 'chek' ? `Chek #${m.doc.id}` : ''].filter(Boolean).join(' — ') || '-',
               m.performed_by || '-',
             ]),
           })}
@@ -149,7 +151,7 @@ export default function StockMovements() {
         {loading ? (
           <div style={{ color: 'var(--text-dim)' }}>Yuklanmoqda...</div>
         ) : (
-          <table>
+          <table className="stack-table moves-table">
             <thead>
               <tr><th>Sana</th><th>Harakat</th><th>Mahsulot</th><th>Miqdor</th><th>Qoldiq</th><th>Kim/Nima</th><th>Kim bajardi</th></tr>
             </thead>
@@ -158,33 +160,42 @@ export default function StockMovements() {
                 const meta = MOVEMENT_LABELS[m.type] || { label: m.type, color: '' };
                 return (
                   <tr key={m.id}>
-                    <td>{new Date(m.created_at).toLocaleString('uz-UZ')}</td>
-                    <td>
+                    <td data-label="Sana">{new Date(m.created_at).toLocaleString('uz-UZ')}</td>
+                    <td data-label="Harakat">
+                      <div>
                       <span className={`badge ${meta.color}`}>{meta.label}</span>
                       {m.location_name && <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 3 }}>📍 {m.location_name}</div>}
+                      </div>
                     </td>
-                    <td>{m.product_name || '-'}</td>
-                    <td style={{ color: m.quantity_delta < 0 ? 'var(--red)' : m.quantity_delta > 0 ? 'var(--green)' : undefined }}>
+                    <td className="stack-title">{m.product_name || '-'}</td>
+                    <td data-label="Miqdor" style={{ color: m.quantity_delta < 0 ? 'var(--red)' : m.quantity_delta > 0 ? 'var(--green)' : undefined }}>
+                      <div>
                       {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} {unitById[m.product_id] || 'dona'}
                       {(m.unit_cost || m.unit_price) ? (
-                        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                        <div className="nowrap-lines" style={{ fontSize: 11, color: 'var(--text-dim)' }}>
                           {m.unit_cost && showCost ? <div>tan narx: {money(m.unit_cost)}</div> : null}
                           {m.unit_price ? <div>sotuv narx: {money(m.unit_price)}</div> : null}
                         </div>
                       ) : null}
+                      </div>
                     </td>
-                    <td>
+                    <td data-label="Qoldiq">
+                      <div>
                       {m.balance_after ?? '-'}
                       {m.location_balance_after != null && (
                         <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.location_name}da: {m.location_balance_after}</div>
                       )}
+                      </div>
                     </td>
-                    <td>
+                    <td data-label="Kim/Nima">
+                      <div>
                       {m.supplier_name || m.customer_name || '-'}
                       {m.payment_type && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.payment_type}</div>}
                       {m.note && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.note}</div>}
+                      <MovementDocButton doc={m.doc} onOpen={setOpenDoc} />
+                      </div>
                     </td>
-                    <td>{m.performed_by || '-'}</td>
+                    <td data-label="Kim bajardi">{m.performed_by || '-'}</td>
                   </tr>
                 );
               })}
@@ -193,6 +204,7 @@ export default function StockMovements() {
           </table>
         )}
       </div>
+      {openDoc && <MovementDocModal doc={openDoc} onClose={() => setOpenDoc(null)} />}
     </div>
   );
 }

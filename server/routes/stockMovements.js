@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { readData } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
 import { dayOf } from '../lib/staffLog.js';
+import { attachMovementDocs } from '../lib/movementDocs.js';
 
 const router = Router();
 
@@ -38,7 +39,7 @@ router.get('/', authRequired, (req, res) => {
   }
   if (!(from && to)) rows = rows.slice(0, 300);
 
-  res.json(rows);
+  res.json(attachMovementDocs(data, rows));
 });
 
 export default router;
