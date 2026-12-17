@@ -38,7 +38,7 @@ const sections = [
       { to: '/taminotchilar', icon: '🏭', label: "Ta'minotchilar" },
       // (2026-12-14) Telefondan Claude/ChatGPT orqali yuborilgan kirimlar.
       { to: '/kutilayotgan-kirimlar', icon: '📥', label: 'Kutilayotgan kirimlar', perm: 'kirim' },
-      { to: '/harakatlar-tarixi', icon: '🕘', label: 'Mollar tarixi' },
+      { to: '/harakatlar-tarixi', icon: '🕘', label: 'Mahsulotlar tarixi' },
       { to: '/oxshash-mahsulotlar', icon: '🔍', label: "O'xshash mahsulotlar" },
     ],
   },
@@ -189,10 +189,12 @@ export default function Layout() {
     };
   }, [user?.id, user?.must_change_password]);
 
-  // (2026-12-16) Yig'ilgan menyu — ingichka chiziqda faqat logotiplar. Qaysi
-  // biri bosilsa ham menyu OCHILADI, bo'limga kirilmaydi. Telefonda ishlamaydi.
+  // (2026-12-17) Yig'ilgan menyu — ingichka chiziqda faqat logotiplar. Bo'lim
+  // logotipi bosilsa — o'sha bo'limga KIRADI, menyu yig'ilgancha qoladi. Menyu
+  // ☰, Posway logotipi yoki bo'sh joy bosilganda ochiladi. Telefonda ishlamaydi.
   function railClick(e) {
     if (!collapsed || !window.matchMedia('(min-width: 769px)').matches) return;
+    if (e.target.closest?.('.nav-link')) return;
     e.preventDefault();
     e.stopPropagation();
     setCollapsed(false);
@@ -282,11 +284,10 @@ export default function Layout() {
         className={`sidebar ${open ? 'open' : ''}`}
         ref={sidebarRef}
         onClickCapture={railClick}
-        title={collapsed ? 'Menyuni ochish' : undefined}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        <button type="button" className="sidebar-rail-open" aria-label="Menyuni ochish">☰</button>
+        <button type="button" className="sidebar-rail-open" title="Menyuni ochish" aria-label="Menyuni ochish">☰</button>
         <div className="sidebar-brand">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <img src={(shop.name && shop.logo) || '/icon-192.png'} alt="" width="42" height="42" className="sidebar-logo" />
@@ -317,6 +318,7 @@ export default function Layout() {
                       key={l.to}
                       to={l.to}
                       end={l.end}
+                      title={collapsed ? l.label : undefined}
                       className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
                       onClick={async (e) => {
                         setOpen(false);
@@ -336,7 +338,7 @@ export default function Layout() {
             );
           })}
           {canFullscreen && (
-            <button type="button" className="nav-link nav-link--button" onClick={toggleFullscreen}>
+            <button type="button" className="nav-link nav-link--button" title={collapsed ? (isFullscreen ? 'Oynaga qaytish' : "To'liq ekran") : undefined} onClick={toggleFullscreen}>
               <span className="nav-icon">{isFullscreen ? '↙️' : '⛶'}</span>
               <span>{isFullscreen ? 'Oynaga qaytish' : "To'liq ekran"}</span>
             </button>

@@ -78,10 +78,10 @@ export default function StockMovements() {
   return (
     <div>
       <div className="topbar">
-        <h2 style={{ margin: 0 }}>Mollar tarixi</h2>
+        <h2 style={{ margin: 0 }}>Mahsulotlar tarixi</h2>
         <ListExportButtons
           getData={() => ({
-            title: 'Mollar tarixi',
+            title: 'Mahsulotlar tarixi',
             columns: [
               { label: 'Sana' }, { label: 'Harakat' }, { label: 'Mahsulot' }, { label: 'Miqdor', align: 'right' },
               { label: 'Qoldiq', align: 'right' }, { label: 'Kim/Nima' }, { label: 'Kim bajardi' },
@@ -100,7 +100,7 @@ export default function StockMovements() {
       </div>
 
       <div className="card goods-note">
-        <div>Bu yerda faqat <b>mollar</b>: qaysi mahsulot qachon keldi, sotildi, qaytdi yoki ko'chirildi. Bitta mahsulotning tarixi — Mahsulotlar sahifasidagi «🕘 Tarix» tugmasida.</div>
+        <div>Bu yerda faqat <b>mahsulotlar</b>: qaysi mahsulot qachon keldi, sotildi, qaytdi yoki ko'chirildi. Bitta mahsulotning tarixi — Mahsulotlar sahifasidagi «🕘 Tarix» tugmasida.</div>
         <button type="button" className="btn" onClick={() => navigate('/kassa-harakatlari')}>💸 Pul harakatlari</button>
       </div>
 
