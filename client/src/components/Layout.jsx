@@ -10,6 +10,8 @@ import PrintStation from './PrintStation.jsx';
 import BotOrderAlerts from './BotOrderAlerts.jsx';
 import KirimAlerts from './KirimAlerts.jsx';
 import OfflineBar from './OfflineBar.jsx';
+import ServerPaymentAlert from './ServerPaymentAlert.jsx';
+import { api } from '../api.js';
 import { useOnline, isOnline, checkNow } from '../lib/net.js';
 import { listQueue } from '../lib/offlineSales.js';
 import { canLoginOffline } from '../lib/offlineLogin.js';
@@ -36,7 +38,7 @@ const sections = [
       { to: '/taminotchilar', icon: '🏭', label: "Ta'minotchilar" },
       // (2026-12-14) Telefondan Claude/ChatGPT orqali yuborilgan kirimlar.
       { to: '/kutilayotgan-kirimlar', icon: '📥', label: 'Kutilayotgan kirimlar', perm: 'kirim' },
-      { to: '/harakatlar-tarixi', icon: '🕘', label: 'Harakatlar tarixi' },
+      { to: '/harakatlar-tarixi', icon: '🕘', label: 'Mollar tarixi' },
       { to: '/oxshash-mahsulotlar', icon: '🔍', label: "O'xshash mahsulotlar" },
     ],
   },
@@ -167,6 +169,34 @@ export default function Layout() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // (2026-12-16) Ish vaqti: odam Posway'ga tekkanda (bosdi, yozdi, skanerladi)
+  // serverga belgi boradi — ko'pi bilan 5 daqiqada bir. Ekran o'zi yoniq
+  // tursa hech narsa yuborilmaydi.
+  useEffect(() => {
+    if (!user?.id || user?.must_change_password) return undefined;
+    let last = 0;
+    const touch = () => {
+      if (Date.now() - last < 5 * 60 * 1000 || !isOnline()) return;
+      last = Date.now();
+      api.staffPing().catch(() => { last = 0; });
+    };
+    if (document.visibilityState === 'visible') touch();
+    window.addEventListener('pointerdown', touch, true);
+    window.addEventListener('keydown', touch, true);
+    return () => {
+      window.removeEventListener('pointerdown', touch, true);
+      window.removeEventListener('keydown', touch, true);
+    };
+  }, [user?.id, user?.must_change_password]);
+
+  // (2026-12-16) Yig'ilgan menyu — ingichka chiziqda faqat logotiplar. Qaysi
+  // biri bosilsa ham menyu OCHILADI, bo'limga kirilmaydi. Telefonda ishlamaydi.
+  function railClick(e) {
+    if (!collapsed || !window.matchMedia('(min-width: 769px)').matches) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setCollapsed(false);
+  }
   const sidebarRef = useRef(null);
   const toggleRef = useRef(null);
   const touchStartX = useRef(null);
@@ -239,6 +269,8 @@ export default function Layout() {
       ? "Internet yo'q. Chiqsangiz, shu qurilmada o'z parolingiz bilan qayta kira olasiz.\n\nChiqasizmi?"
       : "Internet yo'q. Chiqsangiz, internet kelguncha Posway'ga qayta KIRA OLMAYSIZ va sotuv to'xtaydi.\n\nBaribir chiqasizmi?")) return;
     if (isOnline() && waiting > 0 && !window.confirm(`${waiting} ta internetsiz chek hali yuborilmagan. Ular shu qurilmada saqlanib turadi va keyingi kirishda yuboriladi.\n\nBaribir chiqasizmi?`)) return;
+    // Ketgan vaqti yozilsin (Xodimlar → Ish vaqti). Kutib turilmaydi.
+    if (isOnline()) api.staffPing(true).catch(() => {});
     logout();
     navigate('/login');
   }
@@ -249,9 +281,12 @@ export default function Layout() {
       <div
         className={`sidebar ${open ? 'open' : ''}`}
         ref={sidebarRef}
+        onClickCapture={railClick}
+        title={collapsed ? 'Menyuni ochish' : undefined}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
+        <button type="button" className="sidebar-rail-open" aria-label="Menyuni ochish">☰</button>
         <div className="sidebar-brand">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <img src={(shop.name && shop.logo) || '/icon-192.png'} alt="" width="42" height="42" className="sidebar-logo" />
@@ -320,16 +355,6 @@ export default function Layout() {
         <div className="mobile-toggle" style={{ marginBottom: 16 }} ref={toggleRef}>
           <button className="btn secondary" onClick={() => setOpen(!open)}>☰ Menyu</button>
         </div>
-        {collapsed && (
-          <button
-            type="button"
-            className="sidebar-expand-btn"
-            title="Menyuni ko'rsatish"
-            onClick={() => setCollapsed(false)}
-          >
-            ☰
-          </button>
-        )}
         {user?.is_default_password && !user?.must_change_password && (
           <div className="card" style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--red)', fontWeight: 700, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             ⚠️ Siz hali boshlang'ich parol (admin123) bilan kiryapsiz — buni hamma biladi. Iltimos, parolni o'zgartiring.
@@ -340,6 +365,8 @@ export default function Layout() {
             sahifalar ochilmaydi (server ham boshqa so'rovlarni bajarmaydi). */}
         {/* (2026-12-08) Mijoz botda dastavka to'lovini tanlagan — to'lov belgilanguncha turadi. */}
         {!user?.must_change_password && can('sotuv') && <PaymentAlerts />}
+        {/* (2026-12-16) Server to'lovi yoki karta muddati yaqin — faqat egasiga. */}
+        {!user?.must_change_password && user?.role === 'admin' && <ServerPaymentAlert />}
         {!online && !user?.must_change_password && !OFFLINE_PAGES.includes(location.pathname) && (
           <div className="card offline-page-note">
             🔴 Internet yo'q — bu sahifa internet kelganda ishlaydi.

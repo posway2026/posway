@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
+import PeriodPicker, { makePeriod, inPeriod, periodText } from '../components/PeriodPicker.jsx';
 
 // ---------------------------------------------------------------------
 // KASSA HARAKATI — kassadan chiqqan pul.
@@ -32,21 +33,19 @@ function when(value) {
   const d = new Date(value || NaN);
   return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('uz-UZ', { dateStyle: 'short', timeStyle: 'short' });
 }
-function inThisMonth(value) {
-  const d = new Date(value);
-  const n = new Date();
-  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth();
-}
 
-// Yopilib-ochiladigan bo'lim.
-function Fold({ icon, title, list, children, small }) {
-  const [open, setOpen] = useState(false);
+// Yopilib-ochiladigan bo'lim. Har birining o'z rangi bor; ochig'ining sarlavhasi
+// shu rangga to'ladi, atrofi ham shu rangda — qaysi biri ochiqligi darrov ko'rinadi.
+// Bir vaqtda bittasi ochiq turadi (openKey / onOpen — tashqaridan boshqariladi).
+function Fold({ id, openKey, onOpen, tone, icon, title, list, children, small }) {
+  const open = openKey === id;
   return (
-    <div className={`fold${open ? ' is-open' : ''}${small ? ' fold--small' : ''}`}>
-      <button type="button" className="fold-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div className={`fold${tone ? ` fold--${tone}` : ''}${open ? ' is-open' : openKey ? ' is-rest' : ''}${small ? ' fold--small' : ''}`}>
+      <button type="button" className="fold-head" aria-expanded={open} onClick={() => onOpen(open ? '' : id)}>
         <span className="fold-icon">{icon}</span>
         <span className="fold-title">{title}<small>{list.length} ta yozuv</small></span>
         <b className="fold-sum">{money(sumOf(list))}</b>
+        {open && <span className="fold-state">Yopish</span>}
         <span className="fold-arrow">▾</span>
       </button>
       {open && <div className="fold-body">{list.length === 0 ? <div className="fold-empty">Yozuv yo'q</div> : children}</div>}
@@ -84,7 +83,9 @@ export default function CashMovements() {
   const [entries, setEntries] = useState([]);
   const [people, setPeople] = useState([]);
   const [breakdown, setBreakdown] = useState(null);
-  const [allTime, setAllTime] = useState(false);
+  const [period, setPeriod] = useState(() => makePeriod('month'));
+  const [openKey, setOpenKey] = useState('');
+  const [openPerson, setOpenPerson] = useState('');
   const [form, setForm] = useState(null); // ochiq oyna; id bo'lsa — tahrirlash
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -97,7 +98,7 @@ export default function CashMovements() {
   }
   useEffect(load, []);
 
-  const list = entries.filter((m) => allTime || inThisMonth(m.date_time));
+  const list = entries.filter((m) => inPeriod(period, m.date_time));
   const refunds = list.filter((m) => m.category === REFUND_CATEGORY);
   const kirims = list.filter((m) => m.is_inventory && m.category !== REFUND_CATEGORY);
   const manual = list.filter((m) => !m.is_inventory && m.category !== REFUND_CATEGORY);
@@ -186,7 +187,7 @@ export default function CashMovements() {
             const part = (m) => (m.category === REFUND_CATEGORY ? 'Mijozga qaytarilgan' : m.is_inventory ? 'Mahsulot kirimi' : m.category === STAFF_CATEGORY ? 'Xodim olgan pul' : m.category);
             const rows = [...list].sort((a, b) => new Date(b.date_time) - new Date(a.date_time));
             return {
-              title: `Kassa harakati — ${allTime ? 'hammasi' : 'shu oy'}`,
+              title: `Kassa harakati — ${periodText(period)}`,
               subtitle: `Xodimlar: ${money(sumOf(staff))} • Boshqa xarajat: ${money(sumOf(others))} • Qaytarilgan: ${money(sumOf(refunds))} • Kirim: ${money(sumOf(kirims))}`,
               columns: [{ label: 'Sana' }, { label: "Bo'lim" }, { label: 'Summa', align: 'right' }, { label: 'Usul' }, { label: 'Kim / nima uchun' }, { label: 'Yozgan' }],
               rows: rows.map((m) => [when(m.date_time), part(m), money(m.amount), m.payment_method === 'karta' ? 'Karta' : 'Naqd', [m.employee, m.description].filter(Boolean).join(' — ') || '-', m.recorded_by || '-']),
@@ -212,26 +213,23 @@ export default function CashMovements() {
       )}
       {msg && <div className="card" role="status" style={{ marginBottom: 14, fontWeight: 800, fontSize: 17, borderColor: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-        <button type="button" className={`btn ${allTime ? 'secondary' : ''}`} onClick={() => setAllTime(false)}>📅 Shu oy</button>
-        <button type="button" className={`btn ${allTime ? '' : 'secondary'}`} onClick={() => setAllTime(true)}>Hammasi</button>
-      </div>
+      <PeriodPicker value={period} onChange={setPeriod} options={['today', 'month', 'all', 'range']} />
 
-      <Fold icon="🧑‍💼" title="Xodimlar olgan pul" list={staff}>
+      <Fold id="staff" tone="blue" openKey={openKey} onOpen={setOpenKey} icon="🧑‍💼" title="Xodimlar olgan pul" list={staff}>
         {byPerson.map(([name, rows]) => (
-          <Fold key={name} small icon={name === NO_NAME ? '❔' : '👤'} title={name} list={rows}>
+          <Fold key={name} id={name} openKey={openPerson} onOpen={setOpenPerson} tone="blue" small icon={name === NO_NAME ? '❔' : '👤'} title={name} list={rows}>
             <Rows list={rows} title={(m) => m.description || 'Pul oldi'} actions={editButtons} />
           </Fold>
         ))}
       </Fold>
-      <Fold icon="🧾" title="Boshqa xarajatlar" list={others}>
+      <Fold id="other" tone="orange" openKey={openKey} onOpen={setOpenKey} icon="🧾" title="Boshqa xarajatlar" list={others}>
         <Rows list={others} title={(m) => [m.category, m.description].filter(Boolean).join(' — ')} actions={editButtons} />
       </Fold>
-      <Fold icon="↩️" title="Mijozga qaytarilgan pul" list={refunds}>
+      <Fold id="refund" tone="violet" openKey={openKey} onOpen={setOpenKey} icon="↩️" title="Mijozga qaytarilgan pul" list={refunds}>
         <div className="fold-note">Mijozga pul qaytarilganda o'zi yoziladi. O'zgartirib yoki o'chirib bo'lmaydi.</div>
         <Rows list={refunds} title={(m) => m.description || 'Qaytarildi'} />
       </Fold>
-      <Fold icon="📥" title="Mahsulot kirimlari (yuk)" list={kirims}>
+      <Fold id="kirim" tone="green" openKey={openKey} onOpen={setOpenKey} icon="📥" title="Mahsulot kirimlari (yuk)" list={kirims}>
         <div className="fold-note">Xato bo'lsa, kirimning o'zini ochib tuzating — pul ham, mol ham birga to'g'rilanadi.</div>
         <Rows list={kirims} title={(m) => m.description || 'Yuk kirimi'} actions={kirimButtons} />
       </Fold>

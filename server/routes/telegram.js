@@ -27,6 +27,7 @@ import {
 } from '../lib/telegram.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
+import { markPaid, niceDay } from '../lib/serverPayment.js';
 import {
   getBotSettings, saveBotSettings, fillTemplate, linkByPhone, unlinkChat, customersForChat,
   customerMenu, askPhoneKeyboard, buildDebtText, buildPurchasesText, buildContactText,
@@ -323,6 +324,15 @@ async function handleCallback(cq) {
   // (2026-12-08) Ega: mijoz yuborgan karta chekini tasdiqlash / rad etish.
   if (action === 'dpok' || action === 'dpno') {
     await handleOwnerPayCallback(cq);
+    return;
+  }
+
+  // (2026-12-16) Server to'lovi eslatmasidagi «✅ To'ladim».
+  if (action === 'srvpaid') {
+    const store = readData();
+    const r = markPaid(store, arg, personName(from));
+    if (!r.error) writeData(store);
+    await answerCallbackQuery(cq.id, r.error || `✅ Belgilandi. Keyingi to'lov: ${niceDay(r.next_date)}`, true);
     return;
   }
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
+import StaffActivity from '../components/StaffActivity.jsx';
 
 // (2026-12-07, 35-band) Xodimlar va ularning ruxsatlari.
 // Har bir xodimga alohida login, va u qaysi amallarni bajara olishi —
@@ -14,6 +15,7 @@ const emptyForm = { id: null, full_name: '', username: '', password: '', role: '
 // (2026-12-15) Endi Sozlamalar → 🧑‍💼 Xodimlar ichida ochiladi.
 export default function Users() {
   const { user: me, saveSession } = useAuth();
+  const [tab, setTab] = useState('list');
   const [users, setUsers] = useState([]);
   const [meta, setMeta] = useState({ groups: [], presets: {} });
   const [form, setForm] = useState(null);
@@ -120,6 +122,13 @@ export default function Users() {
 
   return (
     <div>
+      <div className="big-tabs" role="tablist">
+        {[['list', "🧑‍💼 Ro'yxat va ruxsatlar"], ['time', '🕘 Ish vaqti']].map(([k, t]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{t}</button>
+        ))}
+      </div>
+      {tab === 'time' ? <StaffActivity /> : (
+      <>
       <button className="btn" style={{ minHeight: 54, marginBottom: 14 }} onClick={openNew}>+ Yangi xodim</button>
 
       {notice && (
@@ -176,6 +185,8 @@ export default function Users() {
           </tbody>
         </table>
       </div>
+      </>
+      )}
 
       {form && (
         <div className="modal-overlay" onClick={() => setForm(null)}>

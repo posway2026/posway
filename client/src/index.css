@@ -90,20 +90,6 @@ input:focus, select:focus, textarea:focus {
   flex-shrink: 0;
 }
 .sidebar-collapse-btn:hover { background: var(--panel-light); color: var(--text); }
-.sidebar-expand-btn { display: none; }
-/* Faqat kompyuter ekranida ishlaydi — mobilda sidebar allaqachon
-   off-canvas (☰ Menyu tugmasi bilan boshqariladi), shu ikkisi
-   bir-biriga xalaqit bermasligi uchun min-width bilan cheklaymiz. */
-@media (min-width: 769px) {
-  .app-layout.sidebar-collapsed .sidebar { display: none; }
-  .app-layout.sidebar-collapsed .sidebar-expand-btn {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--panel); color: var(--text); cursor: pointer; font-size: 16px;
-    margin-bottom: 16px;
-  }
-  .sidebar-expand-btn:hover { background: var(--panel-light); }
-}
 @media (max-width: 768px) {
   .sidebar-collapse-btn { display: none; }
 }
@@ -1300,3 +1286,107 @@ th { font-size: 17px; color: #334155; }
   .cash-row-act { flex: 1 1 100%; }
   .cash-row-act .btn { flex: 1; }
 }
+
+/* (2026-12-16) Yig'ilgan menyu: ingichka chiziqda faqat logotiplar.
+   Faqat kompyuterda — telefonda menyu "☰ Menyu" bilan ochiladi. */
+.sidebar-rail-open { display: none; }
+@media (min-width: 769px) {
+  .sidebar-collapsed .sidebar { width: 84px; padding: 14px 10px; align-items: center; cursor: pointer; overflow: hidden; }
+  .sidebar-collapsed .sidebar * { cursor: pointer; }
+  .sidebar-collapsed .sidebar-rail-open {
+    display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+    width: 56px; height: 52px; margin-bottom: 12px; border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 24px;
+  }
+  .sidebar-collapsed .sidebar:hover .sidebar-rail-open { background: rgba(255, 255, 255, 0.18); }
+  .sidebar-collapsed .sidebar-brand { padding: 0 0 12px; }
+  .sidebar-collapsed .sidebar-shop,
+  .sidebar-collapsed .sidebar > .mini-clock,
+  .sidebar-collapsed .sidebar-collapse-btn,
+  .sidebar-collapsed .nav-section-title,
+  .sidebar-collapsed .nav-link > span:not(.nav-icon):not(.nav-badge),
+  .sidebar-collapsed .sidebar-user-info,
+  .sidebar-collapsed .sidebar-logout { display: none; }
+  .sidebar-collapsed .sidebar-nav { width: 100%; margin: 0; padding: 0; scrollbar-width: none; }
+  .sidebar-collapsed .sidebar-nav::-webkit-scrollbar { display: none; }
+  .sidebar-collapsed .nav-section { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+  .sidebar-collapsed .sidebar .nav-link { position: relative; justify-content: center; width: 56px; height: 50px; min-height: 0; margin: 0 auto 4px; padding: 0; border-radius: 16px; }
+  .sidebar-collapsed .nav-icon { width: auto; font-size: 25px; line-height: 1; }
+  .sidebar-collapsed .nav-badge { position: absolute; top: -3px; right: -3px; min-width: 22px; height: 22px; padding: 0 5px; font-size: 13px; }
+  .sidebar-collapsed .sidebar-user { margin-top: 8px; padding: 6px; border-radius: 50%; }
+}
+
+/* (2026-12-16) Davr tanlash (PeriodPicker). */
+.period { margin-bottom: 14px; }
+.period-btns, .period-range { display: flex; gap: 8px; flex-wrap: wrap; }
+.period-range { margin-top: 10px; gap: 14px; padding: 14px; border: 2px solid var(--accent); border-radius: 14px; background: var(--panel); }
+.period-range label { flex: 1 1 200px; max-width: 320px; font-size: 16px; font-weight: 800; }
+.period-range input { display: block; width: 100%; min-height: 54px; margin-top: 6px; font-size: 19px; font-weight: 800; }
+
+.goods-note { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; font-size: 16px; }
+.goods-note > div { flex: 1 1 320px; }
+
+/* (2026-12-16) Kassa harakati: ochiq bo'lim o'z rangida yonib turadi. */
+.fold { --tone: var(--accent); --tint: #eef3fa; border-left: 7px solid var(--tone); }
+.fold--blue { --tone: #1d4ed8; --tint: #eaf1ff; }
+.fold--orange { --tone: #b45309; --tint: #fff6e5; }
+.fold--violet { --tone: #6d28d9; --tint: #f4eeff; }
+.fold--green { --tone: #15803d; --tint: #eafaf0; }
+.fold.is-open { border: 3px solid var(--tone); border-left-width: 7px; box-shadow: 0 10px 28px rgba(15, 35, 80, 0.18); }
+.fold.is-open > .fold-head, .fold.is-open > .fold-head:hover { background: var(--tone); }
+.fold.is-open > .fold-head, .fold.is-open > .fold-head small, .fold.is-open > .fold-head .fold-sum { color: #fff; }
+.fold.is-open > .fold-body { background: var(--tint); border-top: none; }
+.fold-state { padding: 6px 12px; border: 2px solid rgba(255, 255, 255, 0.7); border-radius: 10px; font-size: 16px; font-weight: 800; }
+.fold--small { background: #fff; border-left-width: 5px; }
+.fold--small.is-open { border-width: 2px; border-left-width: 5px; box-shadow: none; }
+.fold--small.is-open > .fold-body { background: #fff; }
+@media (max-width: 700px) { .fold-state { display: none; } }
+
+/* (2026-12-16) Xodimlar: ish vaqti. */
+.big-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.big-tabs button { flex: 1 1 200px; max-width: 360px; min-height: 58px; padding: 10px 16px; border: 2px solid var(--border); border-radius: 14px; background: #fff; color: var(--text); font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
+.big-tabs button.is-on { border-color: var(--accent); background: var(--accent); color: #fff; }
+.shift-card, .shift-help, .srv, .srv ~ .card { margin-bottom: 14px; }
+.shift-card h3 { margin: 0 0 10px; font-size: 21px; }
+.shift { padding: 14px 0; border-top: 1px solid var(--border); }
+.shift-top { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(90px, 1fr) minmax(130px, 1fr) auto; gap: 14px; align-items: center; }
+.shift small { display: block; font-size: 15px; font-weight: 600; color: var(--text-dim); }
+.shift-day { font-size: 18px; font-weight: 800; }
+.shift-time b { font-size: 24px; }
+.shift-time .is-here { color: #15803d; }
+.shift-none { font-size: 16px; color: var(--text-dim); }
+.shift-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.shift-chips span { padding: 6px 12px; border-radius: 10px; background: var(--panel-light); font-size: 16px; }
+.shift-chips .is-red { background: #fee2e2; color: #991b1b; }
+.shift-log { margin-top: 12px; padding: 4px 14px; border-radius: 12px; border: 2px solid var(--accent); font-size: 16px; max-height: 460px; overflow-y: auto; }
+.shift-log > div { display: flex; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.shift-log > div:last-child { border-bottom: none; }
+.shift-log time { font-weight: 800; flex: 0 0 auto; }
+.shift-log span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.shift-log .is-red span b { color: var(--red); }
+.shift-sum { white-space: nowrap; }
+.shift-help { font-size: 16px; color: var(--text-dim); }
+@media (max-width: 700px) {
+  .shift-top { grid-template-columns: 1fr 1fr; }
+  .shift-day, .shift-top > .btn, .shift-top > .shift-none { grid-column: 1 / -1; }
+  .shift-log > div { flex-wrap: wrap; gap: 4px 12px; }
+  .shift-sum { flex: 1 1 100%; padding-left: 54px; }
+}
+
+/* (2026-12-16) Server to'lovi. */
+.srv { border-left: 8px solid var(--green); }
+.srv.is-orange { border-left-color: #f59e0b; }
+.srv.is-red { border-left-color: var(--red); }
+.srv-label { font-size: 16px; color: var(--text-dim); }
+.srv-main { font-size: 30px; font-weight: 800; line-height: 1.25; }
+.srv-sub { font-size: 18px; font-weight: 700; }
+.srv.is-red .srv-sub { color: var(--red); }
+.srv-card { margin: 14px 0; font-size: 17px; font-weight: 700; }
+.srv-card.is-warn { padding: 10px 14px; border-radius: 12px; background: #fef3c7; color: #92400e; }
+.srv-act { display: flex; gap: 10px; flex-wrap: wrap; }
+.srv-act .btn { flex: 1 1 180px; min-height: 58px; font-size: 18px; }
+.srv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 14px; }
+.srv-note { font-size: 16px; color: var(--text-dim); }
+.steps { margin: 0 0 18px; padding-left: 26px; font-size: 17px; line-height: 1.5; }
+.steps li { margin-bottom: 8px; }
+.steps a { color: var(--blue); font-weight: 800; }

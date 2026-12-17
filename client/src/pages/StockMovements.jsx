@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useLocations } from '../components/Locations.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
@@ -24,8 +25,11 @@ const MOVEMENT_LABELS = {
   topildi: { label: '✅ Topildi', color: 'green' },
 };
 
+// Mahalliy (Toshkent) kun — tunda ham bugungi sana chiqsin.
 function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 // (32) Butun do'kon bo'yicha barcha kirim/sotuv/qaytarish/hisobdan
@@ -35,6 +39,7 @@ function todayStr() {
 // to'liq va ishonchli "nima bo'lganini" ko'rsatadi.
 export default function StockMovements() {
   const { can } = useAuth();
+  const navigate = useNavigate();
   const showCost = can('hisobot') || can('mahsulot_tahrir') || can('kirim');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -73,10 +78,10 @@ export default function StockMovements() {
   return (
     <div>
       <div className="topbar">
-        <h2 style={{ margin: 0 }}>Harakatlar tarixi</h2>
+        <h2 style={{ margin: 0 }}>Mollar tarixi</h2>
         <ListExportButtons
           getData={() => ({
-            title: 'Harakatlar tarixi',
+            title: 'Mollar tarixi',
             columns: [
               { label: 'Sana' }, { label: 'Harakat' }, { label: 'Mahsulot' }, { label: 'Miqdor', align: 'right' },
               { label: 'Qoldiq', align: 'right' }, { label: 'Kim/Nima' }, { label: 'Kim bajardi' },
@@ -94,8 +99,9 @@ export default function StockMovements() {
         />
       </div>
 
-      <div className="card" style={{ marginBottom: 16, color: 'var(--text-dim)', fontSize: 13 }}>
-        Bu bo'lim — do'kondagi HAR BIR mahsulot harakatini (kirim, sotuv, qaytarish, hisobdan chiqarish, tuzatish, joydan joyga ko'chirish) bitta umumiy joyda ko'rsatadi. Har bir mahsulotning o'z alohida tarixini Mahsulotlar sahifasidagi "🕘 Tarix" tugmasidan ko'rish mumkin.
+      <div className="card goods-note">
+        <div>Bu yerda faqat <b>mollar</b>: qaysi mahsulot qachon keldi, sotildi, qaytdi yoki ko'chirildi. Bitta mahsulotning tarixi — Mahsulotlar sahifasidagi «🕘 Tarix» tugmasida.</div>
+        <button type="button" className="btn" onClick={() => navigate('/kassa-harakatlari')}>💸 Pul harakatlari</button>
       </div>
 
       <form className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }} onSubmit={handleSearch}>

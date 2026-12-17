@@ -219,6 +219,18 @@ export default function Pos() {
   }
   const customerBoxRef = useRef(null);
   const searchRef = useRef(null);
+  // (2026-12-16) Telefon/planshetda (Telegram ilovasi ichida ham) skaner
+  // raqamlari faqat kursor biror yozuv maydonida turganda keladi. Shuning
+  // uchun ko'rinmas "skaner maydoni" bor: hech narsa yozilmayotgan payt
+  // kursor o'zi shu yerda turadi (ekran klaviaturasi ochilmaydi).
+  const scanFieldRef = useRef(null);
+  const [touchScan] = useState(() => {
+    try { return window.matchMedia('(pointer: coarse)').matches; } catch { return false; }
+  });
+  function focusForScan() {
+    const el = touchScan ? scanFieldRef.current : searchRef.current;
+    el?.focus(touchScan ? { preventScroll: true } : undefined);
+  }
   // (29/40) Har bir tugallangan sotuvdan keyin chek — mijozga chop etib
   // berish yoki PDF qilib yuklab olish uchun.
   const [lastReceipt, setLastReceipt] = useState(null);
@@ -236,7 +248,7 @@ export default function Pos() {
     if (!lastReceipt) return;
     printReceipt(lastReceiptData(lastReceipt));
     setLastReceipt(null);
-    setTimeout(() => searchRef.current?.focus(), 50);
+    setTimeout(focusForScan, 50);
   }
   // Bugungi cheklardan birini qayta chop etish (xaridor yana so'rasa).
   async function reprintSale(s) {
@@ -249,7 +261,7 @@ export default function Pos() {
   }
   function closeLastReceipt() {
     setLastReceipt(null);
-    setTimeout(() => searchRef.current?.focus(), 50);
+    setTimeout(focusForScan, 50);
   }
   useEffect(() => {
     if (!lastReceipt) return undefined;
@@ -262,6 +274,9 @@ export default function Pos() {
         e.stopPropagation();
         printLastReceiptAndClose();
       } else if (e.key === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Escape') {
+        // Telefonda keyingi mol skanerlandi — Enter skanerniki, chekni
+        // skaner maydonining o'zi yopadi va molni savatga qo'shadi.
+        if (e.key !== 'Escape' && e.target === scanFieldRef.current && e.target.value.trim()) return;
         e.preventDefault();
         e.stopPropagation();
         closeLastReceipt();
@@ -546,8 +561,9 @@ export default function Pos() {
   closeReceiptRef.current = lastReceipt ? () => setLastReceipt(null) : null;
   useEffect(() => {
     const SCAN_MIN_LEN = 6;
-    const SCAN_MAX_GAP = 60; // ms — ikki belgi orasidagi eng katta oraliq
-    const SCAN_MAX_AVG = 35; // ms — o'rtacha oraliq
+    // Telefonda skaner harflari sekinroq yetib keladi — chegara kengroq.
+    const SCAN_MAX_GAP = touchScan ? 150 : 60; // ms — ikki belgi orasidagi eng katta oraliq
+    const SCAN_MAX_AVG = touchScan ? 70 : 35; // ms — o'rtacha oraliq
     const st = { buf: '', start: 0, last: 0, target: null, before: null };
     const reset = () => { st.buf = ''; st.target = null; st.before = null; };
     const isTextField = (el) =>
@@ -580,7 +596,7 @@ export default function Pos() {
           if (closeReceiptRef.current) closeReceiptRef.current();
           const active = document.activeElement;
           if (!active || active === document.body || active.tagName === 'BUTTON') {
-            setTimeout(() => searchRef.current?.focus(), 0);
+            setTimeout(focusForScan, 0);
           }
           scanHandlerRef.current(code, true);
         } else {
@@ -603,11 +619,49 @@ export default function Pos() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  // (2026-12-16) Skaner maydoniga kelgan kod: Enter kelganda savatga tushadi.
+  function handleScanFieldKeyDown(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const code = e.currentTarget.value.trim();
+    e.currentTarget.value = '';
+    if (!code) return;
+    if (closeReceiptRef.current) closeReceiptRef.current();
+    processScannedCode(code, true);
+  }
+  // Telefonda kursor boshqa yozuv maydonida bo'lmasa — uni skaner maydoniga
+  // qaytaramiz (tugma bosilgach, ro'yxat surilgach, ilovaga qaytilgach...).
+  // Odam qidiruv, narx yoki miqdor yozayotgan bo'lsa — tegmaymiz.
+  useEffect(() => {
+    if (!touchScan) return undefined;
+    const back = () => {
+      if (document.visibilityState === 'hidden') return;
+      const a = document.activeElement;
+      if (a === scanFieldRef.current) return;
+      if (a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.tagName === 'IFRAME'
+        || (a.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(a.type)))) return;
+      scanFieldRef.current?.focus({ preventScroll: true });
+    };
+    const soon = () => setTimeout(back, 120);
+    document.addEventListener('click', soon);
+    document.addEventListener('focusout', soon);
+    document.addEventListener('visibilitychange', soon);
+    window.addEventListener('focus', soon);
+    const iv = setInterval(back, 1000);
+    return () => {
+      document.removeEventListener('click', soon);
+      document.removeEventListener('focusout', soon);
+      document.removeEventListener('visibilitychange', soon);
+      window.removeEventListener('focus', soon);
+      clearInterval(iv);
+    };
+  }, [touchScan]);
+
   // Kassa ochilishi bilan kursor qidiruv/skaner maydonida turadi.
   // (2026-12-09) Kassada F2 bosilsa ham kursor shu maydonga qaytadi.
   useEffect(() => {
-    const t = setTimeout(() => searchRef.current?.focus(), 100);
-    const focusScan = () => searchRef.current?.focus();
+    const t = setTimeout(focusForScan, 100);
+    const focusScan = () => focusForScan();
     window.addEventListener('posway:focus-scan', focusScan);
     return () => { clearTimeout(t); window.removeEventListener('posway:focus-scan', focusScan); };
   }, []);
@@ -885,6 +939,21 @@ export default function Pos() {
 
   return (
     <div className="pos-page">
+      {touchScan && (
+        <input
+          ref={scanFieldRef}
+          type="text"
+          inputMode="none"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          tabIndex={-1}
+          aria-label="Skaner maydoni"
+          onKeyDown={handleScanFieldKeyDown}
+          style={{ position: 'fixed', top: 0, left: 0, width: 1, height: 1, minHeight: 0, padding: 0, margin: 0, border: 0, opacity: 0, pointerEvents: 'none', fontSize: 16 }}
+        />
+      )}
       {/* (2026-12-08) Kassa doim ochiq turadi — Bosh sahifadagidek katta soat. */}
       <div className="topbar pos-topbar">
         <h2 style={{ margin: 0 }}>Sotuv (kassa)</h2>

@@ -21,6 +21,10 @@ import botOrderRoutes from './routes/botOrders.js';
 import mcpRoutes from './routes/mcp.js';
 import pendingKirimRoutes from './routes/pendingKirims.js';
 import backupRoutes from './routes/backup.js';
+import staffRoutes from './routes/staff.js';
+import serverPaymentRoutes from './routes/serverPayment.js';
+import { staffLogger } from './lib/staffLog.js';
+import { startServerPaymentWatch } from './lib/serverPayment.js';
 import { startBackupWatch } from './lib/backup.js';
 import { setupBot } from './lib/telegram.js';
 import { startPaymentWatch } from './lib/deliveryBot.js';
@@ -36,6 +40,8 @@ app.use(express.json({ limit: '20mb' }));
 
 // (2026-12-12) Claude/ChatGPT ulanishi (MCP + OAuth): /mcp, /oauth/..., /.well-known/...
 app.use(mcpRoutes);
+// (2026-12-16) Kim nima qilgani (Xodimlar → Ish vaqti) — hamma yo'llardan oldin.
+app.use('/api', staffLogger);
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/customers', customerRoutes);
@@ -57,6 +63,8 @@ app.use('/api/bot-orders', botOrderRoutes);
 app.use('/api/pending-kirims', pendingKirimRoutes);
 // (2026-12-15) Zaxira nusxa va tiklash — faqat admin.
 app.use('/api/backup', backupRoutes);
+app.use('/api/staff', staffRoutes);
+app.use('/api/server-payment', serverPaymentRoutes);
 
 // `offline: 1` — server internetsiz cheklarni bir martadan yozishni biladi.
 // Kassa shuni ko'rmaguncha saqlangan cheklarni yubormaydi (yangilanish paytida
@@ -77,4 +85,6 @@ app.listen(PORT, () => {
   startPendingKirimWatch();
   // (2026-12-15) Har kecha to'liq zaxira nusxa: bazaga va egasining botiga.
   startBackupWatch();
+  // (2026-12-16) Server to'lovi va karta muddati — egasining botiga eslatma.
+  startServerPaymentWatch();
 });

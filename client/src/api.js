@@ -106,6 +106,16 @@ export const api = {
   login: (username, password) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   me: () => request('/auth/me'),
+  // (2026-12-16) Xodimlar: keldi, ketdi, nima qildi.
+  staffPing: (out = false) => request('/staff/ping', { method: 'POST', body: JSON.stringify({ out }), keepalive: true, timeoutMs: 8000 }),
+  staffReport: (from, to) => request(`/staff?from=${from}&to=${to}`),
+  staffDay: (id, day) => request(`/staff/${id}/kun/${day}`),
+  // (2026-12-16) Server to'lovi.
+  serverPayment: () => request('/server-payment'),
+  saveServerPayment: (payload) => request('/server-payment', { method: 'PUT', body: JSON.stringify(payload) }),
+  serverPaid: (for_date) => request('/server-payment/paid', { method: 'POST', body: JSON.stringify({ for_date }) }),
+  serverPaidUndo: () => request('/server-payment/undo', { method: 'POST' }),
+  serverCardSeen: () => request('/server-payment/card-seen', { method: 'POST' }),
   createUser: (payload) => request('/auth/users', { method: 'POST', body: JSON.stringify(payload) }),
   listUsers: () => request('/auth/users'),
   updateUser: (id, payload) => request(`/auth/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),

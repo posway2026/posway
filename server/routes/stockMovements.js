@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { readData } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
+import { dayOf } from '../lib/staffLog.js';
 
 const router = Router();
 
@@ -16,7 +17,8 @@ router.get('/', authRequired, (req, res) => {
 
   if (from && to) {
     rows = rows.filter((m) => {
-      const day = m.created_at.slice(0, 10);
+      // Toshkent kuni bo'yicha (tungi harakatlar kechagi kunga tushib qolmasin).
+      const day = dayOf(Date.parse(m.created_at));
       return day >= from && day <= to;
     });
   }

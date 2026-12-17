@@ -13,6 +13,7 @@ import BackupSettings from '../components/BackupSettings.jsx';
 import StartCleanSettings from '../components/StartCleanSettings.jsx';
 import ShopInfoSettings from '../components/ShopInfoSettings.jsx';
 import MarkupSettings from '../components/MarkupSettings.jsx';
+import ServerPaymentSettings from '../components/ServerPaymentSettings.jsx';
 import Users from './Users.jsx';
 import { confirmLeave, setGuard, clearGuard } from '../lib/unsavedGuard.js';
 
@@ -127,10 +128,13 @@ export default function Settings() {
       { key: 'ads', icon: '📢', title: 'Reklamalar', hint: 'Chek pastidagi 10 tagacha reklama', admin: true },
     ] },
     { title: isAdmin ? 'Xodimlar va ulanishlar' : 'Kirish', items: [
-      { key: 'users', icon: '🧑‍💼', title: 'Xodimlar', hint: "Xodim qo'shish, paroli va nima qila olishi", admin: true },
+      { key: 'users', icon: '🧑‍💼', title: 'Xodimlar', hint: "Xodim qo'shish, ruxsatlari, kelgan-ketgan vaqti va qilgan ishlari", admin: true },
       { key: 'password', icon: '🔑', title: 'Parolim va Telegram', hint: "Parolni o'zgartirish, Telegram'ni ulash" },
       { key: 'bot', icon: '🤖', title: 'Telegram bot', hint: "Mijozlarga xabar, ertalabki salom, qarz eslatmasi", admin: true },
       { key: 'ai', icon: '✳️', title: 'Claude va ChatGPT', hint: "Do'kon ma'lumotini so'rash, ovoz yoki rasm bilan kirim", admin: true },
+    ] },
+    { title: 'Posway xizmati', items: [
+      { key: 'server', icon: '🌐', title: "Server to'lovi", hint: "Posway ishlab turishi uchun to'lov: sana, karta muddati va eslatma", admin: true },
     ] },
     { title: "Ehtiyot bo'ling", danger: true, items: [
       { key: 'backup', icon: '💾', title: 'Zaxira nusxa', hint: "Har kecha botga keladi — kerak bo'lsa Posway shundan tiklanadi", admin: true },
@@ -191,6 +195,7 @@ export default function Settings() {
       {isAdmin && section === 'shop' && <ShopInfoSettings />}
       {isAdmin && section === 'markup' && <MarkupSettings />}
       {isAdmin && section === 'users' && <Users />}
+      {isAdmin && section === 'server' && <ServerPaymentSettings />}
 
       {section === 'password' && (
         <div className="card" style={{ maxWidth: 720, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
