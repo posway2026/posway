@@ -77,6 +77,28 @@ export function playAlertSound() {
   }
 }
 
+// (2026-12-18) Kassada skanerlangan mol sotilmaydi (qolmagan / topilmadi) —
+// yo'g'on, qattiq "bip-bip": bot buyurtmasi "ding-dong"idan aniq farq qiladi.
+export function playErrorSound() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  const now = ctx.currentTime + 0.02;
+  for (const t of [0, 0.3]) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 330;
+    gain.gain.setValueAtTime(0.0001, now + t);
+    gain.gain.exponentialRampToValueAtTime(0.4, now + t + 0.01);
+    gain.gain.setValueAtTime(0.4, now + t + 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.22);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now + t);
+    osc.stop(now + t + 0.24);
+  }
+}
+
 const TITLES = {
   confirmed: '✅ Yangi buyurtma',
   pricing: "💰 Narx so'ralmoqda",
