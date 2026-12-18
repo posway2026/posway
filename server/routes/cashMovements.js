@@ -50,9 +50,17 @@ function parseDateTime(value) {
 router.get('/', authRequired, (req, res) => {
   const data = readData();
   const rows = [...(data.cash_movements || [])].sort((a, b) => new Date(b.date_time) - new Date(a.date_time));
+  const saleIds = new Set((data.sales || []).map((s) => String(s.id)));
   res.json(rows.map((m) => {
     const k = linkedKirim(data, m);
-    return k ? { ...m, kirim_document_id: k.kirim_document_id || `legacy-${k.id}` } : m;
+    if (k) return { ...m, kirim_document_id: k.kirim_document_id || `legacy-${k.id}` };
+    // (2026-12-18) Mijozga qaytarilgan pul — qaysi chekdan ekani yozuv
+    // matnida ("Chek #103 ...") turadi; eski yozuvlarda ham ishlaydi.
+    if (m.category === REFUND_CATEGORY) {
+      const hit = String(m.description || '').match(/Chek\s*#\s*(\d+)/i);
+      if (hit) return { ...m, doc: { kind: 'chek', id: Number(hit[1]), exists: saleIds.has(hit[1]) } };
+    }
+    return m;
   }));
 });
 

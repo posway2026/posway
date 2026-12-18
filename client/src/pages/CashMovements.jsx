@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
+import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
 import PeriodPicker, { makePeriod, inPeriod, periodText } from '../components/PeriodPicker.jsx';
 
 // ---------------------------------------------------------------------
@@ -86,6 +87,7 @@ export default function CashMovements() {
   const [period, setPeriod] = useState(() => makePeriod('month'));
   const [openKey, setOpenKey] = useState('');
   const [openPerson, setOpenPerson] = useState('');
+  const [openDoc, setOpenDoc] = useState(null); // qaytarilgan pul qatoridan ochilgan chek
   const [form, setForm] = useState(null); // ochiq oyna; id bo'lsa — tahrirlash
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -227,12 +229,14 @@ export default function CashMovements() {
       </Fold>
       <Fold id="refund" tone="violet" openKey={openKey} onOpen={setOpenKey} icon="↩️" title="Mijozga qaytarilgan pul" list={refunds}>
         <div className="fold-note">Mijozga pul qaytarilganda o'zi yoziladi. O'zgartirib yoki o'chirib bo'lmaydi.</div>
-        <Rows list={refunds} title={(m) => m.description || 'Qaytarildi'} />
+        <Rows list={refunds} title={(m) => m.description || 'Qaytarildi'} actions={(m) => <MovementDocButton doc={m.doc} onOpen={setOpenDoc} />} />
       </Fold>
       <Fold id="kirim" tone="green" openKey={openKey} onOpen={setOpenKey} icon="📥" title="Mahsulot kirimlari (yuk)" list={kirims}>
         <div className="fold-note">Xato bo'lsa, kirimning o'zini ochib tuzating — pul ham, mol ham birga to'g'rilanadi.</div>
         <Rows list={kirims} title={(m) => m.description || 'Yuk kirimi'} actions={kirimButtons} />
       </Fold>
+
+      {openDoc && <MovementDocModal doc={openDoc} onClose={() => setOpenDoc(null)} />}
 
       {form && (
         <div className="modal-overlay">
