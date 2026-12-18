@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
-import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
+import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, buildReturnReceiptData, parseSaleBarcode } from '../lib/receipt.js';
 import { parseOfflineBarcode } from '../lib/offlineSales.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
@@ -51,7 +51,7 @@ function fmtDay(v) {
 export default function Reports() {
   // (35) Foyda va umumiy hisobot — faqat "hisobot" ruxsati borlarga;
   // qaytarish tugmasi — "qaytarish" ruxsati borlarga.
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const canProfit = can('hisobot');
   const canReturn = can('qaytarish');
   const [from, setFrom] = useState(todayStr());
@@ -235,6 +235,18 @@ export default function Reports() {
         itemConditions: returnModal.conditions,
         refund: { naqd: refundNaqd, karta: refundKarta },
       });
+      // (2026-12-18) Qaytarish cheki avtomatik chiqadi.
+      const returnedItems = returnModal.items.filter((it) => returnModal.selected[it.id]);
+      printReceipt(buildReturnReceiptData({
+        sale: returnModal.sale,
+        items: returnedItems,
+        conditions: returnModal.conditions,
+        refund: { naqd: refundNaqd, karta: refundKarta },
+        fromDebt: preview.amountFromDebt,
+        fromPending: preview.amountFromPending,
+        returnedValue: preview.returnedValue,
+        userName: user?.full_name,
+      })).catch(() => {});
       setReturnModal(null);
       refreshReports();
       if (result.writtenOff && result.writtenOff.length > 0) {

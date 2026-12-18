@@ -232,7 +232,8 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
     .join('');
   const lines = (txt) => String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const logoW = Math.max(10, Math.min(70, Number(design.logoWidth) || 40));
-  const brandHtml = isSale
+  // (2026-12-18) Qaytarish chekida ham do'kon nomi/logotipi chiqadi.
+  const brandHtml = isSale || data.showBrand
     ? `${design.logo ? `<div class="logo"><img src="${design.logo}" style="width:${logoW}mm" alt=""></div>` : ''}
        ${design.shopName ? `<div class="shop">${escapeHtml(design.shopName)}</div>` : ''}
        ${lines(design.headerText).map((l) => `<div class="hdr">${escapeHtml(l)}</div>`).join('')}
@@ -609,6 +610,44 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     // (Chek) Qaytarishda shu shtrix-kod skanerlansa, chek darhol ochiladi.
     barcode: sale.id ? saleBarcode(sale.id) : sale.offline?.code ? offlineBarcode(sale.offline.code) : null,
     footerLines: ['Xaridingiz uchun rahmat!'],
+  };
+}
+
+// (2026-12-18) Qaytarish cheki — "Qaytarishni tasdiqlash" bosilgach
+// avtomatik chiqadi: qaysi chekdan, nima qaytdi (holati bilan), mijozga
+// qancha pul qaytarildi (naqd/karta) va qancha qarz/kutilayotgan to'lovdan
+// ayirildi. Pastida asl chekning shtrix-kodi — skanerlansa o'sha chek ochiladi.
+export function buildReturnReceiptData({ sale, items, conditions, refund, fromDebt, fromPending, returnedValue, userName }) {
+  const rd = getPrintDesign().receipt;
+  const subtitleLines = [
+    `Chek #${sale.id} (${new Date(sale.created_at).toLocaleString('uz-UZ')})`,
+    `Qaytarilgan vaqt: ${new Date().toLocaleString('uz-UZ')}`,
+  ];
+  if (sale.customer_name && rd.showCustomer !== false) subtitleLines.push(`Mijoz: ${sale.customer_name}`);
+  if (userName && rd.showSeller !== false) subtitleLines.push(`Qaytarib oldi: ${userName}`);
+  const rows = (items || []).map((it) => {
+    const qty = it.display_quantity ?? it.quantity;
+    const unitLabel = it.display_unit ? ` ${it.display_unit}` : '';
+    return [it.product_name, `${qty}${unitLabel}`, money(Number(it.unit_price || 0) * Number(it.quantity || 0))];
+  });
+  const rowNotes = (items || []).map((it) => (conditions?.[it.id] === 'defective' ? 'Holati: yaroqsiz' : null));
+  const totals = [{ label: 'Qaytarilgan tovar', value: money(returnedValue), bold: true }];
+  if (Number(fromPending) > 0) totals.push({ label: "Kutilayotgan to'lovdan ayirildi", value: money(fromPending) });
+  if (Number(fromDebt) > 0) totals.push({ label: 'Qarzdan ayirildi', value: money(fromDebt) });
+  if (Number(refund?.naqd) > 0) totals.push({ label: 'Naqd qaytarildi', value: money(refund.naqd), danger: true });
+  if (Number(refund?.karta) > 0) totals.push({ label: 'Kartaga qaytarildi', value: money(refund.karta), danger: true });
+  return {
+    kind: 'return',
+    showBrand: true,
+    title: `QAYTARISH — Chek #${sale.id}`,
+    subtitleLines,
+    columns: ['Mahsulot', 'Miqdor', 'Summa'],
+    rows,
+    rowNotes,
+    totals,
+    warningLines: [],
+    barcode: saleBarcode(sale.id),
+    footerLines: ['Qaytarish qabul qilindi.'],
   };
 }
 
