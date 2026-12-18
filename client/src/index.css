@@ -1447,3 +1447,71 @@ th { font-size: 17px; color: #334155; }
   .moves-table tr { display: flex; flex-direction: column; }
   .moves-table td.stack-title { order: -1; }
 }
+
+/* =====================================================================
+   (2026-12-18) EXCEL KO'RINISHI — ro'yxat sahifalari (.xl-page).
+   Faqat ko'rinish: tepada qotib turadigan ixcham qator (sarlavha, qisqa
+   ma'lumot, tugmalar), filtrlar bitta qatorda, jadval Excel'dek — har
+   katak chiziqli, qatorlar navbatma-navbat, ustun nomlari qotib turadi.
+   Telefonda (≤768px) avvalgi kartochka ko'rinishi qoladi.
+   ===================================================================== */
+.xl-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.xl-chip {
+  background: #fff; border: 1px solid #d5ddeb; border-radius: 8px;
+  padding: 3px 9px; font-size: 14px; font-weight: 600; color: var(--text-dim); white-space: nowrap;
+}
+.xl-chip b { color: var(--text); font-size: 15px; }
+.xl-head-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.xl-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.xl-filters .xl-search { flex: 1 1 280px; min-width: 200px; }
+.xl-num { text-align: center; color: var(--text-dim); font-weight: 600; }
+.xl-r { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (min-width: 769px) {
+  .main-content:has(.xl-page) { padding-top: 0; }
+  .xl-page .topbar.xl-head {
+    position: sticky; top: 0; z-index: 30;
+    background: var(--bg); margin: 0 -24px 8px; padding: 8px 24px;
+    box-shadow: 0 2px 8px rgba(15, 35, 80, 0.10);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  }
+  .xl-page .topbar.xl-head > h2 { width: auto; font-size: 24px; white-space: nowrap; }
+  .xl-page .xl-head .btn, .xl-page .xl-filters .btn {
+    min-height: 36px; padding: 5px 12px; font-size: 14px; border-radius: 8px;
+  }
+  .xl-page .xl-filters input, .xl-page .xl-filters select {
+    min-height: 38px; padding: 6px 10px; font-size: 15px; border-radius: 8px; width: auto;
+  }
+  .xl-page .xl-filters .xl-search { width: auto; }
+
+  .xl-page .card.xl-card { padding: 0; border-radius: 6px; overflow: visible; }
+  .xl-table { border-collapse: separate; border-spacing: 0; width: 100%; }
+  .xl-table th {
+    position: sticky; top: var(--xl-head-h, 56px); z-index: 5;
+    background: #e3e9f4; color: #1e2b45; font-size: 14px; font-weight: 800;
+    padding: 6px 8px; border: 0; border-right: 1px solid #c9d3e4; border-bottom: 2px solid #b9c5da;
+    white-space: nowrap;
+  }
+  .xl-table td {
+    padding: 4px 8px; font-size: 15px; font-weight: 600; vertical-align: middle;
+    border: 0; border-right: 1px solid #e1e7f0; border-bottom: 1px solid #e1e7f0;
+  }
+  .xl-table th:last-child, .xl-table td:last-child { border-right: 0; }
+  .xl-table tbody tr:nth-child(even) td { background: #f6f8fc; }
+  .xl-table tbody tr:hover td { background: #fff6d6; }
+  .xl-table td.xl-num, .xl-table th.xl-num { width: 40px; padding-left: 4px; padding-right: 4px; font-size: 13px; }
+  .xl-table td.stack-title { min-width: 200px; font-weight: 700; }
+  .xl-table td.stack-title > div { font-size: 12px !important; margin-top: 1px; font-weight: 500; }
+  .xl-table .badge { padding: 1px 7px; font-size: 13px; border-radius: 5px; }
+  /* Qoldiq: belgi va joylar bo'yicha bo'linishi bitta qatorda. */
+  .xl-table td[data-label="Qoldiq"] { white-space: nowrap; }
+  .xl-table td[data-label="Qoldiq"] > div { display: inline-block; margin: 0 0 0 6px !important; font-size: 12px !important; }
+  .xl-table .actions-cell { min-width: 0; }
+  .xl-table .actions-wrap { gap: 4px; flex-wrap: wrap; }
+  .xl-table .btn, .xl-table .actions-wrap .btn {
+    min-height: 30px; padding: 3px 9px; font-size: 13.5px; border-radius: 6px; line-height: 1.2;
+  }
+}
+@container (max-width: 760px) {
+  .xl-table .xl-num { display: none !important; }
+}

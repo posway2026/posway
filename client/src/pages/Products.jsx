@@ -15,6 +15,7 @@ import { ListExportButtons } from '../lib/listExport.jsx';
 import SupplierInput from '../components/SupplierInput.jsx';
 import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
+import { useXlHead } from '../lib/xlHead.js';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 import { lineFromAi } from '../lib/aiKirim.js';
@@ -180,6 +181,8 @@ export default function Products() {
   // (2026-12-10) Kirimdan keyin narx/etiketka; qoldiqni tuzatish; yo'qolganlar.
   const canAdjust = can('qoldiq_tuzatish');
   const [labelsDocId, setLabelsDocId] = useState(null);
+  const xlHeadRef = useXlHead();
+  const [labelsItems, setLabelsItems] = useState(null); // (2026-12-18) «do'konda bor yuk» etiketkasi
   // (2026-12-14) Telefondan kelgan «do'konda bor yuk» (kutilayotgan kirim) va aytilgan sotish narxlari.
   const [bulkPending, setBulkPending] = useState(null);
   const [labelPrices, setLabelPrices] = useState(null);
@@ -485,6 +488,12 @@ export default function Products() {
         if (failed.length) alert("Qoldiq saqlandi, lekin ba'zi sotish narxlarini o'zgartirib bo'lmadi — Mahsulotlar → Tahrirlash orqali qo'ying.");
         if (pendingId != null) window.dispatchEvent(new Event('posway-pendingkirims-changed'));
         load(search);
+        // (2026-12-18) «Do'konda bor yuk»dan keyin ham narx va etiketka oynasi ochiladi.
+        if (savedOpening && Array.isArray(savedOpening.product_ids) && savedOpening.product_ids.length) {
+          const its = savedOpening.product_ids.map((pid, i) => ({ product_id: pid, quantity: +bulkKirimLines[i]?.quantity || 0, unit_cost: +bulkKirimLines[i]?.unit_cost || 0 }));
+          setLabelPrices(null);
+          setLabelsItems(its);
+        }
       } catch (err) {
         alert(err.message || "Saqlashda xatolik yuz berdi");
       }
@@ -838,73 +847,58 @@ export default function Products() {
   }
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="xl-page">
+      {/* (2026-12-18) Excel ko'rinishi: tepada qotib turadigan ixcham qator —
+          sarlavha, qisqa ma'lumot va tugmalar. Hisob-kitob o'zgarmaydi. */}
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>Mahsulotlar</h2>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="xl-chips">
+          <span className="xl-chip">Turi: <b>{stats.typeCount}</b></span>
+          <span className="xl-chip">Miqdor: <b>{stats.totalUnits}</b></span>
+          <span className="xl-chip">Tan narx: <b>{showCostPrices ? money(stats.costValue) : '••••••'}</b></span>
+          <span className="xl-chip">Sotish: <b>{money(stats.saleValue)}</b></span>
+          <span className="xl-chip">Foyda: <b style={{ color: 'var(--green)' }}>{showCostPrices ? money(stats.potentialProfit) : '••••••'}</b></span>
+          <span className="xl-chip">Kam qolgan: <b style={{ color: stats.lowStockCount > 0 ? 'var(--red)' : undefined }}>{stats.lowStockCount}</b></span>
+        </div>
+        <div className="xl-head-btns">
           <ListExportButtons getData={exportData} />
           {canMove && locations.length > 1 && <button className="btn secondary" onClick={() => setTransferModal({ product: null })}>⇄ Ko'chirish</button>}
           <button className="btn secondary" onClick={() => setLocationsModal(true)}>🏬 Joylar</button>
           <button className="btn secondary" onClick={() => setLossesOpen(true)}>📦 Yo'qolganlar{openLossCount > 0 ? ` (${openLossCount})` : ''}</button>
-          {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>🤖 Yuk kirim qilish</button>}
-          {canEdit && <button className="btn" onClick={openNew}>+ Yangi mahsulot</button>}
+          {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>🤖 Yuk kirim</button>}
+          {canEdit && <button className="btn" onClick={openNew}>+ Yangi</button>}
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center' }}>
+      {/* Qidiruv, turi, joy, saralash — bitta qatorda. */}
+      <div className="xl-filters">
         <input
-          placeholder="Qidirish: nomi, brend, mashina modeli..."
+          placeholder="🔍 Qidirish: nomi, brend, mashina modeli..."
           value={search}
           onChange={(e) => { setSearch(e.target.value); load(e.target.value); }}
-          style={{ flex: 1 }}
+          className="xl-search"
         />
         {canSeeCost && (
-          <button type="button" className="btn secondary" onClick={() => setShowCostPrices((v) => !v)}>
-            {showCostPrices ? '🙈' : '👁️'} {showCostPrices ? 'Yashirish' : 'Ko\'rsatish'}
+          <button type="button" className="btn secondary" onClick={() => setShowCostPrices((v) => !v)} title="Tan narxni ko'rsatish / yashirish">
+            {showCostPrices ? '🙈 Yashirish' : '👁️ Tan narx'}
           </button>
         )}
-      </div>
-
-      {/* (27) Saralash va filtrlash */}
-      <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexBasis: '100%', flexWrap: 'wrap' }}>
-          <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Turi:</label>
-          <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} counts={typeCounts} />
-        </div>
+        <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} counts={typeCounts} />
         {locations.length > 1 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Joy:</label>
-            <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)}>
-              <option value="">Hamma joylar</option>
-              {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </div>
-        )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <label style={{ fontSize: 13, color: 'var(--text-dim)' }}>Saralash:</label>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-            <option value="created_desc">Yangi qo'shilganlar avval</option>
-            <option value="name">Alfabet (A-Z)</option>
-            <option value="created_asc">Eski qo'shilganlar avval</option>
-            <option value="qty_asc">Qoldiq: kamdan-ko'pga</option>
-            <option value="qty_desc">Qoldiq: ko'pdan-kamga</option>
+          <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} title="Joy">
+            <option value="">Hamma joylar</option>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
-        </div>
-        <button
-          type="button"
-          className={`btn ${showLowStockOnly ? '' : 'secondary'}`}
-          onClick={() => setShowLowStockOnly((v) => !v)}
-        >
-          ⚠️ Faqat kam qolganlar
-        </button>
-        <button
-          type="button"
-          className={`btn ${showStaleOnly ? '' : 'secondary'}`}
-          onClick={() => setShowStaleOnly((v) => !v)}
-          title="Oxirgi 30 kunda sotilmagan mahsulotlar"
-        >
-          🐌 Uzoq sotilmaganlar (30+ kun)
-        </button>
+        )}
+        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} title="Saralash">
+          <option value="created_desc">Yangi qo'shilganlar avval</option>
+          <option value="name">Alfabet (A-Z)</option>
+          <option value="created_asc">Eski qo'shilganlar avval</option>
+          <option value="qty_asc">Qoldiq: kamdan-ko'pga</option>
+          <option value="qty_desc">Qoldiq: ko'pdan-kamga</option>
+        </select>
+        <button type="button" className={`btn ${showLowStockOnly ? '' : 'secondary'}`} onClick={() => setShowLowStockOnly((v) => !v)}>⚠️ Kam qolganlar</button>
+        <button type="button" className={`btn ${showStaleOnly ? '' : 'secondary'}`} onClick={() => setShowStaleOnly((v) => !v)} title="Oxirgi 30 kunda sotilmagan mahsulotlar">🐌 30+ kun sotilmagan</button>
       </div>
 
       {/* Kurs o'zgargach narxi qayta ko'rilishi kerak bo'lgan mahsulotlar.
@@ -925,56 +919,27 @@ export default function Products() {
         </div>
       )}
 
-      {/* (26) Mahsulotlar sahifasi uchun umumiy statistika paneli — tan
-          narxga bog'liq ko'rsatkichlar (tan narx qiymati, potensial
-          foyda) xuddi jadvaldagi "Tan narx" ustuni kabi showCostPrices
-          orqasida yashiriladi, chunki bular ham nozik moliyaviy ma'lumot. */}
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Mahsulot turi</div>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{stats.typeCount}</div>
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Jami miqdor</div>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{stats.totalUnits}</div>
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Tan narx qiymati</div>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{showCostPrices ? money(stats.costValue) : '••••••'}</div>
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Sotish qiymati</div>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{money(stats.saleValue)}</div>
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Potensial foyda</div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--green)' }}>{showCostPrices ? money(stats.potentialProfit) : '••••••'}</div>
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Kam qolgan</div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: stats.lowStockCount > 0 ? 'var(--red)' : undefined }}>{stats.lowStockCount} ta</div>
-          </div>
-        </div>
-      </div>
-
-      <div className="card">
-        <table className="stack-table">
+      <div className="card xl-card">
+        <table className="stack-table xl-table">
           <thead>
             <tr>
-              <th>Nomi</th><th>Brend</th><th>Turi</th><th>Tan narx</th><th>Narx</th><th>Qoldiq</th><th></th>
+              <th className="xl-num">№</th><th>Nomi</th><th>Brend</th><th>Turi</th><th className="xl-r">Tan narx</th><th className="xl-r">Narx</th><th>Qoldiq</th><th>Amallar</th>
             </tr>
           </thead>
           <tbody>
-            {visibleProducts.map((p) => (
+            {visibleProducts.map((p, rowIdx) => (
               <tr key={p.id} style={p.is_deleted ? { opacity: 0.5 } : undefined}>
+                <td className="xl-num">{rowIdx + 1}</td>
                 <td className="stack-title">
                   {p.name}
                   {p.is_deleted && <span className="badge" style={{ fontSize: 10, marginLeft: 6 }}>O'chirilgan</span>}
                   {p.is_kit && <span className="badge blue" style={{ fontSize: 11, marginLeft: 6 }} title={(p.kit_parts_info || []).map((k) => `${k.name} ×${k.qty_per}`).join(', ')}>🔧 komplekt · {(p.kit_parts_info || []).length} qism</span>}
                   {p.kit_parent && <div style={{ fontSize: 12, color: 'var(--blue)' }}>🔧 «{p.kit_parent.name}» qismi</div>}
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{p.car_models}</div>
-                  {p.barcode && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>🏷️ {p.barcode}</div>}
+                  {(p.car_models || p.barcode) && (
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                      {p.car_models}{p.car_models && p.barcode ? ' · ' : ''}{p.barcode ? `🏷️ ${p.barcode}` : ''}
+                    </div>
+                  )}
                 </td>
                 <td data-label="Brend">{p.brand}</td>
                 <td data-label="Turi">
@@ -982,7 +947,7 @@ export default function Products() {
                     {partTypeMeta(p.part_type).label}
                   </span>
                 </td>
-                <td data-label="Tan narx">
+                <td data-label="Tan narx" className="xl-r">
                   {showCostPrices ? money(p.costPrice ?? p.purchase_price ?? 0) : '••••••'}
                   {showCostPrices && p.cost_currency === 'USD' && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>${p.cost_usd}</div>}
                   {showCostPrices && wholeFactor(p) > 1 && (
@@ -990,7 +955,7 @@ export default function Products() {
                   )}
                   {p.price_review && <div className="badge red" style={{ fontSize: 10, marginTop: 4 }}>narxni ko'ring</div>}
                 </td>
-                <td data-label="Narx">
+                <td data-label="Narx" className="xl-r">
                   {p.dual_mode ? (
                     <>
                       {money(p.whole_price)} / {p.whole_label || 'butun'}
@@ -1019,7 +984,7 @@ export default function Products() {
                         )}
                         <button className="btn secondary" onClick={() => openHistory(p)}>🕘 Tarix</button>
                         {canAdjust && Number(p.quantity) > 0 && <button className="btn secondary" onClick={() => setAdjustProduct(p)} title="Javondagi haqiqiy son kam bo'lsa — yaroqsiz yoki yo'qolgan deb chiqarish">⚖️ Qoldiq</button>}
-                        {canEdit && <button className="btn secondary" onClick={() => openLabel(p)} title="Narx yorlig'i (shtrix-kod)">🏷️</button>}
+                        {canEdit && <button className="btn secondary" onClick={() => openLabel(p)} title="Narx yorlig'i (shtrix-kod)">🏷️ Etiketka</button>}
                         {canEdit && <button className="btn secondary" onClick={() => openEdit(p)}>Tahrirlash</button>}
                         {canDelete && <button className="btn danger" onClick={() => handleDelete(p)}>O'chirish</button>}
                       </>
@@ -1028,7 +993,7 @@ export default function Products() {
                 )}
               </tr>
             ))}
-            {visibleProducts.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--text-dim)' }}>Mahsulot topilmadi</td></tr>}
+            {visibleProducts.length === 0 && <tr><td colSpan={8} style={{ color: 'var(--text-dim)' }}>Mahsulot topilmadi</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1697,8 +1662,8 @@ export default function Products() {
 
       {historyDoc && <MovementDocModal doc={historyDoc} onClose={() => setHistoryDoc(null)} />}
 
-      {labelsDocId && (
-        <KirimLabelsModal documentId={labelsDocId} priceOverrides={labelPrices} onClose={() => { setLabelsDocId(null); setLabelPrices(null); }} onDone={() => load(search)} />
+      {(labelsDocId || labelsItems) && (
+        <KirimLabelsModal documentId={labelsDocId} items={labelsItems} priceOverrides={labelPrices} onClose={() => { setLabelsDocId(null); setLabelsItems(null); setLabelPrices(null); }} onDone={() => load(search)} />
       )}
       {adjustProduct && (
         <AdjustStockModal

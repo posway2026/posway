@@ -29,7 +29,9 @@ function defaultCopies(product, qty) {
 
 // (2026-12-14) priceOverrides — { [mahsulot_id]: yangi sotish narxi }: ovozli/tez
 // kirimda aytilgan narx shu yerda oldindan qo'yiladi (saqlansa — o'zgaradi).
-export default function KirimLabelsModal({ documentId, onClose, onDone, priceOverrides = null }) {
+// (2026-12-18) items — kirim hujjati bo'lmagan «do'konda bor yuk» uchun:
+// [{ product_id, quantity, unit_cost }] to'g'ridan-to'g'ri beriladi.
+export default function KirimLabelsModal({ documentId, items = null, onClose, onDone, priceOverrides = null }) {
   const [doc, setDoc] = useState(null);
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
@@ -40,7 +42,12 @@ export default function KirimLabelsModal({ documentId, onClose, onDone, priceOve
     let alive = true;
     (async () => {
       try {
-        const [d, products] = await Promise.all([api.getKirimDocument(documentId), api.listProducts()]);
+        const [d, products] = await Promise.all([
+          items
+            ? Promise.resolve({ id: 'opening', supplier_name: "Do'konda bor yuk", date: new Date().toISOString(), items: items.map((it) => ({ ...it, product_name: '' })) })
+            : api.getKirimDocument(documentId),
+          api.listProducts(),
+        ]);
         if (!alive) return;
         // Bitta mahsulot to'lov bo'yicha 2 satrga bo'lingan bo'lishi mumkin — qo'shamiz.
         const byProduct = new Map();
@@ -113,7 +120,7 @@ export default function KirimLabelsModal({ documentId, onClose, onDone, priceOve
         }
         // 3) Hammasi bir yo'la.
         await printLabelsBatch(chosen.map((r) => ({ data: buildBarcodeLabelData({ ...r.product, sale_price: Math.round(Number(r.sale_price) || 0) }), copies: Math.round(Number(r.copies) || 0) })));
-        if (doc && !String(doc.id).startsWith('legacy-')) await api.markKirimLabelsPrinted(doc.id).catch(() => {});
+        if (doc && doc.id !== 'opening' && !String(doc.id).startsWith('legacy-')) await api.markKirimLabelsPrinted(doc.id).catch(() => {});
       }
       onDone && onDone();
       onClose();
