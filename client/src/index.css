@@ -116,7 +116,9 @@ input:focus, select:focus, textarea:focus {
   flex: 1;
   padding: 24px;
   max-width: 100%;
+  /* (2026-12-18) clip — hidden bo'lsa tepada qotib turadigan sarlavhalar ishlamaydi. */
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .topbar {
@@ -739,6 +741,30 @@ body:has(.modal-overlay) { overflow: hidden !important; }
 /* (2026-12-08) Sotuv (kassa) sahifasi: sarlavha chapda, katta soat o'ngda. */
 .pos-topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .pos-topbar .big-clock { padding: 8px 22px 10px; }
+
+/* (2026-12-18) Kassa: sarlavha + do'kon nomi + katta soat tepada qotib turadi.
+   Do'kon nomi o'rtada — katta, qalin, yotiq, keng (cho'zilgan) harflar. */
+.pos-shop-name {
+  flex: 1 1 auto; min-width: 0; text-align: center;
+  font-size: 46px; font-weight: 900; font-style: italic;
+  letter-spacing: 6px; text-transform: uppercase; line-height: 1.1;
+  transform: scaleX(1.12);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 4px 10px;
+  background: linear-gradient(135deg, #0a1633 0%, #1d6bff 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.pos-shop-name-gap { flex: 1 1 auto; }
+@media (min-width: 769px) {
+  .main-content .topbar.pos-topbar {
+    position: sticky; top: -24px; z-index: 30;
+    background: var(--bg); margin: -24px -24px 16px; padding: 30px 24px 12px;
+    box-shadow: 0 2px 10px rgba(15, 35, 80, 0.10);
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 1100px) { .pos-shop-name { font-size: 32px; letter-spacing: 4px; } }
+@media (max-width: 768px) { .pos-shop-name { font-size: 22px; letter-spacing: 2px; transform: none; } }
 
 @media (max-width: 768px) {
   .big-clock { width: 100%; text-align: center; }

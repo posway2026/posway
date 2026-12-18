@@ -9,6 +9,7 @@ import { usePartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { productWarranty } from '../components/WarrantyInput.jsx';
 import { BigClock } from '../components/Clock.jsx';
+import { useShopInfo } from '../lib/shopInfo.js';
 import { PayChoiceBadge } from '../components/PaymentAlerts.jsx';
 import { playErrorSound } from '../components/BotOrderAlerts.jsx';
 import { isOnline, onNetChange } from '../lib/net.js';
@@ -132,6 +133,7 @@ function saveCarts(state) {
 export default function Pos() {
   const saved = useMemo(() => normalizeCarts(loadSavedCarts()), []);
   const navigate = useNavigate();
+  const shop = useShopInfo(); // (2026-12-18) kassa tepasida do'kon nomi
   // (35) Xodim ruxsatlari: chegirma, nasiya, yangi mijoz, qaytarish.
   const { can, user } = useAuth();
   const canDiscount = can('chegirma');
@@ -971,8 +973,11 @@ export default function Pos() {
         />
       )}
       {/* (2026-12-08) Kassa doim ochiq turadi — Bosh sahifadagidek katta soat. */}
+      {/* (2026-12-18) Pastga aylantirilganda ham sarlavha, do'kon nomi va soat
+          tepada qotib turadi. */}
       <div className="topbar pos-topbar">
         <h2 style={{ margin: 0 }}>Sotuv (kassa)</h2>
+        {shop.name ? <div className="pos-shop-name" title={shop.name}>{shop.name}</div> : <div className="pos-shop-name-gap" />}
         <BigClock />
       </div>
 
