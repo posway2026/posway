@@ -1638,3 +1638,9 @@ th { font-size: 17px; color: #334155; }
 @media (min-width: 769px) {
   .xl-table th:has(> .xl-col-grip:hover), body.xl-resizing .xl-table th.xl-active { background: #cfe0ff !important; color: var(--accent); }
 }
+/* (2026-12-19) Excel jadvallari: qatorlar va ustunlar orasidagi chiziqlar qalinroq, aniq ko'rinadi. */
+@media (min-width: 769px) {
+  .xl-table td { border-right: 2px solid #c9d3e4 !important; border-bottom: 2px solid #c9d3e4 !important; }
+  .xl-table th { border-right: 2px solid #b9c5da !important; border-bottom: 3px solid #9fb0cc !important; }
+  .xl-table th:last-child, .xl-table td:last-child { border-right: 0 !important; }
+}
