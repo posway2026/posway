@@ -1811,3 +1811,104 @@ th { font-size: 17px; color: #334155; }
   }
   .modal .kl-main .form-row:has(> label:first-child) > :not(label:first-child) { margin: 0 !important; }
 }
+
+/* (2026-12-20) Login: do'kon logosi — aylana */
+.login-shop-logo {
+  width: 120px; height: 120px; border-radius: 50%; object-fit: cover;
+  display: block; margin: 0 auto 8px; box-shadow: 0 4px 14px rgba(0,0,0,.18); background: #111;
+}
+
+/* (2026-12-20) Kassa savati: chegirma, to'lov tugmalari, muddat — har biri bitta qatorda */
+.pos-discount-row { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; }
+.pos-discount-label { font-weight: 800; font-size: 16px; white-space: nowrap; min-width: 84px; }
+.pos-discount-row .btn.pos-discount-pct { min-width: 52px; min-height: 46px; font-size: 20px; font-weight: 800; padding: 4px 10px; }
+.pos-discount-row input { min-height: 46px; font-size: 17px; }
+.pos-pay-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 6px 0 8px; }
+.pos-pay-row .btn { min-height: 58px; font-size: 19px; font-weight: 800; padding: 6px 8px; white-space: nowrap; }
+.pos-due-row { display: flex; gap: 6px; align-items: stretch; flex-wrap: nowrap; }
+.pos-due-row .btn { flex: 1 1 0; min-height: 46px; font-size: 15px; font-weight: 700; padding: 4px 6px; white-space: nowrap; }
+.pos-due-row .btn:last-child:not(:nth-child(-n+3)) { flex: 0 0 auto; }
+.pos-due-row .pos-due-days { flex: 1 1 0; min-width: 70px; width: 0; min-height: 46px; text-align: center; font-size: 16px; font-weight: 700; }
+
+/* ==================================================================
+   (2026-12-20) TELEFON VA PLANSHET — ixcham ko'rinish.
+   ================================================================== */
+
+/* "Kassa F2" tugmasi ro'yxat oxirini yopmasin — pastda joy qoladi. */
+.main-content { padding-bottom: 96px; }
+@media (max-width: 1280px), (max-height: 620px) {
+  .kassa-fab { right: 12px; bottom: 12px; padding: 9px 16px; font-size: 16px; gap: 6px; opacity: .93; }
+  .kassa-fab-key { display: none; }
+  .main-content { padding-bottom: 76px; }
+}
+
+/* Past ekran (yotqizilgan telefon): tepa qism qotib turmaydi — ro'yxatga
+   to'liq joy qoladi; sarlavha va tugmalar ixcham. */
+@media (max-height: 620px) and (min-width: 600px) {
+  .topbar.xl-head, .xl-page > .topbar { position: static !important; box-shadow: none !important; }
+  .xl-page { --xl-head-h: 0px !important; }
+  .xl-table thead th { top: 0 !important; }
+}
+@media (max-width: 1280px), (max-height: 620px) {
+  .topbar.xl-head { padding-top: 6px !important; padding-bottom: 6px !important; gap: 6px !important; }
+  .topbar.xl-head h2, .topbar.xl-head h1, .xl-page .topbar h2 { font-size: 20px !important; margin: 0 !important; }
+  .xl-head .btn, .xl-head-btns .btn, .xl-filters .btn, .xl-page .topbar .btn {
+    min-height: 36px !important; padding: 4px 10px !important; font-size: 14px !important;
+  }
+  .xl-head input, .xl-head select, .xl-filters input, .xl-filters select, .xl-page .topbar input, .xl-page .topbar select {
+    min-height: 36px !important; padding: 4px 10px !important; font-size: 14px !important;
+  }
+  .xl-chip { font-size: 13px !important; padding: 2px 8px !important; }
+  .xl-head-btns, .xl-filters, .xl-chips, .xl-page .topbar > div { gap: 6px !important; }
+  /* Jadvallar sig'masa — kartochka ichida yonga suriladi, kesilib qolmaydi. */
+  .card:has(> table.xl-table:not(.stack-table)), .card:has(> div > table.xl-table:not(.stack-table)) { overflow-x: auto; }
+  .xl-table td, .xl-table th { padding: 5px 7px !important; font-size: 15px; }
+  .cc-row { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important; }
+}
+
+/* Tik telefon (Telegram ichida ham): tepadagi tugmalar yonma-yon, ixcham. */
+@media (max-width: 600px) {
+  .topbar .btn, .xl-head .btn, .xl-head-btns .btn {
+    min-height: 38px !important; padding: 4px 10px !important; font-size: 14px !important; width: auto !important; flex: 0 1 auto !important;
+  }
+  .topbar > div, .xl-head-btns { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; }
+  .topbar h2 { font-size: 22px !important; margin: 0 0 4px !important; }
+}
+
+/* Ro'yxatning kartochka ko'rinishi (tor joy): Excel qoidalari aralashmasin —
+   qiymat bir qatorda, nomiga to'g'ri keladi, raqamlar bo'laklanmaydi. */
+@container (max-width: 760px) {
+  .stack-table.xl-table, .stack-table.xl-table.xl-fixed { width: 100% !important; table-layout: auto !important; min-width: 0 !important; }
+  .stack-table.xl-table td {
+    width: 100% !important; min-width: 0 !important; max-width: none !important;
+    border-right: 0 !important; border-bottom: 1px solid #e6ebf3 !important;
+    white-space: normal !important; overflow: visible !important;
+    align-items: center !important; padding: 6px 10px !important;
+  }
+  .stack-table.xl-table td::before { white-space: nowrap; margin-right: 8px; }
+  .stack-table.xl-table td:not(.stack-title):not(.actions-cell) > *,
+  .stack-table.xl-table td.xl-r, .stack-table.xl-table td.xl-num { white-space: nowrap !important; }
+  .stack-table.xl-table td:not(.stack-title):not(.actions-cell) { text-align: right; justify-content: space-between; }
+  .stack-table.xl-table td.stack-title, .stack-table.xl-table td.actions-cell { display: block !important; }
+  .stack-table.xl-table th .xl-col-grip, .stack-table .xl-col-grip { display: none !important; }
+  .stack-table.xl-table tr { border: 2px solid #c9d3e4 !important; }
+  .stack-table.xl-table td.actions-cell .actions-wrap { flex-wrap: wrap !important; }
+}
+@container (max-width: 760px) {
+  .stack-table.xl-table td:not(.stack-title):not(.actions-cell) { white-space: nowrap !important; flex-wrap: wrap; row-gap: 2px; }
+}
+@media (max-width: 1280px), (max-height: 620px) {
+  .card:has(> table.xl-table), .card:has(> div > table.xl-table) { overflow-x: auto; }
+}
+/* Summa va sana bo'linmasin: "4,605,000 so'm" bir qatorda. */
+.xl-table td.xl-r, .xl-table td.xl-num { white-space: nowrap; }
+@container (min-width: 761px) {
+  .xl-table td:not(.stack-title):not(.actions-cell):not(.xl-grow) { white-space: nowrap; }
+}
+@media (max-width: 1280px), (max-height: 620px) {
+  .xl-table:not(.stack-table) td:not(.actions-cell):not(.xl-grow):not(:first-child) { white-space: nowrap; }
+}
+@media (max-width: 1280px), (max-height: 620px) {
+  .cc-row { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)) !important; }
+  .cc-row > * { min-width: 0; overflow-wrap: anywhere; }
+}

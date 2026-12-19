@@ -113,6 +113,11 @@ export default function Layout() {
   // shunda har safar sahifa yangilanganda qayta bosish shart bo'lmaydi.
   // Mobil ekrandagi "☰ Menyu" (off-canvas) tugmasidan mustaqil ishlaydi.
   const [collapsed, setCollapsed] = useState(() => {
+    // (2026-12-20) Planshet / yotqizilgan telefon (tor yoki past ekran) —
+    // menyu har doim ixcham (faqat belgilar) bilan ochiladi; joy ro'yxatga.
+    try {
+      if (window.matchMedia('(min-width: 769px) and (max-width: 1280px), (min-width: 769px) and (max-height: 620px)').matches) return true;
+    } catch { /* eski brauzer */ }
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
     } catch {

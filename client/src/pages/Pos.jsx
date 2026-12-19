@@ -31,7 +31,10 @@ function money(n) {
 // eng ko'p ishlatiladigan muddatlarni bitta bosish bilan tanlash imkonini
 // beramiz — aniq sana kerak bo'lsa, pastdagi kalendar ham qoladi.
 function daysFromToday(days) {
-  return new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  // (2026-12-20) Mahalliy (Toshkent) sana — tun yarmidan keyin UTC bir kun orqada edi.
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 // (3/c) Kasr miqdorda sotilishi mumkin bo'lgan birliklar (masalan 1.5 kg) —
@@ -1123,7 +1126,6 @@ export default function Pos() {
             </button>
           </div>
 
-          <h3 style={{ marginTop: 0 }}>Savat</h3>
           {cart.length === 0 && <div style={{ color: 'var(--text-dim)' }}>Savat bo'sh</div>}
           {cart.map((it, idx) => {
             const isDiscounted = it.unit_price !== it.original_price;
@@ -1216,14 +1218,6 @@ export default function Pos() {
                     🛡️
                   </button>
 
-                  {/* (20) Kiosk rejimida qatorni yuqoriga/pastga surish. */}
-                  {kioskMode && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <button type="button" className="btn secondary" style={{ padding: '1px 6px', fontSize: 10, lineHeight: 1.4 }} disabled={idx === 0} onClick={() => moveItem(it.line_id, -1)}>▲</button>
-                      <button type="button" className="btn secondary" style={{ padding: '1px 6px', fontSize: 10, lineHeight: 1.4 }} disabled={idx === cart.length - 1} onClick={() => moveItem(it.line_id, 1)}>▼</button>
-                    </div>
-                  )}
-
                   <button className="btn danger" style={{ padding: '6px 10px' }} onClick={() => removeItem(it.line_id)}>✕</button>
                 </div>
                 {/* (2026-12-11) Narx va kafolat ALOHIDA, nomi yozilgan qatorda
@@ -1268,26 +1262,36 @@ export default function Pos() {
 
           <hr style={{ borderColor: 'var(--border)' }} />
 
-          {/* (2) Umumiy chek chegirmasi */}
-          {canDiscount && <div className="form-row">
-            <label>Umumiy chegirma (ixtiyoriy)</label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <select style={{ width: 110, flexShrink: 0 }} value={activeCart.discountType} onChange={(e) => updateActiveCart({ discountType: e.target.value })}>
-                <option value="none">Yo'q</option>
-                <option value="percent">Foiz (%)</option>
-                <option value="fixed">Summa</option>
-              </select>
-              {activeCart.discountType !== 'none' && (
+          {/* (2026-12-20) Umumiy chegirma — bitta ochiq qator: summa yoziladi
+              (100 000 dan 10 000 yozsa — shuncha), «%» bosilsa foiz kiritiladi.
+              Bo'sh yoki 0 bo'lsa — chegirma yo'q. */}
+          {canDiscount && (() => {
+            const mode = activeCart.discountMode || (activeCart.discountType === 'percent' ? 'percent' : 'fixed');
+            const setValue = (v, m = mode) => updateActiveCart({ discountValue: v, discountMode: m, discountType: Number(v) > 0 ? m : 'none' });
+            return (
+              <div className="pos-discount-row">
+                <span className="pos-discount-label">Chegirma</span>
                 <MoneyInput
                   style={{ flex: 1, minWidth: 0 }}
-                  placeholder={activeCart.discountType === 'percent' ? 'Masalan: 10' : "Masalan: 20000"}
+                  placeholder={mode === 'percent' ? 'Foiz, masalan: 10' : "Summa, masalan: 10 000"}
                   value={activeCart.discountValue}
                   onFocus={(e) => e.target.select()}
-                  onChange={(v) => updateActiveCart({ discountValue: v })}
+                  onChange={(v) => setValue(v)}
                 />
-              )}
-            </div>
-          </div>}
+                <button
+                  type="button"
+                  className={`btn ${mode === 'percent' ? '' : 'secondary'} pos-discount-pct`}
+                  title={mode === 'percent' ? "Summaga o'tish" : 'Foizda kiritish'}
+                  onClick={() => setValue(activeCart.discountValue, mode === 'percent' ? 'fixed' : 'percent')}
+                >
+                  %
+                </button>
+                {Number(activeCart.discountValue) > 0 && (
+                  <button type="button" className="btn secondary pos-discount-pct" title="Chegirmani olib tashlash" onClick={() => setValue('', mode)}>✕</button>
+                )}
+              </div>
+            );
+          })()}
 
           {discountAmount > 0 && (
             <>
@@ -1385,17 +1389,13 @@ export default function Pos() {
             })()}
           </div>
 
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn" style={{ flex: 1 }} onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}>💵 Naqd</button>
-            <button className="btn" style={{ flex: 1 }} onClick={() => handleCheckout('karta')} disabled={cart.length === 0}>💳 Karta</button>
-          </div>
-
-          {/* (34) Aralash to'lov — chekni naqd va karta o'rtasida bo'lib to'lash. */}
-          <div style={{ marginTop: 8 }}>
+          {/* (2026-12-20) Naqd · Karta · Aralash — bitta qatorda, katta (sensorli ekran). */}
+          <div className="pos-pay-row">
+            <button className="btn" onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}>💵 Naqd</button>
+            <button className="btn" onClick={() => handleCheckout('karta')} disabled={cart.length === 0}>💳 Karta</button>
             <button
               type="button"
-              className="btn secondary"
-              style={{ width: '100%' }}
+              className={`btn ${activeCart.mixedOpen ? '' : 'secondary'}`}
               disabled={cart.length === 0}
               onClick={() => {
                 if (!activeCart.mixedOpen && !activeCart.mixedNaqd && !activeCart.mixedKarta) {
@@ -1405,8 +1405,11 @@ export default function Pos() {
                 }
               }}
             >
-              🔀 Aralash to'lov (naqd + karta)
+              🔀 Aralash
             </button>
+          </div>
+          {/* (34) Aralash to'lov — chekni naqd va karta o'rtasida bo'lib to'lash. */}
+          <div>
             {activeCart.mixedOpen && (
               <div className="card" style={{ marginTop: 8, background: 'var(--panel-light)' }}>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -1477,38 +1480,38 @@ export default function Pos() {
                 aniq boshqa sana kerak bo'lsa pastdagi kalendar ham bor. */}
             <div className="form-row" style={{ marginTop: 8 }}>
               <label>To'lov muddati (ixtiyoriy)</label>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {/* (2026-12-20) Bitta qatorda: Ertaga · 3 kun · 7 kun · necha kun (qo'lda). */}
+              <div className="pos-due-row">
                 {[
-                  { label: '+7 kun', days: 7 },
-                  { label: '+15 kun', days: 15 },
-                  { label: '+30 kun', days: 30 },
+                  { label: 'Ertaga', days: 1 },
+                  { label: '3 kun', days: 3 },
+                  { label: '7 kun', days: 7 },
                 ].map((opt) => (
                   <button
                     key={opt.days}
                     type="button"
-                    className={`btn secondary ${activeCart.debtDueDate === daysFromToday(opt.days) ? '' : ''}`}
-                    style={{
-                      flex: 1,
-                      fontSize: 13,
-                      ...(activeCart.debtDueDate === daysFromToday(opt.days) ? { background: 'var(--accent)', color: '#fff' } : {}),
-                    }}
-                    onClick={() => updateActiveCart({ debtDueDate: daysFromToday(opt.days) })}
+                    className={`btn ${activeCart.debtDueDate === daysFromToday(opt.days) ? '' : 'secondary'}`}
+                    onClick={() => updateActiveCart({ debtDueDate: daysFromToday(opt.days), debtDueDays: '' })}
                   >
                     {opt.label}
                   </button>
                 ))}
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="pos-due-days"
+                  placeholder="__ kun"
+                  value={activeCart.debtDueDays || ''}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    const d = e.target.value.replace(/\D/g, '').slice(0, 3);
+                    updateActiveCart({ debtDueDays: d, debtDueDate: Number(d) > 0 ? daysFromToday(Number(d)) : '' });
+                  }}
+                />
                 {activeCart.debtDueDate && (
-                  <button type="button" className="btn secondary" style={{ fontSize: 13 }} onClick={() => updateActiveCart({ debtDueDate: '' })}>
-                    ✕
-                  </button>
+                  <button type="button" className="btn secondary" onClick={() => updateActiveCart({ debtDueDate: '', debtDueDays: '' })}>✕</button>
                 )}
               </div>
-              <input
-                type="date"
-                value={activeCart.debtDueDate}
-                onChange={(e) => updateActiveCart({ debtDueDate: e.target.value })}
-                style={{ marginTop: 6, fontSize: 13 }}
-              />
               {activeCart.debtDueDate && (
                 <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
                   Muddat: {new Date(activeCart.debtDueDate).toLocaleDateString('uz-UZ')}

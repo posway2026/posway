@@ -60,7 +60,7 @@ export default function Login() {
       <div className="login-form-side">
         <form className="login-box" onSubmit={handleSubmit}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          {shop.name && shop.logo && <img src={shop.logo} alt="" style={{ maxWidth: 140, maxHeight: 110, marginBottom: 8 }} />}
+          {shop.name && shop.logo && <img className="login-shop-logo" src={shop.logo} alt="" />}
           <div style={{ fontSize: shop.name ? 28 : 22, fontWeight: 800, color: 'var(--accent)', overflowWrap: 'anywhere' }}>{shop.name || 'Posway'}</div>
           <div style={{ color: 'var(--text-dim)', fontSize: 13 }}>{shop.name ? 'Posway — do\'kon boshqaruv tizimi' : "Do'kon boshqaruv tizimi"}</div>
         </div>
