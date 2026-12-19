@@ -136,25 +136,30 @@ export default function CashClose() {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>Bugungi solishtirish</h3>
+        {/* (2026-12-19) Ixcham: kutilgan summalar, sanalgan pul, izoh va tugma bitta qatorda. */}
         <form onSubmit={handleClose}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 14 }}>
-            <div>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Tizim bo'yicha bo'lishi kerak (naqt)</div>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>{expected ? money(expected.cashOnHand) : '...'}</div>
+          <div className="cc-row">
+            <div className="cc-num">
+              <div className="cc-label">Bo'lishi kerak (naqd)</div>
+              <div className="cc-value">{expected ? money(expected.cashOnHand) : '...'}</div>
             </div>
-            <div>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Tizim bo'yicha bo'lishi kerak (karta, ma'lumot uchun)</div>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>{expected ? money(expected.cardOnHand) : '...'}</div>
+            <div className="cc-num">
+              <div className="cc-label">Bo'lishi kerak (karta)</div>
+              <div className="cc-value">{expected ? money(expected.cardOnHand) : '...'}</div>
             </div>
-          </div>
-
-          <div className="form-row">
-            <label>Jismonan sanalgan naqt summasi *</label>
-            <MoneyInput required value={actualNaqd} onFocus={(e) => e.target.select()} onChange={(v) => setActualNaqd(v)} />
+            <div className="form-row">
+              <label>Sanalgan naqd *</label>
+              <MoneyInput required value={actualNaqd} onFocus={(e) => e.target.select()} onChange={(v) => setActualNaqd(v)} />
+            </div>
+            <div className="form-row">
+              <label>Izoh (ixtiyoriy)</label>
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="farq sababi, agar bilsangiz" />
+            </div>
+            <button className="btn" disabled={saving}>{saving ? 'Saqlanmoqda...' : 'Yopish va saqlash'}</button>
           </div>
 
           {difference !== null && (
-            <div style={{ marginBottom: 14, fontWeight: 700, color: difference === 0 ? 'var(--green)' : 'var(--red)' }}>
+            <div style={{ marginTop: 8, fontWeight: 700, color: difference === 0 ? 'var(--green)' : 'var(--red)' }}>
               {difference === 0
                 ? "✅ Farq yo'q — hammasi to'g'ri"
                 : difference > 0
@@ -162,13 +167,6 @@ export default function CashClose() {
                 : `⚠️ ${money(Math.abs(difference))} KAMOMAD (tizim kutganidan kam)`}
             </div>
           )}
-
-          <div className="form-row">
-            <label>Izoh (ixtiyoriy — farq sababi, agar bilsangiz)</label>
-            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Masalan: mayda pul yetishmadi, hisoblash xatosi va h.k." />
-          </div>
-
-          <button className="btn" disabled={saving}>{saving ? 'Saqlanmoqda...' : 'Yopish va saqlash'}</button>
         </form>
 
         {result && (
@@ -204,43 +202,44 @@ export default function CashClose() {
             Bu foyda ham, xarajat ham emas; faqat kassa qoldig'ini haqiqatga tenglaydi.
           </div>
           <form onSubmit={handleAdjustSubmit}>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-              <button type="button" className={`btn ${adjMethod === 'naqd' ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setAdjMethod('naqd')}>💵 Naqd</button>
-              <button type="button" className={`btn ${adjMethod === 'karta' ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setAdjMethod('karta')}>💳 Karta</button>
+            {/* (2026-12-19) Ixcham: kassa turi va amal bitta qatorda, summa/izoh/tugma keyingi qatorda. */}
+            <div className="cc-toggles">
+              <button type="button" className={`btn ${adjMethod === 'naqd' ? '' : 'secondary'}`} onClick={() => setAdjMethod('naqd')}>💵 Naqd</button>
+              <button type="button" className={`btn ${adjMethod === 'karta' ? '' : 'secondary'}`} onClick={() => setAdjMethod('karta')}>💳 Karta</button>
+              <span className="cc-sep" />
+              <button type="button" className={`btn ${adjKind === 'boshlangich' ? '' : 'secondary'}`} onClick={() => setAdjKind('boshlangich')}>🏁 Boshlang'ich kassa</button>
+              <button type="button" className={`btn ${adjKind === 'tuzatish' ? '' : 'secondary'}`} onClick={() => setAdjKind('tuzatish')}>✏️ Tuzatish (sanashda farq)</button>
             </div>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-              <button type="button" className={`btn ${adjKind === 'boshlangich' ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setAdjKind('boshlangich')}>🏁 Boshlang'ich kassa</button>
-              <button type="button" className={`btn ${adjKind === 'tuzatish' ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setAdjKind('tuzatish')}>✏️ Tuzatish (sanashda farq)</button>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 12 }}>
-              <div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Posway hozir ko'rsatyapti</div>
-                <div style={{ fontSize: 22, fontWeight: 700 }}>{adjExpected !== null ? money(adjExpected) : '...'}</div>
+            <div className="cc-row" style={{ marginBottom: 8 }}>
+              <div className="cc-num">
+                <div className="cc-label">Posway ko'rsatyapti</div>
+                <div className="cc-value">{adjExpected !== null ? money(adjExpected) : '...'}</div>
               </div>
-              <div className="form-row" style={{ marginBottom: 0 }}>
+              <div />
+              <div className="form-row">
                 <label>Haqiqatda bor (sanalgan) *</label>
                 <MoneyInput required value={adjActual} onFocus={(e) => e.target.select()} onChange={(v) => setAdjActual(v)} />
               </div>
+              <div className="form-row">
+                <label>Izoh {adjKind === 'tuzatish' ? '* (farq sababi)' : '(ixtiyoriy)'}</label>
+                <input value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder={adjKind === 'tuzatish' ? "masalan: Posway'ni ishga tushirish davri" : "masalan: Posway ishga tushirilgan kun"} />
+              </div>
+              <button className="btn" disabled={adjSaving || adjDiff === null || adjDiff === 0 || (adjKind === 'tuzatish' && !adjNote.trim())}>
+                {adjSaving ? 'Saqlanmoqda...' : 'Tenglash'}
+              </button>
             </div>
             {adjDiff !== null && (
               <div style={{ marginBottom: 12, fontWeight: 700, color: adjDiff === 0 ? 'var(--green)' : 'var(--red)' }}>
                 {adjDiff === 0 ? "✅ Farq yo'q" : `Farq: ${adjDiff > 0 ? '+' : ''}${money(adjDiff)}`}
               </div>
             )}
-            <div className="form-row">
-              <label>Izoh {adjKind === 'tuzatish' ? '* (farq sababi)' : '(ixtiyoriy)'}</label>
-              <input value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder={adjKind === 'tuzatish' ? "masalan: Posway'ni ishga tushirish davri, tovarlar hali kiritilmagan edi" : "masalan: Posway ishga tushirilgan kun"} />
-            </div>
-            <button className="btn" disabled={adjSaving || adjDiff === null || adjDiff === 0 || (adjKind === 'tuzatish' && !adjNote.trim())}>
-              {adjSaving ? 'Saqlanmoqda...' : "Posway'ni shu summaga tenglash"}
-            </button>
           </form>
 
           {adjustments.length > 0 && (
             <>
               <h4 style={{ marginBottom: 6 }}>Tenglashlar tarixi</h4>
-              <table>
-                <thead><tr><th>Sana</th><th>Turi</th><th>Kassa</th><th>Posway / sanaldi</th><th>Farq</th><th>Izoh</th><th>Kim</th></tr></thead>
+              <table className="xl-table xl-flat">
+                <thead><tr><th>Sana</th><th>Turi</th><th>Kassa</th><th>Posway → sanaldi</th><th className="xl-r">Farq</th><th className="xl-grow">Izoh</th><th>Kim</th></tr></thead>
                 <tbody>
                   {adjustments.map((a) => (
                     <tr key={a.id}>
@@ -248,8 +247,8 @@ export default function CashClose() {
                       <td>{a.kind === 'boshlangich' ? "🏁 Boshlang'ich" : '✏️ Tuzatish'}</td>
                       <td>{a.method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
                       <td>{money(a.expected_before)} → {money(a.actual)}</td>
-                      <td style={{ color: a.amount >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{a.amount > 0 ? '+' : ''}{money(a.amount)}</td>
-                      <td>{a.note || '-'}</td>
+                      <td className="xl-r" style={{ color: a.amount >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{a.amount > 0 ? '+' : ''}{money(a.amount)}</td>
+                      <td className="xl-grow">{a.note || '-'}</td>
                       <td>{a.created_by}</td>
                     </tr>
                   ))}
@@ -262,15 +261,15 @@ export default function CashClose() {
 
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Tarix</h3>
-        <table>
+        <table className="xl-table xl-flat">
           <thead>
             <tr>
               <th>Sana</th>
-              <th>Kutilgan (naqt)</th>
-              <th>Sanalgan (naqt)</th>
-              <th>Farq</th>
+              <th className="xl-r">Kutilgan (naqd)</th>
+              <th className="xl-r">Sanalgan (naqd)</th>
+              <th className="xl-r">Farq</th>
               <th>Holati</th>
-              <th>Izoh</th>
+              <th className="xl-grow">Izoh</th>
               <th>Kim yopdi</th>
               <th></th>
             </tr>
@@ -279,9 +278,9 @@ export default function CashClose() {
             {history.map((h) => (
               <tr key={h.id}>
                 <td>{formatDateTime(h.created_at)}</td>
-                <td>{money(h.expected_naqd)}</td>
-                <td>{money(h.actual_naqd)}</td>
-                <td style={{ color: h.difference === 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{money(h.difference)}</td>
+                <td className="xl-r">{money(h.expected_naqd)}</td>
+                <td className="xl-r">{money(h.actual_naqd)}</td>
+                <td className="xl-r" style={{ color: h.difference === 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{money(h.difference)}</td>
                 <td>
                   {h.difference === 0 ? (
                     <span style={{ color: 'var(--green)' }}>✅ Farqsiz</span>

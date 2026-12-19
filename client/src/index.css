@@ -1486,11 +1486,16 @@ th { font-size: 17px; color: #334155; }
     min-height: 44px; padding: 6px 12px; font-size: 16px; border-radius: 10px; width: auto;
   }
 
-  .xl-page .card.xl-card, .xl-page .card:has(> .xl-table) { padding: 0; border-radius: 6px; overflow: visible; }
+  .xl-page .card.xl-card, .xl-page .card:has(> .xl-table:not(.xl-flat)) { padding: 0; border-radius: 6px; overflow: visible; }
   .xl-table { border-collapse: separate; border-spacing: 0; width: 100%; }
   /* Ustunlar mazmuniga qarab tor; .xl-grow (masalan "Nomi") qolgan joyni oladi. */
-  .xl-table th, .xl-table td { width: 1%; white-space: nowrap; }
-  .xl-table th.xl-grow, .xl-table td.xl-grow, .xl-table td.stack-title { width: auto; white-space: normal; }
+  /* (2026-12-19) Yozuvlar kerak bo'lsa ikkinchi qatorga o'tadi — jadval hech qachon
+     ekrandan o'ngga chiqib ketmaydi (ikki xil narxli, dollarli mahsulotlar ham). */
+  .xl-table { max-width: 100%; }
+  .xl-table th, .xl-table td { width: 1%; white-space: normal; overflow-wrap: break-word; }
+  .xl-table th { white-space: nowrap; }
+  .xl-table td.xl-num, .xl-table td .badge { white-space: nowrap; }
+  .xl-table th.xl-grow, .xl-table td.xl-grow, .xl-table td.stack-title { width: auto; }
   .xl-table th {
     position: sticky; top: var(--xl-head-h, 56px); z-index: 5;
     background: #e3e9f4; color: #1e2b45; font-size: 16px; font-weight: 800;
@@ -1507,7 +1512,7 @@ th { font-size: 17px; color: #334155; }
   .xl-table td.stack-title { min-width: 240px; font-weight: 700; }
   .xl-table td.stack-title > div { font-size: 14px !important; margin-top: 1px; font-weight: 500; }
   .xl-table .badge { padding: 2px 8px; font-size: 15px; border-radius: 6px; }
-  .xl-table td.actions-cell { min-width: 420px; width: 1%; white-space: normal; }
+  .xl-table td.actions-cell { min-width: 380px; width: 1%; white-space: normal; }
   .xl-table .actions-wrap { gap: 5px; flex-wrap: wrap; }
   .xl-table .btn, .xl-table .actions-wrap .btn {
     min-height: 38px; padding: 4px 10px; font-size: 15px; border-radius: 8px; line-height: 1.2; white-space: nowrap;
@@ -1519,7 +1524,7 @@ th { font-size: 17px; color: #334155; }
   .xl-table .xl-num { display: none !important; }
 }
 /* Keng ekranda amallar bitta qatorda, torroqda ikki qatorga tushadi. */
-@container (min-width: 1500px) {
+@container (min-width: 1760px) {
   .xl-table .actions-wrap { flex-wrap: nowrap !important; }
 }
 
@@ -1561,3 +1566,37 @@ th { font-size: 17px; color: #334155; }
   .xl-page .xl-table td.stack-title > div, .xl-page .xl-table td.actions-cell > div { display: block; margin-left: 0; }
   .xl-page .xl-table td > div:has(> .btn) { display: inline-flex; gap: 5px; }
 }
+
+/* (2026-12-19) Kassa harakati va boshqa ichki jadvallar: ustun nomlari qotmaydi
+   (bo'lim ichida), qolgani Excel ko'rinishida. */
+@media (min-width: 769px) {
+  .xl-table.xl-flat th { position: static; }
+  .xl-page .fold-body .xl-table, .xl-page .card .xl-flat { margin-top: 6px; }
+  .cash-table td .cash-row-act { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; }
+  .cash-table td:nth-child(2), .cash-table td:nth-child(4), .cash-table td:nth-child(5), .cash-table td:last-child { white-space: nowrap; }
+  .cash-table td .cash-row-act .btn { min-height: 36px; padding: 4px 10px; font-size: 15px; }
+}
+/* (2026-12-19) Kunlik kassa yopish: solishtirish bitta qatorda. */
+.cc-row { display: grid; grid-template-columns: auto auto minmax(200px, 1fr) minmax(200px, 1.4fr) auto; gap: 12px 16px; align-items: end; }
+.cc-row .form-row { margin-bottom: 0; }
+.cc-label { font-size: 15px; color: var(--text-dim); font-weight: 600; }
+.cc-value { font-size: 24px; font-weight: 800; white-space: nowrap; }
+.cc-row > .btn { min-height: 48px; }
+@media (max-width: 900px) { .cc-row { grid-template-columns: 1fr 1fr; } .cc-row > .btn { grid-column: 1 / -1; } }
+/* (2026-12-19) Summa, sana va kichik belgilar yarmidan bo'linmaydi —
+   faqat alohida qismlar (masalan, ikki xil narx) yangi qatorga o'tadi. */
+@media (min-width: 769px) {
+  .xl-table td.xl-r, .xl-table td.xl-r > div, .xl-table td.xl-r > span { white-space: nowrap; }
+  .xl-table td[data-label="Sana"], .xl-table.moves-table td:first-child { white-space: nowrap; }
+  .xl-table td[data-label="Qoldiq"] > div, .xl-table.moves-table td[data-label="Qoldiq"] div { white-space: nowrap; }
+  .xl-table.moves-table td[data-label="Miqdor"] span { display: inline-block; white-space: nowrap; margin-right: 8px; }
+  .xl-table.moves-table td[data-label="Kim/Nima"] div { white-space: normal; }
+}
+@media (min-width: 769px) {
+  .xl-table td div[style*="font-size: 11"], .xl-table td div[style*="font-size: 12"] { font-size: 14px !important; }
+  .xl-table td.xl-r > div { display: block; margin-left: 0; }
+}
+
+.cc-toggles { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+.cc-toggles .btn { min-height: 44px; }
+.cc-sep { width: 1px; height: 32px; background: var(--border); margin: 0 6px; }

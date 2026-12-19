@@ -55,20 +55,33 @@ function Fold({ id, openKey, onOpen, tone, icon, title, list, children, small })
   );
 }
 
+// (2026-12-19) Excel ko'rinishi: har bo'lim ichidagi yozuvlar jadval —
+// №, sana, nima/kim, to'lov, yozgan, summa va amallar alohida ustunlarda.
 function Rows({ list, title, actions }) {
   const [limit, setLimit] = useState(PAGE);
+  if (!list.length) return null;
   return (
     <>
-      {list.slice(0, limit).map((m) => (
-        <div key={m.id} className="cash-row">
-          <div className="cash-row-text">
-            <b>{title(m)}</b>
-            <span>{when(m.date_time)} · {payLabel(m)}{m.recorded_by ? ` · yozgan: ${m.recorded_by}` : ''}</span>
-          </div>
-          <b className="cash-row-sum">{money(m.amount)}</b>
-          {actions && <div className="cash-row-act">{actions(m)}</div>}
-        </div>
-      ))}
+      <table className="xl-table xl-flat cash-table">
+        <thead>
+          <tr>
+            <th className="xl-num">№</th><th>Sana</th><th className="xl-grow">Nima / kim</th><th>To'lov</th><th>Yozgan</th><th className="xl-r">Summa</th>{actions && <th></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {list.slice(0, limit).map((m, i) => (
+            <tr key={m.id}>
+              <td className="xl-num">{i + 1}</td>
+              <td>{when(m.date_time)}</td>
+              <td className="xl-grow"><b>{title(m)}</b></td>
+              <td>{payLabel(m)}</td>
+              <td>{m.recorded_by || '—'}</td>
+              <td className="xl-r" style={{ color: 'var(--red)', fontWeight: 800 }}>{money(m.amount)}</td>
+              {actions && <td><div className="cash-row-act">{actions(m)}</div></td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {list.length > limit && <button type="button" className="btn secondary" style={{ marginTop: 10 }} onClick={() => setLimit(limit + PAGE)}>Yana ko'rsatish ({list.length - limit} ta qoldi)</button>}
     </>
   );
