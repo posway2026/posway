@@ -9,7 +9,9 @@ import { useEffect, useState } from 'react';
 // har 5 soniyada server tekshiriladi va javob kelishi bilan qaytamiz.
 // ---------------------------------------------------------------------
 
-export const BASE = 'https://posway-api.onrender.com/api';
+// (2026-12-20) Server manzili. Render'da — avvalgidek posway-api; o'z serverimizda
+// (VPS) yig'ilganda VITE_API_BASE=/api beriladi — sayt va server bitta manzilda.
+export const BASE = import.meta.env.VITE_API_BASE || 'https://posway-api.onrender.com/api';
 const CHECK_MS = 5000;
 
 let online = typeof navigator === 'undefined' || navigator.onLine !== false;
