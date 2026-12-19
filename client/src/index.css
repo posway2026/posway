@@ -1606,13 +1606,14 @@ th { font-size: 17px; color: #334155; }
 /* (2026-12-19) Ustun enini qo'lda o'zgartirish (xlColumns.js). */
 @media (min-width: 769px) {
   .xl-table th { position: sticky; }
-  .xl-table.xl-flat th { position: relative; }
+  /* Bo'lim ichidagi jadval: ustun nomlari o'z joyida (surilmaydi). */
+  .xl-table.xl-flat th { position: relative; top: 0 !important; }
   .xl-col-grip {
-    position: absolute; top: 0; right: -5px; width: 10px; height: 100%;
+    position: absolute; top: 0; right: 0; width: 12px; height: 100%;
     cursor: col-resize; z-index: 7; touch-action: none;
   }
   .xl-col-grip::after {
-    content: ''; position: absolute; top: 20%; bottom: 20%; left: 4px; width: 2px;
+    content: ''; position: absolute; top: 20%; bottom: 20%; right: 0; width: 3px;
     border-radius: 2px; background: transparent; transition: background .15s;
   }
   .xl-table th:hover .xl-col-grip::after { background: #9fb0cc; }
@@ -1628,4 +1629,8 @@ th { font-size: 17px; color: #334155; }
   .xl-table.xl-measure { max-width: none !important; }
   .xl-table.xl-measure-max td, .xl-table.xl-measure-max th { white-space: nowrap !important; }
   .xl-table.xl-measure-max .actions-wrap { flex-wrap: nowrap !important; }
+}
+/* (2026-12-19) Bo'lim ichidagi kichik jadvallar: summa va sana bo'linmaydi. */
+@media (min-width: 769px) {
+  .xl-table.xl-flat td.xl-r, .xl-table.xl-flat td:first-child, .cash-table td:nth-child(2) { white-space: nowrap; }
 }

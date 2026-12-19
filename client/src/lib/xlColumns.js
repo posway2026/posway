@@ -134,35 +134,68 @@ function autoFitAll(table) {
   savePx(table, px.map((w) => Math.max(MIN_W, w)));
 }
 
-// Bitta ustunni yozuviga moslash: farq asosiy ustundan olinadi/beriladi.
+// Bitta ustunni yozuviga moslash (chegarada 2 marta bosish): farq avval eng
+// o'ngdagi ustundan, yetmasa — asosiy ustundan (Nomi) olinadi/beriladi.
 function autoFitOne(table, i) {
   const { max, min } = measure(table);
-  const ths = heads(table);
   if (!table.classList.contains('xl-fixed')) { autoFitAll(table); return; }
+  const ths = heads(table);
   const px = currentPx(table);
-  let g = growIndex(ths);
-  if (g === i) g = px.reduce((best, w, k) => (k !== i && w > px[best] ? k : best), i === 0 ? 1 : 0);
-  const target = Math.max(MIN_W, max[i]);
-  let delta = target - px[i];
-  const room = px[g] - Math.max(MIN_W, min[g]);
-  if (delta > room) delta = room; // asosiy ustunni eng tor holidan torroq qilmaymiz
-  px[i] += delta;
-  px[g] -= delta;
+  let delta = Math.max(MIN_W, max[i]) - px[i];
+  const donors = [absorberOf(table, i), growIndex(ths)].filter((k, n, a) => k !== i && a.indexOf(k) === n);
+  for (const k of donors) {
+    if (delta === 0) break;
+    const room = px[k] - Math.max(MIN_W, min[k]);
+    const take = delta > 0 ? Math.min(delta, Math.max(0, room)) : delta; // torayganda — hammasi shu ustunga
+    px[i] += take; px[k] -= take; delta -= take;
+  }
   savePx(table, px);
 }
 
+// (2026-12-19) Excel'dagidek: faqat tortilgan ustun o'zgaradi, o'ngdagilari
+// butunligicha suriladi. Jadval ekrandan chiqmasligi uchun farq ENG O'NGDAGI
+// ustundan olinadi/unga beriladi (Excel'dagi jadvaldan keyingi bo'sh joy
+// kabi). U o'zining eng tor holiga (tugmalar sig'adigan) yetsa — to'xtaydi.
+// Eng o'ngdagi ustunning o'zi tortilsa — farq asosiy ustunga (Nomi) o'tadi.
+function absorberOf(table, i) {
+  const ths = heads(table);
+  const last = ths.length - 1;
+  if (i !== last) return last;
+  const g = growIndex(ths);
+  return g !== i ? g : Math.max(0, i - 1);
+}
+
 function startDrag(table, i, startX) {
+  const { min } = measure(table);
   const px0 = currentPx(table);
-  const j = i + 1;
-  if (j >= px0.length) return;
-  // Sudrash paytida aniq piksellar (keyin foizga o'tadi).
-  apply(table, px0.map((w) => (w / px0.reduce((a, b) => a + b, 0)) * 100));
+  const n = px0.length;
+  const total0 = px0.reduce((a, b) => a + b, 0);
+  apply(table, px0.map((w) => (w / total0) * 100));
   document.body.classList.add('xl-resizing');
+  const floor = (k) => Math.max(MIN_W, min[k] || MIN_W);
+  // Kengaytirganda joy beradiganlar: o'ngdagilar (eng o'ngdan boshlab), keyin
+  // asosiy ustun, keyin chapdagilar. Toraytirganda bo'shagan joy eng o'ngga.
+  const g = growIndex(heads(table));
+  const donors = [];
+  for (let k = n - 1; k > i; k -= 1) donors.push(k);
+  if (g < i) donors.push(g);
+  for (let k = i - 1; k >= 0; k -= 1) if (k !== g) donors.push(k);
+  const sink = absorberOf(table, i);
   const move = (x) => {
     let dx = x - startX;
-    dx = Math.max(MIN_W - px0[i], Math.min(px0[j] - MIN_W, dx));
     const px = px0.slice();
-    px[i] += dx; px[j] -= dx;
+    if (dx < 0) {
+      dx = Math.max(MIN_W - px0[i], dx);
+      px[i] += dx; px[sink] -= dx;
+    } else {
+      let need = dx;
+      for (const k of donors) {
+        if (need <= 0) break;
+        const room = Math.max(0, px0[k] - floor(k));
+        const take = Math.min(room, need);
+        px[k] -= take; px[i] += take; need -= take;
+      }
+    }
     const total = px.reduce((a, b) => a + b, 0);
     heads(table).forEach((th, k) => { th.style.width = `${(px[k] / total) * 100}%`; });
   };
@@ -188,7 +221,7 @@ function enhance(table) {
   ths.forEach((th, i) => {
     if (th.dataset.xlLabel === undefined) th.dataset.xlLabel = (th.textContent || '').trim();
     if (!th.title) th.title = "2 marta bosing — jadval yozuvlarga moslashadi. Chegarani torting — ustun eni.";
-    if (i === ths.length - 1 || th.querySelector(':scope > .xl-col-grip')) return;
+    if (th.querySelector(':scope > .xl-col-grip')) return;
     const grip = document.createElement('span');
     grip.className = 'xl-col-grip';
     grip.title = "Torting — ustun eni. 2 marta bosing — yozuviga moslashadi.";
