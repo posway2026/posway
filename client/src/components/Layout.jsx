@@ -18,6 +18,10 @@ import { listQueue } from '../lib/offlineSales.js';
 import { canLoginOffline } from '../lib/offlineLogin.js';
 import { isMiniApp, MINI_APP_PATHS } from '../lib/telegramApp.js';
 import { useShopInfo } from '../lib/shopInfo.js';
+import { startXlColumns } from '../lib/xlColumns.js';
+
+// (2026-12-19) Excel'dek ustun kengligi (tortish / 2 marta bosish) — barcha jadvallarda.
+if (typeof window !== 'undefined') startXlColumns();
 
 // (2026-12-07) Menyu bo'limlarga ajratildi — ko'zga yoqimli, qorong'i
 // chap panel, faol bo'lim yorqin ko'k "tabletka" bilan ajralib turadi.

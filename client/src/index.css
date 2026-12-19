@@ -1492,7 +1492,7 @@ th { font-size: 17px; color: #334155; }
   /* (2026-12-19) Yozuvlar kerak bo'lsa ikkinchi qatorga o'tadi — jadval hech qachon
      ekrandan o'ngga chiqib ketmaydi (ikki xil narxli, dollarli mahsulotlar ham). */
   .xl-table { max-width: 100%; }
-  .xl-table th, .xl-table td { width: 1%; white-space: normal; overflow-wrap: break-word; }
+  .xl-table th, .xl-table td { width: 1%; white-space: normal; overflow-wrap: normal; }
   .xl-table th { white-space: nowrap; }
   .xl-table td.xl-num, .xl-table td .badge { white-space: nowrap; }
   .xl-table th.xl-grow, .xl-table td.xl-grow, .xl-table td.stack-title { width: auto; }
@@ -1586,7 +1586,9 @@ th { font-size: 17px; color: #334155; }
 /* (2026-12-19) Summa, sana va kichik belgilar yarmidan bo'linmaydi —
    faqat alohida qismlar (masalan, ikki xil narx) yangi qatorga o'tadi. */
 @media (min-width: 769px) {
-  .xl-table td.xl-r, .xl-table td.xl-r > div, .xl-table td.xl-r > span { white-space: nowrap; }
+  /* Summa ustuni: kamida bitta summa sig'adigan eni bor, uzun narsalar (ikki xil
+     narx, dollar) ichida qatorga o'tadi — ustun keraksiz kengaymaydi. */
+  .xl-table td.xl-r { white-space: normal; min-width: 8.6em; }
   .xl-table td[data-label="Sana"], .xl-table.moves-table td:first-child { white-space: nowrap; }
   .xl-table td[data-label="Qoldiq"] > div, .xl-table.moves-table td[data-label="Qoldiq"] div { white-space: nowrap; }
   .xl-table.moves-table td[data-label="Miqdor"] span { display: inline-block; white-space: nowrap; margin-right: 8px; }
@@ -1600,3 +1602,30 @@ th { font-size: 17px; color: #334155; }
 .cc-toggles { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
 .cc-toggles .btn { min-height: 44px; }
 .cc-sep { width: 1px; height: 32px; background: var(--border); margin: 0 6px; }
+
+/* (2026-12-19) Ustun enini qo'lda o'zgartirish (xlColumns.js). */
+@media (min-width: 769px) {
+  .xl-table th { position: sticky; }
+  .xl-table.xl-flat th { position: relative; }
+  .xl-col-grip {
+    position: absolute; top: 0; right: -5px; width: 10px; height: 100%;
+    cursor: col-resize; z-index: 7; touch-action: none;
+  }
+  .xl-col-grip::after {
+    content: ''; position: absolute; top: 20%; bottom: 20%; left: 4px; width: 2px;
+    border-radius: 2px; background: transparent; transition: background .15s;
+  }
+  .xl-table th:hover .xl-col-grip::after { background: #9fb0cc; }
+  .xl-col-grip:hover::after, body.xl-resizing .xl-col-grip::after { background: var(--accent) !important; }
+  body.xl-resizing, body.xl-resizing * { cursor: col-resize !important; user-select: none !important; }
+  .xl-table.xl-fixed { table-layout: fixed; width: 100%; }
+  .xl-table.xl-fixed th { overflow: hidden; text-overflow: ellipsis; }
+  .xl-table.xl-fixed td { min-width: 0 !important; overflow: hidden; }
+  .xl-table.xl-fixed td.xl-r { white-space: normal; }
+  .xl-table.xl-fixed .actions-wrap { flex-wrap: wrap !important; }
+  .xl-table.xl-measure td, .xl-table.xl-measure th { width: auto !important; }
+  .xl-table.xl-measure td:not(.xl-r), .xl-table.xl-measure th { min-width: 0 !important; }
+  .xl-table.xl-measure { max-width: none !important; }
+  .xl-table.xl-measure-max td, .xl-table.xl-measure-max th { white-space: nowrap !important; }
+  .xl-table.xl-measure-max .actions-wrap { flex-wrap: nowrap !important; }
+}

@@ -1,0 +1,226 @@
+// ---------------------------------------------------------------------
+// (2026-12-19) EXCEL'DEK USTUN KENGLIGI — Posway'dagi barcha .xl-table
+// jadvallar uchun (sahifalarga alohida kod qo'shish shart emas).
+//
+//  • Ustun nomining o'ng chegarasini sichqoncha/barmoq bilan tortish —
+//    ustun kengayadi yoki torayadi, yonidagi ustun teskari o'zgaradi:
+//    jadval hech qachon ekrandan chiqib ketmaydi.
+//  • Chegarada 2 marta bosish — shu ustun yozuviga moslashadi (bo'sh joy
+//    yo'qoladi), bo'shagan joy "Nomi" kabi asosiy ustunga o'tadi.
+//  • Ustun nomida 2 marta bosish — butun jadval yozuvlarga moslashadi.
+//  • Kengliklar SHU KOMPYUTERDA saqlanadi (localStorage) — har kompyuter
+//    o'z monitoriga mos. Hisob-kitobga hech qanday ta'siri yo'q.
+//  • Telefonda (≤768px) ishlamaydi — u yerda kartochka ko'rinishi.
+// ---------------------------------------------------------------------
+
+const STORE = 'posway.xlColumns.v1';
+const MIN_W = 44;
+
+function readAll() {
+  try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { return {}; }
+}
+function writeOne(key, val) {
+  try {
+    const all = readAll();
+    if (val) all[key] = val; else delete all[key];
+    localStorage.setItem(STORE, JSON.stringify(all));
+  } catch { /* xotira to'lgan/yopiq — jim o'tamiz */ }
+}
+
+function desktop() { return window.matchMedia('(min-width: 769px)').matches; }
+function heads(table) { return Array.from(table.querySelectorAll(':scope > thead > tr:first-child > th')); }
+
+// Jadval "imzosi": sahifa + ustun nomlari. Ustunlar o'zgarsa (masalan, Brend
+// paydo bo'lsa) — boshqa sozlama ishlatiladi, eskisi buzilmaydi.
+function keyOf(table) {
+  const names = heads(table).map((th) => (th.dataset.xlLabel ?? th.textContent ?? '').trim()).join('|');
+  return `${window.location.pathname}::${names}`;
+}
+
+function growIndex(ths) {
+  const i = ths.findIndex((th) => th.classList.contains('xl-grow'));
+  return i >= 0 ? i : 1;
+}
+
+// Kengliklarni foizda qo'yadi (table-layout: fixed) — jadval doim 100% eni.
+function apply(table, pcts) {
+  const ths = heads(table);
+  if (!pcts || pcts.length !== ths.length) {
+    table.classList.remove('xl-fixed');
+    ths.forEach((th) => { th.style.width = ''; });
+    return;
+  }
+  table.classList.add('xl-fixed');
+  ths.forEach((th, i) => { th.style.width = `${pcts[i]}%`; });
+}
+
+function currentPx(table) { return heads(table).map((th) => th.getBoundingClientRect().width); }
+
+function savePx(table, px) {
+  const total = px.reduce((a, b) => a + b, 0) || 1;
+  const pcts = px.map((w) => Math.round((w / total) * 10000) / 100);
+  apply(table, pcts);
+  writeOne(keyOf(table), pcts);
+}
+
+// Brauzerdan ustunlarning "tabiiy" kengligini so'raymiz: max — hammasi bir
+// qatorda, min — eng tor (so'zlar bo'linib) holatda.
+function measure(table) {
+  const ths = heads(table);
+  const saved = { layout: table.className, width: table.style.width, ws: ths.map((th) => th.style.width) };
+  table.classList.remove('xl-fixed');
+  ths.forEach((th) => { th.style.width = ''; });
+  table.classList.add('xl-measure', 'xl-measure-max');
+  table.style.width = 'max-content';
+  const max = currentPx(table).map((w) => w + 6); // ozgina zaxira — nomlar qisqarmasin
+  table.classList.remove('xl-measure-max');
+  table.style.width = '1px'; // jadval eng tor holiga tushadi (min-content)
+  const min = currentPx(table).map((w) => w + 2);
+  table.classList.remove('xl-measure');
+  table.style.width = saved.width;
+  table.className = saved.layout;
+  ths.forEach((th, i) => { th.style.width = saved.ws[i]; });
+  return { max, min };
+}
+
+function containerWidth(table) {
+  const parent = table.parentElement;
+  const cs = parent ? getComputedStyle(parent) : null;
+  const pad = cs ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) : 0;
+  return Math.max(200, (parent ? parent.clientWidth : table.clientWidth) - pad);
+}
+
+// "Egiluvchan" ustunlar — siqilsa ham o'qiladigan: Nomi (asosiy) va tugmalar
+// (ikki qatorga tushadi). Qolganlari (summa, sana, son) bo'linmasligi kerak.
+function flexIndexes(table) {
+  const ths = heads(table);
+  const g = growIndex(ths);
+  const row = table.querySelector(':scope > tbody > tr');
+  const out = new Set([g]);
+  if (row) Array.from(row.children).forEach((td, i) => { if (td.classList.contains('actions-cell') || td.querySelector(':scope > .actions-wrap, :scope > div > .btn')) out.add(i); });
+  return out;
+}
+
+// Butun jadvalni yozuvlarga moslash: summa/sana/son ustunlari to'liq (bir
+// qatorda) bo'ladi; qolgan joy Nomi va tugmalar ustuniga beriladi. Joy
+// yetmasa — Nomi va tugmalar torayadi (ikki qatorga tushadi), lekin jadval
+// baribir ekranga sig'adi.
+function autoFitAll(table) {
+  const { max, min } = measure(table);
+  const W = containerWidth(table);
+  const ths = heads(table);
+  const g = growIndex(ths);
+  const flex = flexIndexes(table);
+  let px = max.map((m, i) => (flex.has(i) ? min[i] : m));
+  let free = W - px.reduce((a, b) => a + b, 0);
+  if (free >= 0) {
+    // Egiluvchan ustunlarga ehtiyojiga qarab (eng ko'pi bilan to'liq eni).
+    const want = Array.from(flex).map((i) => [i, Math.max(0, max[i] - px[i])]);
+    const sumWant = want.reduce((a, [, w]) => a + w, 0);
+    if (sumWant > 0) {
+      const give = Math.min(free, sumWant);
+      want.forEach(([i, w]) => { px[i] += (give * w) / sumWant; });
+      free -= give;
+    }
+    px[g] += free; // ortgani — asosiy ustunga
+  } else {
+    // Sig'masa: hamma ustun eng tor holidan boshlab mutanosib.
+    const sumMin = min.reduce((a, b) => a + b, 0);
+    const extra = Math.max(0, W - sumMin);
+    const want = max.map((m, i) => Math.max(0, m - min[i]));
+    const sumWant = want.reduce((a, b) => a + b, 0) || 1;
+    px = min.map((m, i) => m + (extra * want[i]) / sumWant);
+  }
+  savePx(table, px.map((w) => Math.max(MIN_W, w)));
+}
+
+// Bitta ustunni yozuviga moslash: farq asosiy ustundan olinadi/beriladi.
+function autoFitOne(table, i) {
+  const { max, min } = measure(table);
+  const ths = heads(table);
+  if (!table.classList.contains('xl-fixed')) { autoFitAll(table); return; }
+  const px = currentPx(table);
+  let g = growIndex(ths);
+  if (g === i) g = px.reduce((best, w, k) => (k !== i && w > px[best] ? k : best), i === 0 ? 1 : 0);
+  const target = Math.max(MIN_W, max[i]);
+  let delta = target - px[i];
+  const room = px[g] - Math.max(MIN_W, min[g]);
+  if (delta > room) delta = room; // asosiy ustunni eng tor holidan torroq qilmaymiz
+  px[i] += delta;
+  px[g] -= delta;
+  savePx(table, px);
+}
+
+function startDrag(table, i, startX) {
+  const px0 = currentPx(table);
+  const j = i + 1;
+  if (j >= px0.length) return;
+  // Sudrash paytida aniq piksellar (keyin foizga o'tadi).
+  apply(table, px0.map((w) => (w / px0.reduce((a, b) => a + b, 0)) * 100));
+  document.body.classList.add('xl-resizing');
+  const move = (x) => {
+    let dx = x - startX;
+    dx = Math.max(MIN_W - px0[i], Math.min(px0[j] - MIN_W, dx));
+    const px = px0.slice();
+    px[i] += dx; px[j] -= dx;
+    const total = px.reduce((a, b) => a + b, 0);
+    heads(table).forEach((th, k) => { th.style.width = `${(px[k] / total) * 100}%`; });
+  };
+  const onMove = (e) => { move(e.touches ? e.touches[0].clientX : e.clientX); };
+  const onUp = () => {
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+    window.removeEventListener('touchmove', onMove);
+    window.removeEventListener('touchend', onUp);
+    document.body.classList.remove('xl-resizing');
+    savePx(table, currentPx(table));
+  };
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  window.addEventListener('touchmove', onMove, { passive: true });
+  window.addEventListener('touchend', onUp);
+}
+
+function enhance(table) {
+  if (!desktop() || document.body.classList.contains('xl-resizing')) return;
+  const ths = heads(table);
+  if (ths.length < 2) return;
+  ths.forEach((th, i) => {
+    if (th.dataset.xlLabel === undefined) th.dataset.xlLabel = (th.textContent || '').trim();
+    if (!th.title) th.title = "2 marta bosing — jadval yozuvlarga moslashadi. Chegarani torting — ustun eni.";
+    if (i === ths.length - 1 || th.querySelector(':scope > .xl-col-grip')) return;
+    const grip = document.createElement('span');
+    grip.className = 'xl-col-grip';
+    grip.title = "Torting — ustun eni. 2 marta bosing — yozuviga moslashadi.";
+    grip.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); startDrag(table, i, e.clientX); });
+    grip.addEventListener('touchstart', (e) => { e.stopPropagation(); startDrag(table, i, e.touches[0].clientX); }, { passive: true });
+    grip.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); autoFitOne(table, i); });
+    th.appendChild(grip);
+  });
+  if (!table.dataset.xlDbl) {
+    table.dataset.xlDbl = '1';
+    table.addEventListener('dblclick', (e) => {
+      const th = e.target.closest('th');
+      if (!th || !th.closest('thead') || e.target.closest('.xl-col-grip') || th.closest('table') !== table) return;
+      e.preventDefault();
+      autoFitAll(table);
+    });
+  }
+  const saved = readAll()[keyOf(table)];
+  apply(table, saved);
+}
+
+let started = false;
+export function startXlColumns() {
+  if (started || typeof window === 'undefined') return;
+  started = true;
+  let queued = false;
+  const run = () => {
+    queued = false;
+    document.querySelectorAll('table.xl-table').forEach(enhance);
+  };
+  const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(run); } };
+  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', schedule);
+  schedule();
+}
