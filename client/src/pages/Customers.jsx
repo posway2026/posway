@@ -6,6 +6,7 @@ import MoneyInput from '../components/MoneyInput.jsx';
 import SaleDeliveryInfo from '../components/SaleDeliveryInfo.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
+import { useXlHead } from '../lib/xlHead.js';
 
 function shortDate(iso) {
   const d = new Date(iso);
@@ -71,6 +72,7 @@ const RESOLUTION_LABELS = {
 };
 
 export default function Customers() {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   // (35) Har bir tugma o'z ruxsati bilan.
   const { user, can } = useAuth();
   const canEditCustomer = can('mijoz_tahrir');
@@ -402,20 +404,16 @@ export default function Customers() {
   }
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>Mijozlar / Qarz daftari</h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <ListExportButtons getData={exportData} />
           {canEditCustomer && <button className="btn" onClick={openCreate}>+ Yangi mijoz</button>}
         </div>
-      </div>
-
-      <CustomerTotals customers={customers} />
-
-      <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="xl-filters">
         <input
-          style={{ flex: '1 1 240px' }}
+          className="xl-search"
           placeholder="Ism, telefon yoki qarz summasi bo'yicha qidirish..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -432,10 +430,14 @@ export default function Customers() {
           <option value="name">Saralash: Alifbo bo'yicha (A-Z)</option>
         </select>
       </div>
+      </div>
+
+      <CustomerTotals customers={customers} />
+
 
       <div className="card">
-        <table className="stack-table">
-          <thead><tr><th>Ism</th><th>Telefon</th><th>Qarzi</th><th>Jami xaridi</th><th></th></tr></thead>
+        <table className="stack-table xl-table">
+          <thead><tr><th className="xl-grow">Ism</th><th>Telefon</th><th>Qarzi</th><th>Jami xaridi</th><th></th></tr></thead>
           <tbody>
             {visibleCustomers().map((c) => (
               <tr key={c.id} style={c.is_deleted ? { opacity: 0.5 } : undefined}>

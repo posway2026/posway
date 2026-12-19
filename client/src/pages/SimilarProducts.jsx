@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
+import { useXlHead } from '../lib/xlHead.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-08) O'XSHASH MAHSULOTLAR
@@ -25,6 +26,7 @@ function qty(n) {
 }
 
 export default function SimilarProducts() {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   const { can } = useAuth();
   const canMerge = can('mahsulot_tahrir') && can('mahsulot_ochirish');
   const [pairs, setPairs] = useState(null);
@@ -75,8 +77,8 @@ export default function SimilarProducts() {
   }
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>🔍 O'xshash mahsulotlar</h2>
       </div>
       <div className="card" style={{ marginBottom: 16, fontSize: 16 }}>

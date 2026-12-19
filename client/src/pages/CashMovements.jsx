@@ -6,6 +6,7 @@ import { useAuth } from '../AuthContext.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
 import PeriodPicker, { makePeriod, inPeriod, periodText } from '../components/PeriodPicker.jsx';
+import { useXlHead } from '../lib/xlHead.js';
 
 // ---------------------------------------------------------------------
 // KASSA HARAKATI — kassadan chiqqan pul.
@@ -74,6 +75,7 @@ function Rows({ list, title, actions }) {
 }
 
 export default function CashMovements() {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   const navigate = useNavigate();
   const { user, can } = useAuth();
   // (35) Ruxsatlar.
@@ -181,8 +183,8 @@ export default function CashMovements() {
   const personOptions = form?.person && form.person !== OTHER_PERSON && !people.includes(form.person) ? [form.person, ...people] : people;
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>Kassa harakati</h2>
         <ListExportButtons
           getData={() => {
@@ -197,6 +199,15 @@ export default function CashMovements() {
             };
           }}
         />
+        <div className="xl-filters">
+  {canAdd && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn" onClick={() => openNew(STAFF_CATEGORY)}>🧑‍💼 Xodim pul oldi</button>
+            <button type="button" className="btn" onClick={() => openNew(OTHER_CATEGORIES[0])}>🧾 Boshqa xarajat yozish</button>
+          </div>
+        )}
+          <PeriodPicker value={period} onChange={setPeriod} options={['today', 'month', 'all', 'range']} />
+        </div>
       </div>
 
       {breakdown && (
@@ -207,15 +218,8 @@ export default function CashMovements() {
         </div>
       )}
 
-      {canAdd && (
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-          <button type="button" className="btn" style={{ minHeight: 56, fontSize: 18 }} onClick={() => openNew(STAFF_CATEGORY)}>🧑‍💼 Xodim pul oldi</button>
-          <button type="button" className="btn" style={{ minHeight: 56, fontSize: 18 }} onClick={() => openNew(OTHER_CATEGORIES[0])}>🧾 Boshqa xarajat yozish</button>
-        </div>
-      )}
       {msg && <div className="card" role="status" style={{ marginBottom: 14, fontWeight: 800, fontSize: 17, borderColor: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}
 
-      <PeriodPicker value={period} onChange={setPeriod} options={['today', 'month', 'all', 'range']} />
 
       <Fold id="staff" tone="blue" openKey={openKey} onOpen={setOpenKey} icon="🧑‍💼" title="Xodimlar olgan pul" list={staff}>
         {byPerson.map(([name, rows]) => (

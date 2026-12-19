@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { useXlHead } from '../lib/xlHead.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-14) 📥 KUTILAYOTGAN KIRIMLAR.
@@ -28,6 +29,7 @@ function payText(p) {
 const DAY = 24 * 3600 * 1000;
 
 export default function PendingKirims() {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const highlight = Number(params.get('ochish')) || null;
@@ -70,8 +72,8 @@ export default function PendingKirims() {
   const closed = data?.closed || [];
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>📥 Kutilayotgan kirimlar</h2>
       </div>
       <div className="card" style={{ marginBottom: 16, fontSize: 15, color: 'var(--text-dim)' }}>
@@ -122,7 +124,7 @@ export default function PendingKirims() {
             {showClosed ? '▲' : '▼'} Oxirgilari ({closed.length})
           </button>
           {showClosed && (
-            <table className="stack-table" style={{ marginTop: 10 }}>
+            <table className="stack-table xl-table" style={{ marginTop: 10 }}>
               <thead><tr><th>#</th><th>Ta'minotchi</th><th>Jami</th><th>Holati</th></tr></thead>
               <tbody>
                 {closed.map((p) => (

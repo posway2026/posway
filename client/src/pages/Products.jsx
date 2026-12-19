@@ -846,6 +846,9 @@ export default function Products() {
     return { title: 'Mahsulotlar', subtitle: parts.join(' • '), columns, rows, totals };
   }
 
+  // Brend ustuni — birorta mahsulotda brend yozilgan bo'lsagina.
+  const hasBrand = visibleProducts.some((p) => String(p.brand || '').trim());
+
   return (
     <div className="xl-page">
       {/* (2026-12-18) Excel ko'rinishi: tepada qotib turadigan ixcham qator —
@@ -868,8 +871,6 @@ export default function Products() {
           {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>🤖 Yuk kirim</button>}
           {canEdit && <button className="btn" onClick={openNew}>+ Yangi</button>}
         </div>
-      </div>
-
       {/* Qidiruv, turi, joy, saralash — bitta qatorda. */}
       <div className="xl-filters">
         <input
@@ -900,6 +901,8 @@ export default function Products() {
         <button type="button" className={`btn ${showLowStockOnly ? '' : 'secondary'}`} onClick={() => setShowLowStockOnly((v) => !v)}>⚠️ Kam qolganlar</button>
         <button type="button" className={`btn ${showStaleOnly ? '' : 'secondary'}`} onClick={() => setShowStaleOnly((v) => !v)} title="Oxirgi 30 kunda sotilmagan mahsulotlar">🐌 30+ kun sotilmagan</button>
       </div>
+      </div>
+
 
       {/* Kurs o'zgargach narxi qayta ko'rilishi kerak bo'lgan mahsulotlar.
           Kursning o'zi — Sozlamalar → Dollar kursi (2026-12-18). */}
@@ -923,7 +926,7 @@ export default function Products() {
         <table className="stack-table xl-table">
           <thead>
             <tr>
-              <th className="xl-num">№</th><th>Nomi</th><th>Brend</th><th>Turi</th><th className="xl-r">Tan narx</th><th className="xl-r">Narx</th><th>Qoldiq</th><th>Amallar</th>
+              <th className="xl-num">№</th><th className="xl-grow">Nomi</th>{hasBrand && <th>Brend</th>}<th>Turi</th><th className="xl-r">Tan narx</th><th className="xl-r">Narx</th><th>Qoldiq</th><th>Amallar</th>
             </tr>
           </thead>
           <tbody>
@@ -941,7 +944,7 @@ export default function Products() {
                     </div>
                   )}
                 </td>
-                <td data-label="Brend">{p.brand}</td>
+                {hasBrand && <td data-label="Brend">{p.brand}</td>}
                 <td data-label="Turi">
                   <span className={`badge ${partTypeMeta(p.part_type).color}`}>
                     {partTypeMeta(p.part_type).label}
@@ -993,7 +996,7 @@ export default function Products() {
                 )}
               </tr>
             ))}
-            {visibleProducts.length === 0 && <tr><td colSpan={8} style={{ color: 'var(--text-dim)' }}>Mahsulot topilmadi</td></tr>}
+            {visibleProducts.length === 0 && <tr><td colSpan={hasBrand ? 8 : 7} style={{ color: 'var(--text-dim)' }}>Mahsulot topilmadi</td></tr>}
           </tbody>
         </table>
       </div>

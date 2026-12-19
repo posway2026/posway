@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
+import { useXlHead } from '../lib/xlHead.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-12) 💎 MIJOZLAR FOYDASI — faqat do'kon egasi, alohida PIN bilan.
@@ -123,7 +124,7 @@ function SumCards({ t }) {
 function AggTable({ rows, keyLabel, fmtKey, onPick, picked }) {
   return (
     <div className="cp-stack">
-      <table className="stack-table">
+      <table className="stack-table xl-table">
         <thead>
           <tr><th>{keyLabel}</th><th style={{ textAlign: 'right' }}>Cheklar</th><th style={{ textAlign: 'right' }}>Xarid</th><th style={{ textAlign: 'right' }}>Tannarx</th><th style={{ textAlign: 'right' }}>Foyda</th><th style={{ textAlign: 'right' }}>%</th></tr>
         </thead>
@@ -145,6 +146,7 @@ function AggTable({ rows, keyLabel, fmtKey, onPick, picked }) {
 }
 
 function CustomerDetail({ id, call, onBack }) {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   const [year, setYear] = useState('');
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -172,8 +174,8 @@ function CustomerDetail({ id, call, onBack }) {
   });
 
   return (
-    <div>
-      <div className="topbar" style={{ flexWrap: 'wrap', gap: 10 }}>
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <button type="button" className="btn secondary" onClick={onBack}>‹ Orqaga — mijozlar</button>
         <h2 style={{ margin: 0 }}>💎 {d.customer.name}{d.customer.phone ? <span style={{ fontSize: 16, color: 'var(--text-dim)', marginLeft: 8 }}>{d.customer.phone}</span> : null}</h2>
         <ListExportButtons getData={exportData} />
@@ -212,7 +214,7 @@ function CustomerDetail({ id, call, onBack }) {
                     </button>
                     {isOpen && (
                       <div style={{ padding: '0 14px 12px' }}>
-                        <div className="cp-stack"><table className="stack-table">
+                        <div className="cp-stack"><table className="stack-table xl-table">
                           <thead><tr><th>Mahsulot</th><th style={{ textAlign: 'right' }}>Soni</th><th style={{ textAlign: 'right' }}>Summa</th><th style={{ textAlign: 'right' }}>Tannarx</th><th style={{ textAlign: 'right' }}>Foyda</th></tr></thead>
                           <tbody>
                             {c.items.map((it, i) => (
@@ -368,7 +370,7 @@ export default function CustomerProfit() {
               </select>
             </div>
             <div className="cp-stack">
-              <table className="stack-table">
+              <table className="stack-table xl-table">
                 <thead>
                   <tr><th>Mijoz</th><th style={{ textAlign: 'right' }}>Cheklar</th><th style={{ textAlign: 'right' }}>Xarid</th><th style={{ textAlign: 'right' }}>Tannarx</th><th style={{ textAlign: 'right' }}>Foyda</th><th style={{ textAlign: 'right' }}>%</th><th>Oxirgi xarid</th></tr>
                 </thead>

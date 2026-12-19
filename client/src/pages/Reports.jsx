@@ -8,6 +8,7 @@ import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import SaleDeliveryInfo from '../components/SaleDeliveryInfo.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
+import { useXlHead } from '../lib/xlHead.js';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -49,6 +50,7 @@ function fmtDay(v) {
 }
 
 export default function Reports() {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   // (35) Foyda va umumiy hisobot — faqat "hisobot" ruxsati borlarga;
   // qaytarish tugmasi — "qaytarish" ruxsati borlarga.
   const { can, user } = useAuth();
@@ -287,9 +289,22 @@ export default function Reports() {
   const maxDaily = Math.max(1, ...daily.map((d) => d.total));
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>Hisobotlar</h2>
+        <div className="xl-filters">
+          <label style={{ fontWeight: 700 }}>Dan</label>
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <label style={{ fontWeight: 700 }}>Gacha</label>
+          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          <button className="btn" onClick={() => { setActivePeriod(''); load(); }}>Filtrlash</button>
+          {[['daily', 'Bugun'], ['yesterday', 'Kecha'], ['monthly', 'Shu oy'], ['yearly', 'Shu yil']].map(([k, label]) => (
+            <button key={k} type="button" className={`btn ${activePeriod === k ? '' : 'secondary'}`} onClick={() => showPeriod(k)}>{label}</button>
+          ))}
+          <span style={{ fontWeight: 800, color: 'var(--accent)' }}>
+            📅 {shownRange[0] === shownRange[1] ? fmtDay(shownRange[0]) : `${fmtDay(shownRange[0])} – ${fmtDay(shownRange[1])}`}
+          </span>
+        </div>
       </div>
 
       {canProfit && <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -338,25 +353,6 @@ export default function Reports() {
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <div className="form-row" style={{ marginBottom: 0 }}>
-          <label>Dan</label>
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </div>
-        <div className="form-row" style={{ marginBottom: 0 }}>
-          <label>Gacha</label>
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        </div>
-        <button className="btn" onClick={() => { setActivePeriod(''); load(); }}>Filtrlash</button>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {[['daily', 'Bugun'], ['yesterday', 'Kecha'], ['monthly', 'Shu oy'], ['yearly', 'Shu yil']].map(([k, label]) => (
-            <button key={k} type="button" className={`btn ${activePeriod === k ? '' : 'secondary'}`} onClick={() => showPeriod(k)}>{label}</button>
-          ))}
-        </div>
-        <div style={{ width: '100%', fontWeight: 700, color: 'var(--accent)' }}>
-          📅 Ko'rsatilayotgan davr: {shownRange[0] === shownRange[1] ? fmtDay(shownRange[0]) : `${fmtDay(shownRange[0])} – ${fmtDay(shownRange[1])}`} — pastdagi hamma raqamlar shu davr uchun
-        </div>
-      </div>
 
       {canProfit && <div className="card" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -507,8 +503,8 @@ export default function Reports() {
             })}
           />
         </div>
-        <table>
-          <thead><tr><th>Sana</th><th>Mijoz</th><th>Sotuvchi</th><th>To'lov turi</th><th>Jami</th><th></th></tr></thead>
+        <table className="xl-table">
+          <thead><tr><th>Sana</th><th className="xl-grow">Mijoz</th><th>Sotuvchi</th><th>To'lov turi</th><th className="xl-r">Jami</th><th></th></tr></thead>
           <tbody>
             {sales.map((s) => (
               <tr key={s.id}>
@@ -530,7 +526,7 @@ export default function Reports() {
                     </div>
                   )}
                 </td>
-                <td>
+                <td className="xl-r">
                   {money(s.total_amount)}
                   {Number(s.discount_amount) > 0 && (
                     <div style={{ fontSize: 11, color: 'var(--red)' }}>Chegirma: -{money(s.discount_amount)}</div>

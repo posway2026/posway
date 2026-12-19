@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import { useAuth } from '../AuthContext.jsx';
+import { useXlHead } from '../lib/xlHead.js';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -15,6 +16,7 @@ function formatDateTime(value) {
 }
 
 export default function CashClose() {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   const [expected, setExpected] = useState(null);
   const [history, setHistory] = useState([]);
   const [actualNaqd, setActualNaqd] = useState('');
@@ -119,8 +121,8 @@ export default function CashClose() {
   }
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>Kunlik kassa yopish</h2>
       </div>
 

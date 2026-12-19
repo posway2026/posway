@@ -5,6 +5,7 @@ import { useLocations } from '../components/Locations.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
+import { useXlHead } from '../lib/xlHead.js';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -39,6 +40,7 @@ function todayStr() {
 // o'chirilsa/o'zgarsa ham o'zgarmay qoladi, shuning uchun har doim
 // to'liq va ishonchli "nima bo'lganini" ko'rsatadi.
 export default function StockMovements() {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   const { can } = useAuth();
   const navigate = useNavigate();
   const showCost = can('hisobot') || can('mahsulot_tahrir') || can('kirim');
@@ -78,8 +80,8 @@ export default function StockMovements() {
   }
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>Mahsulotlar tarixi</h2>
         <ListExportButtons
           getData={() => ({
@@ -99,19 +101,12 @@ export default function StockMovements() {
             ]),
           })}
         />
-      </div>
-
-      <div className="card goods-note">
-        <div>Bu yerda faqat <b>mahsulotlar</b>: qaysi mahsulot qachon keldi, sotildi, qaytdi yoki ko'chirildi. Bitta mahsulotning tarixi — Mahsulotlar sahifasidagi «🕘 Tarix» tugmasida.</div>
-        <button type="button" className="btn" onClick={() => navigate('/kassa-harakatlari')}>💸 Pul harakatlari</button>
-      </div>
-
-      <form className="card" style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }} onSubmit={handleSearch}>
+      <form className="xl-filters" onSubmit={handleSearch}>
         <input
           placeholder="Qidirish: mahsulot, ta'minotchi, mijoz, izoh..."
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          style={{ flex: 1, minWidth: 200 }}
+          className="xl-search"
         />
         <select value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">Barcha turlar</option>
@@ -146,12 +141,19 @@ export default function StockMovements() {
         )}
         <button className="btn">Qidirish</button>
       </form>
+      </div>
+
+      <div className="card goods-note">
+        <div>Bu yerda faqat <b>mahsulotlar</b>: qaysi mahsulot qachon keldi, sotildi, qaytdi yoki ko'chirildi. Bitta mahsulotning tarixi — Mahsulotlar sahifasidagi «🕘 Tarix» tugmasida.</div>
+        <button type="button" className="btn" onClick={() => navigate('/kassa-harakatlari')}>💸 Pul harakatlari</button>
+      </div>
+
 
       <div className="card">
         {loading ? (
           <div style={{ color: 'var(--text-dim)' }}>Yuklanmoqda...</div>
         ) : (
-          <table className="stack-table moves-table">
+          <table className="stack-table xl-table moves-table">
             <thead>
               <tr><th>Sana</th><th>Harakat</th><th>Mahsulot</th><th>Miqdor</th><th>Qoldiq</th><th>Kim/Nima</th><th>Kim bajardi</th></tr>
             </thead>

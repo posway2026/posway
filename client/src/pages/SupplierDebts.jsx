@@ -18,6 +18,7 @@ import { lineFromAi as aiLine } from '../lib/aiKirim.js';
 import { useMarkup, lineWithMarkup, newPriceForExisting } from '../lib/markup.js';
 import MarkupHint from '../components/MarkupHint.jsx';
 import { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
+import { useXlHead } from '../lib/xlHead.js';
 
 const KIRIM_DRAFT = 'supplier_kirim';
 
@@ -78,6 +79,7 @@ function emptyKirimLine() {
 const lineFromAi = (it) => aiLine(it, emptyKirimLine());
 
 export default function SupplierDebts() {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   // (35) Ruxsatlar.
   const { can } = useAuth();
   const canKirim = can('kirim');
@@ -630,8 +632,8 @@ export default function SupplierDebts() {
   }
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>Ta'minotchilar</h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <ListExportButtons
@@ -648,6 +650,9 @@ export default function SupplierDebts() {
           {canKirim && <button className="btn secondary" onClick={() => setOldDebtModal(true)}>+ Eski qarz qo'shish</button>}
           {canKirim && <button className="btn" onClick={() => setNewSupplier({ name: '', phone: '' })}>+ Yangi ta'minotchi</button>}
         </div>
+        <div className="xl-filters">
+          <input className="xl-search" value={supplierSearch} onChange={(e) => setSupplierSearch(e.target.value)} placeholder="🔍 Ta'minotchi ismi yoki telefoni..." />
+        </div>
       </div>
 
       <div className="card" style={{ marginBottom: 16, color: 'var(--text-dim)', fontSize: 13 }}>
@@ -655,9 +660,8 @@ export default function SupplierDebts() {
       </div>
 
       <div className="card">
-        <input value={supplierSearch} onChange={(e) => setSupplierSearch(e.target.value)} placeholder="🔍 Ta'minotchi ismi yoki telefoni..." style={{ marginBottom: 10, maxWidth: 420 }} />
-        <table className="stack-table">
-          <thead><tr><th>Ta'minotchi</th><th>Telefon</th><th>Jami olingan</th><th>Qarz</th><th>To'langan</th><th>Qoldiq qarz</th><th></th></tr></thead>
+        <table className="stack-table xl-table">
+          <thead><tr><th className="xl-grow">Ta'minotchi</th><th>Telefon</th><th>Jami olingan</th><th>Qarz</th><th>To'langan</th><th>Qoldiq qarz</th><th></th></tr></thead>
           <tbody>
             {suppliers.filter((s) => {
               const q = supplierSearch.trim().toLowerCase();

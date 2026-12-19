@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { printReceipt, downloadReceiptPdf } from '../lib/receipt.js';
 import { isAlertSoundOn, setAlertSoundOn, playAlertSound } from '../components/BotOrderAlerts.jsx';
+import { useXlHead } from '../lib/xlHead.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-13) 🛍 BOT BUYURTMALARI (bot-magazin).
@@ -323,6 +324,7 @@ function SettingsBox({ settings, onSaved }) {
 }
 
 export default function BotOrders() {
+  const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   const navigate = useNavigate();
   const { user, can } = useAuth();
   const isAdmin = user?.role === 'admin';
@@ -401,8 +403,8 @@ export default function BotOrders() {
   const countOf = (key) => orders.filter((o) => inTab(o, key)).length;
 
   return (
-    <div>
-      <div className="topbar" style={{ flexWrap: 'wrap', gap: 10 }}>
+    <div className="xl-page">
+      <div className="topbar xl-head" ref={xlHeadRef}>
         <h2 style={{ margin: 0 }}>🛍 Bot buyurtmalari</h2>
         {isAdmin && data && (
           <button className="btn secondary" onClick={() => setShowSettings((v) => !v)}>⚙️ Sozlamalar</button>
@@ -490,7 +492,7 @@ export default function BotOrders() {
 
           {o.items.length > 0 ? (
             <div style={{ overflowX: 'auto', marginTop: 10 }}>
-              <table className="stack-table">
+              <table className="stack-table xl-table">
                 <thead>
                   <tr><th>Mahsulot</th><th>Soni</th><th>Narxi</th><th>Summa</th><th>Do'konda</th></tr>
                 </thead>
@@ -611,7 +613,7 @@ export default function BotOrders() {
             {detailFresh.items.length > 0 && (
               <>
                 <h4 style={{ marginBottom: 6 }}>📦 Mahsulotlar</h4>
-                <table className="stack-table">
+                <table className="stack-table xl-table">
                   <thead><tr><th>Mahsulot</th><th>Soni</th><th>Narxi</th><th>Tan narx</th><th>Summa</th></tr></thead>
                   <tbody>
                     {detailFresh.items.map((it) => (

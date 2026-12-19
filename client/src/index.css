@@ -1450,19 +1450,22 @@ th { font-size: 17px; color: #334155; }
 
 /* =====================================================================
    (2026-12-18) EXCEL KO'RINISHI — ro'yxat sahifalari (.xl-page).
-   Faqat ko'rinish: tepada qotib turadigan ixcham qator (sarlavha, qisqa
-   ma'lumot, tugmalar), filtrlar bitta qatorda, jadval Excel'dek — har
-   katak chiziqli, qatorlar navbatma-navbat, ustun nomlari qotib turadi.
+   Faqat ko'rinish: tepada qotib turadigan qism (sarlavha, qisqa ma'lumot,
+   tugmalar, qidiruv va filtrlar), jadval Excel'dek — har katak chiziqli,
+   qatorlar navbatma-navbat, ustun nomlari qotib turadi, ustunlar
+   mazmuniga qarab tor, "Nomi" kabi asosiy ustun qolgan joyni oladi.
+   Tugma va yozuvlar sensorli ekranga mos kattalikda.
    Telefonda (≤768px) avvalgi kartochka ko'rinishi qoladi.
    ===================================================================== */
 .xl-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
 .xl-chip {
   background: #fff; border: 1px solid #d5ddeb; border-radius: 8px;
-  padding: 3px 9px; font-size: 14px; font-weight: 600; color: var(--text-dim); white-space: nowrap;
+  padding: 4px 10px; font-size: 16px; font-weight: 600; color: var(--text-dim); white-space: nowrap;
 }
-.xl-chip b { color: var(--text); font-size: 15px; }
+.xl-chip b { color: var(--text); font-size: 17px; }
 .xl-head-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .xl-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.xl-head .xl-filters { flex-basis: 100%; margin-bottom: 0; }
 .xl-filters .xl-search { flex: 1 1 280px; min-width: 200px; }
 .xl-num { text-align: center; color: var(--text-dim); font-weight: 600; }
 .xl-r { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1471,47 +1474,90 @@ th { font-size: 17px; color: #334155; }
   .main-content:has(.xl-page) { padding-top: 0; }
   .xl-page .topbar.xl-head {
     position: sticky; top: 0; z-index: 30;
-    background: var(--bg); margin: 0 -24px 8px; padding: 8px 24px;
-    box-shadow: 0 2px 8px rgba(15, 35, 80, 0.10);
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    background: var(--bg); margin: 0 -24px 10px; padding: 8px 24px 10px;
+    box-shadow: 0 2px 8px rgba(15, 35, 80, 0.12);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
   }
-  .xl-page .topbar.xl-head > h2 { width: auto; font-size: 24px; white-space: nowrap; }
+  .xl-page .topbar.xl-head > h2 { width: auto; font-size: 26px; white-space: nowrap; }
   .xl-page .xl-head .btn, .xl-page .xl-filters .btn {
-    min-height: 36px; padding: 5px 12px; font-size: 14px; border-radius: 8px;
+    min-height: 44px; padding: 6px 16px; font-size: 16px; border-radius: 10px;
   }
   .xl-page .xl-filters input, .xl-page .xl-filters select {
-    min-height: 38px; padding: 6px 10px; font-size: 15px; border-radius: 8px; width: auto;
+    min-height: 44px; padding: 6px 12px; font-size: 16px; border-radius: 10px; width: auto;
   }
-  .xl-page .xl-filters .xl-search { width: auto; }
 
-  .xl-page .card.xl-card { padding: 0; border-radius: 6px; overflow: visible; }
+  .xl-page .card.xl-card, .xl-page .card:has(> .xl-table) { padding: 0; border-radius: 6px; overflow: visible; }
   .xl-table { border-collapse: separate; border-spacing: 0; width: 100%; }
+  /* Ustunlar mazmuniga qarab tor; .xl-grow (masalan "Nomi") qolgan joyni oladi. */
+  .xl-table th, .xl-table td { width: 1%; white-space: nowrap; }
+  .xl-table th.xl-grow, .xl-table td.xl-grow, .xl-table td.stack-title { width: auto; white-space: normal; }
   .xl-table th {
     position: sticky; top: var(--xl-head-h, 56px); z-index: 5;
-    background: #e3e9f4; color: #1e2b45; font-size: 14px; font-weight: 800;
-    padding: 6px 8px; border: 0; border-right: 1px solid #c9d3e4; border-bottom: 2px solid #b9c5da;
-    white-space: nowrap;
+    background: #e3e9f4; color: #1e2b45; font-size: 16px; font-weight: 800;
+    padding: 8px 10px; border: 0; border-right: 1px solid #c9d3e4; border-bottom: 2px solid #b9c5da;
   }
   .xl-table td {
-    padding: 4px 8px; font-size: 15px; font-weight: 600; vertical-align: middle;
+    padding: 5px 10px; font-size: 17px; font-weight: 600; vertical-align: middle;
     border: 0; border-right: 1px solid #e1e7f0; border-bottom: 1px solid #e1e7f0;
   }
   .xl-table th:last-child, .xl-table td:last-child { border-right: 0; }
   .xl-table tbody tr:nth-child(even) td { background: #f6f8fc; }
   .xl-table tbody tr:hover td { background: #fff6d6; }
-  .xl-table td.xl-num, .xl-table th.xl-num { width: 40px; padding-left: 4px; padding-right: 4px; font-size: 13px; }
-  .xl-table td.stack-title { min-width: 200px; font-weight: 700; }
-  .xl-table td.stack-title > div { font-size: 12px !important; margin-top: 1px; font-weight: 500; }
-  .xl-table .badge { padding: 1px 7px; font-size: 13px; border-radius: 5px; }
-  /* Qoldiq: belgi va joylar bo'yicha bo'linishi bitta qatorda. */
-  .xl-table td[data-label="Qoldiq"] { white-space: nowrap; }
-  .xl-table td[data-label="Qoldiq"] > div { display: inline-block; margin: 0 0 0 6px !important; font-size: 12px !important; }
-  .xl-table .actions-cell { min-width: 0; }
-  .xl-table .actions-wrap { gap: 4px; flex-wrap: wrap; }
+  .xl-table td.xl-num, .xl-table th.xl-num { padding-left: 6px; padding-right: 6px; font-size: 15px; }
+  .xl-table td.stack-title { min-width: 240px; font-weight: 700; }
+  .xl-table td.stack-title > div { font-size: 14px !important; margin-top: 1px; font-weight: 500; }
+  .xl-table .badge { padding: 2px 8px; font-size: 15px; border-radius: 6px; }
+  .xl-table td.actions-cell { min-width: 420px; width: 1%; white-space: normal; }
+  .xl-table .actions-wrap { gap: 5px; flex-wrap: wrap; }
   .xl-table .btn, .xl-table .actions-wrap .btn {
-    min-height: 30px; padding: 3px 9px; font-size: 13.5px; border-radius: 6px; line-height: 1.2;
+    min-height: 38px; padding: 4px 10px; font-size: 15px; border-radius: 8px; line-height: 1.2; white-space: nowrap;
   }
+  /* Qoldiq: belgi va joylar bo'yicha bo'linishi bitta qatorda. */
+  .xl-table td[data-label="Qoldiq"] > div { display: inline-block; margin: 0 0 0 6px !important; font-size: 14px !important; }
 }
 @container (max-width: 760px) {
   .xl-table .xl-num { display: none !important; }
+}
+/* Keng ekranda amallar bitta qatorda, torroqda ikki qatorga tushadi. */
+@container (min-width: 1500px) {
+  .xl-table .actions-wrap { flex-wrap: nowrap !important; }
+}
+
+/* (2026-12-18) Excel ko'rinishi: sahifadagi kartochka va izohlar ixchamroq —
+   bo'sh joy kam, ro'yxatga ko'proq joy qoladi. */
+@media (min-width: 769px) {
+  .xl-page > .card, .xl-page > form.card { padding: 12px 16px; margin-bottom: 10px; }
+  .xl-page > .card.goods-note, .xl-page > .card:first-of-type { font-size: 16px; }
+  .xl-page .stat-grid { gap: 10px; margin-bottom: 10px; }
+  .xl-page .stat-card { padding: 10px 14px; }
+  .xl-page .stat-card .label { font-size: 16px; margin-bottom: 2px; }
+  .xl-page .stat-card .value { font-size: 24px; }
+  .xl-page .xl-head .xl-filters label { font-size: 16px !important; }
+  .xl-page .xl-head .xl-filters input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; }
+  .modal .xl-table th { position: static; }
+  .xl-page .card:has(.xl-table) { overflow: visible; }
+}
+/* Mahsulotlar tarixi: katak ichidagi qo'shimcha ma'lumotlar bitta qatorga. */
+@media (min-width: 769px) {
+  .xl-table.moves-table td div div,
+  .xl-table.moves-table td div .doc-btn { display: inline-block; margin: 0 0 0 8px !important; vertical-align: middle; }
+  .xl-table.moves-table td div div div { margin-left: 0 !important; margin-right: 6px !important; }
+  .xl-table.moves-table td .doc-btn { min-height: 30px; padding: 2px 8px; font-size: 14px; }
+  .xl-table.moves-table td div[style*="font-size: 11"] { font-size: 14px !important; }
+  .xl-table.moves-table td.stack-title { min-width: 180px; }
+  .xl-table.moves-table td[data-label="Kim/Nima"] { white-space: normal; width: auto; min-width: 220px; }
+  .xl-table.moves-table td[data-label="Miqdor"] { white-space: normal; min-width: 170px; }
+  .xl-table.moves-table td[data-label="Kim bajardi"] { white-space: normal; }
+}
+
+/* Sana oralig'i va davr tanlash tugmalari tepadagi qatorda ixcham. */
+@media (min-width: 769px) {
+  .xl-head .xl-filters .period-picker, .xl-head .xl-filters > div { margin: 0 !important; }
+  .xl-head .xl-filters > div .btn { min-height: 44px; padding: 6px 14px; font-size: 16px; }
+}
+/* Hisobotlar → cheklar: to'lov turi va qaytarish belgilari bitta qatorda. */
+@media (min-width: 769px) {
+  .xl-page .xl-table td > div { display: inline-block; margin-left: 6px; }
+  .xl-page .xl-table td.stack-title > div, .xl-page .xl-table td.actions-cell > div { display: block; margin-left: 0; }
+  .xl-page .xl-table td > div:has(> .btn) { display: inline-flex; gap: 5px; }
 }
