@@ -13,7 +13,7 @@
 //  • Telefonda (≤768px) ishlamaydi — u yerda kartochka ko'rinishi.
 // ---------------------------------------------------------------------
 
-const STORE = 'posway.xlColumns.v1';
+const STORE = 'posway.xlColumns.v2';
 const MIN_W = 44;
 
 function readAll() {
@@ -106,7 +106,9 @@ function flexIndexes(table) {
   const g = growIndex(ths);
   const row = table.querySelector(':scope > tbody > tr');
   const out = new Set([g]);
-  if (row) Array.from(row.children).forEach((td, i) => { if (td.classList.contains('actions-cell') || td.querySelector(':scope > .actions-wrap, :scope > div > .btn')) out.add(i); });
+  // (2026-12-20) Tugmalar ustuni endi egiluvchan emas — Excel'dagidek bir
+  // qatorda turadi (qator balandligi o'zgarmasligi uchun).
+  void row;
   return out;
 }
 
@@ -178,9 +180,31 @@ function absorberOf(table, i) {
   return g !== i ? g : Math.max(0, i - 1);
 }
 
+function actionIndexes(table) {
+  const row = table.querySelector(':scope > tbody > tr');
+  const out = [];
+  if (row) Array.from(row.children).forEach((td, k) => { if (td.classList.contains('actions-cell') || td.querySelector(':scope > .actions-wrap, :scope > div > .btn')) out.push(k); });
+  return out;
+}
+
 function startDrag(table, i, startX) {
-  const { min } = measure(table);
+  const wasFixed = table.classList.contains('xl-fixed');
+  const { min, max } = measure(table);
   const px0 = currentPx(table);
+  // (2026-12-20) Birinchi marta tortilganda: tugmalar ustuni bir qatorga
+  // to'liq sig'adigan qilinadi (joy asosiy ustundan olinadi).
+  if (!wasFixed) {
+    const Wc = containerWidth(table);
+    const gg = growIndex(heads(table));
+    for (const k of actionIndexes(table)) {
+      if (k === i || !(max[k] > px0[k])) continue;
+      const over = px0.reduce((a, b) => a + b, 0) + (max[k] - px0[k]) - Wc;
+      const canTake = over > 0 ? Math.max(0, px0[gg] - Math.max(MIN_W, min[gg])) : 0;
+      const add = over > 0 ? Math.max(0, (max[k] - px0[k]) - Math.max(0, over - canTake)) : max[k] - px0[k];
+      px0[k] += add;
+      if (over > 0) px0[gg] -= Math.min(canTake, over);
+    }
+  }
   const n = px0.length;
   const W = containerWidth(table);
   const total0 = px0.reduce((a, b) => a + b, 0);

@@ -1756,3 +1756,13 @@ th { font-size: 17px; color: #334155; }
   .pos-xl td:last-child .btn { font-size: 14px; padding: 4px 6px; }
   .pos-product-scroll { overflow-x: auto; }
 }
+
+/* (2026-12-20) Excel'dagidek: ustun eni qo'lda o'zgartirilgan jadvalda qatorlar
+   balandligi o'zgarmaydi — yozuv bir qatorda, sig'magani kesiladi (…).
+   Jadval o'zi ham torayishi mumkin (o'ngda bo'sh joy qoladi). */
+.card > table.xl-table.xl-fixed, .modal table.xl-table.xl-fixed { min-width: 0; }
+.xl-table.xl-fixed td, .xl-table.xl-fixed td.xl-r, .xl-table.xl-fixed td.stack-title,
+.xl-table.xl-fixed td.actions-cell, .xl-table.xl-fixed td * { white-space: nowrap !important; }
+.xl-table.xl-fixed td { overflow: hidden; text-overflow: ellipsis; min-width: 0 !important; }
+.xl-table.xl-fixed td.stack-title > div, .xl-table.xl-fixed td > div { overflow: hidden; text-overflow: ellipsis; }
+.xl-page .xl-table.xl-fixed .actions-wrap, .xl-table.xl-fixed .actions-wrap { flex-wrap: nowrap !important; }
