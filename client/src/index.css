@@ -1766,3 +1766,48 @@ th { font-size: 17px; color: #334155; }
 .xl-table.xl-fixed td { overflow: hidden; text-overflow: ellipsis; min-width: 0 !important; }
 .xl-table.xl-fixed td.stack-title > div, .xl-table.xl-fixed td > div { overflow: hidden; text-overflow: ellipsis; }
 .xl-page .xl-table.xl-fixed .actions-wrap, .xl-table.xl-fixed .actions-wrap { flex-wrap: nowrap !important; }
+
+/* (2026-12-20) EXCEL KO'RINISHIDAGI FORMALAR — barcha oynalarda (kompyuterda):
+   chapda nom katagi, o'ngda qiymat katagi, ixcham qatorlar, katak chiziqlari.
+   Maydonlar va hisob-kitob o'zgarmaydi — faqat ko'rinish. */
+@media (min-width: 769px) {
+  .modal { padding: 18px 20px !important; }
+  .modal h3 { margin-bottom: 12px !important; font-size: 22px !important; }
+  .modal .form-grid2, .modal.form-grid2 { column-gap: 14px !important; row-gap: 0 !important; }
+  .modal .form-row:has(> label:first-child) {
+    display: grid; grid-template-columns: minmax(140px, 32%) minmax(0, 1fr);
+    align-items: center; margin: 0 0 -1px 0 !important;
+    border: 1px solid #c9d3e4; background: #fff;
+  }
+  .modal .form-row:has(> label:first-child) > label:first-child {
+    grid-column: 1; grid-row: 1 / span 20; align-self: stretch;
+    display: flex; align-items: center; margin: 0 !important;
+    padding: 6px 10px; background: #eef2f9; border-right: 1px solid #c9d3e4;
+    font-size: 15px !important; font-weight: 800; color: var(--text) !important; line-height: 1.2;
+  }
+  .modal .form-row:has(> label:first-child) > :not(label:first-child) { grid-column: 2; margin: 3px 6px !important; min-width: 0; }
+  /* Belgilash katagi bilan yozilgan qator — butun eni */
+  .modal .form-row > label:first-child:has(> input[type=checkbox]) {
+    grid-column: 1 / -1 !important; grid-row: auto !important; background: #fff !important; border-right: 0 !important;
+  }
+  .modal input:not([type=checkbox]):not([type=radio]):not([type=file]), .modal select {
+    min-height: 38px !important; padding: 4px 10px !important; font-size: 16px !important; border-radius: 4px !important;
+  }
+  .modal textarea { font-size: 16px !important; padding: 6px 10px !important; border-radius: 4px !important; min-height: 60px; }
+  .modal .modal-actions { margin-top: 12px !important; }
+  .modal .modal-actions .btn { min-height: 46px !important; font-size: 17px !important; }
+}
+@media (min-width: 769px) {
+  .modal .form-row:has(> label:first-child) > input,
+  .modal .form-row:has(> label:first-child) > select,
+  .modal .form-row:has(> label:first-child) > textarea,
+  .modal .form-row:has(> label:first-child) > div { width: auto !important; justify-self: stretch; }
+}
+@media (min-width: 769px) {
+  /* Yuk kirim jadvali ichidagi maydonlar — o'z (jadval) ko'rinishida qoladi */
+  .modal .kl-main .form-row:has(> label:first-child) { display: flex !important; border: 0 !important; margin: 0 !important; background: none !important; }
+  .modal .kl-main .form-row:has(> label:first-child) > label:first-child {
+    background: none !important; border: 0 !important; padding: 0 !important; grid-row: auto !important; align-self: center;
+  }
+  .modal .kl-main .form-row:has(> label:first-child) > :not(label:first-child) { margin: 0 !important; }
+}
