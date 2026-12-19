@@ -1319,162 +1319,147 @@ export default function Products() {
               </div>
             </div>
 
-            {bulkKirimLines.map((line, idx) => (
-              <div key={line.key} className="kirim-line" style={{ border: '2px solid var(--border, #333)', borderLeft: '5px solid var(--accent, #4a7dff)', borderRadius: 10, padding: 16, marginBottom: 16, background: 'var(--panel)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{
-                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                      width: 30, height: 30, borderRadius: '50%', background: 'var(--accent, #4a7dff)',
-                      color: '#fff', fontWeight: 700, fontSize: 15, flexShrink: 0,
-                    }}>{idx + 1}</span>
-                    <b className="kirim-line-title">{idx + 1}-mahsulot</b>
-                  </div>
-                  {bulkKirimLines.length > 1 && (
-                    <button type="button" className="btn danger" style={{ fontSize: 11, padding: '2px 8px' }} onClick={() => removeBulkKirimLine(line.key)}>O'chirish</button>
-                  )}
-                </div>
-
-                <div className="form-row">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                    <input type="checkbox" checked={line.isNew} onChange={(e) => updateBulkKirimLine(line.key, { isNew: e.target.checked })} style={{ width: 22, height: 22, margin: 0, flex: '0 0 auto' }} />
-                    Yangi mahsulot (ro'yxatda yo'q)
+            {/* (2026-12-19) EXCEL KO'RINISHI: har bir mahsulot — bitta qator
+                (№, yangi, nomi, turi, soni, tan narx, sotish narxi, jami).
+                Kam ishlatiladiganlari (brend, mashina, birlik, kafolat, ikki
+                xil rejim...) qator ostidagi «Qo'shimcha» ichida. Hisob-kitob
+                va maydonlar avvalgidek — faqat joylashuvi o'zgardi. */}
+            <div className="kl-head" aria-hidden="true">
+              <span>№</span><span>Yangi</span><span>Mahsulot</span><span>Turi</span><span>Soni</span><span>Tan narx (1 ta)</span><span>Sotish narxi</span><span>Jami</span><span></span>
+            </div>
+            {bulkKirimLines.map((line, idx) => {
+              const prod = !line.isNew && line.product_id ? products.find((x) => String(x.id) === String(line.product_id)) : null;
+              const dup = line.isNew && line.new_product_name && products.find((p) => p.name.toLowerCase() === line.new_product_name.trim().toLowerCase());
+              return (
+              <div key={line.key} className="kirim-line kl-row">
+                <div className="kl-main">
+                  <span className="kl-num">{idx + 1}</span>
+                  <label className="kl-new" title="Yangi mahsulot (ro'yxatda yo'q)">
+                    <input type="checkbox" checked={line.isNew} onChange={(e) => updateBulkKirimLine(line.key, { isNew: e.target.checked })} />
+                    <span>Yangi</span>
                   </label>
-                </div>
-                <AiCandidatesHint line={line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
-
-                {line.isNew ? (
-                  <>
-                    <div className="form-row">
-                      <label>Mahsulot nomi *</label>
-                      <input required list="existing-product-names-list" value={line.new_product_name} onChange={(e) => updateBulkKirimLine(line.key, { new_product_name: e.target.value })} />
-                      {line.new_product_name && products.some((p) => p.name.toLowerCase() === line.new_product_name.trim().toLowerCase()) && (
-                        <div style={{ fontSize: 12, color: 'var(--orange, #b8860b)', marginTop: 4 }}>
-                          ⚠️ Bu nomdagi mahsulot ro'yxatda allaqachon bor.
-                          <button
-                            type="button"
-                            className="btn secondary"
-                            style={{ marginLeft: 8, fontSize: 11, padding: '2px 8px' }}
-                            onClick={() => {
-                              const match = products.find((p) => p.name.toLowerCase() === line.new_product_name.trim().toLowerCase());
-                              if (match) updateBulkKirimLine(line.key, { isNew: false, product_id: String(match.id) });
-                            }}
-                          >
-                            Shu mahsulotni tanlash
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                      <div className="form-row">
-                        <label>Brend</label>
-                        <input value={line.new_product_brand} onChange={(e) => updateBulkKirimLine(line.key, { new_product_brand: e.target.value })} />
-                      </div>
-                      <div className="form-row">
-                        <label>Turi</label>
-                        <select value={validPartType(line.new_product_part_type)} onChange={(e) => updateBulkKirimLine(line.key, { new_product_part_type: e.target.value })}>
-                          {partTypes.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-                        </select>
-                      </div>
-                    </div>
-                    <div className="form-row">
-                      <label>Mos mashina modellari</label>
-                      <input value={line.new_product_car_models} onChange={(e) => updateBulkKirimLine(line.key, { new_product_car_models: e.target.value })} placeholder="masalan: Nexia, Cobalt, Malibu" />
-                    </div>
-                    <div className="form-row">
-                      <label>O'lchov birligi</label>
-                      <select value={line.new_product_unit} onChange={(e) => updateBulkKirimLine(line.key, { new_product_unit: e.target.value })}>
-                        {UNIT_OPTIONS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+                  <div className="kl-name">
+                    {line.isNew ? (
+                      <input required list="existing-product-names-list" placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateBulkKirimLine(line.key, { new_product_name: e.target.value })} />
+                    ) : (
+                      <select required value={line.product_id} onChange={(e) => updateBulkKirimLine(line.key, { product_id: e.target.value })}>
+                        <option value="">— mahsulotni tanlang —</option>
+                        {products.map((p) => <option key={p.id} value={p.id}>{p.name} {p.brand ? `(${p.brand})` : ''}</option>)}
                       </select>
-                    </div>
-                    <div className="form-row" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input
-                        type="checkbox"
-                        id={`bulk_dual_mode_${line.key}`}
-                        style={{ width: 'auto' }}
-                        checked={!!line.new_product_dual_mode}
-                        onChange={(e) => updateBulkKirimLine(line.key, { new_product_dual_mode: e.target.checked })}
-                      />
-                      <label htmlFor={`bulk_dual_mode_${line.key}`} style={{ marginBottom: 0 }}>
-                        Ikki xil rejimda sotish (masalan: butun shisha HAM, litrlab HAM)
-                      </label>
-                    </div>
-                    {line.new_product_dual_mode && (
-                      <div className="card" style={{ background: 'var(--panel)', padding: 12, marginBottom: 14 }}>
-                        <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 10 }}>
-                          Ikkala rejim ham BITTA umumiy qoldiqdan ({line.new_product_unit}) kamayadi.
-                        </div>
-                        <div className="form-row">
-                          <label>"Butun"ning nomi (masalan: shisha, quti, rulon)</label>
-                          <input value={line.new_product_whole_label} onChange={(e) => updateBulkKirimLine(line.key, { new_product_whole_label: e.target.value })} placeholder="masalan: shisha" />
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                          <div className="form-row">
-                            <label>1 {line.new_product_whole_label || 'butun'}ga necha {line.new_product_unit} *</label>
-                            <input required type="text" inputMode="decimal" value={line.new_product_whole_size} onFocus={(e) => e.target.select()} onChange={(e) => updateBulkKirimLine(line.key, { new_product_whole_size: e.target.value.replace(',', '.') })} />
-                          </div>
-                          <div className="form-row">
-                            <label>1 {line.new_product_whole_label || 'butun'} narxi *</label>
-                            <MoneyInput required value={line.new_product_whole_price} onFocus={(e) => e.target.select()} onChange={(v) => updateBulkKirimLine(line.key, { new_product_whole_price: v })} />
-                          </div>
-                        </div>
-                      </div>
                     )}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                      <div className="form-row">
-                        <label>{line.new_product_dual_mode ? `1 ${line.new_product_unit} narxi (o'lchovga bo'lib sotilganda) *` : 'Sotish narxi *'}</label>
-                        <MoneyInput required value={line.new_product_sale_price} onFocus={(e) => e.target.select()} onChange={(v) => updateBulkKirimLine(line.key, { new_product_sale_price: v })} />
-                        <MarkupHint cfg={markup} cost={line.unit_cost} value={line.new_product_sale_price} onUse={(v) => updateBulkKirimLine(line.key, { new_product_sale_price: v })} />
-                      </div>
-                      <div className="form-row">
-                        <label>Minimal qoldiq</label>
-                        <input type="number" value={line.new_product_min_quantity} onFocus={(e) => e.target.select()} onChange={(e) => updateBulkKirimLine(line.key, { new_product_min_quantity: e.target.value })} />
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="form-row">
-                    <label>Mahsulot *</label>
-                    <select required value={line.product_id} onChange={(e) => updateBulkKirimLine(line.key, { product_id: e.target.value })}>
-                      <option value="">— tanlang —</option>
-                      {products.map((p) => <option key={p.id} value={p.id}>{p.name} {p.brand ? `(${p.brand})` : ''}</option>)}
-                    </select>
                   </div>
-                )}
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <div className="form-row">
-                    <label>Soni ({bulkLineUnit(line)}) *</label>
-                    <input required type="text" inputMode="decimal" value={line.quantity} onFocus={(e) => e.target.select()} onChange={(e) => updateBulkKirimLine(line.key, { quantity: e.target.value.replace(',', '.') })} />
+                  <div className="kl-type">
+                    {line.isNew ? (
+                      <select value={validPartType(line.new_product_part_type)} onChange={(e) => updateBulkKirimLine(line.key, { new_product_part_type: e.target.value })}>
+                        {partTypes.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                      </select>
+                    ) : <span className="kl-dim">{prod ? (partTypes.find((t) => t.key === prod.part_type)?.label || '') : ''}</span>}
                   </div>
-                  <CostInput
-                    required
-                    label={`1 ${bulkLineUnit(line)} tan narxi *`}
-                    currency={line.cost_currency}
-                    value={line.unit_cost}
-                    usd={line.cost_usd}
-                    rate={usdRate}
-                    onChange={({ currency, value, usd }) => updateBulkKirimLine(line.key, { cost_currency: currency, cost_usd: usd, unit_cost: value })}
-                  />
+                  <div className="kl-qty">
+                    <input required type="text" inputMode="decimal" placeholder="0" value={line.quantity} onFocus={(e) => e.target.select()} onChange={(e) => updateBulkKirimLine(line.key, { quantity: e.target.value.replace(',', '.') })} />
+                    <small>{bulkLineUnit(line)}</small>
+                  </div>
+                  <div className="kl-cost">
+                    <CostInput
+                      required
+                      label=""
+                      currency={line.cost_currency}
+                      value={line.unit_cost}
+                      usd={line.cost_usd}
+                      rate={usdRate}
+                      onChange={({ currency, value, usd }) => updateBulkKirimLine(line.key, { cost_currency: currency, cost_usd: usd, unit_cost: value })}
+                    />
+                  </div>
+                  <div className="kl-sale">
+                    {line.isNew ? (
+                      <>
+                        <MoneyInput required placeholder={line.new_product_dual_mode ? `1 ${line.new_product_unit} narxi` : 'Sotish narxi'} value={line.new_product_sale_price} onFocus={(e) => e.target.select()} onChange={(val) => updateBulkKirimLine(line.key, { new_product_sale_price: val })} />
+                        <MarkupHint cfg={markup} cost={line.unit_cost} value={line.new_product_sale_price} onUse={(val) => updateBulkKirimLine(line.key, { new_product_sale_price: val })} />
+                      </>
+                    ) : <span className="kl-dim">{prod ? money(prod.sale_price) : ''}</span>}
+                  </div>
+                  <div className="kl-sum">{Number(line.quantity) > 0 && Number(line.unit_cost) > 0 ? money(Number(line.quantity) * Number(line.unit_cost)) : '—'}</div>
+                  <div className="kl-del">
+                    {bulkKirimLines.length > 1 && (
+                      <button type="button" className="btn danger" title="Qatorni o'chirish" onClick={() => removeBulkKirimLine(line.key)}>✕</button>
+                    )}
+                  </div>
                 </div>
-                {line.quantity > 0 && line.unit_cost > 0 && (
-                  <div className="kirim-line-total">Shu mahsulot jami: {Number(line.quantity)} × {money(line.unit_cost)} = {money(Number(line.quantity) * Number(line.unit_cost))}</div>
+
+                {dup && (
+                  <div className="kl-note" style={{ color: 'var(--orange, #b8860b)' }}>
+                    ⚠️ Bu nomdagi mahsulot ro'yxatda allaqachon bor.
+                    <button type="button" className="btn secondary" onClick={() => updateBulkKirimLine(line.key, { isNew: false, product_id: String(dup.id) })}>Shu mahsulotni tanlash</button>
+                  </div>
                 )}
-                {!line.isNew && line.product_id && (
-                  <KirimCostHint
-                    product={products.find((x) => String(x.id) === String(line.product_id))}
-                    unitCost={line.unit_cost}
-                    onUseOld={(patch) => updateBulkKirimLine(line.key, patch)}
-                  />
+                <AiCandidatesHint line={line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
+                {prod && (
+                  <KirimCostHint product={prod} unitCost={line.unit_cost} onUseOld={(patch) => updateBulkKirimLine(line.key, patch)} />
                 )}
                 <AiSalePriceRow line={line} note={bulkPaymentMode === 'boshlangich' ? 'saqlaganda qo\'yiladi' : "saqlagach narx-etiketka oynasida qo'yiladi"} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
-                <WarrantyInput
-                  value={line.warranty_days}
-                  fallback={line.isNew ? 1 : productWarranty(products.find((p) => String(p.id) === String(line.product_id)))}
-                  onChange={(v) => updateBulkKirimLine(line.key, { warranty_days: v })}
-                />
+
+                <details className="kl-more">
+                  <summary>➕ Qo'shimcha{line.isNew ? ': brend, mashina, birlik, minimal qoldiq, ikki xil rejim' : ''}, kafolat</summary>
+                  <div className="kl-more-body">
+                    {line.isNew && (
+                      <>
+                        <div className="kl-grid">
+                          <div className="form-row">
+                            <label>Brend</label>
+                            <input value={line.new_product_brand} onChange={(e) => updateBulkKirimLine(line.key, { new_product_brand: e.target.value })} />
+                          </div>
+                          <div className="form-row">
+                            <label>Mos mashina modellari</label>
+                            <input value={line.new_product_car_models} onChange={(e) => updateBulkKirimLine(line.key, { new_product_car_models: e.target.value })} placeholder="masalan: Nexia, Cobalt, Malibu" />
+                          </div>
+                          <div className="form-row">
+                            <label>O'lchov birligi</label>
+                            <select value={line.new_product_unit} onChange={(e) => updateBulkKirimLine(line.key, { new_product_unit: e.target.value })}>
+                              {UNIT_OPTIONS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+                            </select>
+                          </div>
+                          <div className="form-row">
+                            <label>Minimal qoldiq</label>
+                            <input type="number" value={line.new_product_min_quantity} onFocus={(e) => e.target.select()} onChange={(e) => updateBulkKirimLine(line.key, { new_product_min_quantity: e.target.value })} />
+                          </div>
+                        </div>
+                        <div className="form-row" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <input type="checkbox" id={`bulk_dual_mode_${line.key}`} style={{ width: 'auto' }} checked={!!line.new_product_dual_mode} onChange={(e) => updateBulkKirimLine(line.key, { new_product_dual_mode: e.target.checked })} />
+                          <label htmlFor={`bulk_dual_mode_${line.key}`} style={{ marginBottom: 0 }}>Ikki xil rejimda sotish (masalan: butun shisha HAM, litrlab HAM)</label>
+                        </div>
+                        {line.new_product_dual_mode && (
+                          <div className="card" style={{ background: 'var(--panel)', padding: 12, marginBottom: 14 }}>
+                            <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 10 }}>
+                              Ikkala rejim ham BITTA umumiy qoldiqdan ({line.new_product_unit}) kamayadi. Yuqoridagi "Sotish narxi" — 1 {line.new_product_unit} narxi.
+                            </div>
+                            <div className="kl-grid">
+                              <div className="form-row">
+                                <label>"Butun"ning nomi (shisha, quti...)</label>
+                                <input value={line.new_product_whole_label} onChange={(e) => updateBulkKirimLine(line.key, { new_product_whole_label: e.target.value })} placeholder="masalan: shisha" />
+                              </div>
+                              <div className="form-row">
+                                <label>1 {line.new_product_whole_label || 'butun'}ga necha {line.new_product_unit} *</label>
+                                <input required type="text" inputMode="decimal" value={line.new_product_whole_size} onFocus={(e) => e.target.select()} onChange={(e) => updateBulkKirimLine(line.key, { new_product_whole_size: e.target.value.replace(',', '.') })} />
+                              </div>
+                              <div className="form-row">
+                                <label>1 {line.new_product_whole_label || 'butun'} narxi *</label>
+                                <MoneyInput required value={line.new_product_whole_price} onFocus={(e) => e.target.select()} onChange={(val) => updateBulkKirimLine(line.key, { new_product_whole_price: val })} />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    <WarrantyInput
+                      value={line.warranty_days}
+                      fallback={line.isNew ? 1 : productWarranty(prod)}
+                      onChange={(val) => updateBulkKirimLine(line.key, { warranty_days: val })}
+                    />
+                  </div>
+                </details>
               </div>
-            ))}
+              );
+            })}
 
             <button type="button" className="btn secondary" style={{ width: '100%', marginBottom: 10 }} onClick={addBulkKirimLine}>+ Yana mahsulot qo'shish</button>
 
