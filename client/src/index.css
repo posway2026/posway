@@ -1739,3 +1739,20 @@ th { font-size: 17px; color: #334155; }
 .lbl-quick .btn { min-height: 40px; padding: 4px 14px; }
 .lbl-quick .btn.on { background: #0033a0; color: #fff; }
 
+
+/* (2026-12-19) Kassa mahsulot ro'yxati — Excel ko'rinishi, tugmalar sig'adi */
+@media (min-width: 769px) {
+  .pos-product-scroll .pos-xl thead th { position: sticky !important; top: 0 !important; z-index: 2; }
+  .pos-xl th, .pos-xl td { width: auto; }
+  .pos-xl td { padding: 6px 8px !important; font-size: 17px; }
+  .pos-xl td:first-child { white-space: normal; font-weight: 700; }
+  .pos-xl td:nth-child(2) { white-space: normal; }
+  .pos-xl td:nth-child(3) { white-space: nowrap; }
+  .pos-xl td:last-child { width: 1%; white-space: nowrap; }
+  .pos-xl td:last-child .btn { min-height: 44px; min-width: 0; font-size: 16px; padding: 4px 10px; }
+}
+@media (min-width: 769px) and (max-width: 1300px) {
+  .pos-xl td { padding: 5px 5px !important; font-size: 15px; }
+  .pos-xl td:last-child .btn { font-size: 14px; padding: 4px 6px; }
+  .pos-product-scroll { overflow-x: auto; }
+}

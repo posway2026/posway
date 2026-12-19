@@ -1014,7 +1014,7 @@ export default function Pos() {
           {/* (2026-12-07) Ro'yxat endi ekran balandligiga qarab cho'ziladi —
               avval 420px bilan cheklangani uchun pastda bo'sh joy qolardi. */}
           <div className="pos-product-scroll">
-            <table className="pos-product-row">
+            <table className="pos-product-row xl-table pos-xl">
               <thead><tr><th>Nomi</th><th>Narx</th><th>Qoldiq</th><th></th></tr></thead>
               <tbody>
                 {products.filter((p) => !typeFilter || p.part_type === typeFilter).map((p) => (

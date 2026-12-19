@@ -42,23 +42,32 @@ function growIndex(ths) {
   return i >= 0 ? i : 1;
 }
 
-// Kengliklarni foizda qo'yadi (table-layout: fixed) — jadval doim 100% eni.
+// (2026-12-19, v2) Kengliklar — joy (konteyner) enining foizida. Jadval eni =
+// ustunlar yig'indisi (100% dan oshmaydi): ustun toraysa, jadval ham torayadi
+// va o'ngda bo'sh joy qoladi — Excel'dagidek. Eski sozlamalar (yig'indi 100)
+// avvalgidek ishlaydi.
 function apply(table, pcts) {
   const ths = heads(table);
   if (!pcts || pcts.length !== ths.length) {
     table.classList.remove('xl-fixed');
+    table.style.width = '';
     ths.forEach((th) => { th.style.width = ''; });
     return;
   }
+  const sum = Math.min(100, pcts.reduce((a, b) => a + b, 0)) || 100;
+  const total = pcts.reduce((a, b) => a + b, 0) || 1;
   table.classList.add('xl-fixed');
-  ths.forEach((th, i) => { th.style.width = `${pcts[i]}%`; });
+  table.style.width = `${sum}%`;
+  ths.forEach((th, i) => { th.style.width = `${(pcts[i] / total) * 100}%`; });
 }
 
 function currentPx(table) { return heads(table).map((th) => th.getBoundingClientRect().width); }
 
 function savePx(table, px) {
+  const W = containerWidth(table);
   const total = px.reduce((a, b) => a + b, 0) || 1;
-  const pcts = px.map((w) => Math.round((w / total) * 10000) / 100);
+  const base = Math.max(W, total); // sig'masa — 100% ga mutanosib siqiladi
+  const pcts = px.map((w) => Math.round((w / base) * 10000) / 100);
   apply(table, pcts);
   writeOne(keyOf(table), pcts);
 }
@@ -122,7 +131,8 @@ function autoFitAll(table) {
       want.forEach(([i, w]) => { px[i] += (give * w) / sumWant; });
       free -= give;
     }
-    px[g] += free; // ortgani — asosiy ustunga
+    // Ortgan joy hech kimga berilmaydi — jadval yozuvlarga mos torayadi
+    // (Excel'dagi 2 marta bosish kabi), o'ngda bo'sh joy qoladi.
   } else {
     // Sig'masa: hamma ustun eng tor holidan boshlab mutanosib.
     const sumMin = min.reduce((a, b) => a + b, 0);
@@ -142,6 +152,9 @@ function autoFitOne(table, i) {
   const ths = heads(table);
   const px = currentPx(table);
   let delta = Math.max(MIN_W, max[i]) - px[i];
+  if (delta < 0) { px[i] += delta; savePx(table, px); return; } // torayish — jadval ham torayadi
+  const freeRoom = Math.max(0, containerWidth(table) - px.reduce((a, b) => a + b, 0));
+  const useFree = Math.min(freeRoom, delta); px[i] += useFree; delta -= useFree;
   const donors = [absorberOf(table, i), growIndex(ths)].filter((k, n, a) => k !== i && a.indexOf(k) === n);
   for (const k of donors) {
     if (delta === 0) break;
@@ -169,8 +182,16 @@ function startDrag(table, i, startX) {
   const { min } = measure(table);
   const px0 = currentPx(table);
   const n = px0.length;
+  const W = containerWidth(table);
   const total0 = px0.reduce((a, b) => a + b, 0);
-  apply(table, px0.map((w) => (w / total0) * 100));
+  const free0 = Math.max(0, W - total0);
+  const setPx = (px) => {
+    const tot = px.reduce((a, b) => a + b, 0) || 1;
+    table.classList.add('xl-fixed');
+    table.style.width = `${Math.min(100, (tot / W) * 100)}%`;
+    heads(table).forEach((th, k) => { th.style.width = `${(px[k] / tot) * 100}%`; });
+  };
+  setPx(px0);
   document.body.classList.add('xl-resizing');
   const activeTh = heads(table)[i]; if (activeTh) activeTh.classList.add('xl-active');
   const floor = (k) => Math.max(MIN_W, min[k] || MIN_W);
@@ -181,15 +202,17 @@ function startDrag(table, i, startX) {
   for (let k = n - 1; k > i; k -= 1) donors.push(k);
   if (g < i) donors.push(g);
   for (let k = i - 1; k >= 0; k -= 1) if (k !== g) donors.push(k);
-  const sink = absorberOf(table, i);
   const move = (x) => {
     let dx = x - startX;
     const px = px0.slice();
     if (dx < 0) {
+      // Torayadi — faqat shu ustun; o'ngdagilar chapga suriladi.
       dx = Math.max(MIN_W - px0[i], dx);
-      px[i] += dx; px[sink] -= dx;
+      px[i] += dx;
     } else {
-      let need = dx;
+      const fromFree = Math.min(free0, dx);
+      px[i] += fromFree;
+      let need = dx - fromFree;
       for (const k of donors) {
         if (need <= 0) break;
         const room = Math.max(0, px0[k] - floor(k));
@@ -197,8 +220,7 @@ function startDrag(table, i, startX) {
         px[k] -= take; px[i] += take; need -= take;
       }
     }
-    const total = px.reduce((a, b) => a + b, 0);
-    heads(table).forEach((th, k) => { th.style.width = `${(px[k] / total) * 100}%`; });
+    setPx(px);
   };
   const onMove = (e) => { move(e.touches ? e.touches[0].clientX : e.clientX); };
   const onUp = () => {
