@@ -1711,3 +1711,30 @@ th { font-size: 17px; color: #334155; }
 .kirim-modal .kl-row > :not(.kl-main) * { font-size: inherit; }
 .kirim-modal .kl-row > :not(.kl-main) .btn { min-height: 32px; padding: 2px 10px; }
 .kirim-modal .kl-row .kl-more > summary { font-size: 14px !important; }
+
+/* (2026-12-19) Yuk kirim: qidiruvli mahsulot tanlash (skaner bilan ham) */
+.kpp { position: relative; width: 100%; }
+.kpp-input { width: 100%; }
+.kpp-input--chosen { font-weight: 800; color: var(--text, #111); }
+.kpp-req { position: absolute; left: 12px; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.kpp-msg { color: var(--red); font-size: 13px; font-weight: 700; }
+.kpp-list {
+  position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 2px);
+  max-height: 340px; overflow-y: auto; background: #fff;
+  border: 2px solid #0033a0; border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,.22);
+}
+.kpp-item { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #e3e8f2; display: flex; flex-direction: column; gap: 2px; }
+.kpp-item--hi { background: #e6edff; }
+.kpp-name { font-size: 17px; font-weight: 700; }
+.kpp-name small { font-weight: 500; color: var(--text-dim); }
+.kpp-meta { font-size: 13px; color: var(--text-dim); }
+.kpp-empty { padding: 10px 12px; color: var(--text-dim); font-size: 14px; }
+.kl-newname { display: flex; gap: 6px; width: 100%; }
+.kl-newname > input:first-child { flex: 1 1 auto; min-width: 0; }
+.kl-newname > .kl-bc { flex: 0 0 190px; width: 190px; font-size: 14px !important; }
+
+/* Etiketka oynasi: tez tanlash tugmalari */
+.lbl-quick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.lbl-quick b { font-size: 14px; }
+.lbl-quick .btn { min-height: 40px; padding: 4px 14px; }
+.lbl-quick .btn.on { background: #0033a0; color: #fff; }

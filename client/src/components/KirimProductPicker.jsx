@@ -1,0 +1,118 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+
+// ---------------------------------------------------------------------
+// (2026-12-19) YUK KIRIMDA MAHSULOT TANLASH — uzun ro'yxat o'rniga qidiruv.
+//
+// • Skaner bilan shtrix-kodni o'qitsa — mahsulot darhol tanlanadi.
+// • Nomi / brendi / mashinasi / kodi bo'yicha yozsa — mos keladiganlar
+//   chiqadi, ↑↓ va Enter (yoki bosish) bilan tanlanadi.
+// • Skanerlangan kod hech bir mahsulotda bo'lmasa — onUnknownCode(kod)
+//   chaqiriladi (qator «Yangi mahsulot»ga o'tib, kod shu yerga yoziladi).
+// ---------------------------------------------------------------------
+
+function norm(s) {
+  return String(s || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, "'").trim();
+}
+
+function codesOf(p) {
+  return [p.barcode, ...(p.alt_barcodes || [])].map((c) => String(c || '').trim()).filter(Boolean);
+}
+
+export default function KirimProductPicker({ products, value, onSelect, onUnknownCode, autoFocus = false }) {
+  const selected = useMemo(() => (value ? products.find((p) => String(p.id) === String(value)) : null), [products, value]);
+  const [text, setText] = useState('');
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
+  const [msg, setMsg] = useState('');
+  const inputRef = useRef(null);
+  const listRef = useRef(null);
+
+  useEffect(() => { if (autoFocus) inputRef.current?.focus(); }, [autoFocus]);
+
+  const matches = useMemo(() => {
+    const q = norm(text);
+    if (!q) return products.slice(0, 40);
+    const words = q.split(/\s+/).filter(Boolean);
+    const out = [];
+    for (const p of products) {
+      const codes = codesOf(p);
+      if (codes.some((c) => c === text.trim())) { out.unshift(p); continue; }
+      const hay = norm(`${p.name} ${p.brand || ''} ${p.car_models || ''} ${codes.join(' ')}`);
+      if (words.every((w) => hay.includes(w))) out.push(p);
+      if (out.length >= 60) break;
+    }
+    return out;
+  }, [products, text]);
+
+  useEffect(() => { setHi(0); }, [text]);
+  useEffect(() => {
+    const el = listRef.current?.children?.[hi];
+    if (el) el.scrollIntoView({ block: 'nearest' });
+  }, [hi]);
+
+  function pick(p) {
+    onSelect(String(p.id));
+    setText('');
+    setOpen(false);
+    setMsg('');
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, Math.max(0, matches.length - 1))); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); return; }
+    if (e.key === 'Escape') { setOpen(false); return; }
+    if (e.key === 'Enter') {
+      // Skaner oxirida Enter yuboradi — forma saqlanib ketmasin.
+      e.preventDefault();
+      const code = text.trim();
+      if (!code) return;
+      const exact = products.find((p) => codesOf(p).includes(code));
+      if (exact) { pick(exact); return; }
+      if (/^\d{6,}$/.test(code) && onUnknownCode) {
+        setText('');
+        setOpen(false);
+        onUnknownCode(code);
+        return;
+      }
+      if (matches[hi]) pick(matches[hi]);
+      else setMsg('Topilmadi');
+    }
+  }
+
+  const shown = open ? text : (selected ? `${selected.name}${selected.brand ? ` (${selected.brand})` : ''}` : text);
+
+  return (
+    <div className="kpp">
+      <input
+        ref={inputRef}
+        className={selected && !open ? 'kpp-input kpp-input--chosen' : 'kpp-input'}
+        placeholder="🔍 Nomi yoki skaner bilan shtrix-kod"
+        value={shown}
+        onFocus={(e) => { setOpen(true); setText(''); setMsg(''); setTimeout(() => e.target.select(), 0); }}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onChange={(e) => { setText(e.target.value); setOpen(true); setMsg(''); }}
+        onKeyDown={onKeyDown}
+        autoComplete="off"
+      />
+      {/* Forma «required» tekshiruvi uchun yashirin maydon */}
+      <input className="kpp-req" tabIndex={-1} required value={value || ''} onChange={() => {}} aria-hidden="true" />
+      {msg && <div className="kpp-msg">{msg}</div>}
+      {open && (
+        <div className="kpp-list" ref={listRef}>
+          {matches.length === 0 && <div className="kpp-empty">Topilmadi. Yangi mahsulot bo'lsa, «Yangi» belgisini bosing.</div>}
+          {matches.map((p, i) => (
+            <div
+              key={p.id}
+              className={i === hi ? 'kpp-item kpp-item--hi' : 'kpp-item'}
+              onMouseDown={(e) => { e.preventDefault(); pick(p); }}
+              onMouseEnter={() => setHi(i)}
+            >
+              <span className="kpp-name">{p.name}{p.brand ? <small> ({p.brand})</small> : null}</span>
+              <span className="kpp-meta">{p.car_models ? `${p.car_models} · ` : ''}{Math.round((Number(p.quantity) || 0) * 1000) / 1000} {p.unit || 'dona'}{p.barcode ? ` · ${p.barcode}` : ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

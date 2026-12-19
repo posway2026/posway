@@ -7,7 +7,7 @@ import { resolveCost } from '../lib/currency.js';
 // (3/c-fix3) Yangi mahsulot shu yerning o'zida yaratilganda ham
 // Mahsulotlar sahifasidagi bilan BIR XIL o'lchov birligi/ikki xil rejim
 // tekshiruvidan foydalanish uchun — ikki joyda mantiq takrorlanmasin.
-import { validateUnitFields, generateBarcode } from './products.js';
+import { validateUnitFields, generateBarcode, barcodeTaken } from './products.js';
 
 import { resolveSupplierName, setSupplierPhone, cleanSupplierName, existingSupplierNames, getSupplierProfiles } from '../lib/suppliers.js';
 import { liveProduct } from '../lib/productMerge.js';
@@ -182,7 +182,7 @@ router.get('/kirim-document/:id', authRequired, (req, res) => {
 // masalan 3 ta satrdan 2-chisi xato bo'lsa, 1-chisi allaqachon qo'llanib
 // bo'lgan (lekin saqlanmagan) holatda qolib, keyingi so'rovlarda
 // hisobni chalkashtirib yuborishi mumkin edi.
-function validateKirimItem(item) {
+function validateKirimItem(item, data) {
   const { product_id, new_product_name, quantity, unit_cost } = item;
   const qty = Number(quantity) || 0;
   const cost = Number(unit_cost) || 0;
@@ -208,6 +208,9 @@ function validateKirimItem(item) {
     });
     if (unitFields.error) return `"${new_product_name}" uchun: ${unitFields.error}`;
   }
+  // (2026-12-19) Yangi mahsulotning zavod shtrix-kodi boshqasida bo'lmasin.
+  const bc = String(item.new_product_barcode || '').trim();
+  if (!product_id && bc && data && barcodeTaken(data, bc)) return `"${new_product_name}": ${bc} shtrix-kodi boshqa mahsulotda bor`;
   return null;
 }
 
@@ -294,7 +297,7 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
       car_models: new_product_car_models || '',
       // (2026-12-10) Ta'minotchidan kelgan yangi mahsulotga ham darhol
       // shtrix-kod — kirimdan keyin etiketka shu zahoti chiqarilishi uchun.
-      barcode: generateBarcode(id),
+      barcode: String(item.new_product_barcode || '').trim() || generateBarcode(id),
       unit: unitFields.error ? 'dona' : unitFields.unit,
       dual_mode: unitFields.error ? false : unitFields.dual_mode,
       whole_label: unitFields.error ? '' : unitFields.whole_label,
@@ -397,8 +400,14 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
   // Avval BARCHA satrlarni tekshiramiz (hech narsani o'zgartirmasdan) —
   // shundagina birinchi satr xatoga uchraganda ham hech qanday yarim-
   // qo'llangan o'zgarish qolib ketmaydi.
+  const seenBarcodes = new Set();
   for (const item of items) {
-    const err = validateKirimItem(item);
+    const bcx = !item.product_id ? String(item.new_product_barcode || '').trim() : '';
+    if (bcx) {
+      if (seenBarcodes.has(bcx)) return res.status(400).json({ error: `${bcx} shtrix-kodi ikki qatorda yozilgan` });
+      seenBarcodes.add(bcx);
+    }
+    const err = validateKirimItem(item, data);
     if (err) return res.status(400).json({ error: err });
     if (item.product_id && !data.products.find((p) => p.id == item.product_id)) {
       return res.status(400).json({ error: 'Mahsulot topilmadi' });

@@ -15,6 +15,7 @@ import { ListExportButtons } from '../lib/listExport.jsx';
 import SupplierInput from '../components/SupplierInput.jsx';
 import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
+import KirimProductPicker from '../components/KirimProductPicker.jsx';
 import { useXlHead } from '../lib/xlHead.js';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
@@ -363,6 +364,7 @@ export default function Products() {
       new_product_brand: '',
       new_product_part_type: 'original',
       new_product_car_models: '',
+      new_product_barcode: '',
       new_product_sale_price: '',
       new_product_min_quantity: 2,
       warranty_days: '',
@@ -462,6 +464,7 @@ export default function Products() {
             new_product_brand: line.isNew ? line.new_product_brand : undefined,
             new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
             new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
+            new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined,
             new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
             new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
             new_product_unit: line.isNew ? (line.new_product_unit || 'dona') : undefined,
@@ -534,6 +537,7 @@ export default function Products() {
           new_product_brand: line.isNew ? line.new_product_brand : undefined,
           new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
           new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
+          new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined,
           new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
           new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
           new_product_unit: line.isNew ? (line.new_product_unit || 'dona') : undefined,
@@ -1340,12 +1344,17 @@ export default function Products() {
                   </label>
                   <div className="kl-name">
                     {line.isNew ? (
-                      <input required list="existing-product-names-list" placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateBulkKirimLine(line.key, { new_product_name: e.target.value })} />
+                      <div className="kl-newname">
+                        <input required list="existing-product-names-list" placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateBulkKirimLine(line.key, { new_product_name: e.target.value })} />
+                        <input className="kl-bc" placeholder="🏷 Shtrix-kod (bo'sh — avto)" value={line.new_product_barcode || ''} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => updateBulkKirimLine(line.key, { new_product_barcode: e.target.value.trim() })} title="Mahsulotda zavod shtrix-kodi bo'lsa — skaner bilan o'qiting. Bo'sh qolsa avtomatik yaratiladi." />
+                      </div>
                     ) : (
-                      <select required value={line.product_id} onChange={(e) => updateBulkKirimLine(line.key, { product_id: e.target.value })}>
-                        <option value="">— mahsulotni tanlang —</option>
-                        {products.map((p) => <option key={p.id} value={p.id}>{p.name} {p.brand ? `(${p.brand})` : ''}</option>)}
-                      </select>
+                      <KirimProductPicker
+                        products={products}
+                        value={line.product_id}
+                        onSelect={(id) => updateBulkKirimLine(line.key, { product_id: id })}
+                        onUnknownCode={(code) => updateBulkKirimLine(line.key, { isNew: true, product_id: '', new_product_barcode: code })}
+                      />
                     )}
                   </div>
                   <div className="kl-type">

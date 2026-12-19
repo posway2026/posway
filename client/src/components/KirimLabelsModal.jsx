@@ -82,7 +82,16 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
     return () => { alive = false; };
   }, [documentId]);
 
+  // (2026-12-19) Tez tanlash: hammasi soniga qarab / bittadan / hech biri.
+  // Keyin istalgan qatorni qo'lda +/− bilan tuzatsa bo'ladi.
+  const [mode, setMode] = useState('soni');
+  function setAll(m) {
+    setMode(m);
+    setRows((rs) => rs.map((r) => (r.product ? { ...r, checked: m !== 'none', copies: m === 'soni' ? defaultCopies(r.product, r.qty) : m === 'bitta' ? 1 : 0 } : r)));
+  }
+
   function patch(i, p) {
+    if ('copies' in p) setMode('qolda');
     setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...p } : r)));
   }
 
@@ -140,6 +149,15 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
         </div>
         {error && <div style={{ color: 'var(--red)', fontWeight: 700 }}>{error}</div>}
         {!doc && !error && <div>Yuklanmoqda...</div>}
+        {doc && rows.length > 0 && (
+          <div className="lbl-quick">
+            <b>Etiketka soni:</b>
+            <button type="button" className={`btn secondary${mode === 'soni' ? ' on' : ''}`} onClick={() => setAll('soni')}>📦 Kelgan soniga qarab</button>
+            <button type="button" className={`btn secondary${mode === 'bitta' ? ' on' : ''}`} onClick={() => setAll('bitta')}>1️⃣ Har biriga bittadan</button>
+            <button type="button" className={`btn secondary${mode === 'none' ? ' on' : ''}`} onClick={() => setAll('none')}>🚫 Hech biri</button>
+            {mode === 'qolda' && <span style={{ fontWeight: 700, color: 'var(--text-dim)' }}>✍️ qo'lda tuzatilgan</span>}
+          </div>
+        )}
         {doc && (
           <div style={{ overflowX: 'auto' }}>
             <table>

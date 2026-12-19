@@ -150,7 +150,7 @@ export function generateBarcode(id) {
   return base + String(check); // 13 xonali EAN-13
 }
 
-function barcodeTaken(data, code, excludeId) {
+export function barcodeTaken(data, code, excludeId) {
   const c = String(code || '').trim();
   if (!c) return false;
   return data.products.some((p) => !p.is_deleted && p.id != excludeId && (String(p.barcode || '').trim() === c || (p.alt_barcodes || []).includes(c)));
@@ -990,7 +990,13 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
         whole_size: it.new_product_whole_size, whole_price: it.new_product_whole_price, whole_label: it.new_product_whole_label,
       });
       if (unitFields.error) return res.status(400).json({ error: `"${it.new_product_name}" uchun: ${unitFields.error}` });
-      prepared.push({ it, qty, resolvedCost, unitFields });
+      // (2026-12-19) Zavod shtrix-kodi bo'lsa — shu kod bilan yaratiladi.
+      const bc = String(it.new_product_barcode || '').trim();
+      if (bc) {
+        if (barcodeTaken(data, bc)) return res.status(400).json({ error: `"${it.new_product_name}": ${bc} shtrix-kodi boshqa mahsulotda bor` });
+        if (prepared.some((r) => r.barcode === bc)) return res.status(400).json({ error: `${bc} shtrix-kodi ikki qatorda yozilgan` });
+      }
+      prepared.push({ it, qty, resolvedCost, unitFields, barcode: bc });
     }
   }
 
@@ -1023,7 +1029,7 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
         stock: {},
         min_quantity: parseNumber(row.it.new_product_min_quantity ?? 2) || 2,
         car_models: row.it.new_product_car_models || '',
-        barcode: generateBarcode(id),
+        barcode: row.barcode || generateBarcode(id),
         unit: row.unitFields.unit,
         dual_mode: row.unitFields.dual_mode,
         whole_size: row.unitFields.whole_size,
