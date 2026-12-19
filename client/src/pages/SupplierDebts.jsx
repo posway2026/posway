@@ -791,7 +791,7 @@ export default function SupplierDebts() {
                     </div>
                   </div>
                   {doc.note && <div style={{ color: 'var(--text-dim)', fontSize: 13, marginBottom: 4 }}>Izoh: {doc.note}</div>}
-                  <table>
+                  <table className="xl-table xl-flat">
                     <thead><tr><th>Mahsulot</th><th>Soni</th><th>Narxi (tan)</th><th>Summa</th></tr></thead>
                     <tbody>
                       {items.map((it) => (
@@ -809,7 +809,7 @@ export default function SupplierDebts() {
             })}
 
             <h4>💸 To'lovlar</h4>
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Sana</th><th>Summa</th><th>Turi</th><th>Holati</th><th></th></tr></thead>
               <tbody>
                 {detail.payments.map((p) => (
@@ -892,7 +892,7 @@ export default function SupplierDebts() {
                   <div className="kl-name">
                     {line.isNew ? (
                       <div className="kl-newname">
-                        <input required list="existing-product-names-list-supplier" placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateKirimLine(line.key, { new_product_name: e.target.value })} />
+                        <input required placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateKirimLine(line.key, { new_product_name: e.target.value })} />
                         <input className="kl-bc" placeholder="🏷 Shtrix-kod (bo'sh — avto)" value={line.new_product_barcode || ''} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => updateKirimLine(line.key, { new_product_barcode: e.target.value.trim() })} title="Mahsulotda zavod shtrix-kodi bo'lsa — skaner bilan o'qiting. Bo'sh qolsa avtomatik yaratiladi." />
                       </div>
                     ) : (
@@ -1143,7 +1143,7 @@ export default function SupplierDebts() {
                 {docView.payment.nasiya > 0 && <span>📒 Nasiya: <b>{money(docView.payment.nasiya)}</b></span>}
               </div>
             )}
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Mahsulot</th><th>Soni</th><th>Narx</th><th>Summa</th><th>Turi</th><th></th></tr></thead>
               <tbody>
                 {docView.items.map((d) => (

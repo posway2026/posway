@@ -1588,7 +1588,7 @@ export default function Pos() {
       {pendingSales.length > 0 && (
         <div className="card" style={{ marginTop: 16, borderColor: 'var(--blue)', borderWidth: 2 }}>
           <h3 style={{ marginTop: 0 }}>🚚 Yo'ldagi dastavkalar — to'lov kutilmoqda ({pendingSales.length} ta)</h3>
-          <table>
+          <table className="xl-table xl-flat">
             <thead><tr><th>Chek</th><th>Sana</th><th>Kimga</th><th>Kuryer</th><th>Summa</th><th></th></tr></thead>
             <tbody>
               {pendingSales.map((s) => (
@@ -1638,7 +1638,7 @@ export default function Pos() {
           <span>{showTodaySales ? '▲ Yopish' : '▼ Ochish'}</span>
         </button>
         {showTodaySales && (
-          <table style={{ marginTop: 10 }}>
+          <table className="xl-table xl-flat" style={{ marginTop: 10 }}>
             <thead><tr><th>Chek</th><th>Vaqt</th><th>Mijoz</th><th>To'lov</th><th>Jami</th><th></th></tr></thead>
             <tbody>
               {[...offlineQueue].reverse().map((e) => (
@@ -1737,7 +1737,7 @@ export default function Pos() {
                 📴 Internet yo'q — chek qurilmada saqlandi, o'zi yuboriladi
               </div>
             )}
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Summa</th></tr></thead>
               <tbody>
                 {lastReceipt.items.map((it, i) => (

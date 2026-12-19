@@ -203,7 +203,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
           </div>
           {!lines && <div style={{ marginTop: 8 }}>Yuklanmoqda...</div>}
           {lines && (
-            <table style={{ marginTop: 8 }}>
+            <table className="xl-table xl-flat" style={{ marginTop: 8 }}>
               <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
               <tbody>
                 {lines.map((l) => {

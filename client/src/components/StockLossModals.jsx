@@ -162,7 +162,7 @@ export function LossesModal({ locations, canAdjust, onClose, onChanged }) {
         </div>
         {rows === null ? <div>Yuklanmoqda...</div> : (
           <div style={{ overflowX: 'auto' }}>
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Sana</th><th>Mahsulot</th><th>Sabab</th><th>Soni</th><th>Tan narxda</th><th>Holati</th><th>Kim / izoh</th><th></th></tr></thead>
               <tbody>
                 {shown.map((r) => (

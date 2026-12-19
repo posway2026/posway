@@ -594,7 +594,7 @@ export default function Customers() {
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
             <h3 style={{ marginTop: 0 }}>{detail.customer.full_name} — tarix</h3>
             <h4>Xaridlar</h4>
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Sana</th><th>Jami</th><th>To'langan</th><th>Qarz qoldig'i</th><th>Muddat</th><th></th></tr></thead>
               <tbody>
                 {detail.sales.map((s) => {
@@ -653,7 +653,7 @@ export default function Customers() {
               </tbody>
             </table>
             <h4>To'lovlar</h4>
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Sana</th><th>Summa</th></tr></thead>
               <tbody>
                 {detail.payments.map((p) => (
@@ -750,7 +750,7 @@ export default function Customers() {
               {new Date(viewSaleModal.sale.created_at).toLocaleString('uz-UZ')}
             </div>
             <SaleDeliveryInfo sale={viewSaleModal.sale} />
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
               <tbody>
                 {viewSaleModal.items.map((it) => (

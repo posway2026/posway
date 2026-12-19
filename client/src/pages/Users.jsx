@@ -143,7 +143,7 @@ export default function Users() {
       </div>
 
       <div className="card table-wrap">
-        <table>
+        <table className="xl-table xl-flat">
           <thead>
             <tr><th>Ism</th><th>Login</th><th>Parol</th><th>Rol</th><th>Ruxsatlar</th><th>Holat</th><th></th></tr>
           </thead>

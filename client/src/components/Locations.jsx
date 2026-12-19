@@ -192,7 +192,7 @@ export function TransferModal({ products, locations, initialProduct, onClose, on
           )}
         </div>
 
-        <table>
+        <table className="xl-table xl-flat">
           <thead>
             <tr><th>Mahsulot</th><th>{fromName}da bor</th><th>Ko'chiriladi</th><th></th></tr>
           </thead>
@@ -319,7 +319,7 @@ export function LocationsModal({ isAdmin, showCostPrices, onClose, onChanged }) 
 
         {tab === 'joylar' ? (
           <>
-            <table>
+            <table className="xl-table xl-flat">
               <thead>
                 <tr><th>Joy</th><th>Turi</th><th>Mahsulot turi</th><th>Jami birlik</th><th>Tan narx qiymati</th>{isAdmin && <th></th>}</tr>
               </thead>
@@ -353,7 +353,7 @@ export function LocationsModal({ isAdmin, showCostPrices, onClose, onChanged }) 
             )}
           </>
         ) : (
-          <table>
+          <table className="xl-table xl-flat">
             <thead>
               <tr><th>Sana</th><th>Yo'nalish</th><th>Mahsulotlar</th><th>Kim</th></tr>
             </thead>

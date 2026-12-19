@@ -152,7 +152,7 @@ export function RazborModal({ product, locations, defaultLocationId, showCost, o
           <label>Nechta komplekt? (bor: {available})</label>
           <input type="text" inputMode="numeric" value={count} onFocus={(e) => e.target.select()} onChange={(e) => setCount(e.target.value.replace(/[^0-9]/g, ''))} />
         </div>
-        <table>
+        <table className="xl-table xl-flat">
           <thead><tr><th>Qism</th><th>Qo'shiladi</th>{showCost && <th>1 ta tannarxi</th>}</tr></thead>
           <tbody>
             {parts.map((p) => (

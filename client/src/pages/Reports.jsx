@@ -428,7 +428,7 @@ export default function Reports() {
                   </div>
                 )}
                 {showLosses && profitData.losses.events.length > 0 && (
-                  <table style={{ marginTop: 10 }}>
+                  <table className="xl-table xl-flat" style={{ marginTop: 10 }}>
                     <thead><tr><th>Sana</th><th>Mahsulot</th><th>Nima</th><th>Soni</th><th>Tan narxda</th><th>Kim / izoh</th></tr></thead>
                     <tbody>
                       {profitData.losses.events.map((e, i) => (
@@ -452,7 +452,7 @@ export default function Reports() {
                 <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>
                   Kutilayotgan foyda manfiy bo'lishining sababi shu savdolar: ularning tan narxi sotuv summasidan baland. Agar bu xato kiritilgan narx yoki sinov savdosi bo'lsa, shu savdoni tekshiring.
                 </div>
-                <table>
+                <table className="xl-table xl-flat">
                   <thead><tr><th>№</th><th>Sana</th><th>Mijoz</th><th>Sotuv</th><th>Tan narx</th><th>Foyda</th><th>Qarz qoldig'i</th></tr></thead>
                   <tbody>
                     {profitData.lossDebtSales.map((s) => (
@@ -665,7 +665,7 @@ export default function Reports() {
               <div style={{ padding: 12, fontWeight: 700 }}>Bu davrda xarajat yo'q.</div>
             ) : (
               <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
-                <table>
+                <table className="xl-table xl-flat">
                   <thead><tr><th>Sana</th><th>Kategoriya</th><th>Izoh</th><th>Usul</th><th>Kim</th><th style={{ textAlign: 'right' }}>Summa</th></tr></thead>
                   <tbody>
                     {profitData.expenses.map((e) => (
@@ -699,7 +699,7 @@ export default function Reports() {
               {viewModal.sale.customer_name && <> — {viewModal.sale.customer_name}</>}
             </div>
             <SaleDeliveryInfo sale={viewModal.sale} />
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
               <tbody>
                 {viewModal.items.map((it) => (

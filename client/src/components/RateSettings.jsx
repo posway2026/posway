@@ -97,7 +97,7 @@ export default function RateSettings() {
       {info.history?.length > 0 && (
         <div className="card">
           <h3 style={{ marginTop: 0 }}>Kurs tarixi</h3>
-          <table>
+          <table className="xl-table xl-flat">
             <thead><tr><th>Sana</th><th>Kurs</th><th>O'zgargan mahsulotlar</th><th>Kim</th></tr></thead>
             <tbody>
               {info.history.slice(0, 10).map((h) => (

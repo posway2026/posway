@@ -125,7 +125,7 @@ export default function AiConnectSettings() {
           <div>Hali hech narsa ulanmagan.</div>
         ) : (
           <div className="cp-stack">
-            <table className="stack-table">
+            <table className="stack-table xl-table xl-flat">
               <thead><tr><th>Dastur</th><th>Kim ruxsat bergan</th><th>Ulangan</th><th>Oxirgi so'rov</th><th style={{ textAlign: 'right' }}>So'rovlar</th><th /></tr></thead>
               <tbody>
                 {info.connections.map((c) => (
@@ -154,7 +154,7 @@ export default function AiConnectSettings() {
           <div>Hali so'rov bo'lmagan.</div>
         ) : (
           <div className="cp-stack">
-            <table className="stack-table">
+            <table className="stack-table xl-table xl-flat">
               <thead><tr><th>Vaqt</th><th>Nima so'raldi</th><th>Dastur</th></tr></thead>
               <tbody>
                 {info.log.map((l, i) => (

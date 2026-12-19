@@ -1019,7 +1019,7 @@ export default function Products() {
               {/* (14b) Mavjud mahsulotlar nomidan tavsiya — xuddi shunga o'xshash
                   nomli mahsulot allaqachon bor bo'lsa (masalan qoldig'i oz qolgan),
                   tasodifan takroriy nom bilan yangi yozuv ochib yubormaslik uchun. */}
-              <input required list="existing-product-names-list" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               {/* (3/c-fix2) Endi shunchaki ogohlantirish emas — bosilsa
                   darhol shu mahsulotga Kirim oynasini ochib beradigan
                   tugma ham bor (avval bu yerda hech qanday amal yo'q edi,
@@ -1345,7 +1345,7 @@ export default function Products() {
                   <div className="kl-name">
                     {line.isNew ? (
                       <div className="kl-newname">
-                        <input required list="existing-product-names-list" placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateBulkKirimLine(line.key, { new_product_name: e.target.value })} />
+                        <input required placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateBulkKirimLine(line.key, { new_product_name: e.target.value })} />
                         <input className="kl-bc" placeholder="🏷 Shtrix-kod (bo'sh — avto)" value={line.new_product_barcode || ''} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => updateBulkKirimLine(line.key, { new_product_barcode: e.target.value.trim() })} title="Mahsulotda zavod shtrix-kodi bo'lsa — skaner bilan o'qiting. Bo'sh qolsa avtomatik yaratiladi." />
                       </div>
                     ) : (
@@ -1609,7 +1609,7 @@ export default function Products() {
             {historyLoading ? (
               <div style={{ color: 'var(--text-dim)' }}>Yuklanmoqda...</div>
             ) : (
-              <table>
+              <table className="xl-table xl-flat">
                 <thead>
                   <tr><th>Sana</th><th>Harakat</th><th>Miqdor</th><th>Qoldiq</th><th>Kim/Nima</th><th>Kim bajardi</th></tr>
                 </thead>

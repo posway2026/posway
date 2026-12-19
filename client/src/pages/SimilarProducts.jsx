@@ -135,7 +135,7 @@ export default function SimilarProducts() {
                 <div style={{ marginBottom: 10 }}>
                   <b>«{merge.plan.other.name}»</b> → <b>«{merge.plan.keep.name}»</b> ga qo'shiladi. «{merge.plan.other.name}» o'chiriladi (tarixi saqlanadi).
                 </div>
-                <table>
+                <table className="xl-table xl-flat">
                   <thead><tr><th>Joy</th><th>Qolganida</th><th>Qo'shiladigani</th><th>Bo'ladi</th></tr></thead>
                   <tbody>
                     {merge.plan.by_location.map((l) => (

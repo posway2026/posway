@@ -160,7 +160,7 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
         )}
         {doc && (
           <div style={{ overflowX: 'auto' }}>
-            <table>
+            <table className="xl-table xl-flat">
               <thead>
                 <tr>
                   <th style={{ width: 40 }}></th>

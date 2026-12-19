@@ -64,7 +64,7 @@ export function MovementDocModal({ doc, onClose }) {
               {d.sale.seller_name && <div>Sotuvchi: <b>{d.sale.seller_name}</b></div>}
             </div>
             <SaleDeliveryInfo sale={d.sale} />
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
               <tbody>
                 {d.items.map((it) => (
@@ -97,7 +97,7 @@ export function MovementDocModal({ doc, onClose }) {
               {d.supplier_name && <div>Ta'minotchi: <b>{d.supplier_name}</b></div>}
               {d.note && <div>Izoh: {d.note}</div>}
             </div>
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th>Mahsulot</th><th>Soni</th><th>Tan narx</th><th>Summa</th></tr></thead>
               <tbody>
                 {d.items.map((it) => (

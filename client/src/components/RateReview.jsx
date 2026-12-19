@@ -35,7 +35,7 @@ export default function RateReview({ products, onChanged, onLabel }) {
         Dollarda olingan mahsulotlarning so'mdagi tannarxi yangi kurs bo'yicha qayta hisoblandi. Kerak bo'lsa sotish narxini o'zgartiring,
         yangi narx yorlig'ini chiqaring va "Ko'rib chiqildi"ni bosing. O'tgan sotuvlarning foydasi o'zgarmaydi.
       </div>
-      <table className="stack-table">
+      <table className="stack-table xl-table xl-flat">
         <thead><tr><th>Mahsulot</th><th>Tannarx ($)</th><th>Tannarx (so'm): eski → yangi</th><th>Sotish narxi</th><th>Foyda</th><th></th></tr></thead>
         <tbody>
           {products.map((p) => {

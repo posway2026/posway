@@ -198,7 +198,7 @@ export default function BackupSettings() {
         <div className="modal-overlay" style={{ zIndex: 210 }}>
           <form className="modal" style={{ maxWidth: 640 }} onSubmit={restore}>
             <h3 style={{ marginTop: 0 }}>♻️ {when(plan.created_at)} dagi holatga qaytarish</h3>
-            <table>
+            <table className="xl-table xl-flat">
               <thead><tr><th></th><th>Hozir</th><th>Tiklangach</th></tr></thead>
               <tbody>
                 {ROWS.map(([label, f]) => {

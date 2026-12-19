@@ -48,7 +48,7 @@ function CashView({ d }) {
               </button>
               {open[g.key] && (
                 <div className="table-wrap">
-                  <table>
+                  <table className="xl-table xl-flat">
                     <thead><tr><th>Sana</th><th>Nima</th><th style={{ textAlign: 'right' }}>Summa</th></tr></thead>
                     <tbody>
                       {g.rows.map((r, i) => (
@@ -81,7 +81,7 @@ function SalesView({ d }) {
         </div>
       </div>
       <div className="card table-wrap">
-        <table>
+        <table className="xl-table xl-flat">
           <thead><tr><th>№</th><th>Sana</th><th>Mijoz</th><th>Jami</th><th>Naqd</th><th>Karta</th><th>Qarz</th></tr></thead>
           <tbody>
             {d.rows.map((r) => (
@@ -127,7 +127,7 @@ function DebtView({ d }) {
                   💵 To'lov qabul qilish (Mijozlar bo'limida)
                 </Link>
               </div>
-              <table>
+              <table className="xl-table xl-flat">
                 <thead><tr><th>№</th><th>Sana</th><th>Savdo</th><th>Qolgan qarz</th><th>Muddat</th></tr></thead>
                 <tbody>
                   {c.sales.map((s) => (
@@ -165,7 +165,7 @@ function ProductsView({ d }) {
         )}
       </div>
       <div className="card table-wrap">
-        <table>
+        <table className="xl-table xl-flat">
           <thead>
             <tr>
               <th>Mahsulot</th><th>Qoldiq</th>{low && <th>Minimum</th>}{showCost && <th>Kirim narxi</th>}<th>Sotuv narxi</th>
@@ -210,7 +210,7 @@ function TopView({ d }) {
           </button>
           {open[g.product_id] && (
             <div className="table-wrap">
-              <table>
+              <table className="xl-table xl-flat">
                 <thead><tr><th>Chek №</th><th>Sana</th><th>Mijoz</th><th>Soni</th><th>Narxi</th><th>Summa</th></tr></thead>
                 <tbody>
                   {g.sales.map((s, i) => (
