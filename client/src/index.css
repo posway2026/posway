@@ -1634,3 +1634,7 @@ th { font-size: 17px; color: #334155; }
 @media (min-width: 769px) {
   .xl-table.xl-flat td.xl-r, .xl-table.xl-flat td:first-child, .cash-table td:nth-child(2) { white-space: nowrap; }
 }
+/* (2026-12-19) Chegaraga kelganda qaysi ustun o'zgarishi ko'rinadi — o'sha ustun nomi ko'k bo'ladi. */
+@media (min-width: 769px) {
+  .xl-table th:has(> .xl-col-grip:hover), body.xl-resizing .xl-table th.xl-active { background: #cfe0ff !important; color: var(--accent); }
+}

@@ -33,7 +33,7 @@ function heads(table) { return Array.from(table.querySelectorAll(':scope > thead
 // Jadval "imzosi": sahifa + ustun nomlari. Ustunlar o'zgarsa (masalan, Brend
 // paydo bo'lsa) — boshqa sozlama ishlatiladi, eskisi buzilmaydi.
 function keyOf(table) {
-  const names = heads(table).map((th) => (th.dataset.xlLabel ?? th.textContent ?? '').trim()).join('|');
+  const names = heads(table).map((th) => (th.textContent || '').trim()).join('|');
   return `${window.location.pathname}::${names}`;
 }
 
@@ -172,6 +172,7 @@ function startDrag(table, i, startX) {
   const total0 = px0.reduce((a, b) => a + b, 0);
   apply(table, px0.map((w) => (w / total0) * 100));
   document.body.classList.add('xl-resizing');
+  const activeTh = heads(table)[i]; if (activeTh) activeTh.classList.add('xl-active');
   const floor = (k) => Math.max(MIN_W, min[k] || MIN_W);
   // Kengaytirganda joy beradiganlar: o'ngdagilar (eng o'ngdan boshlab), keyin
   // asosiy ustun, keyin chapdagilar. Toraytirganda bo'shagan joy eng o'ngga.
@@ -206,6 +207,7 @@ function startDrag(table, i, startX) {
     window.removeEventListener('touchmove', onMove);
     window.removeEventListener('touchend', onUp);
     document.body.classList.remove('xl-resizing');
+    if (activeTh) activeTh.classList.remove('xl-active');
     savePx(table, currentPx(table));
   };
   window.addEventListener('mousemove', onMove);
@@ -218,16 +220,20 @@ function enhance(table) {
   if (!desktop() || document.body.classList.contains('xl-resizing')) return;
   const ths = heads(table);
   if (ths.length < 2) return;
-  ths.forEach((th, i) => {
-    if (th.dataset.xlLabel === undefined) th.dataset.xlLabel = (th.textContent || '').trim();
+  ths.forEach((th) => {
+    th.dataset.xlLabel = (th.textContent || '').trim();
     if (!th.title) th.title = "2 marta bosing — jadval yozuvlarga moslashadi. Chegarani torting — ustun eni.";
     if (th.querySelector(':scope > .xl-col-grip')) return;
     const grip = document.createElement('span');
     grip.className = 'xl-col-grip';
     grip.title = "Torting — ustun eni. 2 marta bosing — yozuviga moslashadi.";
-    grip.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); startDrag(table, i, e.clientX); });
-    grip.addEventListener('touchstart', (e) => { e.stopPropagation(); startDrag(table, i, e.touches[0].clientX); }, { passive: true });
-    grip.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); autoFitOne(table, i); });
+    // (2026-12-19) Ustun tartibi o'zgarishi mumkin (masalan, Brend ustuni keyin
+    // paydo bo'ladi) — shuning uchun qaysi ustun ekanini HAR SAFAR bosilganda
+    // aniqlaymiz, oldindan yodlab qo'ymaymiz.
+    const idx = () => heads(table).indexOf(th);
+    grip.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); startDrag(table, idx(), e.clientX); });
+    grip.addEventListener('touchstart', (e) => { e.stopPropagation(); startDrag(table, idx(), e.touches[0].clientX); }, { passive: true });
+    grip.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); autoFitOne(table, idx()); });
     th.appendChild(grip);
   });
   if (!table.dataset.xlDbl) {

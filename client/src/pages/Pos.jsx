@@ -1659,7 +1659,15 @@ export default function Pos() {
                   <td>{new Date(s.created_at).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}</td>
                   <td>{s.customer_name || '—'}</td>
                   <td>{s.payment_type === 'kutilmoqda' ? "🚚 Kutilmoqda" : (PAYMENT_LABELS[s.payment_type] || s.payment_type)}</td>
-                  <td><b>{money(s.total_amount)}</b></td>
+                  <td>
+                    <b>{money(s.total_amount)}</b>
+                    {/* (2026-12-19) Qaytarish bo'lgan chek — kassada ham ko'rinadi. */}
+                    {Array.isArray(s.return_history) && s.return_history.length > 0 && (
+                      <span className={`badge ${s.fully_returned ? 'red' : 'orange'}`} style={{ marginLeft: 6 }}>
+                        ↩ {s.fully_returned ? "to'liq qaytgan" : `qaytgan −${money(s.return_history.reduce((t, r) => t + Number(r.returnedValue || 0), 0))}`}
+                      </span>
+                    )}
+                  </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button type="button" className="btn secondary" style={{ marginRight: 6 }} onClick={() => reprintSale(s)} title="Chekni qayta chop etish">
                       🖨️ Chek

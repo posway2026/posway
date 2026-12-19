@@ -5,7 +5,7 @@ import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, buildReturnRece
 import { parseOfflineBarcode } from '../lib/offlineSales.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
-import SaleDeliveryInfo from '../components/SaleDeliveryInfo.jsx';
+import SaleDeliveryInfo, { ReturnedRows } from '../components/SaleDeliveryInfo.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { useXlHead } from '../lib/xlHead.js';
@@ -517,7 +517,7 @@ export default function Reports() {
                   </span>
                   {s.delivery && s.payment_type !== 'kutilmoqda' && <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>🚚 dastavka</div>}
                   {isFullyReturned(s) && <div><span className="badge red">↩️ to'liq qaytarilgan</span></div>}
-                  {!isFullyReturned(s) && Array.isArray(s.return_history) && s.return_history.length > 0 && <div><span className="badge orange">↩️ qisman qaytarilgan</span></div>}
+                  {!isFullyReturned(s) && Array.isArray(s.return_history) && s.return_history.length > 0 && <div><span className="badge orange">↩️ qisman qaytarilgan −{money(s.return_history.reduce((t, r) => t + Number(r.returnedValue || 0), 0))}</span></div>}
                   {/* (34) Aralash yoki qisman to'langan qarz sotuvlarida naqd/karta
                       ulushini ham ko'rsatamiz, shunda tarkibi shaffof bo'ladi. */}
                   {Number(s.paid_naqd) > 0 && Number(s.paid_karta) > 0 && (
@@ -715,7 +715,8 @@ export default function Reports() {
                     <td>{money(it.total_price)}</td>
                   </tr>
                 ))}
-                {viewModal.items.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--text-dim)', fontWeight: 700 }}>{viewModal.sale.is_manual_debt ? "Mahsulot yo'q (qo'lda kiritilgan qarz)" : "↩️ Barcha mahsulotlar qaytarilgan — tafsiloti yuqorida"}</td></tr>}
+                <ReturnedRows sale={viewModal.sale} />
+                {viewModal.items.length === 0 && (!viewModal.sale?.return_history || !viewModal.sale.return_history.length) && <tr><td colSpan={4} style={{ color: 'var(--text-dim)', fontWeight: 700 }}>{viewModal.sale.is_manual_debt ? "Mahsulot yo'q (qo'lda kiritilgan qarz)" : "↩️ Barcha mahsulotlar qaytarilgan — tafsiloti yuqorida"}</td></tr>}
               </tbody>
             </table>
             <div className="card" style={{ background: 'var(--panel-light)', padding: 12, margin: '12px 0' }}>

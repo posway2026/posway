@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
-import SaleDeliveryInfo from '../components/SaleDeliveryInfo.jsx';
+import SaleDeliveryInfo, { ReturnedRows } from '../components/SaleDeliveryInfo.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 import { useXlHead } from '../lib/xlHead.js';
@@ -761,7 +761,8 @@ export default function Customers() {
                     <td>{money(it.total_price)}</td>
                   </tr>
                 ))}
-                {viewSaleModal.items.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--text-dim)', fontWeight: 700 }}>{viewSaleModal.sale?.is_manual_debt ? "Mahsulot yo'q (qo'lda kiritilgan qarz)" : "↩️ Barcha mahsulotlar qaytarilgan"}</td></tr>}
+                <ReturnedRows sale={viewSaleModal.sale} />
+                {viewSaleModal.items.length === 0 && (!viewSaleModal.sale?.return_history || !viewSaleModal.sale.return_history.length) && <tr><td colSpan={4} style={{ color: 'var(--text-dim)', fontWeight: 700 }}>{viewSaleModal.sale?.is_manual_debt ? "Mahsulot yo'q (qo'lda kiritilgan qarz)" : "↩️ Barcha mahsulotlar qaytarilgan"}</td></tr>}
               </tbody>
             </table>
             <div className="card" style={{ background: 'var(--panel-light)', padding: 12, margin: '12px 0' }}>

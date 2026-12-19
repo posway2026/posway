@@ -72,7 +72,8 @@ const SAMPLE_RECEIPT = {
   kind: 'sale',
   isSample: true,
   title: 'Chek #125',
-  subtitleLines: ['09.12.2026, 21:40:12', 'Mijoz: Ali', 'Sotuvchi: SHERZOD'],
+  titleDate: '09.12.2026, 21:40:12',
+  subtitleLines: ['Mijoz: Ali', 'Sotuvchi: SHERZOD'],
   columns: ['Mahsulot', 'Miqdor', 'Summa'],
   rows: [
     ['Damas sharavoy', '2 dona', "100,000 so'm"],
@@ -313,9 +314,13 @@ export default function PrintDesignSettings({ section = 'label' }) {
       if (!alive) return;
       const sample = {
         ...SAMPLE_RECEIPT,
-        subtitleLines: SAMPLE_RECEIPT.subtitleLines.filter(
-          (l) => !(l.startsWith('Mijoz') && !receipt.showCustomer) && !(l.startsWith('Sotuvchi') && !receipt.showSeller)
-        ),
+        subtitleLines: (() => {
+          // Mijoz va Sotuvchi — haqiqiy chekdagidek bitta qatorda.
+          const who = SAMPLE_RECEIPT.subtitleLines.filter(
+            (l) => !(l.startsWith('Mijoz') && !receipt.showCustomer) && !(l.startsWith('Sotuvchi') && !receipt.showSeller)
+          );
+          return who.length === 2 ? [who] : who;
+        })(),
       };
       setReceiptHtml(buildReceiptHtml(sample, svg, receipt, previewPicks));
     });

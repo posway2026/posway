@@ -102,12 +102,63 @@ export function saleInfoLines(sale) {
   return [...offline, ...deliveryInfoLines(sale), ...returnInfoLines(sale)];
 }
 
-export default function SaleDeliveryInfo({ sale }) {
-  const lines = saleInfoLines(sale);
-  if (lines.length === 0) return null;
+// (2026-12-19) Chek oynalarida: qaytgan tovarlar jadvalda QOLADI — ustidan
+// chizilgan, "↩ qaytgan" belgisi bilan. cols — jadvaldagi ustunlar soni (4).
+export function ReturnedRows({ sale, cols = 4 }) {
+  const hist = Array.isArray(sale && sale.return_history) ? sale.return_history : [];
+  const rows = [];
+  hist.forEach((r, ri) => (r.items || []).forEach((i, ii) => {
+    const q = i.display_quantity != null ? i.display_quantity : i.quantity;
+    rows.push(
+      <tr key={`ret-${ri}-${ii}`} className="ret-row">
+        <td>
+          <s>{i.product_name}</s>{' '}
+          <span className="badge red" style={{ textDecoration: 'none' }}>↩ qaytgan {r.at ? new Date(r.at).toLocaleDateString('uz-UZ') : ''}{i.condition === 'defective' ? ' · yaroqsiz' : ''}</span>
+        </td>
+        <td><s>{fmtQty(q)} {i.display_unit || 'dona'}</s></td>
+        {cols >= 4 && <td><s>{i.unit_price != null ? money(i.unit_price) : ''}</s></td>}
+        <td><s>{money(i.line_total != null ? i.line_total : Number(i.unit_price || 0) * Number(i.quantity || 0))}</s></td>
+      </tr>
+    );
+  }));
+  return rows;
+}
+
+// Qisqa hisob: dastlabki − qaytgan = hozirgi; pul qanday qaytgani.
+export function ReturnSummary({ sale }) {
+  const hist = Array.isArray(sale && sale.return_history) ? sale.return_history : [];
+  if (!hist.length) return null;
+  const returned = hist.reduce((t, r) => t + Number(r.returnedValue || 0), 0);
+  const original = hist[0].total_before != null ? Number(hist[0].total_before) : Number(sale.total_amount || 0) + returned;
+  const sum = (f) => hist.reduce((t, r) => t + Number(f(r) || 0), 0);
+  const refN = sum((r) => r.refund?.naqd);
+  const refK = sum((r) => r.refund?.karta);
+  const fromDebt = sum((r) => r.from_debt);
+  const fromPend = sum((r) => r.from_pending);
   return (
-    <div className="card" style={{ margin: '0 0 12px', padding: '10px 14px', borderColor: 'var(--blue)', borderWidth: 2, fontSize: 16, fontWeight: 700, lineHeight: 1.7 }}>
-      {lines.map((l, i) => <div key={i}>{l}</div>)}
+    <div className="card" style={{ margin: '0 0 12px', padding: '10px 14px', borderColor: 'var(--red)', borderWidth: 2, fontSize: 16, fontWeight: 700, lineHeight: 1.6 }}>
+      <div>↩️ {money(original)} − {money(returned)} qaytgan = <span style={{ color: 'var(--accent)' }}>{money(sale.total_amount)}</span></div>
+      {refN > 0 && <div>💵 Naqd qaytarib berildi: {money(refN)}</div>}
+      {refK > 0 && <div>💳 Kartaga qaytarildi: {money(refK)}</div>}
+      {fromDebt > 0 && <div>📒 Qarzdan ayirildi: {money(fromDebt)}</div>}
+      {fromPend > 0 && <div>🚚 Kutilgan to'lovdan ayirildi: {money(fromPend)}</div>}
     </div>
+  );
+}
+
+export default function SaleDeliveryInfo({ sale }) {
+  // (2026-12-19) Qaytarish tafsiloti endi uzun matn emas — ReturnSummary
+  // (qisqa hisob) + jadvalda chizilgan qatorlar (ReturnedRows).
+  const offline = sale?.offline?.ref ? [`📴 Internetsiz sotilgan (${sale.offline.ref})`] : [];
+  const lines = [...offline, ...deliveryInfoLines(sale)];
+  return (
+    <>
+      {lines.length > 0 && (
+        <div className="card" style={{ margin: '0 0 12px', padding: '10px 14px', borderColor: 'var(--blue)', borderWidth: 2, fontSize: 16, fontWeight: 700, lineHeight: 1.7 }}>
+          {lines.map((l, i) => <div key={i}>{l}</div>)}
+        </div>
+      )}
+      <ReturnSummary sale={sale} />
+    </>
   );
 }

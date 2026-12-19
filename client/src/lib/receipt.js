@@ -1,4 +1,4 @@
-import { saleInfoLines } from '../components/SaleDeliveryInfo.jsx';
+import { deliveryInfoLines } from '../components/SaleDeliveryInfo.jsx';
 import { shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
 // (40) Chek/hujjatlarni CHOP ETISH va PDF QILIB YUKLAB OLISH uchun umumiy,
 // qayta ishlatiladigan modul — Sotuv (kassa), Hisobotlar, Mijozlar/Qarz va
@@ -212,17 +212,19 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
   const rowsHtml = (data.rows || [])
     .map((r, i) => {
       const note = rowNotes[i];
+      const isStruck = !!(data.struck && data.struck[i]);
+      const icon = isStruck ? '' : (data.rowNoteIcon ?? '🛡️ ');
       const noteHtml = note
-        ? `<tr><td colspan="${r.length}" style="border-bottom:1px dashed #000; padding:0 2px 4px; font-size:${pxs(11, 'items')}; color:#000;">${data.rowNoteIcon ?? '🛡️ '}${escapeHtml(note)}</td></tr>`
+        ? `<tr><td colspan="${r.length}" style="border-bottom:2px dashed #000; padding:0 2px 4px; font-size:${pxs(11, 'items')}; color:#000;${isStruck ? 'font-weight:700;' : ''}">${icon}${escapeHtml(note)}</td></tr>`
         : '';
       return `<tr>${r
-        .map((c, ci) => `<td style="${ci === 0 ? '' : 'text-align:right'}${note ? ';border-bottom:none' : ''}">${escapeHtml(c)}</td>`)
+        .map((c, ci) => `<td style="${ci === 0 ? '' : 'text-align:right'}${note ? ';border-bottom:none' : ''}${isStruck ? ';text-decoration:line-through;text-decoration-thickness:2px' : ''}">${escapeHtml(c)}</td>`)
         .join('')}</tr>${noteHtml}`;
     })
     .join('');
   const totalsHtml = (data.totals || [])
     .map(
-      (t) => `
+      (t) => t.sep ? '<div style="border-top:2px dashed #000;margin:5px 0;"></div>' : `
       <div style="display:flex;justify-content:space-between;margin:2px 0;${t.bold ? 'font-weight:700;' : ''}${
         t.danger ? 'text-decoration:underline;' : ''
       }">
@@ -262,8 +264,9 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
          harflar shishib, bir-biriga yopishib chiqardi. */
       @page{ margin: 0; }
       html{ margin:0; padding:0; background:#fff; }
-      body{font-family: Arial, sans-serif; padding:3mm 3mm 4mm; margin:0; width:100%; box-sizing:border-box; font-size:${px(13)}; font-weight:400; color:#000; background:#fff; overflow-wrap:anywhere; word-break:break-word;}
-      .logo{ text-align:center; margin-bottom:4px; }
+      body{font-family: Arial, sans-serif; padding:0 3mm 4mm; margin:0; width:100%; box-sizing:border-box; font-size:${px(13)}; font-weight:400; color:#000; background:#fff; overflow-wrap:anywhere; word-break:break-word;}
+      .logo{ text-align:center; margin:0 0 4px; line-height:0; }
+      .logo img{ display:inline-block; }
       .logo img{ max-width:100%; height:auto; filter: grayscale(1) contrast(1.4); }
       .shop{ text-align:center; font-size:${pxs(20, 'shop')}; font-weight:700; margin-bottom:2px; }
       .promo{ border:2px solid #000; border-radius:4px; padding:4px 6px; margin:6px 0 2px; text-align:center; font-weight:700; font-size:${pxs(13, 'promo')}; }
@@ -278,7 +281,12 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
       .hdr{color:#000; font-size:${pxs(12, 'header')}; margin-bottom:3px; text-align:center; font-weight:400;}
       .totals{ font-size:${pxs(13, 'totals')}; }
       table{width:100%; border-collapse:collapse; margin:12px 0 10px;}
-      th,td{text-align:left; padding:4px 2px; border-bottom:1px dashed #000; font-size:${pxs(12, 'items')}; color:#000;}
+      .ttl{ display:flex; justify-content:space-between; align-items:baseline; gap:6px; margin:0 0 3px; }
+      .ttl h2{ margin:0; text-align:left; }
+      .ttl span{ font-size:${pxs(12, 'info')}; white-space:nowrap; }
+      .sub2{ display:flex; justify-content:space-between; gap:6px; text-align:left; }
+      .sub2 span:last-child{ text-align:right; }
+      th,td{text-align:left; padding:4px 2px; border-bottom:2px dashed #000; font-size:${pxs(12, 'items')}; color:#000;}
       th{font-weight:700;}
       .totals{border-top:2px solid #000; padding-top:6px; margin-top:6px;}
       .qrs{ display:flex; justify-content:center; gap:6mm; margin-top:10px; }
@@ -291,8 +299,12 @@ export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign(
       .pw{ margin-top:6px; padding-top:5px; border-top:1px dotted #000; font-size:11px; font-weight:400; }
     </style></head><body>
       ${brandHtml}
-      <h2>${escapeHtml(data.title)}</h2>
-      ${(data.subtitleLines || []).map((l) => `<div class="sub">${escapeHtml(l)}</div>`).join('')}
+      ${data.titleDate
+        ? `<div class="ttl"><h2>${escapeHtml(data.title)}</h2><span>${escapeHtml(data.titleDate)}</span></div>`
+        : `<h2>${escapeHtml(data.title)}</h2>`}
+      ${(data.subtitleLines || []).map((l) => (Array.isArray(l)
+        ? `<div class="sub sub2"><span>${escapeHtml(l[0])}</span><span>${escapeHtml(l[1])}</span></div>`
+        : `<div class="sub">${escapeHtml(l)}</div>`)).join('')}
       ${
         (data.columns || []).length
           ? `<table><thead><tr>${(data.columns || [])
@@ -415,7 +427,7 @@ export async function downloadReceiptPdf(data, filename) {
     (barcodePng ? barcodeDrawH + 12 : 0) +
     margin * 2 +
     22 + // title
-    subtitleLines.length * (lineHeight - 3) +
+    (subtitleLines.length + (data.titleDate ? 1 : 0)) * (lineHeight - 3) +
     10 +
     (hasTable ? lineHeight + 10 + rows.length * lineHeight + noteCount * noteLineHeight + 16 : 0) +
     totals.length * lineHeight +
@@ -459,8 +471,8 @@ export async function downloadReceiptPdf(data, filename) {
 
   doc.setFont('DejaVuSans', 'normal');
   doc.setFontSize(9);
-  for (const line of subtitleLines) {
-    textCenter(String(line), centerX, y);
+  for (const line of (data.titleDate ? [data.titleDate, ...subtitleLines] : subtitleLines)) {
+    textCenter(Array.isArray(line) ? line.join('   ') : String(line), centerX, y);
     y += lineHeight - 3;
   }
   y += 6;
@@ -491,6 +503,8 @@ export async function downloadReceiptPdf(data, filename) {
       if (displayName !== name) displayName = displayName.slice(0, -1) + '…';
       doc.text(displayName, leftX, y);
       textRight(valueText, rightX, y);
+      // (2026-12-19) Qaytgan qator — ustidan chiziladi.
+      if (data.struck && data.struck[i]) { doc.setLineWidth(0.8); doc.line(leftX, y - 3, rightX, y - 3); }
       y += lineHeight;
       // (37) Kafolat izohi — faqat shu qatorda belgilangan bo'lsa chiqadi.
       const note = rowNotes[i];
@@ -511,6 +525,7 @@ export async function downloadReceiptPdf(data, filename) {
 
   doc.setFontSize(10);
   for (const t of totals) {
+    if (t.sep) { doc.setLineWidth(0.5); doc.line(leftX, y - 6, rightX, y - 6); y += 4; continue; }
     doc.setFont('DejaVuSans', t.bold ? 'bold' : 'normal');
     doc.text(String(t.label), leftX, y);
     textRight(String(t.value), rightX, y);
@@ -544,12 +559,20 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
   // (2026-12-09) Sotuvchi har doim yoziladi — berilmasa, sotuvning o'zidan olinadi.
   const sellerName = sellerNameArg || sale?.seller_name || '';
   const rd = getPrintDesign().receipt;
-  const subtitleLines = [new Date(sale.created_at).toLocaleString('uz-UZ')];
-  if (customerName && rd.showCustomer !== false) subtitleLines.push(`Mijoz: ${customerName}`);
-  if (sellerName && rd.showSeller !== false) subtitleLines.push(`Sotuvchi: ${sellerName}`);
+  // (2026-12-19) Chek qisqaroq: sana "Chek #" bilan bir qatorda (titleDate),
+  // Mijoz va Sotuvchi bitta qatorda (massiv = chap | o'ng).
+  const titleDate = new Date(sale.created_at).toLocaleString('uz-UZ');
+  const subtitleLines = [];
+  const who = [];
+  if (customerName && rd.showCustomer !== false) who.push(`Mijoz: ${customerName}`);
+  if (sellerName && rd.showSeller !== false) who.push(`Sotuvchi: ${sellerName}`);
+  if (who.length) subtitleLines.push(who.length === 2 ? who : who[0]);
   // (Dastavka) Yetkazish va to'lov ma'lumotlari — ekrandagi bilan bir xil
   // (components/SaleDeliveryInfo.jsx). Chekda emoji o'rniga oddiy matn.
-  for (const line of saleInfoLines(sale)) {
+  // (2026-12-19) Qaytarish tafsiloti endi uzun matn bo'lib tepada chiqmaydi —
+  // qaytgan qatorlar jadvalda chizilgan holda, hisobi esa pastda.
+  const offlineLine = sale?.offline?.ref ? [`Internetsiz sotilgan (${sale.offline.ref})`] : [];
+  for (const line of [...offlineLine, ...deliveryInfoLines(sale)]) {
     subtitleLines.push(line.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u, '').trim());
   }
 
@@ -568,6 +591,20 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     const days = Math.round(Number(it.warranty_days) || 0);
     return days > 0 ? `Kafolat: ${days} kun / Гарантия: ${days} дней` : null;
   });
+  // (2026-12-19) Qaytarilgan tovarlar chekda QOLADI — ustidan chizilgan,
+  // "qaytgan" belgisi bilan (qisman qaytarishda chek to'liq ko'rinadi).
+  const hist = Array.isArray(sale?.return_history) ? sale.return_history : [];
+  const struck = rows.map(() => false);
+  for (const r of hist) {
+    const day = r.at ? new Date(r.at).toLocaleDateString('uz-UZ') : '';
+    for (const i of r.items || []) {
+      const q = i.display_quantity != null ? i.display_quantity : i.quantity;
+      rows.push([i.product_name, `${q} ${i.display_unit || 'dona'}`, money(i.line_total != null ? i.line_total : Number(i.unit_price || 0) * Number(i.quantity || 0))]);
+      rowNotes.push(`↩ QAYTGAN ${day}${i.condition === 'defective' ? ' (yaroqsiz)' : ''}`);
+      struck.push(true);
+    }
+  }
+
   // (2026-12-10) Kafolati "Yo'q" (0 kun) deb sotilgan tovar bo'lsa — chek
   // pastida ramkali ogohlantirish. Eski (kafolat yozilmagan) cheklarda chiqmaydi.
   const noWarranty = (items || [])
@@ -588,6 +625,25 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
   }
 
   const totals = [];
+  // (2026-12-19) Qaytarish bo'lgan chek: dastlabki − qaytgan = hozirgi, va
+  // pul qanday qaytgani (naqd/karta/qarzdan).
+  if (hist.length) {
+    const first = hist[0];
+    const returnedSum = hist.reduce((t, r) => t + Number(r.returnedValue || 0), 0);
+    const original = first.total_before != null ? Number(first.total_before) : Number(sale.total_amount || 0) + returnedSum;
+    totals.push({ label: 'Dastlabki summa', value: money(original) });
+    totals.push({ label: 'Qaytgan tovar', value: '−' + money(returnedSum), danger: true });
+    const refN = hist.reduce((t, r) => t + Number(r.refund?.naqd || 0), 0);
+    const refK = hist.reduce((t, r) => t + Number(r.refund?.karta || 0), 0);
+    const fromDebt = hist.reduce((t, r) => t + Number(r.from_debt || 0), 0);
+    const fromPend = hist.reduce((t, r) => t + Number(r.from_pending || 0), 0);
+    if (refN > 0) totals.push({ label: 'Naqd qaytarib berildi', value: money(refN) });
+    if (refK > 0) totals.push({ label: 'Kartaga qaytarildi', value: money(refK) });
+    if (fromDebt > 0) totals.push({ label: 'Qarzdan ayirildi', value: money(fromDebt) });
+    if (fromPend > 0) totals.push({ label: "Kutilgan to'lovdan ayirildi", value: money(fromPend) });
+    totals.push({ label: 'Qaytarishdan keyin', value: money(sale.total_amount), bold: true });
+    totals.push({ sep: true });
+  }
   totals.push({ label: 'Oraliq summa', value: money(sale.subtotal_amount) });
   if (Number(sale.discount_amount) > 0) totals.push({ label: 'Chegirma', value: '-' + money(sale.discount_amount), danger: true });
   totals.push({ label: 'Jami', value: money(sale.total_amount), bold: true });
@@ -601,10 +657,12 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     kind: 'sale',
     // Internetsiz chek: asl raqami hali yo'q — vaqtinchalik (OFF-3).
     title: !sale.id && sale.offline ? `Chek ${sale.offline.ref}` : `Chek #${sale.id ?? ''}`,
+    titleDate,
     subtitleLines,
     columns: ['Mahsulot', 'Miqdor', 'Summa'],
     rows,
     rowNotes,
+    struck,
     totals,
     warningLines,
     // (Chek) Qaytarishda shu shtrix-kod skanerlansa, chek darhol ochiladi.

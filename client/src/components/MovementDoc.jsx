@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
-import SaleDeliveryInfo from './SaleDeliveryInfo.jsx';
+import SaleDeliveryInfo, { ReturnedRows } from './SaleDeliveryInfo.jsx';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, buildKirimReceiptData } from '../lib/receipt.js';
 
 // ---------------------------------------------------------------------
@@ -75,7 +75,8 @@ export function MovementDocModal({ doc, onClose }) {
                     <td>{money(it.total_price)}</td>
                   </tr>
                 ))}
-                {d.items.length === 0 && <tr><td colSpan={4}>↩️ Barcha mahsulotlar qaytarilgan</td></tr>}
+                <ReturnedRows sale={d.sale} />
+                {d.items.length === 0 && (!d.sale?.return_history || !d.sale.return_history.length) && <tr><td colSpan={4}>↩️ Barcha mahsulotlar qaytarilgan</td></tr>}
               </tbody>
             </table>
             <div className="card doc-sum">
