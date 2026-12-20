@@ -16,7 +16,7 @@ import { buildSearchText } from './productSearch.js';
 import { money, fmtDateTime } from './customerBot.js';
 import { customerProfitList } from '../routes/customerProfit.js';
 import { summarize as summarizeSuppliers } from '../routes/supplierDebts.js';
-import { buildKirimDraft, draftText, createPendingKirim, pendingList, money as kMoney } from './pendingKirim.js';
+import { buildKirimDraft, draftShortText, createPendingKirim, pendingList, money as kMoney, MAX_KIRIM_ITEMS } from './pendingKirim.js';
 import { notifyNewPendingKirim } from './pendingKirimNotify.js';
 
 const num = (v) => Number(v || 0) || 0;
@@ -263,25 +263,25 @@ export const TOOLS = [
     name: 'kirim_tekshirish',
     title: "Ovozli yuk kirim — ro'yxatni tekshirish",
     readOnly: true,
-    description: "OVOZLI YUK KIRIM, 1-qadam. Foydalanuvchi ta'minotchidan kelgan yukni aytganda (kimdan, qaysi mahsulot, nechta, tan narxi, sotish narxi, kafolat, to'lov turi: naqd/karta/nasiya, mahsulot Posway'da bor edimi yoki yangi) YOKI do'konda oldindan bor yukni (qoldiqni) kiritayotganda — tolov: 'boshlangich', ta'minotchi va to'lov so'ralmaydi, kassa va qarzga tegmaydi, lekin tan narx kerak — shu buyruq bilan ro'yxatni Posway mahsulotlari bilan solishtiring. HECH NARSA YOZMAYDI. Qaytgan jadvalni foydalanuvchiga TO'LIQ ko'rsating. «Aniqlash kerak» deyilgan joylarni foydalanuvchidan so'rang — narx, son yoki mahsulotni o'zingizdan to'qimang. O'xshash mahsulot chiqsa, foydalanuvchi qaysi birini aytsa mahsulot_id ni qo'ying yoki holat:'yangi' qiling. Foydalanuvchi 'ro'yxat' desa ham shu buyruqni chaqiring.",
+    description: `OVOZLI YUK KIRIM — ixtiyoriy tekshiruv. Ro'yxatni Posway mahsulotlari bilan solishtiradi, HECH NARSA YOZMAYDI. Qisqa xulosa va faqat muammoli qatorlarni qaytaradi. Ko'pincha kerak emas: foydalanuvchi yukni aytib yuborishni so'rasa, to'g'ridan-to'g'ri kirim_yuborish ni chaqiring (u ham avval tekshiradi). Foydalanuvchi «avval ko'rsat / ro'yxat» desagina shuni chaqiring. Ta'minotchidan kelgan yuk: kimdan, to'lov (naqd/karta/nasiya/aralash). Do'konda oldindan bor yuk (qoldiqni kiritish): tolov 'boshlangich', ta'minotchi kerak emas. Bir chaqiruvda ko'pi bilan ${MAX_KIRIM_ITEMS} ta mahsulot. Narx, son yoki mahsulotni o'zingizdan to'qimang.`,
     inputSchema: null, // pastda KIRIM_SCHEMA
     run(data, args) {
-      return draftText(buildKirimDraft(data, args));
+      return draftShortText(buildKirimDraft(data, args));
     },
   },
   {
     name: 'kirim_yuborish',
     title: "Ovozli yuk kirim — Posway'ga yuborish",
     readOnly: false,
-    description: "OVOZLI YUK KIRIM, 2-qadam. FAQAT kirim_tekshirish jadvali foydalanuvchiga ko'rsatilgandan va u aniq «ha / tasdiqlayman / yubor» degandan KEYIN chaqiring, aynan o'sha ma'lumotlar bilan va tasdiqlandi: true bilan. Ro'yxat Posway'ga «kutilayotgan kirim» bo'lib tushadi — bu hali kirim EMAS (qoldiq, kassa, qarz o'zgarmaydi). Do'kon egasi yoki kirim huquqi bor xodim Posway'da tekshirib, tuzatib «Saqlash» bosgandagina kirim bo'ladi; egasining Telegram botiga xabar ketadi. Ro'yxat to'liq aniq bo'lmasa (aniqlash kerak bo'lgan joy qolsa) yuborilmaydi.",
+    description: `OVOZLI YUK KIRIM — Posway'ga yuborish. Foydalanuvchi yukni aytib «yubor» desa (yoki shunchaki kirim qilishni so'rasa) — kirim_tekshirish'siz TO'G'RIDAN-TO'G'RI shu buyruqni tasdiqlandi: true bilan chaqiring; jadvalni chatda yozib bermang. Ro'yxat Posway'ga «kutilayotgan kirim» bo'lib tushadi — bu hali kirim EMAS (qoldiq, kassa, qarz o'zgarmaydi): to'liq ro'yxatni do'kon egasi Posway'da tekshirib «Saqlash» bosadi. Aniqlash kerak joy bo'lsa (ta'minotchi, o'xshash mahsulot, son/narx yo'q) yuborilmaydi — faqat o'sha qatorlar qaytadi: ularni foydalanuvchidan qisqa so'rang va qayta chaqiring. Bir chaqiruvda ko'pi bilan ${MAX_KIRIM_ITEMS} ta mahsulot (ko'p bo'lsa bo'lib yuboring). Javobingiz qisqa bo'lsin: nechta, jami summa, raqami.`,
     inputSchema: null,
     run(data, args, ctx) {
       if (args.tasdiqlandi !== true) {
-        return "❌ Yuborilmadi: avval kirim_tekshirish jadvalini foydalanuvchiga ko'rsating va u aniq tasdiqlagandan keyin tasdiqlandi: true bilan chaqiring.";
+        return "❌ Yuborilmadi: foydalanuvchi yuborishni so'ragan bo'lsa tasdiqlandi: true bilan chaqiring.";
       }
       const draft = buildKirimDraft(data, args);
       if (!draft.ready) {
-        return `❌ Yuborilmadi — hali aniqlash kerak bo'lgan joylar bor:\n\n${draftText(draft)}`;
+        return `❌ Yuborilmadi.\n${draftShortText(draft)}`;
       }
       // Bir xil ro'yxat ikki marta yuborilib qolmasin (5 daqiqa ichida).
       const sig = JSON.stringify([draft.supplier.name, draft.total, draft.items.map((it) => [it.product_id, it.said_name, it.quantity, it.unit_cost])]);
@@ -290,7 +290,7 @@ export const TOOLS = [
       const rec = createPendingKirim(data, draft, { source: ctx?.client || 'AI', by: ctx?.userName || '' });
       rec.signature = sig;
       ctx?.after?.push(() => notifyNewPendingKirim(rec));
-      return draftText(draft, { sent: true, id: rec.id });
+      return draftShortText(draft, { sent: true, id: rec.id });
     },
   },
   {
@@ -356,7 +356,7 @@ for (const t of TOOLS) {
   if (t.name === 'kirim_yuborish') {
     t.inputSchema = {
       ...KIRIM_SCHEMA,
-      properties: { ...KIRIM_SCHEMA.properties, tasdiqlandi: { type: 'boolean', description: "Foydalanuvchi jadvalni ko'rib aniq tasdiqladi — true" } },
+      properties: { ...KIRIM_SCHEMA.properties, tasdiqlandi: { type: 'boolean', description: "Foydalanuvchi yuborishni so'radi — true" } },
       required: [...KIRIM_SCHEMA.required, 'tasdiqlandi'],
     };
   }

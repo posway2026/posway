@@ -1677,7 +1677,7 @@ export default function Products() {
 
       {labelProduct && (
         <div className="modal-overlay" onClick={() => setLabelProduct(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 380 }}>
+          <div className="modal label-modal" onClick={(e) => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>🏷️ Narx yorlig'i — {labelProduct.name}</h3>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Narx: {money(labelProduct.sale_price)}
@@ -1691,11 +1691,11 @@ export default function Products() {
               <>
                 <div className="form-row">
                   <label>Nechta yorliq? ({LABEL_SIZE_MM.width}×{LABEL_SIZE_MM.height} mm)</label>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  <div className="label-copies">
                     {[1, 5, 10].map((n) => (
-                      <button key={n} type="button" className={`btn ${Number(labelCopies) === n ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => setLabelCopies(n)}>{n}</button>
+                      <button key={n} type="button" className={`btn ${Number(labelCopies) === n ? '' : 'secondary'}`} onClick={() => setLabelCopies(n)}>{n}</button>
                     ))}
-                    <input type="number" min="1" max="200" value={labelCopies} onFocus={(e) => e.target.select()} onChange={(e) => setLabelCopies(e.target.value)} style={{ width: 80 }} />
+                    <input type="number" min="1" max="200" value={labelCopies} onFocus={(e) => e.target.select()} onChange={(e) => setLabelCopies(e.target.value)} />
                   </div>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 10 }}>

@@ -361,7 +361,7 @@ function findConn(req) {
   return { data, conn, user: u };
 }
 
-const INSTRUCTIONS = "Posway — avto ehtiyot qismlar do'konining boshqaruv tizimi. Buyruqlar do'kon ma'lumotlarini FAQAT O'QIYDI; yagona istisno — ovozli yuk kirim: foydalanuvchi ta'minotchidan kelgan yukni yoki do'konda oldindan bor yukni (qoldiqni, tolov: boshlangich — ta'minotchisiz, to'lovsiz) aytsa, avval kirim_tekshirish bilan ro'yxatni ko'rsating, aniqlanmagan joylarni so'rang, foydalanuvchi aniq tasdiqlagandagina kirim_yuborish ni chaqiring. kirim_yuborish ham kirim qilmaydi — Posway'da «kutilayotgan kirim» qoldiradi, uni odam tekshirib saqlaydi. Pul so'mda. Sanalar Toshkent vaqti bo'yicha (YYYY-MM-DD). Foydalanuvchi bilan o'zbek tilida gaplashing. Raqamlarni o'zingizdan to'qimang — faqat foydalanuvchi aytgan va buyruqlar qaytargan ma'lumotdan foydalaning.";
+const INSTRUCTIONS = "Posway — avto ehtiyot qismlar do'konining boshqaruv tizimi. Buyruqlar do'kon ma'lumotlarini FAQAT O'QIYDI; yagona istisno — ovozli yuk kirim: foydalanuvchi ta'minotchidan kelgan yukni yoki do'konda oldindan bor yukni (qoldiqni, tolov: boshlangich — ta'minotchisiz, to'lovsiz) aytib yuborishni so'rasa, to'g'ridan-to'g'ri kirim_yuborish ni chaqiring (jadvalni chatda qayta yozmang — limit tejaladi); aniqlanmagan joy qaytsa, faqat o'shani qisqa so'rang. kirim_yuborish kirim qilmaydi — Posway'da «kutilayotgan kirim» qoldiradi, uni odam tekshirib saqlaydi. Pul so'mda. Sanalar Toshkent vaqti bo'yicha (YYYY-MM-DD). Foydalanuvchi bilan o'zbek tilida gaplashing. Raqamlarni o'zingizdan to'qimang — faqat foydalanuvchi aytgan va buyruqlar qaytargan ma'lumotdan foydalaning.";
 
 function toolList() {
   return TOOLS.map((t) => ({

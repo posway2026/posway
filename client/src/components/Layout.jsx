@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
-import { MiniClock } from './Clock.jsx';
+import { MiniClock, CompactClock } from './Clock.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
 import PaymentAlerts from './PaymentAlerts.jsx';
 import { ensurePrintDesign } from '../lib/printDesign.js';
@@ -382,7 +382,9 @@ export default function Layout() {
         <div className="mobile-toggle" style={{ marginBottom: 16 }} ref={toggleRef}>
           <button className="btn secondary" onClick={() => setOpen(!open)}>☰ Menyu</button>
           {/* (2026-12-20) Telefonda: bo'lim nomi menyu yonida kichik — sahifaning katta sarlavhasi yashiriladi. */}
-          <span className="mobile-page-title">{onKassa ? (shop.name || 'Kassa') : mobileTitle}</span>
+          <span className="mobile-page-title">{onKassa ? <><span className="mpt-kassa">Sotuv (kassa){shop.name ? ' · ' : ''}</span>{shop.name || <span className="mpt-kassa-only">Kassa</span>}</> : mobileTitle}</span>
+          {/* (2026-12-20) Kichik ekranli kompyuterda (noutbuk) — soat shu qatorda, ixcham. */}
+          {onKassa && <span className="kassa-bar-clock"><CompactClock /></span>}
         </div>
         {user?.is_default_password && !user?.must_change_password && (
           <div className="card" style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--red)', fontWeight: 700, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>

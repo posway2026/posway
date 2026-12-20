@@ -13,7 +13,8 @@
 import { Router } from 'express';
 import { readData, writeData } from '../db/store.js';
 import { authRequired, permRequired } from '../middleware/auth.js';
-import { pendingList, findPending, pendingAlerts } from '../lib/pendingKirim.js';
+import { pendingList, findPending, pendingAlerts, buildKirimDraft, createPendingKirim, MAX_KIRIM_ITEMS } from '../lib/pendingKirim.js';
+import { notifyPendingBatch } from '../lib/pendingKirimNotify.js';
 
 const router = Router();
 
@@ -27,6 +28,96 @@ router.get('/', authRequired, permRequired('kirim'), (req, res) => {
 
 router.get('/alerts', authRequired, permRequired('kirim'), (req, res) => {
   res.json(pendingAlerts(readData()));
+});
+
+// ---------------------------------------------------------------------
+// (2026-12-20) POSWAY ICHIDA RO'YXATDAN KIRIM — «🎤 Gapirib kirim» va
+// «📊 Excel'dan kirim». Claude/ChatGPT kerak emas (limit ketmaydi).
+//   POST /api/pending-kirims/preview — tekshiradi, HECH NARSA YOZMAYDI
+//   POST /api/pending-kirims/import  — kutilayotgan kirim(lar) yaratadi
+// Katta ro'yxat MAX_KIRIM_ITEMS tadan bo'linadi. Bu ham hali kirim EMAS:
+// har biri odatdagidek «Tekshirish va kirim qilish» → «Saqlash».
+// ---------------------------------------------------------------------
+const MAX_IMPORT_ROWS = 5000;
+
+function buildImport(data, body) {
+  const src = body && typeof body === 'object' ? body : {};
+  const rows = Array.isArray(src.mahsulotlar) ? src.mahsulotlar.slice(0, MAX_IMPORT_ROWS) : [];
+  const head = {
+    tolov: src.tolov,
+    taminotchi: src.taminotchi,
+    taminotchi_telefon: src.taminotchi_telefon,
+    yangi_taminotchi: !!src.yangi_taminotchi,
+    sana: src.sana,
+    izoh: src.izoh,
+  };
+  const chunks = [];
+  for (let i = 0; i < Math.max(1, rows.length); i += MAX_KIRIM_ITEMS) {
+    chunks.push(buildKirimDraft(data, { ...head, mahsulotlar: rows.slice(i, i + MAX_KIRIM_ITEMS) }));
+  }
+  const items = [];
+  chunks.forEach((d, ci) => {
+    for (const it of d.items) {
+      items.push({
+        n: ci * MAX_KIRIM_ITEMS + it.n,
+        said_name: it.said_name,
+        status: it.status,
+        note: it.note,
+        product_name: it.product?.name || '',
+        candidates: it.candidates.map((c) => c.name),
+        quantity: it.quantity,
+        unit: it.unit,
+        unit_cost: it.unit_cost,
+        sale_price: it.sale_price,
+        sale_price_auto: it.sale_price_auto ?? null,
+        car_models: it.car_models,
+        part_type: it.part_type,
+        warranty_days: it.warranty_days,
+        errors: it.errors,
+        warnings: it.warnings,
+      });
+    }
+  });
+  const first = chunks[0];
+  const general = [];
+  if (rows.length === 0) general.push("Ro'yxat bo'sh");
+  if (Array.isArray(src.mahsulotlar) && src.mahsulotlar.length > MAX_IMPORT_ROWS) general.push(`Bir martada ko'pi bilan ${MAX_IMPORT_ROWS} qator`);
+  if (!first.payment.mode) general.push("To'lov turini tanlang");
+  if (first.supplier.status === 'yoq') general.push("Ta'minotchini yozing");
+  if (first.payment.mode === 'aralash') general.push("Bu yerda aralash to'lov yo'q — naqd, karta, nasiya yoki «do'konda bor yuk»ni tanlang");
+  return {
+    chunks,
+    preview: {
+      supplier: first.supplier,
+      payment_mode: first.payment.mode,
+      items,
+      total: chunks.reduce((s, d) => s + d.total, 0),
+      parts: rows.length ? chunks.length : 0,
+      error_count: items.filter((it) => it.errors.length).length,
+      warning_count: items.filter((it) => it.warnings.length).length,
+      unresolved_count: items.filter((it) => it.status === 'aniqlash').length,
+      general,
+    },
+  };
+}
+
+router.post('/preview', authRequired, permRequired('kirim'), (req, res) => {
+  res.json(buildImport(readData(), req.body).preview);
+});
+
+router.post('/import', authRequired, permRequired('kirim'), (req, res) => {
+  const data = readData();
+  const { chunks, preview } = buildImport(data, req.body);
+  if (preview.general.length || preview.error_count) {
+    return res.status(400).json({ error: preview.general[0] || `${preview.error_count} ta qatorda xato bor — avval to'g'rilang`, preview });
+  }
+  const source = String(req.body?.manba || '').slice(0, 40) || 'Posway';
+  const by = req.user?.full_name || '';
+  // «Aniqlash kerak» qatorlar ham yuboriladi — kirim formasida tanlanadi.
+  const recs = chunks.map((d) => createPendingKirim(data, d, { source, by }));
+  writeData(data);
+  notifyPendingBatch(recs);
+  res.json({ success: true, ids: recs.map((r) => r.id), items: preview.items.length, total: preview.total });
 });
 
 router.get('/:id', authRequired, permRequired('kirim'), (req, res) => {

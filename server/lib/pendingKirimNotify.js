@@ -33,6 +33,25 @@ export function notifyNewPendingKirim(rec) {
   send(pendingSummaryText(rec), rec.id).catch((e) => console.log(`⚠️ Kutilayotgan kirim xabari: ${e.message}`));
 }
 
+// (2026-12-20) Excel / «Gapirib kirim» — katta ro'yxat bir nechta kutilayotgan
+// kirimga bo'linadi; botga har biri uchun emas, BITTA xabar ketadi.
+export function notifyPendingBatch(recs) {
+  if (!recs.length) return;
+  if (recs.length === 1) { notifyNewPendingKirim(recs[0]); return; }
+  const money = (n) => String(Math.round(Number(n || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " so'm";
+  const items = recs.reduce((s, r) => s + r.items.length, 0);
+  const total = recs.reduce((s, r) => s + Number(r.total || 0), 0);
+  const text = [
+    `📥 ${recs.length} ta yangi kutilayotgan kirim (#${recs[0].id}–#${recs[recs.length - 1].id})`,
+    `${recs[0].payment?.mode === 'boshlangich' ? "📦 Do'konda oldindan bor yuk" : `Ta'minotchi: ${recs[0].supplier_name}`}`,
+    `${items} xil mahsulot, jami ${money(total)}`,
+    `Yubordi: ${recs[0].source || ''}${recs[0].created_by ? ` (${recs[0].created_by})` : ''}`,
+    '',
+    "Posway'da tekshirib «Saqlash» bosilgandagina kirim bo'ladi.",
+  ].join('\n');
+  send(text, recs[0].id).catch((e) => console.log(`⚠️ Kutilayotgan kirim xabari: ${e.message}`));
+}
+
 export async function runPendingKirimReminders() {
   const data = readData();
   const now = Date.now();

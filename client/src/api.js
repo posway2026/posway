@@ -262,6 +262,9 @@ export const api = {
   pendingKirimAlerts: () => request('/pending-kirims/alerts'),
   getPendingKirim: (id) => request(`/pending-kirims/${id}`),
   cancelPendingKirim: (id, reason) => request(`/pending-kirims/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  // (2026-12-20) 🎤 Gapirib kirim / 📊 Excel'dan kirim — Posway ichida, AI'siz.
+  previewImportKirim: (payload) => request('/pending-kirims/preview', { method: 'POST', body: JSON.stringify(payload) }),
+  importKirim: (payload) => request('/pending-kirims/import', { method: 'POST', body: JSON.stringify(payload) }),
   saveBotShopSettings: (payload) => request('/bot-orders/settings', { method: 'PUT', body: JSON.stringify(payload) }),
   offerBotOrder: (id, finalTotal) => request(`/bot-orders/${id}/offer`, { method: 'POST', body: JSON.stringify({ final_total: finalTotal }) }),
   rejectBotOrder: (id) => request(`/bot-orders/${id}/reject`, { method: 'POST', body: '{}' }),

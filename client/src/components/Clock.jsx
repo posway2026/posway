@@ -77,3 +77,15 @@ export function MiniClock() {
     </div>
   );
 }
+
+// (2026-12-20) Kassa, kichik ekranli kompyuter: menyu qatorida ixcham soat.
+export function CompactClock() {
+  const t = partsOf(useNow());
+  return (
+    <span className="compact-clock" title={`${WEEKDAYS[t.weekday]}, ${t.day} ${MONTHS[t.month]} ${t.year}`}>
+      <span className="compact-clock-time">{t.hh}:{t.mm}</span>
+      <span className="compact-clock-sec">{t.ss}</span>
+      <span className="compact-clock-date">{WEEKDAYS[t.weekday].slice(0, 3)}, {t.day} {MONTHS[t.month].slice(0, 3)}</span>
+    </span>
+  );
+}

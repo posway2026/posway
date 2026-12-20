@@ -22,6 +22,9 @@ import { getMarkup, markupPrice } from './markup.js';
 
 const VALID_UNITS = ['dona', 'kg', 'gramm', 'metr', 'litr'];
 export const REMIND_AFTER_MS = 24 * 3600 * 1000;
+// (2026-12-20) Bitta kutilayotgan kirimdagi eng ko'p mahsulot (oldin 60).
+// Excel / «Gapirib kirim» dan kelgan katta ro'yxat shu bo'yicha bo'linadi.
+export const MAX_KIRIM_ITEMS = 100;
 
 const num = (v) => {
   if (v === null || v === undefined || v === '') return NaN;
@@ -184,9 +187,9 @@ export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
 
   const rawItems = Array.isArray(src.mahsulotlar) ? src.mahsulotlar : [];
   if (rawItems.length === 0) problems.push('Mahsulotlar aytilmadi');
-  if (rawItems.length > 60) problems.push("Bir kirimda ko'pi bilan 60 ta mahsulot");
+  if (rawItems.length > MAX_KIRIM_ITEMS) problems.push(`Bir kirimda ko'pi bilan ${MAX_KIRIM_ITEMS} ta mahsulot — qolganini keyingi kirimda yuboring`);
 
-  const items = rawItems.slice(0, 60).map((raw, i) => {
+  const items = rawItems.slice(0, MAX_KIRIM_ITEMS).map((raw, i) => {
     const r = raw && typeof raw === 'object' ? raw : {};
     const said = String(r.nomi ?? r.name ?? '').trim();
     const holat = ['bor', 'yangi'].includes(String(r.holat || '').toLowerCase()) ? String(r.holat).toLowerCase() : '';
@@ -220,15 +223,21 @@ export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
       const auto = markupPrice(getMarkup(data), it.unit_cost);
       if (auto) { it.sale_price = auto.price; it.sale_price_auto = auto.percent; }
     }
-    if (!said && !m.product) problems.push(`${label}: mahsulot nomi yo'q`);
-    if (!(it.quantity > 0)) problems.push(`${label}: soni aytilmadi`);
-    if (!(it.unit_cost > 0)) problems.push(`${label}: tan narxi aytilmadi`);
-    if (it.status === 'yangi' && !(it.sale_price > 0)) problems.push(`${label}: yangi mahsulot — sotish narxi aytilmadi`);
-    if (it.sale_price > 0 && it.unit_cost > 0 && it.sale_price < it.unit_cost) problems.push(`${label}: sotish narxi (${money(it.sale_price)}) tan narxdan (${money(it.unit_cost)}) past — to'g'rimi?`);
+    // (2026-12-20) it.errors — albatta to'g'rilash kerak (nomi/soni/narxi yo'q);
+    // it.warnings — tekshirib qo'yish kerak (narx g'alati). Ikkalasi ham
+    // `problems` ga qo'shiladi (Claude uchun eski qoida o'zgarmadi).
+    it.errors = [];
+    it.warnings = [];
+    if (!said && !m.product) it.errors.push("mahsulot nomi yo'q");
+    if (!(it.quantity > 0)) it.errors.push('soni aytilmadi');
+    if (!(it.unit_cost > 0)) it.errors.push('tan narxi aytilmadi');
+    if (it.status === 'yangi' && !(it.sale_price > 0)) it.errors.push('yangi mahsulot — sotish narxi aytilmadi');
+    if (it.sale_price > 0 && it.unit_cost > 0 && it.sale_price < it.unit_cost) it.warnings.push(`sotish narxi (${money(it.sale_price)}) tan narxdan (${money(it.unit_cost)}) past — to'g'rimi?`);
     if (it.product && it.unit_cost > 0 && it.product.cost > 0) {
       const ratio = it.unit_cost / it.product.cost;
-      if (ratio >= 2 || ratio <= 0.5) problems.push(`${label}: tan narx eskisidan (${money(it.product.cost)}) juda farq qiladi — ${money(it.unit_cost)} to'g'rimi?`);
+      if (ratio >= 2 || ratio <= 0.5) it.warnings.push(`tan narx eskisidan (${money(it.product.cost)}) juda farq qiladi — ${money(it.unit_cost)} to'g'rimi?`);
     }
+    for (const x of [...it.errors, ...it.warnings]) problems.push(`${label}: ${x}`);
     return it;
   });
 
@@ -349,6 +358,42 @@ export function draftText(draft, { sent = false, id = null } = {}) {
   return L.join('\n');
 }
 
+// (2026-12-20) QISQA JAVOB — Claude/ChatGPT limitini tejash uchun.
+// To'liq jadval qaytarilmaydi: faqat xulosa va muammoli qatorlar.
+// To'liq ro'yxat baribir Posway'dagi «Kutilayotgan kirimlar»da tekshiriladi.
+export function draftShortText(draft, { sent = false, id = null } = {}) {
+  const L = [];
+  const units = draft.items.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+  const nNew = draft.items.filter((it) => it.status === 'yangi').length;
+  const nOld = draft.items.filter((it) => it.status === 'bor').length;
+  const nAuto = draft.items.filter((it) => it.sale_price_auto != null).length;
+  const s = draft.supplier;
+  const who = s.status === 'boshlangich' ? "📦 do'konda oldindan bor yuk"
+    : s.status === 'bor' ? `ta'minotchi ${s.name} (bor)`
+      : s.status === 'yangi' ? `ta'minotchi ${s.name} (YANGI)`
+        : s.status === 'aniqlash' ? `ta'minotchi «${s.name}» ❓ o'xshashlari: ${s.candidates.map((c) => c.name).join('; ')}`
+          : "ta'minotchi aytilmadi";
+  const p = draft.payment;
+  const pay = p.mode === 'aralash' ? `aralash (naqd ${money(p.naqd)}, karta ${money(p.karta)}, nasiya ${money(p.nasiya)})` : (p.mode || "to'lov aytilmadi");
+  L.push(`${sent ? `✅ Kutilayotgan kirim #${id} yuborildi` : (draft.ready ? '✅ TAYYOR (hali yuborilmadi)' : '⚠️ HALI TAYYOR EMAS')}: ${draft.items.length} xil, ${roundQty(units)} birlik, jami ${money(draft.total)}; ${who}; ${pay}${draft.date ? `; sana ${draft.date}` : ''}.`);
+  L.push(`Yangi mahsulot: ${nNew}, bor mahsulotga qo'shiladi: ${nOld}${nAuto ? `; sotish narxi foiz jadvalidan: ${nAuto} ta` : ''}.`);
+  const bad = draft.items.filter((it) => it.status === 'aniqlash' || it.errors.length || it.warnings.length);
+  if (bad.length) {
+    L.push('Aniqlash kerak:');
+    for (const it of bad) {
+      const parts = [...it.errors, ...it.warnings];
+      if (it.status === 'aniqlash') parts.unshift(`${it.note || "o'xshash mahsulot bor"}: ${it.candidates.map((c) => `id ${c.id} ${c.name} (qoldiq ${roundQty(c.qty)}, tan ${money(c.cost)})`).join('; ') || 'nomzod yo\'q'}`);
+      L.push(`${it.n}) ${it.said_name || 'nomsiz'} — ${parts.join('; ')}`);
+    }
+  }
+  const general = draft.problems.filter((x) => !/^\d+\) /.test(x));
+  for (const x of general) L.push(`- ${x}`);
+  if (sent) L.push("Bu hali kirim emas. Posway → «📥 Kutilayotgan kirimlar»da tekshirib «Saqlash» bosilganda kirim bo'ladi.");
+  else if (draft.ready) L.push('Foydalanuvchi yuborishni so\'ragan bo\'lsa — kirim_yuborish ni aynan shu ma\'lumotlar bilan chaqiring. Jadvalni qayta yozib bermang, qisqa javob bering.');
+  else L.push("Faqat yuqoridagi savollarni qisqa so'rang (o'zingizdan to'qimang), javobni qo'shib qayta chaqiring.");
+  return L.join('\n');
+}
+
 // ---------- Saqlash ----------
 export function createPendingKirim(data, draft, { source = '', by = '' } = {}) {
   const list = pendingList(data);
@@ -382,6 +427,8 @@ export function createPendingKirim(data, draft, { source = '', by = '' } = {}) {
       part_type: it.part_type,
       car_models: it.car_models,
       unit: it.unit,
+      // (2026-12-20) «aniqlash kerak» qatorda — kirim formasida o'xshashlardan tanlash uchun.
+      ...(it.status === 'aniqlash' ? { note: it.note || '', candidates: (it.candidates || []).map((c) => ({ id: c.id, name: c.name, brand: c.brand || '' })) } : {}),
     })),
     last_reminded_at: null,
   };

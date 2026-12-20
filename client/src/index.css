@@ -1983,3 +1983,60 @@ th { font-size: 17px; color: #334155; }
   .pos-cart-line > .pos-cart-qty { grid-column: 1 / 2 !important; }
   .pos-cart-line > .btn { justify-self: end; width: auto !important; }
 }
+
+/* =====================================================================
+   (2026-12-20) 🎤 GAPIRIB KIRIM / 📊 EXCEL'DAN KIRIM oynasi.
+   ===================================================================== */
+.kimp-pay { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.kimp-pay .btn { flex: 1 1 150px; min-height: 48px; }
+.kimp-sup { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.kimp-sup input:first-child { flex: 2 1 260px; }
+.kimp-sup input:last-of-type { flex: 1 1 180px; }
+.kimp-hint { font-size: 15px; color: var(--text-dim); margin-bottom: 8px; line-height: 1.45; }
+.kimp-text { width: 100%; min-height: 170px !important; height: auto !important; font-size: 18px !important; line-height: 1.5; resize: vertical; box-sizing: border-box; }
+.kimp-text.is-small { min-height: 96px !important; }
+.kimp-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.kimp-actions .btn { min-height: 48px; }
+.kimp-err { background: rgba(239, 68, 68, 0.12); color: var(--red); font-weight: 800; border-radius: 10px; padding: 8px 12px; margin: 6px 0; }
+.kimp-sum { font-size: 17px; margin: 8px 0; line-height: 1.5; }
+.kimp-bad { color: var(--red); font-weight: 800; }
+.kimp-warn { color: #b45309; font-weight: 800; }
+.kimp-dim { color: var(--text-dim); font-size: 14px; font-weight: 600; }
+.kimp-table-wrap { overflow: auto; max-height: 52vh; border: 1px solid var(--border); border-radius: 10px; }
+.modal .kimp-table { width: 100%; font-size: 15px; }
+.modal .kimp-table th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.modal .kimp-table th, .modal .kimp-table td { padding: 6px 8px; }
+.kimp-table tr.is-bad td { background: rgba(239, 68, 68, 0.12); }
+.kimp-table tr.is-warn td { background: rgba(245, 158, 11, 0.12); }
+.kimp-note { font-size: 14px; max-width: 320px; }
+.kimp-src { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
+@media (max-width: 768px) { .kimp-src { white-space: normal; max-width: none; } }
+.kimp-footer { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.kimp-footer .btn { flex: 0 1 auto; }
+@media (max-width: 768px) {
+  .kimp-table-wrap { max-height: none; border: 0; }
+  .kimp-footer { position: sticky; bottom: -24px; background: var(--panel); padding: 8px 0; }
+  .kimp-footer .btn { flex: 1 1 auto; }
+}
+
+/* (2026-12-20) Narx yorlig'i oynasi — skrollsiz, hammasi bir qarashda. */
+.modal.label-modal { max-width: min(500px, 96vw); overflow: visible; max-height: none; }
+.label-copies { display: grid; grid-template-columns: repeat(3, 1fr) 96px; gap: 8px; }
+.label-copies .btn, .label-copies input { min-width: 0; width: 100%; box-sizing: border-box; }
+@media (max-width: 768px) { .modal.label-modal { overflow-y: auto; } }
+
+/* (2026-12-20) Kassa — kichik ekranli kompyuter (noutbuk, 601–768px):
+   «Sotuv (kassa)» menyu tugmasi yonida, soat o'ng tomonda ixcham,
+   «Internet yo'q» o'rtada — hech narsani pastga surmaydi. */
+.kassa-bar-clock, .mpt-kassa { display: none; }
+.compact-clock { display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compact-clock-time { font-size: 24px; font-weight: 900; }
+.compact-clock-sec { font-size: 14px; font-weight: 800; color: var(--text-dim); }
+.compact-clock-date { font-size: 13px; font-weight: 700; color: var(--text-dim); }
+@media (min-width: 601px) and (max-width: 768px) {
+  .kassa-bar-clock { display: inline-flex; margin-left: auto; flex: 0 0 auto; }
+  .mpt-kassa { display: inline; }
+  .main-content:has(.pos-page) .mobile-toggle { margin-bottom: 4px !important; }
+  .offline-pill { top: 12px; left: 50%; right: auto; transform: translateX(-50%); max-width: 34vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 601px) and (max-width: 768px) { .mpt-kassa-only { display: none; } }
