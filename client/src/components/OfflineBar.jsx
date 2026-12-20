@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
@@ -45,6 +46,18 @@ export default function OfflineBar() {
   const navigate = useNavigate();
   const { queue, done, warn } = useOfflineQueue();
   const [open, setOpen] = useState(false);
+  // (2026-12-20) Kassa sahifasidagi joy (Pos.jsx: #pos-net-slot) — katta ekranda belgi shu yerga.
+  const [slot, setSlot] = useState(null);
+  useEffect(() => {
+    const find = () => {
+      const el = document.getElementById('pos-net-slot');
+      setSlot(el && window.matchMedia('(min-width: 769px)').matches ? el : null);
+    };
+    find();
+    window.addEventListener('posway-netslot', find);
+    window.addEventListener('resize', find);
+    return () => { window.removeEventListener('posway-netslot', find); window.removeEventListener('resize', find); };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [sentMsg, setSentMsg] = useState('');
 
@@ -96,9 +109,11 @@ export default function OfflineBar() {
     if (window.confirm(`${e.ref} (${money(e.receipt.sale.total_amount)}) ro'yxatdan o'chirilsinmi?\n\nBu sotuv Posway'ga YOZILMAYDI. Avval uni Sotuvda qo'lda qayta yozganingizga ishonch hosil qiling.`)) removeRejected(e.uid);
   }
 
+  const pill = text ? <button type="button" className={`offline-pill is-${tone}${slot ? ' in-slot' : ''}`} onClick={() => setOpen(true)}>{text}</button> : null;
   return (
     <>
-      {text && <button type="button" className={`offline-pill is-${tone}`} onClick={() => setOpen(true)}>{text}</button>}
+      {/* (2026-12-20) Kassada belgi shop nomi ustiga emas, sarlavha yonidagi bo'sh joyga chiqadi. */}
+      {slot ? createPortal(pill, slot) : pill}
       {open && (
         <div className="modal-overlay" style={{ zIndex: 210 }} onClick={close}>
           <div className="modal" style={{ maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>

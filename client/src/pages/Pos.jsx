@@ -269,6 +269,11 @@ export default function Pos() {
     setLastReceipt(null);
     setTimeout(focusForScan, 50);
   }
+  // (2026-12-20) OfflineBar'ga kassa sahifasi ochilgani/yopilgani haqida xabar.
+  useEffect(() => {
+    window.dispatchEvent(new Event('posway-netslot'));
+    return () => { setTimeout(() => window.dispatchEvent(new Event('posway-netslot')), 0); };
+  }, []);
   useEffect(() => {
     if (!lastReceipt) return undefined;
     // Oyna ochilishi bilan fokusni har qanday maydondan olib qo'yamiz —
@@ -980,6 +985,8 @@ export default function Pos() {
           tepada qotib turadi. */}
       <div className="topbar pos-topbar">
         <h2 style={{ margin: 0 }}>Sotuv (kassa)</h2>
+        {/* (2026-12-20) «Internet yo'q» belgisi shu yerga chiqadi (OfflineBar). */}
+        <div id="pos-net-slot" className="pos-net-slot" />
         {shop.name ? <div className="pos-shop-name" title={shop.name}>{shop.name}</div> : <div className="pos-shop-name-gap" />}
         <BigClock />
       </div>

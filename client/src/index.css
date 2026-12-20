@@ -2040,3 +2040,9 @@ th { font-size: 17px; color: #334155; }
   .offline-pill { top: 12px; left: 50%; right: auto; transform: translateX(-50%); max-width: 34vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (min-width: 601px) and (max-width: 768px) { .mpt-kassa-only { display: none; } }
+
+/* (2026-12-20) Kassa, katta ekran: «Internet yo'q» belgisi «Sotuv (kassa)» yonida, shop nomini yopmaydi. */
+.pos-net-slot { flex: 0 0 auto; display: flex; align-items: center; min-width: 0; }
+.pos-net-slot:empty { display: none; }
+.offline-pill.in-slot { position: static; transform: none; left: auto; right: auto; top: auto; box-shadow: none; }
+@media (max-width: 768px) { .pos-net-slot { display: none !important; } }
