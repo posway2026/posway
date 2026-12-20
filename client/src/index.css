@@ -1945,3 +1945,12 @@ th { font-size: 17px; color: #334155; }
   .xl-head-btns, .xl-filters, .xl-chips, .main-content .topbar > div { gap: 6px !important; justify-content: flex-start !important; }
   .xl-chip { font-size: 13px !important; padding: 2px 8px !important; }
 }
+/* (2026-12-20) Telefon: kassa mahsulot ro'yxati ekranga sig'adi (Excel qoidalari aralashmasin). */
+@media (max-width: 768px) {
+  .pos-xl, .pos-xl tbody { display: block !important; width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
+  .pos-xl tr { width: 100% !important; box-sizing: border-box; }
+  .pos-xl td { width: auto !important; min-width: 0 !important; max-width: 100% !important; white-space: normal !important; overflow: visible !important; box-sizing: border-box; }
+  .pos-xl td:nth-child(2), .pos-xl td:nth-child(3) { white-space: nowrap !important; }
+  .pos-xl .xl-col-grip { display: none !important; }
+  .pos-product-scroll { overflow-x: hidden !important; }
+}
