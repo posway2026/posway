@@ -1912,3 +1912,36 @@ th { font-size: 17px; color: #334155; }
   .cc-row { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)) !important; }
   .cc-row > * { min-width: 0; overflow-wrap: anywhere; }
 }
+
+/* ==================================================================
+   (2026-12-20) TELEFON (Telegram ichida ham) — faqat ≤768px.
+   Kompyuter va planshetga ta'sir qilmaydi.
+   ================================================================== */
+.mobile-page-title { display: none; }
+@media (max-width: 768px) {
+  .mobile-toggle { display: flex !important; align-items: center; gap: 10px; margin-bottom: 8px !important; }
+  .mobile-toggle .btn { min-height: 40px; padding: 4px 12px; font-size: 16px; flex: 0 0 auto; }
+  .mobile-page-title {
+    display: block; flex: 1 1 auto; min-width: 0;
+    font-size: 17px; font-weight: 800; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* Sahifaning katta sarlavhasi — menyu yonida bor, shu yerda kerak emas. */
+  .main-content .topbar > h2, .main-content .topbar > div > h2:first-child { display: none !important; }
+  /* Kassa: sarlavha, do'kon nomi va katta soat — telefonda yo'q. */
+  .pos-topbar { display: none !important; }
+  /* Tepa qism qotib turmaydi — pastga surganda tepaga ketadi, ro'yxatga joy qoladi. */
+  .topbar.xl-head, .xl-page > .topbar, .main-content .topbar { position: static !important; box-shadow: none !important; padding-top: 0 !important; padding-bottom: 6px !important; }
+  .xl-page { --xl-head-h: 0px !important; }
+  /* Tugmalar va filtrlar ixcham. */
+  .main-content .topbar .btn, .xl-head .btn, .xl-head-btns .btn, .xl-filters .btn {
+    min-height: 36px !important; padding: 3px 10px !important; font-size: 14px !important;
+    width: auto !important; flex: 0 1 auto !important;
+  }
+  .main-content .topbar input, .main-content .topbar select, .xl-filters input, .xl-filters select {
+    min-height: 38px !important; padding: 4px 10px !important; font-size: 15px !important;
+  }
+  .xl-filters select, .main-content .topbar select { flex: 1 1 45% !important; width: auto !important; min-width: 0 !important; }
+  .xl-head-btns, .xl-filters, .xl-chips, .main-content .topbar > div { gap: 6px !important; justify-content: flex-start !important; }
+  .xl-chip { font-size: 13px !important; padding: 2px 8px !important; }
+}

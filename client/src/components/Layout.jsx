@@ -127,6 +127,21 @@ export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const onKassa = location.pathname === '/sotuv';
+  // (2026-12-20) Telefonda menyu yonida ko'rsatiladigan bo'lim nomi — sahifa
+  // sarlavhasidan (h2) o'qiladi.
+  const [mobileTitle, setMobileTitle] = useState('');
+  useEffect(() => {
+    const read = () => {
+      const h = document.querySelector('.main-content .topbar > h2, .main-content .topbar h2, .main-content > div h2');
+      setMobileTitle(h ? h.textContent.trim() : '');
+    };
+    read();
+    const main = document.querySelector('.main-content');
+    if (!main) return undefined;
+    const mo = new MutationObserver(read);
+    mo.observe(main, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [location.pathname]);
   const online = useOnline();
   // (2026-12-09) Istalgan sahifadan BITTA bosish bilan kassaga qaytish:
   // pastki o'ng burchakdagi "🛒 Kassa" tugmasi yoki klaviaturada F2.
@@ -366,6 +381,8 @@ export default function Layout() {
       <div className="main-content">
         <div className="mobile-toggle" style={{ marginBottom: 16 }} ref={toggleRef}>
           <button className="btn secondary" onClick={() => setOpen(!open)}>☰ Menyu</button>
+          {/* (2026-12-20) Telefonda: bo'lim nomi menyu yonida kichik — sahifaning katta sarlavhasi yashiriladi. */}
+          <span className="mobile-page-title">{onKassa ? (shop.name || 'Kassa') : mobileTitle}</span>
         </div>
         {user?.is_default_password && !user?.must_change_password && (
           <div className="card" style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--red)', fontWeight: 700, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
