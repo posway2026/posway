@@ -1088,7 +1088,7 @@ export default function Pos() {
           </button>
           {/* (36) Bir nechta savat — tablar orqali almashtiriladi, "+"
               bilan yangisi ochiladi (eng ko'pi bilan 5 ta). */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
+          <div className="pos-cart-head" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
             {carts.map((c, i) => (
               <div key={c.uid} style={{ display: 'flex', alignItems: 'stretch' }}>
                 <button
@@ -1117,16 +1117,16 @@ export default function Pos() {
             )}
             <button
               type="button"
-              className="btn secondary"
+              className="btn secondary pos-kiosk-btn"
               style={{ padding: '6px 10px', fontSize: 12, marginLeft: 'auto' }}
               title="Kiosk boshqaruvi — katta +/-/tartib tugmalarini yoqish/o'chirish"
               onClick={() => setKioskMode((v) => !v)}
             >
-              {kioskMode ? "🎛️ Katta tugmalar: YONIQ" : "🎛️ Katta tugmalar: O'CHIQ"}
+              🎛️ Katta<span className="pos-kiosk-long"> tugmalar</span>: {kioskMode ? 'YONIQ' : "O'CHIQ"}
             </button>
           </div>
 
-          {cart.length === 0 && <div style={{ color: 'var(--text-dim)' }}>Savat bo'sh</div>}
+          {cart.length === 0 && <div className="pos-cart-empty" style={{ color: 'var(--text-dim)' }}>Savat bo'sh</div>}
           {cart.map((it, idx) => {
             const isDiscounted = it.unit_price !== it.original_price;
             const isEditingPrice = editingField?.id === it.line_id && editingField?.field === 'price';
@@ -1135,8 +1135,8 @@ export default function Pos() {
             const decimal = isDecimalLine(it);
             return (
               <div key={it.line_id} style={{ marginBottom: 10, paddingBottom: 10, borderBottom: '1px dashed var(--border)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ flex: '1 1 140px', fontSize: 14, fontWeight: 700, minWidth: 100 }}>
+                <div className="pos-cart-line" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div className="pos-cart-name" style={{ flex: '1 1 140px', fontSize: 14, fontWeight: 700, minWidth: 100 }}>
                     {it.product_name}
                     {/* (3/c) Bitta mahsulot ikki xil rejimda savatda bo'lishi
                         mumkin bo'lgani uchun, qaysi birlik/rejimda
@@ -1155,7 +1155,7 @@ export default function Pos() {
                       oddiy raqam maydoni. (3/c) Kasr birliklar (kg/gramm/
                       metr/litr) uchun 0.5 qadam bilan, aks holda 1 dona. */}
                   {kioskMode ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div className="pos-cart-qty" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <button type="button" className="btn secondary" style={{ padding: '4px 10px', fontSize: 16, fontWeight: 700 }} onClick={() => stepQty(it.line_id, -1)}>−</button>
                       {/* (2026-09-21) type="text" + inputMode — ba'zi
                           kompyuter/brauzer sozlamalarida type="number"
@@ -1174,6 +1174,7 @@ export default function Pos() {
                     </div>
                   ) : (
                     <input
+                      className="pos-cart-qty"
                       type="text"
                       inputMode="decimal"
                       style={{ width: 60 }}
@@ -1185,7 +1186,7 @@ export default function Pos() {
                   )}
 
                   {(
-                    <div style={{ width: 90, fontSize: 13, textAlign: 'right' }}>
+                    <div className="pos-cart-price" style={{ width: 90, fontSize: 13, textAlign: 'right' }}>
                       {isDiscounted && (
                         <div style={{ textDecoration: 'line-through', color: 'var(--text-dim)', fontSize: 11 }}>
                           {money(it.quantity * it.original_price)}
