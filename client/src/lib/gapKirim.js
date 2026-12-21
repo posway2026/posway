@@ -13,6 +13,11 @@
 // Mahsulotlar yangi qator, nuqta, nuqtali vergul yoki «keyingi» so'zi
 // bilan ajraladi; ajratilmasa ham ikkita narxdan keyin kelgan so'z yangi
 // mahsulot deb olinadi.
+// (2026-12-21) Erkin gap ham tushuniladi:
+//   "Aziz akadan yuk naqdga olingan tulpor kabel 10 dona kelish narxi 10000
+//    sotish narxi 15 ming bir kun kafolatga ega ikki dona qolganda ogohlantirish"
+//   → ta'minotchi: Aziz aka, to'lov: naqd; nomi: Tulpor kabel, 10 dona,
+//     tan 10 000, sotish 15 000, kafolat 1 kun, kam qolganda: 2.
 // ---------------------------------------------------------------------
 
 const APOS = /[ʻʼ'`‘’ʹ]/g;
@@ -35,9 +40,22 @@ const UNIT_WORDS = {
 };
 // Raqamlar orasida kelsa e'tiborga olinmaydigan so'zlar.
 const FILLER = new Set([
-  "so'm", 'som', 'sum', "so'mdan", 'somdan', 'sumdan', 'dan', 'tan', 'tannarx', 'tannarxi', 'tannarx', 'narx', 'narxi', 'narxda',
-  'sotish', 'sotishi', 'sotiladi', 'sotuv', 'kelish', 'kelgan', 'keldi', 'ga', 'va', 'esa', 'soni', 'sonì', 'tadan', 'donadan',
+  "so'm", 'som', 'sum', "so'mdan", 'somdan', 'sumdan', 'dan', 'narx', 'narxi', 'narxda', 'narxdan', 'narxida',
+  'kelgan', 'keldi', 'ga', 'va', 'esa', 'tadan', 'donadan', 'ega', 'kerak', 'bilan', 'qilib',
 ]);
+// (2026-12-21) Belgi so'zlar: keyingi son nimaligini aytadi.
+const LABELS = {
+  kelish: 'cost', tan: 'cost', tannarx: 'cost', tannarxi: 'cost', olish: 'cost', zakup: 'cost',
+  sotish: 'sale', sotishi: 'sale', sotiladi: 'sale', sotuv: 'sale', sotilsin: 'sale', sotamiz: 'sale',
+  soni: 'qty', sonì: 'qty', miqdori: 'qty', miqdor: 'qty',
+};
+// Sarlavha (ta'minotchi va to'lov) so'zlari — faqat birinchi mahsulot nomidan oldin.
+const PAY_WORDS = {
+  naqd: 'naqd', naqdga: 'naqd', naqdda: 'naqd', naqdan: 'naqd', naxt: 'naqd', naxtga: 'naqd', naqt: 'naqd', naqtga: 'naqd',
+  karta: 'karta', kartaga: 'karta', kartadan: 'karta', kartada: 'karta', plastik: 'karta', plastikka: 'karta',
+  nasiya: 'nasiya', nasiyaga: 'nasiya', nasiyada: 'nasiya', qarzga: 'nasiya', qarz: 'nasiya',
+};
+const HEAD_FILLER = new Set(['yuk', 'yukni', 'yuklar', 'tovar', 'tovarlar', 'mol', 'mollar', 'olingan', 'olindi', 'oldim', 'oldik', 'olgan', 'olib', 'sotib', 'keldi', 'kelgan', 'kirim', 'kirimi', 'bugun', 'ga', 'va', 'bilan', 'qilindi']);
 const TYPE_WORDS = {
   gm: 'GM', original: 'GM', orginal: 'GM', asl: 'GM',
   oem: 'OEM XITOY', xitoy: 'OEM XITOY', kitay: 'OEM XITOY', xitoyniki: 'OEM XITOY',
@@ -110,6 +128,7 @@ function lex(text) {
     // bir qismi ("Sseplenie komplekt").
     const prevK = out.length ? out[out.length - 1].k : '';
     if (w in UNIT_WORDS && (prevK === 'num' || prevK === 'mag' || prevK === 'yuz' || prevK === 'yarim')) { out.push({ k: 'unit', v: UNIT_WORDS[w], orig }); continue; }
+    if (w in LABELS) { out.push({ k: 'lab', v: LABELS[w], w, orig }); continue; }
     out.push({ k: 'word', w, orig });
   }
   return out;
@@ -154,6 +173,13 @@ function readNumber(toks, i) {
     if (!has) { j = start; break; }
     const prev = atoms[atoms.length - 1];
     if (prev && !(prev.mag > 1 && mag < prev.mag)) { j = start; break; }
+    // (2026-12-21) "900 ming 6 oylik", "115 ming 1 dona qolsa" — kattaliksiz son
+    // keyin birlik/kun/oy/qolganda kelsa, bu yangi son (oldingisiga qo'shilmaydi).
+    if (prev && mag === 1) {
+      const nx = toks[j];
+      if (nx && (nx.k === 'unit' || (nx.k === 'word' && /^(kun|kunlik|oy|oylik|yil|yillik|qolganda|qolsa|qolganida|dona|ta)$/.test(nx.w)))) { j = start; break; }
+      if (digit) { j = start; break; } // "25 ming 500" emas — raqam bilan yozilsa alohida son
+    }
     atoms.push({ value: (small + (half ? 0.5 : 0)) * mag, mag });
     if (mag === 1) break; // kattaliksiz atomdan keyin son tugaydi
   }
@@ -169,9 +195,10 @@ function titleCar(w) {
 // Bitta mahsulot bo'lagini qatorga aylantirish.
 function buildRow(part) {
   const nameWords = [];
-  const nums = []; // {value, unit, orig}
+  const nums = []; // {value, unit, orig, role}
   let turi = '';
   let kafolat = null;
+  let minQty = null;
   const cars = [];
   for (const p of part) {
     if (p.k === 'word') {
@@ -181,6 +208,8 @@ function buildRow(part) {
       nameWords.push(p.orig);
     } else if (p.k === 'kafolat') {
       kafolat = p.days;
+    } else if (p.k === 'min') {
+      minQty = p.value;
     } else if (p.k === 'number') {
       nums.push(p);
     } else if (p.k === 'name-num') {
@@ -188,38 +217,91 @@ function buildRow(part) {
     }
   }
   const errors = [];
-  let q = -1;
-  for (let i = nums.length - 2; i >= 0; i -= 1) { if (nums[i].unit) { q = i; break; } }
-  if (q === -1) q = nums.length >= 3 ? nums.length - 3 : 0;
-  const before = nums.slice(0, q);
-  const name = [...nameWords, ...before.map((n) => n.orig)].join(' ').replace(/\s+/g, ' ').trim();
-  const qty = nums[q];
-  const cost = nums[q + 1];
-  const sale = nums[q + 2];
+  const slot = { qty: null, cost: null, sale: null };
+  for (const n of nums) if (n.role && !slot[n.role]) slot[n.role] = n;
+  const free = nums.filter((n) => !n.role || slot[n.role] !== n);
+  let nameExtra = [];
+  if (!nums.some((n) => n.role)) {
+    // Belgisiz: eski tartib — nomi → soni → tan → sotish.
+    let q = -1;
+    for (let i = nums.length - 2; i >= 0; i -= 1) { if (nums[i].unit) { q = i; break; } }
+    if (q === -1) q = nums.length >= 3 ? nums.length - 3 : 0;
+    nameExtra = nums.slice(0, q).map((n) => n.orig);
+    [slot.qty, slot.cost, slot.sale] = [nums[q] || null, nums[q + 1] || null, nums[q + 2] || null];
+    if (nums.length > q + 3) errors.push(`ortiqcha raqam: ${nums.slice(q + 3).map((n) => n.orig).join(', ')}`);
+  } else {
+    // Belgilar bor ("kelish narxi", "sotish narxi"): qolgan sonlar bo'sh joylarga tartib bilan.
+    const rest = [...free];
+    if (!slot.qty) { const u = rest.findIndex((n) => n.unit); if (u >= 0) slot.qty = rest.splice(u, 1)[0]; }
+    for (const k of ['qty', 'cost', 'sale']) if (!slot[k] && rest.length) slot[k] = rest.shift();
+    if (rest.length) errors.push(`ortiqcha raqam: ${rest.map((n) => n.orig).join(', ')}`);
+  }
+  const name = [...nameWords, ...nameExtra].join(' ').replace(/\s+/g, ' ').trim();
   if (!name) errors.push("nomi yo'q");
-  if (nums.length < 2) errors.push(nums.length === 0 ? "soni va narxi aytilmadi" : 'tan narxi aytilmadi');
-  if (nums.length > q + 3) errors.push(`ortiqcha raqam: ${nums.slice(q + 3).map((n) => n.orig).join(', ')}`);
+  if (!slot.qty) errors.push('soni aytilmadi');
+  if (!slot.cost) errors.push('tan narxi aytilmadi');
   const row = {
     nomi: name.charAt(0).toUpperCase() + name.slice(1),
-    soni: qty ? qty.value : 0,
-    tan_narx: cost ? cost.value : 0,
-    birlik: qty?.unit || 'dona',
+    soni: slot.qty ? slot.qty.value : 0,
+    tan_narx: slot.cost ? slot.cost.value : 0,
+    birlik: slot.qty?.unit || 'dona',
   };
-  if (sale) row.sotish_narxi = sale.value;
+  if (slot.sale) row.sotish_narxi = slot.sale.value;
   if (turi) row.turi = turi;
   if (cars.length) row.mashina = [...new Set(cars)].join(', ');
   if (kafolat !== null) row.kafolat_kun = kafolat;
+  if (minQty !== null) row.kam_qolganda = minQty;
   return { row, errors };
 }
 
-export function parseGapKirim(text) {
-  const toks = lex(text);
+const isWord = (t, re) => t && t.k === 'word' && re.test(t.w);
+
+// Birinchi mahsulot nomidan oldingi sarlavha: "Aziz akadan yuk naqdga olingan ...".
+function takeHead(toks) {
+  const head = {};
+  // Birinchi songacha bo'lgan so'zlar
+  let end = toks.findIndex((t) => t.k !== 'word' && t.k !== 'sep');
+  if (end < 0) end = toks.length;
+  const sepAt = toks.findIndex((t) => t.k === 'sep');
+  let last = -1;
+  for (let i = 0; i < end; i += 1) {
+    const t = toks[i];
+    if (t.k === 'sep') break;
+    if (t.k !== 'word') continue;
+    const w = t.w;
+    if (PAY_WORDS[w]) { head.tolov = PAY_WORDS[w]; last = i; continue; }
+    if ((w === "do'konda" || w === 'dokonda' || w === 'oldindan') ) { head.tolov = 'boshlangich'; last = i; continue; }
+    if (HEAD_FILLER.has(w) && (last >= 0 || head.taminotchi)) { last = i; continue; }
+    const m = w.match(/^(.+?)(akadan|opadan|dan)$/);
+    if (m && w.length > 4 && !head.taminotchi && !/^(qayer|nima|shu|bu|u|kim)$/.test(m[1])) {
+      const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+      let nm;
+      if (m[2] === 'akadan' || m[2] === 'opadan') nm = `${cap(m[1])} ${m[2].slice(0, 3)}`;
+      else if (/^(aka|opa)$/.test(m[1]) && i > 0 && toks[i - 1].k === 'word') nm = `${cap(toks[i - 1].w)} ${m[1]}`;
+      else nm = cap(m[1]);
+      head.taminotchi = nm;
+      last = i;
+    }
+  }
+  // "bor" (do'konda bor yuk)
+  if (head.tolov === 'boshlangich') {
+    for (let i = last + 1; i < end && toks[i].k === 'word' && /^(bor|yuk|yukni|qoldiq|edi)$/.test(toks[i].w); i += 1) last = i;
+  }
+  if (last < 0) return { head, rest: toks };
+  // Sarlavhadan keyin alohida qator (sep) bo'lsa — butun birinchi qator sarlavha.
+  let cut = last + 1;
+  if (sepAt >= 0 && sepAt < end) cut = sepAt + 1;
+  return { head, rest: toks.slice(cut) };
+}
+
+export function parseGapKirimFull(text) {
+  const { head, rest: toks } = takeHead(lex(text));
   const parts = [];
   let cur = [];
   let numCount = 0;
-  let pendingNums = []; // nomdan keyin, lekin hali 2 ta son yig'ilmagan
+  let role = null; // keyingi son uchun belgi
+  let pendingNums = [];
   const flushPending = () => {
-    // Ikki sondan kam bo'lib, keyin yana so'z kelsa — bu sonlar nomning bir qismi ("Dvorniki 50 sm")
     for (const n of pendingNums) cur.push({ k: 'name-num', orig: n.orig });
     cur = cur.filter((x) => !pendingNums.includes(x));
     pendingNums = [];
@@ -230,23 +312,31 @@ export function parseGapKirim(text) {
     cur = [];
     numCount = 0;
     pendingNums = [];
+    role = null;
   };
   let i = 0;
   while (i < toks.length) {
     const t = toks[i];
     if (t.k === 'sep') { endPart(); i += 1; continue; }
-    if (t.k === 'word' && t.w === 'kafolat') {
+    if (t.k === 'lab') {
+      // Belgi kelganda, oldingi mahsulot to'la bo'lsa va bu belgi band bo'lsa — yangi mahsulot emas, shunchaki belgi.
+      role = t.v;
+      i += 1;
+      continue;
+    }
+    if (t.k === 'word' && /^kafolat(siz)?$/.test(t.w) && t.w === 'kafolatsiz') { cur.push({ k: 'kafolat', days: 0, orig: t.orig }); i += 1; continue; }
+    if (t.k === 'word' && /^kafolat/.test(t.w)) {
       const n = readNumber(toks, i + 1);
       if (n) {
         let days = n.value;
         let j = n.next;
         const unitW = toks[j]?.k === 'word' ? toks[j].w : '';
         if (/^oy/.test(unitW)) { days *= 30; j += 1; } else if (/^yil/.test(unitW)) { days *= 365; j += 1; } else if (/^kun/.test(unitW)) j += 1;
-        cur.push({ k: 'kafolat', days: Math.round(days) });
+        cur.push({ k: 'kafolat', days: Math.round(days), orig: `kafolat ${n.orig} ${unitW}`.trim() });
         i = j;
         continue;
       }
-      if (toks[i + 1]?.k === 'word' && /^(yo'q|yoq|siz)$/.test(toks[i + 1].w)) { cur.push({ k: 'kafolat', days: 0 }); i += 2; continue; }
+      if (toks[i + 1]?.k === 'word' && /^(yo'q|yoq|siz)$/.test(toks[i + 1].w)) { cur.push({ k: 'kafolat', days: 0, orig: 'kafolatsiz' }); i += 2; continue; }
       i += 1;
       continue;
     }
@@ -259,19 +349,38 @@ export function parseGapKirim(text) {
         if (toks[j].k === 'unit' && !unit) unit = toks[j].v;
         j += 1;
       }
-      const rec = { k: 'number', value: n.value, unit, orig: [n.orig, unit && toks[n.next]?.orig].filter(Boolean).join(' ') };
+      // "bir kun (kafolat)", "3 oylik kafolat" — kafolat
+      if (isWord(toks[j], /^(kun|kunlik|oy|oylik|yil|yillik)$/) && (isWord(toks[j + 1], /^kafolat/) || isWord(toks[j + 2], /^kafolat/))) {
+        const u = toks[j].w;
+        const days = Math.round(n.value * (/^oy/.test(u) ? 30 : /^yil/.test(u) ? 365 : 1));
+        cur.push({ k: 'kafolat', days, orig: `${n.orig} ${toks[j].orig} kafolat` });
+        j += isWord(toks[j + 1], /^kafolat/) ? 2 : 3;
+        while (toks[j] && toks[j].k === 'word' && FILLER.has(toks[j].w)) j += 1;
+        i = j;
+        continue;
+      }
+      // "ikki dona qolganda ogohlantir" — kam qolganda ogohlantirish chegarasi
+      if (isWord(toks[j], /^(qolganda|qolsa|qolganida|qolganida|qoganda)$/)) {
+        cur.push({ k: 'min', value: n.value, orig: `${n.orig} qolganda` });
+        j += 1;
+        while (toks[j] && toks[j].k === 'word' && (FILLER.has(toks[j].w) || /^(ogohlantir|xabar|eslat|bildir|ber|qilsin|signal)/.test(toks[j].w))) j += 1;
+        i = j;
+        continue;
+      }
+      const rec = { k: 'number', value: n.value, unit, role, orig: [n.orig, unit && toks[n.next]?.orig].filter(Boolean).join(' ') };
+      role = null;
       cur.push(rec);
       numCount += 1;
-      if (numCount < 2) pendingNums.push(rec); else pendingNums = [];
+      if (numCount < 2 && !rec.role) pendingNums.push(rec); else pendingNums = [];
       i = j;
       continue;
     }
     if (t.k === 'unit') { i += 1; continue; }
     if (t.k === 'word') {
       if (FILLER.has(t.w) && numCount > 0) { i += 1; continue; }
-      if (t.w in TYPE_WORDS && TYPE_WORDS[t.w] && numCount >= 2) { cur.push(t); i += 1; continue; }
+      if (t.w in TYPE_WORDS && TYPE_WORDS[t.w] && numCount >= 1) { cur.push(t); i += 1; continue; }
       if (numCount >= 2) endPart();
-      else if (numCount === 1) flushPending();
+      else if (numCount === 1 && pendingNums.length) flushPending();
       cur.push(t);
       i += 1;
       continue;
@@ -279,9 +388,14 @@ export function parseGapKirim(text) {
     i += 1;
   }
   endPart();
-  return parts.map((p, idx) => {
+  const rows = parts.map((p, idx) => {
     const { row, errors } = buildRow(p);
-    const src = p.map((x) => x.orig || (x.k === 'kafolat' ? `kafolat ${x.days} kun` : '')).filter(Boolean).join(' ');
+    const src = p.map((x) => x.orig || '').filter(Boolean).join(' ');
     return { ...row, _n: idx + 1, _src: src, _errors: errors };
   });
+  return { head, rows };
+}
+
+export function parseGapKirim(text) {
+  return parseGapKirimFull(text).rows;
 }
