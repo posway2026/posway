@@ -5,8 +5,9 @@
 // shaxs/ruxsat talab qilmaydi va faqat matn emas, balki chek, tugma va
 // PDF ham yubora oladi.
 //
-// MUHIM — bot tokeni FAQAT muhit o'zgaruvchisidan (TELEGRAM_BOT_TOKEN)
-// o'qiladi va hech qachon kodga, logga yoki xato xabariga yozilmaydi.
+// MUHIM — bot tokeni muhit o'zgaruvchisidan (TELEGRAM_BOT_TOKEN) yoki
+// Sozlamalar → Telegram bot'da saqlanganidan (lib/botSetup.js) o'qiladi va
+// hech qachon kodga, logga, xato xabariga yoki sahifaga yozilmaydi.
 // Token berilmagan bo'lsa, bot funksiyasi shunchaki o'chiq turadi va
 // ilovaning qolgan qismiga umuman ta'sir qilmaydi.
 //
@@ -16,14 +17,36 @@
 // ---------------------------------------------------------------------
 
 import crypto from 'crypto';
-import { allBranches, activeBranches, isMultiBranch, branchData, branchName, explicitBranchId, MAIN_BRANCH } from '../db/store.js';
+import { AsyncLocalStorage } from 'async_hooks';
+import { allBranches, activeBranches, branchData, branchName, explicitBranchId, sharedData, MAIN_BRANCH } from '../db/store.js';
 
 // (test uchun) TELEGRAM_API_BASE orqali almashtirish mumkin — odatiy holatda
 // Telegram'ning haqiqiy manzili ishlatiladi.
 const API = process.env.TELEGRAM_API_BASE || 'https://api.telegram.org';
 
+// ---------- (2026-12-21) HAR FILIALNING O'Z BOTI ----------
+// Bot raqami = u ulangan filial raqami. O'z boti yo'q filial — asosiy botda.
+// Filial ichida ishlayotgan kod avtomatik o'sha filialning botidan yozadi;
+// xabar hali filialga bog'lanmagan payt (webhook) — xabar kelgan bot.
+const botContext = new AsyncLocalStorage();
+export const runWithBot = (bot, fn) => botContext.run(Number(bot) || MAIN_BRANCH, fn);
+
+export const ownBot = (id) => (sharedData().bots?.[id]?.token ? sharedData().bots[id] : null);
+export const botOf = (branchId) => (ownBot(branchId) ? Number(branchId) : MAIN_BRANCH);
+export function currentBot() {
+  const b = explicitBranchId();
+  return b !== null ? botOf(b) : botContext.getStore() ?? MAIN_BRANCH;
+}
+export const botToken = (bot) => ownBot(bot)?.token || (Number(bot) === MAIN_BRANCH ? process.env.TELEGRAM_BOT_TOKEN || '' : '');
+export const botUsername = (bot = currentBot()) => ownBot(bot)?.username || process.env.TELEGRAM_BOT_USERNAME || 'poswaybot';
+// Shu botda ishlaydigan ochiq filiallar.
+export const servedBranchIds = (bot = currentBot()) => activeBranches().map((b) => b.id).filter((id) => botOf(id) === Number(bot));
+export function allBots() {
+  return [MAIN_BRANCH, ...activeBranches().map((b) => b.id).filter((id) => id !== MAIN_BRANCH && ownBot(id))].filter((b) => botToken(b));
+}
+
 export function getToken() {
-  return process.env.TELEGRAM_BOT_TOKEN || '';
+  return botToken(currentBot());
 }
 
 export function isConfigured() {
@@ -40,22 +63,27 @@ export function getWebhookSecret() {
   return crypto.createHash('sha256').update('posway-webhook:' + token).digest('hex').slice(0, 48);
 }
 
-// Egasining Telegram ID'lari (vergul bilan ajratilgan): TELEGRAM_OWNER_IDS
-export function getOwnerIds() {
+// Egasining Telegram ID'lari: server sozlamasidagi (TELEGRAM_OWNER_IDS) hamma
+// botda ega; Posway ichidan ulanganlar — ulangan botida.
+export function envOwnerIds() {
   return String(process.env.TELEGRAM_OWNER_IDS || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+export function getOwnerIds() {
+  const linked = (sharedData().bots?.[currentBot()]?.owners || []).map((o) => String(o.id));
+  return [...new Set([...envOwnerIds(), ...linked])];
 }
 
 export function isOwner(telegramUserId) {
   return getOwnerIds().includes(String(telegramUserId));
 }
 
-// ---------- (2026-12-21) FILIALLAR: bot bitta, daftar har filialda alohida ----------
-// Mijoz (Telegram chat) qaysi filiallarda yozilgan.
+// ---------- (2026-12-21) FILIALLAR ----------
+// Mijoz (Telegram chat) shu botdagi qaysi filiallarda yozilgan.
 export function linkedBranchIds(chatId) {
-  return activeBranches().map((b) => b.id).filter((id) => (branchData(id).customers || [])
+  return servedBranchIds().filter((id) => (branchData(id).customers || [])
     .some((c) => !c.is_deleted && c.telegram_chat_id != null && String(c.telegram_chat_id) === String(chatId)));
 }
 
@@ -63,7 +91,7 @@ export function linkedBranchIds(chatId) {
 // boshida filial nomi turadi — raqamlar qaysi filialniki ekani bilinsin.
 function withBranchName(chatId, text) {
   const id = explicitBranchId();
-  if (id === null || !isMultiBranch() || !text) return text;
+  if (id === null || servedBranchIds().length < 2 || !text) return text;
   if (!isOwner(chatId) && !(Number(chatId) < 0) && linkedBranchIds(chatId).length < 2) return text;
   const head = `🏢 ${branchName(id)}`;
   return String(text).startsWith(head) ? text : `${head}\n${text}`;
@@ -84,7 +112,10 @@ function tagButtons(extra) {
 }
 
 async function callApi(method, body) {
-  const token = getToken();
+  return askTelegram(getToken(), method, body);
+}
+
+export async function askTelegram(token, method, body) {
   if (!token) throw new Error('Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN yo\'q)');
 
   let response;
@@ -214,21 +245,48 @@ export async function sendPhoto(chatId, photo, caption = '', extra = {}) {
   return data.result;
 }
 
-export async function setupBot() {
-  if (!isConfigured()) {
-    console.log("ℹ️  Telegram bot o'chiq (TELEGRAM_BOT_TOKEN berilmagan)");
-    return;
-  }
+export const webhookBase = () => (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
 
-  const baseUrl = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+export async function setupAllBots() {
+  if (allBots().length === 0) console.log("ℹ️  Telegram bot o'chiq (token berilmagan)");
+  for (const bot of allBots()) await runWithBot(bot, () => setupBot());
+}
+
+// Egasiga qo'shimcha buyruqlar (faqat uning chatida ko'rinadi).
+export async function setOwnerCommands(ownerId) {
+  const main = currentBot() === MAIN_BRANCH;
+  await callApi('setMyCommands', {
+    commands: [
+      { command: 'start', description: 'Boshlash' },
+      { command: 'menyu', description: 'Ega tugmalarini ochish' },
+      { command: 'holat', description: "Do'konning hozirgi holati" },
+      { command: 'qarzdorlar', description: "Qarzdor mijozlar (batafsil)" },
+      { command: 'kam', description: 'Kam qolgan mahsulotlar' },
+      { command: 'hisobot', description: "To'liq umumiy hisobot (PDF)" },
+      { command: 'yangilik', description: 'Mijozlarga yangilik yuborish' },
+      { command: 'xabar', description: 'Bitta mijozga xabar yuborish' },
+      { command: 'parol', description: 'Parolni tiklash (ega yoki xodim)' },
+      { command: 'id', description: 'Mening Telegram ID raqamim' },
+      ...(servedBranchIds().length > 1 ? [{ command: 'filial', description: 'Filialni almashtirish' }] : []),
+      ...(main && activeBranches().length > 1 ? [{ command: 'umumiy', description: 'Hamma filial birga' }] : []),
+    ],
+    scope: { type: 'chat', chat_id: Number(ownerId) },
+  });
+}
+
+// Joriy botni ulaydi. Xato bo'lsa — matni qaytadi.
+export async function setupBot() {
+  if (!isConfigured()) return 'Token berilmagan';
+  const bot = currentBot();
+  const baseUrl = webhookBase();
   if (!baseUrl) {
     console.log("⚠️  Telegram bot: server manzili noma'lum (RENDER_EXTERNAL_URL yoki PUBLIC_URL yo'q) — webhook o'rnatilmadi");
-    return;
+    return "Server manzili noma'lum";
   }
 
   try {
     await callApi('setWebhook', {
-      url: `${baseUrl}/api/telegram/webhook`,
+      url: `${baseUrl}/api/telegram/webhook${bot === MAIN_BRANCH ? '' : `/${bot}`}`,
       secret_token: getWebhookSecret(),
       // callback_query — xabar ostidagi tugmalar (Zakaz qilindi, Yuborish va h.k.)
       allowed_updates: ['message', 'callback_query'],
@@ -259,33 +317,15 @@ export async function setupBot() {
       console.log(`⚠️  Telegram: guruh menyusini o'rnatib bo'lmadi: ${err.message}`);
     }
 
-    // Egasiga qo'shimcha buyruqlar (faqat uning chatida ko'rinadi).
     for (const ownerId of getOwnerIds()) {
-      try {
-        await callApi('setMyCommands', {
-          commands: [
-            { command: 'start', description: 'Boshlash' },
-            { command: 'menyu', description: 'Ega tugmalarini ochish' },
-            { command: 'holat', description: "Do'konning hozirgi holati" },
-            { command: 'qarzdorlar', description: "Qarzdor mijozlar (batafsil)" },
-            { command: 'kam', description: 'Kam qolgan mahsulotlar' },
-            { command: 'hisobot', description: "To'liq umumiy hisobot (PDF)" },
-            { command: 'yangilik', description: 'Mijozlarga yangilik yuborish' },
-            { command: 'xabar', description: 'Bitta mijozga xabar yuborish' },
-            { command: 'parol', description: 'Parolni tiklash (ega yoki xodim)' },
-            { command: 'id', description: 'Mening Telegram ID raqamim' },
-            ...(isMultiBranch() ? [{ command: 'filial', description: 'Filialni almashtirish' }, { command: 'umumiy', description: 'Hamma filial birga' }] : []),
-          ],
-          scope: { type: 'chat', chat_id: Number(ownerId) },
-        });
-      } catch (err) {
-        console.log(`⚠️  Telegram: ega menyusini o'rnatib bo'lmadi: ${err.message}`);
-      }
+      await setOwnerCommands(ownerId).catch((err) => console.log(`⚠️  Telegram: ega menyusini o'rnatib bo'lmadi: ${err.message}`));
     }
 
-    console.log(`✅ Telegram bot ulandi (webhook: ${baseUrl}/api/telegram/webhook)`);
+    console.log(`✅ Telegram bot ulandi: ${branchName(bot)}`);
+    return null;
   } catch (err) {
     console.log(`❌ Telegram botni ulashda xato: ${err.message}`);
+    return err.message;
   }
 }
 

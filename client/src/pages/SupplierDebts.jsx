@@ -21,6 +21,7 @@ import { useMarkup, lineWithMarkup, newPriceForExisting } from '../lib/markup.js
 import MarkupHint from '../components/MarkupHint.jsx';
 import { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import BranchReceivedModal from '../components/BranchReceivedModal.jsx';
 import { som } from '../lib/som.js';
 
 const KIRIM_DRAFT = 'supplier_kirim';
@@ -83,9 +84,10 @@ function emptyKirimLine() {
 const lineFromAi = (it) => aiLine(it, emptyKirimLine());
 
 export default function SupplierDebts() {
+  const [branchReceived, setBranchReceived] = useState(false);
   const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   // (35) Ruxsatlar.
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const canKirim = can('kirim');
   const canKirimEdit = can('kirim_bekor');
   const canPaySupplier = can('taminotchi_tolov');
@@ -652,6 +654,7 @@ export default function SupplierDebts() {
               };
             }}
           />
+          {canKirim && user?.multi_branch && <button className="btn secondary" onClick={() => setBranchReceived(true)}>📦 Filialdan kelganlar</button>}
           {canKirim && <button className="btn secondary" onClick={() => setOldDebtModal(true)}>+ Eski qarz qo'shish</button>}
           {canKirim && <button className="btn" onClick={() => setNewSupplier({ name: '', phone: '' })}>+ Yangi ta'minotchi</button>}
         </div>
@@ -660,6 +663,7 @@ export default function SupplierDebts() {
         </div>
       </div>
 
+      {branchReceived && <BranchReceivedModal onClose={() => setBranchReceived(false)} />}
       <div className="card" style={{ marginBottom: 16, color: 'var(--text-dim)', fontSize: 13 }}>
         Yuk kirim qilish: ta'minotchini tanlang (yoki "+ Yangi ta'minotchi") → <b>Ochish</b> → <b>+ Yangi kirim</b>. Kirim saqlangach narx va etiketka oynasi o'zi ochiladi. Ta'minotchi ichida — qaysi kuni nima, nechta, nech puldan kelgani.
       </div>

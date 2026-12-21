@@ -29,7 +29,7 @@ import { runInBranch, MAIN_BRANCH } from './db/store.js';
 import { staffLogger } from './lib/staffLog.js';
 import { startServerPaymentWatch } from './lib/serverPayment.js';
 import { startBackupWatch } from './lib/backup.js';
-import { setupBot } from './lib/telegram.js';
+import { setupAllBots } from './lib/telegram.js';
 import { startPaymentWatch } from './lib/deliveryBot.js';
 import { startPickupWatch } from './lib/shopBot.js';
 import { startPendingKirimWatch } from './lib/pendingKirimNotify.js';
@@ -82,7 +82,7 @@ app.listen(PORT, () => {
   console.log(`✅ Posway server ${PORT}-portda ishga tushdi`);
   // Telegram bot (TELEGRAM_BOT_TOKEN berilgan bo'lsagina) — webhook'ni
   // o'zi ro'yxatdan o'tkazadi. Xato bo'lsa ham server ishlashda davom etadi.
-  setupBot().catch((err) => console.log(`❌ Telegram bot: ${err.message}`));
+  setupAllBots().catch((err) => console.log(`❌ Telegram bot: ${err.message}`));
   // (2026-12-08) Dastavka to'lovi: tanlovdan 1 soat o'tsa — eslatma.
   startPaymentWatch();
   // (2026-12-13) Bot buyurtmasi: olib ketishga kelmagan mijoz nazorati.

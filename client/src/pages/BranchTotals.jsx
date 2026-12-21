@@ -54,6 +54,11 @@ export default function BranchTotals() {
       </div>
       {error && <div className="card" style={{ color: 'var(--red)', fontWeight: 700 }}>{error}</div>}
       {!data && !error && <div className="card">Yuklanmoqda...</div>}
+      {data?.shortage?.count > 0 && (
+        <div className="card" style={{ fontWeight: 700 }}>
+          ⚠️ Kam kelgan, hali aniqlanmagan: {data.shortage.count} xil, {som(data.shortage.value)} so'm. Jo'natgan filial belgilashi kerak: topildi yoki yo'qolgan.
+        </div>
+      )}
       {data && data.in_transit.count > 0 && (
         <div className="card" style={{ fontWeight: 700 }}>
           🚚 Yo'ldagi mol: {data.in_transit.count} ta jo'natma, {som(data.in_transit.value)} so'm. Qabul qilinguncha hech bir filial hisobida emas.

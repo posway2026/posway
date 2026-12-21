@@ -65,7 +65,8 @@ export function openBranch(rawName, byName) {
   return { branch: publicBranch(findBranch(id)) };
 }
 
-export const openTransfersOf = (id) => sharedData().transfers.filter((t) => t.status === 'yolda' && (t.from_branch_id === id || t.to_branch_id === id));
+export const openTransfersOf = (id) => sharedData().transfers.filter((t) => (t.status === 'yolda' && (t.from_branch_id === id || t.to_branch_id === id))
+  || (t.shortage === 'ochiq' && t.from_branch_id === id));
 
 export function editBranch(id, { name, is_archived }) {
   const b = findBranch(id);
@@ -78,7 +79,7 @@ export function editBranch(id, { name, is_archived }) {
   }
   if (is_archived) {
     if (b.id === MAIN_BRANCH) return { error: "Asosiy filialni yopib bo'lmaydi" };
-    if (openTransfersOf(b.id).length > 0) return { error: "Bu filialda yo'ldagi mol bor. Avval qabul qilinsin yoki bekor qilinsin." };
+    if (openTransfersOf(b.id).length > 0) return { error: "Bu filialda yo'ldagi yoki kam kelib, hali aniqlanmagan mol bor. Avval «Filialga jo'natish» bo'limida yakunlang." };
   }
   if (name !== undefined) b.name = name;
   if (is_archived !== undefined) b.is_archived = !!is_archived;
@@ -120,8 +121,10 @@ export function branchesSummary() {
   const total = {};
   for (const k of SUM_KEYS) total[k] = Math.round(branches.reduce((x, r) => x + (Number(r[k]) || 0), 0) * 100) / 100;
   const onWay = sharedData().transfers.filter((t) => t.status === 'yolda');
+  const short = sharedData().transfers.flatMap((t) => t.items).filter((it) => it.short_open > 0);
   return {
     branches, total,
+    shortage: { count: short.length, value: Math.round(short.reduce((x, it) => x + it.short_open * it.unit_cost, 0)) },
     // Yo'ldagi mol hech bir filial qoldig'ida emas — alohida ko'rsatiladi.
     in_transit: { count: onWay.length, value: onWay.reduce((x, t) => x + (Number(t.total_cost) || 0), 0) },
   };

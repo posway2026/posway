@@ -9,7 +9,22 @@
 // Kodlar faqat xotirada: server qayta yonsa — yangi kod so'raladi.
 // ---------------------------------------------------------------------
 import crypto from 'crypto';
-import { isConfigured, sendMessage, getOwnerIds } from './telegram.js';
+import { allBots, runWithBot, sendMessage, getOwnerIds } from './telegram.js';
+import { outsideBranch } from '../db/store.js';
+
+// Odam qaysi botga /start bosgani noma'lum — birinchi yetib borgani yetarli.
+async function sendAny(id, text) {
+  let last = new Error("bot ulanmagan");
+  for (const bot of allBots()) {
+    try {
+      return await outsideBranch(() => runWithBot(bot, () => sendMessage(id, text)));
+    } catch (err) {
+      last = err;
+    }
+  }
+  throw last;
+}
+const isConfigured = () => allBots().length > 0;
 
 const TTL_MS = 10 * 60 * 1000;
 const GAP_MS = 60 * 1000;
@@ -39,7 +54,7 @@ export function requestReset(u) {
   const code = String(crypto.randomInt(100000, 1000000));
   codes.set(u.id, { hash: hash(u.id, code), expires: now + TTL_MS, tries: 0 });
   const text = `🔑 Posway parolini tiklash\n\nLogin: ${u.username}\nKod: ${code}\n\nKod 10 daqiqa ishlaydi. Uni hech kimga aytmang.\nAgar siz so'ramagan bo'lsangiz — bu xabarga e'tibor bermang, parolingiz o'zgarmaydi.`;
-  for (const id of to) sendMessage(id, text).catch((e) => console.log(`⚠️ Parol tiklash kodi yuborilmadi: ${e.message}`));
+  for (const id of to) sendAny(id, text).catch((e) => console.log(`⚠️ Parol tiklash kodi yuborilmadi: ${e.message}`));
 }
 
 // Kod to'g'rimi. To'g'ri bo'lsa ham o'chirilmaydi — parol saqlangach consumeReset.
@@ -55,5 +70,5 @@ export function consumeReset(u) { codes.delete(u.id); }
 
 export function notifyResetDone(u) {
   if (!isConfigured()) return;
-  for (const id of resetRecipients(u)) sendMessage(id, `✅ Posway paroli almashtirildi (login: ${u.username}).\n\nBuni siz qilmagan bo'lsangiz — do'kon egasi botda /parol orqali darhol qayta tiklasin.`).catch(() => {});
+  for (const id of resetRecipients(u)) sendAny(id, `✅ Posway paroli almashtirildi (login: ${u.username}).\n\nBuni siz qilmagan bo'lsangiz — do'kon egasi botda /parol orqali darhol qayta tiklasin.`).catch(() => {});
 }

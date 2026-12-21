@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useLayoutEffect } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
 import { MiniClock, CompactClock } from './Clock.jsx';
 import ChangePasswordModal from './ChangePasswordModal.jsx';
@@ -118,11 +118,12 @@ export default function Layout() {
   const [botOrderCount, setBotOrderCount] = useState(0);
   const [pendingKirimCount, setPendingKirimCount] = useState(0);
   // (2026-12-21) Qabul qilinishi kutilayotgan jo'natmalar (menyuda qizil raqam).
-  const [transferCount, setTransferCount] = useState(0);
+  const [transferInfo, setTransferInfo] = useState({ count: 0 });
+  const transferCount = transferInfo.count;
   const watchTransfers = !!user?.multi_branch && !user?.must_change_password && (can('kochirish') || can('kirim'));
   useEffect(() => {
     if (!watchTransfers) return undefined;
-    const check = () => { if (isOnline()) api.branchTransfersWaiting().then((r) => setTransferCount(r.count)).catch(() => {}); };
+    const check = () => { if (isOnline()) api.branchTransfersWaiting().then((r) => setTransferInfo(r)).catch(() => {}); };
     check();
     const t = setInterval(check, 60000);
     window.addEventListener('posway:branch-transfers', check);
@@ -483,6 +484,14 @@ export default function Layout() {
             🔴 Internet yo'q — bu sahifa internet kelganda ishlaydi.
             {can('sotuv') && <button type="button" className="btn" style={{ marginLeft: 12 }} onClick={goKassa}>🛒 Kassaga o'tish</button>}
           </div>
+        )}
+        {/* Kassada va shu bo'limning o'zida chiqmaydi — joy olmasin. */}
+        {watchTransfers && transferCount > 0 && !['/sotuv', '/filialga-jonatish'].includes(location.pathname) && (
+          <Link to="/filialga-jonatish" className="transfer-notice">
+            {transferInfo.shortage > 0 && <span>⚠️ Filialga jo'natilgan mol kam keldi ({transferInfo.shortage})</span>}
+            {transferInfo.incoming > 0 && <span>📦 Sizga mol kelyapti ({transferInfo.incoming})</span>}
+            <b>Ko'rish ›</b>
+          </Link>
         )}
         {user?.must_change_password ? null : <Outlet />}
       </div>

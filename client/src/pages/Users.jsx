@@ -201,17 +201,12 @@ export default function Users() {
             <h3 style={{ marginTop: 0 }}>{form.id ? `Xodimni tahrirlash — ${form.full_name}` : "Yangi xodim qo'shish"}</h3>
             {error && <div style={{ background: 'rgba(239,68,68,0.15)', color: 'var(--red)', padding: 10, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>{error}</div>}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', columnGap: 18 }}>
+            <div className="user-fields">
               <div className="form-row"><label>To'liq ism *</label><input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></div>
               <div className="form-row"><label>Login *</label><input required autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></div>
               <div className="form-row">
-                <label>{form.id ? "Yangi parol (o'zgartirmasangiz bo'sh qoldiring)" : 'Parol *'}</label>
+                <label>{form.id ? 'Yangi parol' : 'Parol *'}</label>
                 <input type="password" autoComplete="new-password" required={!form.id} minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-                {!isSelf && (
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-                    Kamida 6 belgi. Xodim parolini o'zi almashtirsa ham, yangisi shu sahifada sizga ko'rinib turadi.
-                  </div>
-                )}
               </div>
               <div className="form-row">
                 <label>Rol</label>
@@ -221,6 +216,10 @@ export default function Users() {
                   <option value="admin">Do'kon egasi (admin) — hamma narsa</option>
                 </select>
               </div>
+            </div>
+            <div className="dim-line" style={{ margin: '8px 0 12px' }}>
+              {form.id && "Parolni o'zgartirmasangiz, bo'sh qoldiring. "}Parol kamida 6 belgi.
+              {!isSelf && " Xodim parolini o'zi almashtirsa ham, yangisi shu sahifada sizga ko'rinib turadi."}
             </div>
 
             {form.role === 'admin' ? (

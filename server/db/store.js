@@ -245,7 +245,7 @@ const docs = new Map(); // id → daftar (0 — umumiy qism)
 const context = new AsyncLocalStorage();
 let pool = null;
 
-const emptyShared = () => ({ branches: [{ id: MAIN_BRANCH, name: 'Asosiy filial', is_archived: false }], transfers: [], seq: { transfers: 0 }, bot: {} });
+const emptyShared = () => ({ branches: [{ id: MAIN_BRANCH, name: 'Asosiy filial', is_archived: false }], transfers: [], seq: { transfers: 0 }, bot: {}, bots: {} });
 function normalizeShared(d) {
   const e = emptyShared();
   const out = { ...e, ...(d || {}) };
@@ -253,6 +253,7 @@ function normalizeShared(d) {
   if (!Array.isArray(out.transfers)) out.transfers = [];
   out.seq = { ...e.seq, ...(out.seq || {}) };
   out.bot = out.bot || {};
+  out.bots = out.bots || {}; // filial → { token, username, owners }
   return out;
 }
 

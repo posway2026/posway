@@ -14,7 +14,27 @@ import { ensureLicense, licenseState, checkUnlockCode } from '../lib/license.js'
 import { getMarkup, cleanMarkup } from '../lib/markup.js';
 import { publicShop, fullShop, saveShop } from '../lib/shopInfo.js';
 
+import { botStatus, saveBotToken, removeBot, createBotCode, removeOwner, unlinkGroup } from '../lib/botSetup.js';
+
 const router = Router();
+
+// (2026-12-21) Shu filialning boti, egalari va zakas guruhi.
+const botAdmin = [authRequired, roleRequired('admin')];
+const reply = (fn) => async (req, res) => {
+  try {
+    const r = await fn(req);
+    return r?.error ? res.status(400).json(r) : res.json(r);
+  } catch (err) {
+    console.log(`❌ Bot sozlamasi: ${err.message}`);
+    return res.status(500).json({ error: "Bajarilmadi, qaytadan urinib ko'ring" });
+  }
+};
+router.get('/bot', botAdmin, reply(() => botStatus()));
+router.post('/bot', botAdmin, reply((req) => saveBotToken(req.body?.token, { force: req.body?.force === true })));
+router.delete('/bot', botAdmin, reply(() => removeBot()));
+router.post('/bot/code', botAdmin, reply((req) => createBotCode(req.body?.kind === 'guruh' ? 'guruh' : 'ega')));
+router.delete('/bot/owners/:id', botAdmin, reply((req) => removeOwner(req.params.id)));
+router.delete('/bot/group', botAdmin, reply(() => unlinkGroup()));
 
 export const DEFAULT_PART_TYPES = [
   { key: 'original', label: 'GM', color: 'green' },

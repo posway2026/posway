@@ -2288,3 +2288,13 @@ th { font-size: 17px; color: #334155; }
 .transfer-found button:hover { background: var(--panel-light); }
 .receive-table th:last-child, .receive-table td:last-child { width: 42%; }
 .receive-table select { width: 100%; }
+
+/* (2026-12-21) Xodim oynasi: ikki ustun, yozuvlar siqilmaydi */
+.user-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); column-gap: 14px; }
+.transfer-short { border: 2px solid var(--red); }
+.scan-msg { margin: 8px 0 12px; font-size: 17px; font-weight: 800; }
+.transfer-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 12px; padding: 10px 14px; border: 1px solid #f0b429; border-radius: 10px; background: #fff6dc; color: #5c3d00; font-weight: 700; text-decoration: none; }
+.bot-steps { margin: 0 0 12px; padding-left: 22px; line-height: 1.6; }
+.bot-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; padding: 12px; border-radius: 10px; background: var(--panel-light); }
+.bot-link .dim-line { flex-basis: 100%; }
+.bot-owner { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }

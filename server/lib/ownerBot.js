@@ -1,6 +1,7 @@
 import { webAppButton } from './tgLink.js';
 import { isVendor } from './license.js';
-import { isMultiBranch } from '../db/store.js';
+import { isMultiBranch, MAIN_BRANCH } from '../db/store.js';
+import { currentBot, servedBranchIds } from './telegram.js';
 // ---------------------------------------------------------------------
 // Telegram bot — EGA tomoni: katta tugmalar, qarzdorlar (batafsil),
 // yangilik yuborish oqimi.
@@ -50,12 +51,20 @@ export function searchKeyboard(placeholder = 'Mahsulot nomi, masalan: balon') {
 // Klaviatura faqat full=true bo'lganda yuboriladi (/start, menyu, orqaga) —
 // boshqa javoblarda yuborilmaydi, shunda egasi yopib qo'ygan klaviatura
 // har javobda qayta ochilib ketmaydi.
+// Filial tanlash — shu botda filial bittadan ko'p bo'lsa; umumiy jami — asosiy botda.
+function branchRow() {
+  const row = [];
+  if (servedBranchIds().length > 1) row.push({ text: OWNER_BRANCH });
+  if (isMultiBranch() && currentBot() === MAIN_BRANCH) row.push({ text: OWNER_ALL });
+  return row.length ? [row] : [];
+}
+
 export function ownerMenu(full = false) {
   if (!full) return {};
   return {
     reply_markup: {
       keyboard: [
-        ...(isMultiBranch() ? [[{ text: OWNER_BRANCH }, { text: OWNER_ALL }]] : []),
+        ...branchRow(),
         [{ text: OWNER_SEARCH }],
         [{ text: OWNER_HOLAT }, { text: OWNER_DEBTORS }],
         [{ text: OWNER_LOW }, { text: OWNER_REPORT }],

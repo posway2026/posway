@@ -1,15 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useXlHead } from '../lib/xlHead.js';
 import { useLocations, stockAt } from '../components/Locations.jsx';
+import { playErrorSound } from '../components/BotOrderAlerts.jsx';
 import { som } from '../lib/som.js';
 
 // (2026-12-21) Filiallar orasida mol jo'natish va «Qabul qildim».
 const STATUS = {
   yolda: ["🚚 Yo'lda", 'orange'],
   qabul: ['✅ Qabul qilindi', 'green'],
-  qaytdi: ['↩️ Qaytarildi', 'red'],
+  qaytdi: ['❌ Hech narsa kelmadi', 'red'],
   bekor: ['❌ Bekor qilindi', 'red'],
 };
 const when = (iso) => (iso ? new Date(iso).toLocaleString('uz-UZ') : '');
@@ -22,6 +23,7 @@ export default function BranchTransfers() {
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [receiving, setReceiving] = useState(null);
+  const [closing, setClosing] = useState(null);
 
   function load() {
     api.branchTransfers().then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message));
@@ -37,6 +39,7 @@ export default function BranchTransfers() {
 
   const list = data?.transfers || [];
   const incoming = list.filter((t) => t.incoming && t.status === 'yolda');
+  const shortages = list.filter((t) => !t.incoming && t.shortage === 'ochiq');
   const others = list.filter((t) => !(t.incoming && t.status === 'yolda'));
 
   return (
@@ -47,6 +50,24 @@ export default function BranchTransfers() {
         <button type="button" className="btn secondary" onClick={load}>🔄 Yangilash</button>
       </div>
       {error && <div className="card" style={{ color: 'var(--red)', fontWeight: 700 }}>{error}</div>}
+
+      {shortages.length > 0 && (
+        <div className="card transfer-short">
+          <h3 style={{ marginTop: 0 }}>⚠️ Kam kelgan mol — nima bo'lganini belgilang</h3>
+          {shortages.map((t) => (
+            <div key={t.id} className="transfer-row">
+              <div>
+                <b>#{t.id}: {t.from} → {t.to}</b>
+                <div className="dim-line">{when(t.received_at)}, qabul qildi: {t.received_by}</div>
+                {t.items.filter((it) => it.short_open > 0).map((it, i) => (
+                  <div key={i}>{it.name}: jo'natilgan {it.quantity}, kelgan {it.received}, <b style={{ color: 'var(--red)' }}>kam {it.short_open} {it.unit}</b></div>
+                ))}
+              </div>
+              {can('kochirish') && <button type="button" className="btn" onClick={() => setClosing(t)}>Aniqlash</button>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {incoming.length > 0 && (
         <div className="card transfer-incoming">
@@ -76,10 +97,14 @@ export default function BranchTransfers() {
                     {t.items.map((it, i) => (
                       <div key={i}>{it.name} × {it.received != null && it.received !== it.quantity ? <b style={{ color: 'var(--red)' }}>{it.received} / {it.quantity}</b> : it.quantity} {it.unit}</div>
                     ))}
+                    {t.items.filter((it) => it.received != null && it.received < it.quantity).map((it, i) => {
+                      const parts = [it.found > 0 && `topildi ${it.found}`, it.lost > 0 && `yo'qolgan ${it.lost}`, it.short_open > 0 && `aniqlanmoqda ${it.short_open}`].filter(Boolean);
+                      return parts.length > 0 && <div key={`k${i}`} className="dim-line">{it.name}: {parts.join(', ')}</div>;
+                    })}
                     {t.total_cost != null && <div className="dim-line">tannarxda {som(t.total_cost)}</div>}
                   </div>
                 </td>
-                <td data-label="Holati"><span className={`badge ${STATUS[t.status]?.[1] || ''}`}>{STATUS[t.status]?.[0] || t.status}</span></td>
+                <td data-label="Holati"><span className={`badge ${STATUS[t.status]?.[1] || ''}`}>{STATUS[t.status]?.[0] || t.status}</span>{t.shortage === 'ochiq' && <span className="badge orange">⚠️ Kam keldi</span>}</td>
                 <td data-label="Kim">
                   <div>
                     <div>Jo'natdi: {t.sent_by}</div><div className="dim-line">{when(t.sent_at)}</div>
@@ -96,6 +121,7 @@ export default function BranchTransfers() {
       </div>
 
       {sending && <SendModal targets={data.targets} onClose={() => setSending(false)} onDone={() => { setSending(false); load(); }} />}
+      {closing && <ShortageModal transfer={closing} onClose={() => setClosing(null)} onDone={() => { setClosing(null); load(); }} />}
       {receiving && <ReceiveModal transfer={receiving} onClose={() => setReceiving(null)} onDone={() => { setReceiving(null); load(); }} />}
     </div>
   );
@@ -126,25 +152,48 @@ function SendModal({ targets, onClose, onDone }) {
   useEffect(() => { api.listProducts('').then(setProducts).catch((e) => setError(e.message)); }, []);
   const from = loc ?? saleLocationId;
 
+  const [scanMsg, setScanMsg] = useState('');
+  const searchRef = useRef(null);
+  const left = (p) => stockAt(p, from);
+
   const found = useMemo(() => {
     const s = search.trim().toLowerCase();
     if (!s) return [];
     const has = (v) => String(v || '').toLowerCase().includes(s);
-    return products.filter((p) => stockAt(p, from) > 0 && !lines.some((l) => l.product.id === p.id)
+    return products.filter((p) => stockAt(p, from) > 0
       && (has(p.name) || has(p.brand) || has(p.car_models) || has(p.barcode) || (p.alt_barcodes || []).some(has))).slice(0, 12);
-  }, [search, products, from, lines]);
+  }, [search, products, from]);
 
+  // Ro'yxatda bor mol yana qo'shilsa yoki skanerlansa — soni 1 taga oshadi.
   function add(p) {
-    setLines((l) => [...l, { product: p, quantity: '1' }]);
     setSearch('');
+    const line = lines.find((l) => l.product.id === p.id);
+    const next = (line ? parse(line.quantity) || 0 : 0) + 1;
+    if (left(p) <= 0 || next > left(p)) {
+      playErrorSound();
+      setScanMsg(left(p) <= 0 ? `❌ «${p.name}» bu joyda qolmagan` : line ? `❌ «${p.name}»: bor-yo'g'i ${left(p)} ${p.unit || 'dona'}` : '');
+      if (left(p) <= 0 || line) return;
+    } else setScanMsg(`✅ ${p.name}: ${next} ${p.unit || 'dona'}`);
+    setLines((all) => (all.some((l) => l.product.id === p.id)
+      ? all.map((l) => (l.product.id === p.id ? { ...l, quantity: String((parse(l.quantity) || 0) + 1) } : l))
+      : [...all, { product: p, quantity: '1' }]));
+    searchRef.current?.focus();
   }
-  // Skaner kodni yozib Enter bosadi — aniq mos kelgan mahsulot qo'shiladi.
+  // Skaner kodni yozib Enter bosadi. Maydon har safar tozalanadi — keyingi
+  // kod oldingisining ustiga yozilib qolmaydi.
   function onSearchKey(e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const code = search.trim();
-    const p = found.find((x) => x.barcode === code || (x.alt_barcodes || []).includes(code)) || (found.length === 1 ? found[0] : null);
+    const code = e.currentTarget.value.trim();
+    if (!code) return;
+    const p = products.find((x) => !x.is_deleted && (String(x.barcode || '') === code || (x.alt_barcodes || []).includes(code)))
+      || (found.length === 1 ? found[0] : null);
     if (p) add(p);
+    else if (/^\d{6,}$/.test(code) || found.length === 0) {
+      playErrorSound();
+      setSearch('');
+      setScanMsg(`❌ Topilmadi: ${code}`);
+    }
   }
 
   async function submit(e) {
@@ -180,13 +229,14 @@ function SendModal({ targets, onClose, onDone }) {
         </div>
         <div className="form-row">
           <label>Mahsulot qo'shish</label>
-          <input autoFocus placeholder="Nomini yozing yoki skanerlang" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onSearchKey} />
+          <input ref={searchRef} autoFocus placeholder="Nomini yozing yoki skanerlang" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onSearchKey} />
         </div>
         {found.length > 0 && (
           <div className="transfer-found">
             {found.map((p) => <button key={p.id} type="button" onClick={() => add(p)}><span>{p.name}{p.brand ? ` · ${p.brand}` : ''}</span><b>{stockAt(p, from)} {p.unit || 'dona'}</b></button>)}
           </div>
         )}
+        {scanMsg && !search && <div className="scan-msg" style={{ color: scanMsg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{scanMsg}</div>}
         {search.trim() && found.length === 0 && <div className="dim-line" style={{ marginBottom: 10 }}>Bu joyda bunday mol yo'q</div>}
         {lines.length > 0 && (
           <table className="xl-table xl-flat">
@@ -227,8 +277,8 @@ function ReceiveModal({ transfer: t, onClose, onDone }) {
     e.preventDefault();
     setError('');
     if (short.length > 0 && !window.confirm(nothing
-      ? `Hech narsa kelmadimi? Hamma mol ${t.from} qoldig'iga qaytariladi.`
-      : `${short.length} xil mol kam keldi. Yetmagani ${t.from} qoldig'iga qaytariladi.\n\nDavom etamizmi?`)) return;
+      ? `Hech narsa kelmadimi? ${t.from} filialiga «kelmadi» deb xabar boradi.`
+      : `${short.length} xil mol kam keldi. ${t.from} filialiga xabar boradi, ular topilgan yoki yo'qolganini belgilaydi.\n\nDavom etamizmi?`)) return;
     setSaving(true);
     try {
       await api.receiveBranchTransfer(t.id, {
@@ -270,6 +320,63 @@ function ReceiveModal({ transfer: t, onClose, onDone }) {
         <div className="modal-actions" style={{ display: 'flex', gap: 10, marginTop: 14 }}>
           <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={onClose}>Keyinroq</button>
           <button className="btn" style={{ flex: 1 }} disabled={saving}>{saving ? 'Saqlanmoqda...' : '✅ Qabul qildim'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// Jo'natgan filialda: kam kelgan har bir mol topildimi yoki yo'qoldimi.
+function ShortageModal({ transfer: t, onClose, onDone }) {
+  const rows = t.items.map((it, index) => ({ ...it, index })).filter((it) => it.short_open > 0);
+  const [vals, setVals] = useState(() => Object.fromEntries(rows.map((it) => [it.index, { found: '', lost: '' }])));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const set = (i, v) => setVals((all) => ({ ...all, [i]: { ...all[i], ...v } }));
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    setSaving(true);
+    try {
+      await api.closeBranchShortage(t.id, rows.map((it) => ({ index: it.index, found: parse(vals[it.index].found) || 0, lost: parse(vals[it.index].lost) || 0 })));
+      onDone();
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="modal-overlay">
+      <form className="modal modal--wide" style={{ maxWidth: 940 }} onSubmit={submit}>
+        <h3 style={{ marginTop: 0 }}>⚠️ Kam kelgan mol #{t.id}: {t.from} → {t.to}</h3>
+        <div className="dim-line" style={{ marginBottom: 12 }}>
+          Topilgani shu filial qoldig'iga qaytadi. Yo'qolgani «Yo'qolganlar» ro'yxatiga o'tadi, keyin topilsa o'sha yerdan qaytarasiz. Hali bilmasangiz, bo'sh qoldiring.
+        </div>
+        {error && <div className="transfer-error">{error}</div>}
+        <table className="xl-table xl-flat">
+          <thead><tr><th>Mahsulot</th><th>Kam</th><th>Topildi</th><th>Yo'qolgan</th><th>Hammasi</th></tr></thead>
+          <tbody>
+            {rows.map((it) => (
+              <tr key={it.index}>
+                <td><div>{it.name}<div className="dim-line">jo'natilgan {it.quantity}, kelgan {it.received}</div></div></td>
+                <td><b style={{ color: 'var(--red)' }}>{it.short_open} {it.unit}</b></td>
+                {['found', 'lost'].map((k) => (
+                  <td key={k}><input inputMode="decimal" aria-label={k === 'found' ? 'Topildi' : "Yo'qolgan"} style={{ width: 80 }} value={vals[it.index][k]} onChange={(e) => set(it.index, { [k]: e.target.value })} /></td>
+                ))}
+                <td>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button type="button" className="btn secondary" onClick={() => set(it.index, { found: String(it.short_open), lost: '' })}>✅ Topildi</button>
+                    <button type="button" className="btn secondary" onClick={() => set(it.index, { found: '', lost: String(it.short_open) })}>❌ Yo'qolgan</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="modal-actions" style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+          <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={onClose}>Keyinroq</button>
+          <button className="btn" style={{ flex: 1 }} disabled={saving}>{saving ? 'Saqlanmoqda...' : 'Saqlash'}</button>
         </div>
       </form>
     </div>

@@ -3,8 +3,9 @@
 //
 //   Jo'natildi  → mol shu filial qoldig'idan chiqadi, holati "yolda".
 //   Qabul qilindi → kelgan mol qabul qilgan filial qoldig'iga TANNARXDA
-//                   qo'shiladi. Kam kelgan qismi jo'natgan filial qoldig'iga
-//                   qaytadi — mol hech qayerda yo'qolib qolmaydi.
+//                   qo'shiladi. Kam kelgani jo'natgan filialga "kam keldi"
+//                   bo'lib qaytadi: u yerda har mol «Topildi» (qoldiqqa)
+//                   yoki «Yo'qolgan» (yo'qolganlar ro'yxatiga) deb yopiladi.
 //   Bekor qilindi → hammasi jo'natgan filialga qaytadi.
 //
 // Bu savdo emas: chek, foyda, kassa va qarzga tegmaydi. Ikki daftar va
@@ -17,12 +18,14 @@ import {
 import { logStockMovement } from './stockMovements.js';
 import { findLocation, getStock, addStock, roundQty, resolveLocationId, saleLocationId, cleanWarranty } from './locations.js';
 import { applyCostFields } from './currency.js';
+import { writeOffLost } from './stockLosses.js';
 import { liveProduct } from './productMerge.js';
 import { generateBarcode } from '../routes/products.js';
 import { normalizeText, searchProducts } from './productSearch.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 const EPS = 1e-6;
+const wrongDona = (unit, q) => (unit || 'dona') === 'dona' && Math.abs(q - Math.round(q)) > EPS;
 const codesOf = (p) => [p.barcode, ...arr(p.alt_barcodes)].map((c) => String(c || '').trim()).filter(Boolean);
 const unitOf = (p) => p.unit || 'dona';
 const live = (data) => arr(data.products).filter((p) => !p.is_deleted);
@@ -44,7 +47,7 @@ export function sendTransfer({ fromId, toId, locationId, items, note, by }) {
     const p = live(data).find((x) => x.id == it.product_id);
     if (!p) return { error: 'Mahsulot topilmadi' };
     const q = roundQty(it.quantity);
-    if (!(q > 0)) return { error: `"${p.name}" miqdori noto'g'ri` };
+    if (!(q > 0) || wrongDona(p.unit, q)) return { error: `"${p.name}" miqdori noto'g'ri` };
     need.set(p, roundQty((need.get(p) || 0) + q));
   }
   for (const [p, q] of need) {
@@ -84,7 +87,7 @@ export function sendTransfer({ fromId, toId, locationId, items, note, by }) {
 
 export const findTransfer = (id) => sharedData().transfers.find((t) => t.id === Number(id)) || null;
 
-function giveBack(t, it, qty, by, note, now) {
+function giveBack(t, it, qty, by, note, now, then) {
   runInBranch(t.from_branch_id, () => {
     const data = branchData(t.from_branch_id);
     let p = liveProduct(data, it.product_id); // birlashtirilgan bo'lsa — asosiysi
@@ -102,6 +105,7 @@ function giveBack(t, it, qty, by, note, now) {
       source_type: 'branch_transfer', source_id: t.id, performed_by: by, created_at: now, note,
     });
     p.updated_at = now;
+    then?.(data, p, loc);
   });
 }
 
@@ -147,6 +151,7 @@ export function receiveTransfer(t, { locationId, lines, by }) {
     const it = t.items[i];
     const got = roundQty(lines[i]?.received);
     if (lines[i]?.received === '' || lines[i]?.received == null || !(got >= 0) || got > it.quantity + EPS) return { error: `"${it.product_name}": 0 dan ${it.quantity} gacha son yozing` };
+    if (wrongDona(it.unit, got)) return { error: `"${it.product_name}": butun son yozing` };
     let target = null;
     const pid = lines[i]?.product_id;
     if (got > 0 && pid) {
@@ -161,12 +166,14 @@ export function receiveTransfer(t, { locationId, lines, by }) {
 
   const now = new Date().toISOString();
   const from = branchName(t.from_branch_id);
-  const here = branchName(t.to_branch_id);
   let received = 0;
   for (const { it, got, target } of plan) {
     it.received = got;
     const short = roundQty(it.quantity - got);
-    if (short > 0) giveBack(t, it, short, by, `Kam keldi, qaytdi: ${here} (#${t.id})`, now);
+    if (short > 0) {
+      it.short_open = short;
+      t.shortage = 'ochiq';
+    }
     if (!(got > 0)) continue;
     received += got;
     const p = target || newProduct(data, it, now);
@@ -193,7 +200,6 @@ export function receiveTransfer(t, { locationId, lines, by }) {
   t.received_cost = Math.round(plan.reduce((s, x) => s + x.got * x.it.unit_cost, 0));
   writeShared();
   writeData(data);
-  if (plan.some((x) => x.got < x.it.quantity)) writeData(branchData(t.from_branch_id));
   return { transfer: t };
 }
 
@@ -209,17 +215,66 @@ export function cancelTransfer(t, by) {
   return { transfer: t };
 }
 
+// Kam kelgan mol nima bo'ldi: topildi → qoldiqqa, yo'qolgan → yo'qolganlar
+// ro'yxatiga. Bir qismini hozir, qolganini keyin yopsa ham bo'ladi.
+export function closeShortage(t, { lines, by }) {
+  if (t.shortage !== 'ochiq') return { error: "Bu jo'natmada aniqlanmagan mol yo'q" };
+  const plan = [];
+  for (const l of arr(lines)) {
+    const it = t.items[l?.index];
+    if (!it || plan.some((x) => x.it === it)) return { error: "Ro'yxat noto'g'ri. Sahifani yangilang" };
+    const found = roundQty(l.found || 0);
+    const lost = roundQty(l.lost || 0);
+    const open = it.short_open || 0;
+    if (!(found >= 0) || !(lost >= 0) || wrongDona(it.unit, found) || wrongDona(it.unit, lost)) return { error: `"${it.product_name}": sonni to'g'ri yozing` };
+    if (found + lost > open + EPS) return { error: `"${it.product_name}": jami ${open} ${it.unit} kam kelgan, undan ko'p yozib bo'lmaydi` };
+    if (found + lost > 0) plan.push({ it, found, lost });
+  }
+  if (plan.length === 0) return { error: "Nechta topilgani yoki yo'qolganini yozing" };
+  const now = new Date().toISOString();
+  for (const { it, found, lost } of plan) {
+    if (found > 0) giveBack(t, it, found, by, `Kam kelgan edi, topildi (jo'natma #${t.id})`, now);
+    // Avval qoldiqqa qaytadi, keyin yo'qolgan bo'lib chiqadi — jurnalda ikkalasi ham ko'rinadi.
+    if (lost > 0) {
+      const note = `Filialga jo'natilganda yo'qolgan: ${branchName(t.to_branch_id)} (#${t.id})`;
+      giveBack(t, it, lost, by, `Kam kelgan (jo'natma #${t.id})`, now, (data, product, locationId) => writeOffLost(data, { product, locationId, quantity: lost, unitCost: it.unit_cost, note, performedBy: by }));
+    }
+    it.short_open = roundQty(it.short_open - found - lost);
+    it.found = roundQty((it.found || 0) + found);
+    it.lost = roundQty((it.lost || 0) + lost);
+  }
+  if (t.items.every((it) => !(it.short_open > 0))) {
+    t.shortage = 'yopildi';
+    t.shortage_closed_by = by || "Noma'lum";
+    t.shortage_closed_at = now;
+  }
+  writeShared();
+  writeData(branchData(t.from_branch_id));
+  return { transfer: t, changed: plan };
+}
+
+// Shu filialga boshqa filiallardan kelgan mollar tarixi (Ta'minotchilar sahifasi).
+export function receivedItems(branchId, { cost = false } = {}) {
+  return sharedData().transfers.filter((t) => t.to_branch_id === branchId && t.status === 'qabul').sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at))
+    .flatMap((t) => t.items.filter((it) => it.received > 0).map((it) => ({
+      transfer_id: t.id, at: t.received_at, from: branchName(t.from_branch_id), name: it.product_name, unit: it.unit,
+      quantity: it.received, sent: it.quantity, received_by: t.received_by, note: t.note,
+      ...(cost ? { unit_cost: it.unit_cost, total: Math.round(it.received * it.unit_cost) } : {}),
+    })));
+}
+
 // Sahifa uchun: tannarx faqat ruxsati borlarga.
 export function viewTransfer(t, branchId, { cost = false, match = false } = {}) {
   const incoming = t.to_branch_id === branchId;
   return {
-    id: t.id, status: t.status, incoming, note: t.note,
+    id: t.id, status: t.status, incoming, shortage: t.shortage || null, shortage_closed_by: t.shortage_closed_by || '', note: t.note,
     from: branchName(t.from_branch_id), to: branchName(t.to_branch_id),
     sent_by: t.sent_by, sent_at: t.sent_at, received_by: t.received_by || '', received_at: t.received_at || null,
     cancelled_by: t.cancelled_by || '', cancelled_at: t.cancelled_at || null,
     ...(cost ? { total_cost: t.total_cost, received_cost: t.received_cost ?? null } : {}),
     items: t.items.map((it) => ({
       name: it.product_name, brand: it.copy?.brand || '', unit: it.unit, quantity: it.quantity, received: it.received ?? null,
+      short_open: it.short_open || 0, found: it.found || 0, lost: it.lost || 0,
       ...(cost ? { unit_cost: it.unit_cost } : {}),
       ...(match && incoming && t.status === 'yolda' ? matchFor(branchData(branchId), it) : {}),
     })),

@@ -8,6 +8,7 @@ import { useAuth } from '../AuthContext.jsx';
 import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 import PrintDesignSettings from '../components/PrintDesignSettings.jsx';
 import PrinterHelperSettings from '../components/PrinterHelperSettings.jsx';
+import BotConnect from '../components/BotConnect.jsx';
 import BotSettingsPanel from '../components/BotSettingsPanel.jsx';
 import AiConnectSettings from '../components/AiConnectSettings.jsx';
 import BackupSettings from '../components/BackupSettings.jsx';
@@ -135,7 +136,7 @@ export default function Settings() {
     { title: isAdmin ? 'Xodimlar va ulanishlar' : 'Kirish', items: [
       { key: 'users', icon: '🧑‍💼', title: 'Xodimlar', hint: "Xodim qo'shish, ruxsatlari, kelgan-ketgan vaqti va qilgan ishlari", admin: true },
       { key: 'password', icon: '🔑', title: 'Parolim va Telegram', hint: "Parolni o'zgartirish, Telegram'ni ulash" },
-      { key: 'bot', icon: '🤖', title: 'Telegram bot', hint: "Mijozlarga xabar, ertalabki salom, qarz eslatmasi", admin: true },
+      { key: 'bot', icon: '🤖', title: 'Telegram bot', hint: "Botni, egani va zakas guruhini ulash, mijozlarga xabar", admin: true },
       { key: 'ai', icon: '✳️', title: 'Claude va ChatGPT', hint: "Do'kon ma'lumotini so'rash, ovoz yoki rasm bilan kirim", admin: true },
     ] },
     { title: 'Posway xizmati', items: [
@@ -267,7 +268,7 @@ export default function Settings() {
       </div>
       )}
       {isAdmin && section === 'qr' && <PaymentQrCard />}
-      {isAdmin && section === 'bot' && <BotSettingsPanel />}
+      {isAdmin && section === 'bot' && <><BotConnect /><BotSettingsPanel /></>}
       {isAdmin && section === 'ai' && <AiConnectSettings />}
       {isAdmin && section === 'backup' && <BackupSettings />}
       {isAdmin && section === 'clean' && <StartCleanSettings />}

@@ -23,10 +23,11 @@ import {
   readData, writeData, runInBranch, outsideBranch, activeBranches, isMultiBranch, branchData, branchName, findBranch, sharedData, writeShared, MAIN_BRANCH,
 } from '../db/store.js';
 import { branchesSummary } from '../lib/branches.js';
+import { takeBotCode, addOwner } from '../lib/botSetup.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import {
   getWebhookSecret, isConfigured, isOwner, getOwnerIds, sendMessage, sendLongMessage, sendDocument,
-  editMessageText, answerCallbackQuery, linkedBranchIds,
+  editMessageText, answerCallbackQuery, linkedBranchIds, runWithBot, currentBot, servedBranchIds, setOwnerCommands,
 } from '../lib/telegram.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
@@ -349,7 +350,14 @@ async function handleGroupMessage(message) {
     await sendMessage(chatId, "✅ Guruh uzildi — kam qolgan mahsulot xabarlari endi egasiga shaxsiy keladi.");
     return;
   }
-  data.meta.zakaz_group = { chat_id: chatId, title: message.chat.title || '', connected_at: new Date().toISOString() };
+  await connectGroup(message.chat);
+}
+
+async function connectGroup(chat) {
+  const chatId = chat.id;
+  const data = readData();
+  if (!data.meta) data.meta = {};
+  data.meta.zakaz_group = { chat_id: chatId, title: chat.title || '', connected_at: new Date().toISOString() };
   writeData(data);
   // Birinchi marta bo'lsa — hozirgi holat "boshlang'ich" deb belgilanadi.
   await checkLowStockNow().catch(() => {});
@@ -817,7 +825,7 @@ async function handleMessage(message) {
       // Birinchi sozlash: ega o'z ID'sini bilib, Render'ga qo'yishi uchun.
       await sendMessage(
         chatId,
-        `Salom! Sizning Telegram ID raqamingiz:\n\n${userId}\n\nUni Render → posway-api → Environment bo'limiga TELEGRAM_OWNER_IDS nomi bilan qo'ying va serverni qayta ishga tushiring.`
+        `Salom! Sizning Telegram ID raqamingiz:\n\n${userId}\n\nEga bo'lib ulanish: Posway → Sozlamalar → Telegram bot → «Ega ulash». Yoki uni serverga TELEGRAM_OWNER_IDS nomi bilan qo'ying va qayta ishga tushiring.`
       );
       return;
     }
@@ -926,11 +934,12 @@ async function handleMessage(message) {
 //            har biridan alohida keladi.
 //   Guruh  — /guruh yozilganda egasi tanlagan filialga ulanadi.
 // ---------------------------------------------------------------------
-const pendingContacts = new Map(); // chat → { message, at } — yangi mijoz filial tanlaguncha
+const pendingContacts = new Map(); // bot:chat → { message, at } — yangi mijoz filial tanlaguncha
 
 function ownerBranch(chatId) {
   const id = sharedData().bot[String(chatId)];
-  return activeBranches().some((b) => b.id === id) ? id : MAIN_BRANCH;
+  const ids = servedBranchIds();
+  return ids.includes(id) ? id : ids[0];
 }
 
 function branchButtons(action, ids) {
@@ -938,7 +947,7 @@ function branchButtons(action, ids) {
 }
 
 function summaryText() {
-  const { branches, total, in_transit: way } = branchesSummary();
+  const { branches, total, in_transit: way, shortage } = branchesSummary();
   const block = (r) => [
     `Bugun: ${money(r.today_total)} (${r.today_count} ta sotuv)`,
     `Shu oy: ${money(r.month_total)}`,
@@ -948,19 +957,20 @@ function summaryText() {
   ].map((x) => `  • ${x}`);
   const lines = [`🧮 Hamma filial birga`, `🕒 ${tashkentNowText()} (Toshkent vaqti)`, '', 'JAMI', ...block(total)];
   if (way.count > 0) lines.push(`  • Yo'ldagi mol: ${way.count} ta jo'natma, ${money(way.value)}`);
+  if (shortage.count > 0) lines.push(`  • Kam kelgan, aniqlanmoqda: ${shortage.count} xil, ${money(shortage.value)}`);
   for (const b of branches) lines.push('', `🏢 ${b.name}${b.is_archived ? ' (yopilgan)' : ''}`, ...block(b));
   return lines.join('\n');
 }
 
 async function dispatchCallback(cq) {
   const m = /~(\d+)$/.exec(String(cq.data || ''));
-  const id = m ? Number(m[1]) : MAIN_BRANCH;
+  const id = m ? Number(m[1]) : servedBranchIds().includes(MAIN_BRANCH) ? MAIN_BRANCH : servedBranchIds()[0];
   if (m) cq.data = cq.data.slice(0, m.index);
   const chatId = cq.message?.chat?.id;
   const [action, what, arg] = String(cq.data || '').split(':');
   if (action === 'fil') {
     const branch = findBranch(arg);
-    if (!branch || branch.is_archived) {
+    if (!branch || !servedBranchIds().includes(branch.id)) {
       await answerCallbackQuery(cq.id, 'Bu filial topilmadi', true);
       return;
     }
@@ -972,15 +982,15 @@ async function dispatchCallback(cq) {
     } else if (what === 'buy' && linkedBranchIds(chatId).includes(branch.id)) {
       await runInBranch(branch.id, () => startOrder(chatId));
     } else if (what === 'new') {
-      const p = pendingContacts.get(String(chatId));
-      pendingContacts.delete(String(chatId));
+      const p = pendingContacts.get(`${currentBot()}:${chatId}`);
+      pendingContacts.delete(`${currentBot()}:${chatId}`);
       if (!p || Date.now() - p.at > 3600 * 1000) await sendMessage(chatId, "Raqamingizni qaytadan yuboring 👇", askPhoneKeyboard());
       else await runInBranch(branch.id, () => handleMessage(p.message));
     }
     return;
   }
-  if (!branchData(id)) {
-    await answerCallbackQuery(cq.id, 'Bu filial topilmadi', true);
+  if (!servedBranchIds().includes(id)) {
+    await answerCallbackQuery(cq.id, "Bu filial endi boshqa botda ishlaydi", true);
     return;
   }
   await runInBranch(id, () => handleCallback(cq));
@@ -993,14 +1003,15 @@ async function customerBranches(message, text, command) {
   const c = message.contact;
   if (c && c.user_id && String(c.user_id) === String(message.from?.id)) {
     const key = phoneKey(c.phone_number);
-    const known = activeBranches().map((b) => b.id)
+    const known = servedBranchIds()
       .filter((id) => linked.includes(id) || (key && (branchData(id).customers || []).some((x) => !x.is_deleted && phoneKey(x.phone) === key)));
     if (known.length > 0) return known;
-    pendingContacts.set(String(chatId), { message, at: Date.now() });
-    await sendMessage(chatId, "Qaysi filialimizdan xarid qilasiz?", branchButtons('new', activeBranches().map((b) => b.id)));
+    if (servedBranchIds().length === 1) return servedBranchIds();
+    pendingContacts.set(`${currentBot()}:${chatId}`, { message, at: Date.now() });
+    await sendMessage(chatId, "Qaysi filialimizdan xarid qilasiz?", branchButtons('new', servedBranchIds()));
     return null;
   }
-  if (linked.length < 2) return [linked[0] ?? MAIN_BRANCH];
+  if (linked.length < 2) return [linked[0] ?? servedBranchIds()[0]];
 
   if (text === MENU_ORDER || command === 'buyurtma') {
     await sendMessage(chatId, 'Qaysi filialdan buyurtma berasiz?', branchButtons('buy', linked));
@@ -1031,10 +1042,35 @@ async function customerBranches(message, text, command) {
   return [linked.find((id) => hasCustomerState(branchData(id), chatId)) ?? linked[0]];
 }
 
+// Sozlamalar → Telegram bot'dagi bir martalik havola: egani yoki zakas
+// guruhini ulaydi. Kod faqat o'z filialining botida ishlaydi.
+async function handleBotCode(message) {
+  const code = takeBotCode(message.text);
+  if (!code) return false;
+  const chatId = message.chat.id;
+  const isPrivate = message.chat.type === 'private';
+  if (code.expired || !servedBranchIds().includes(code.branch) || (code.kind === 'ega') !== isPrivate || !message.from?.id) {
+    await sendMessage(chatId, "❌ Havola eskirgan (10 daqiqa ishlaydi). Posway'da Sozlamalar → Telegram bot bo'limidan yangisini oling.");
+    return true;
+  }
+  code.use();
+  if (code.kind === 'ega') {
+    addOwner(currentBot(), message.from);
+    await setOwnerCommands(chatId).catch(() => {});
+    await runInBranch(code.branch, () => sendMessage(chatId, "✅ Siz bu botga do'kon egasi bo'lib ulandingiz.\n\nHisobot, ogohlantirish va zaxira nusxalar shu yerga keladi.", ownerMenu(true)));
+  } else {
+    await runInBranch(code.branch, () => connectGroup(message.chat));
+  }
+  return true;
+}
+
 async function dispatchMessage(message) {
-  if (!message || !message.chat) return;
-  if (!isMultiBranch()) {
-    await runInBranch(MAIN_BRANCH, () => handleMessage(message));
+  const served = servedBranchIds();
+  if (!message || !message.chat || served.length === 0) return;
+  if (await handleBotCode(message)) return;
+  const summary = /^\/umumiy\b/.test(message.text || '') || message.text === OWNER_ALL;
+  if (served.length === 1 && !(summary && currentBot() === MAIN_BRANCH && isMultiBranch())) {
+    await runInBranch(served[0], () => handleMessage(message));
     return;
   }
   const chatId = message.chat.id;
@@ -1043,7 +1079,7 @@ async function dispatchMessage(message) {
   const inAll = async (ids) => { for (const id of ids) await runInBranch(id, () => handleMessage(message)); };
 
   if (message.chat.type !== 'private') {
-    const own = activeBranches().map((b) => b.id).filter((id) => String(getZakazGroup(branchData(id))?.chat_id) === String(chatId));
+    const own = served.filter((id) => String(getZakazGroup(branchData(id))?.chat_id) === String(chatId));
     if ((command === 'guruh_uzish' || message.migrate_to_chat_id) && own.length > 0) await inAll(own);
     else await inAll([ownerBranch(message.from?.id)]);
     return;
@@ -1056,7 +1092,7 @@ async function dispatchMessage(message) {
   }
 
   const button = LEGACY_OWNER_BUTTONS[text] || text;
-  const states = activeBranches().map((b) => ({ id: b.id, st: getOwnerState(branchData(b.id), chatId) })).filter((x) => x.st)
+  const states = served.map((id) => ({ id, st: getOwnerState(branchData(id), chatId) })).filter((x) => x.st)
     .sort((a, b) => Date.parse(b.st.at) - Date.parse(a.st.at));
   if (command || OWNER_BUTTONS.includes(button)) {
     // Yangi ish boshlandi — hamma filialdagi chala savollar bekor.
@@ -1065,10 +1101,10 @@ async function dispatchMessage(message) {
       writeData(branchData(id));
     }
     if (command === 'filial' || button === OWNER_BRANCH) {
-      await sendMessage(chatId, `Hozir: 🏢 ${branchName(ownerBranch(chatId))}\n\nQaysi filialga o'tamiz?`, branchButtons('set', activeBranches().map((b) => b.id)));
+      await sendMessage(chatId, `Hozir: 🏢 ${branchName(ownerBranch(chatId))}\n\nQaysi filialga o'tamiz?`, branchButtons('set', served));
       return;
     }
-    if (command === 'umumiy' || button === OWNER_ALL) {
+    if ((command === 'umumiy' || button === OWNER_ALL) && currentBot() === MAIN_BRANCH) {
       await sendLongMessage(chatId, summaryText());
       return;
     }
@@ -1093,21 +1129,22 @@ function secretMatches(provided) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-router.post('/webhook', async (req, res) => {
+// /webhook — asosiy bot, /webhook/2 — 2-filialning o'z boti.
+router.post('/webhook/:bot(\\d+)?', async (req, res) => outsideBranch(() => runWithBot(req.params.bot || MAIN_BRANCH, async () => {
   if (!isConfigured()) return res.status(503).json({ error: "Telegram bot sozlanmagan" });
   if (!secretMatches(req.headers['x-telegram-bot-api-secret-token'])) {
     return res.status(401).json({ error: 'Ruxsat yo\'q' });
   }
 
   try {
-    await outsideBranch(() => dispatch(req.body || {}));
+    await dispatch(req.body || {});
   } catch (err) {
     // Xatoga qaramay 200 qaytaramiz — aks holda Telegram bir xil xabarni
     // qayta-qayta yuboraveradi.
     console.log(`❌ Telegram xabarini qayta ishlashda xato: ${err.message}`);
   }
-  res.sendStatus(200);
-});
+  return res.sendStatus(200);
+})));
 
 // ---------- Avtomatik hisobot (tashqi cron orqali) ----------
 // Render bepul tarifida server uxlab qoladi, shuning uchun ichki taymer

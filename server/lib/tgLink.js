@@ -12,9 +12,10 @@
 // ---------------------------------------------------------------------
 
 import crypto from 'crypto';
+import { allBots, botToken, botUsername, currentBot, servedBranchIds } from './telegram.js';
+import { allBranches } from '../db/store.js';
 
 export const APP_URL = (process.env.APP_URL || 'https://posway-1.onrender.com').replace(/\/+$/, '');
-export const BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || 'poswaybot';
 
 const codes = new Map(); // code → { userId, expires }
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -25,7 +26,7 @@ export function createLinkCode(userId) {
   let code;
   do code = String(crypto.randomInt(100000, 1000000)); while (codes.has(code));
   codes.set(code, { userId, expires: now + CODE_TTL_MS });
-  return { code, expires_in: CODE_TTL_MS / 1000, link: `https://t.me/${BOT_USERNAME}?start=ulash_${code}` };
+  return { code, expires_in: CODE_TTL_MS / 1000, link: `https://t.me/${botUsername()}?start=ulash_${code}` };
 }
 
 export function consumeLinkCode(code) {
@@ -37,8 +38,15 @@ export function consumeLinkCode(code) {
 }
 
 // Telegram WebApp initData imzosini tekshirish. To'g'ri bo'lsa — user obyekti.
-export function verifyInitData(initData, maxAgeSec = 24 * 3600) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
+// Mini App qaysi botdan ochilgani oldindan ma'lum emas — hamma bot bilan solishtiriladi.
+export function verifyInitData(initData, maxAgeSec) {
+  for (const bot of allBots()) {
+    const user = verifyWith(botToken(bot), initData, maxAgeSec);
+    if (user) return user;
+  }
+  return null;
+}
+function verifyWith(token, initData, maxAgeSec = 24 * 3600) {
   if (!token || !initData) return null;
   const params = new URLSearchParams(String(initData));
   const hash = params.get('hash');
@@ -62,5 +70,8 @@ export function verifyInitData(initData, maxAgeSec = 24 * 3600) {
 
 // "📱 Posway" — Mini App'ni ochadigan klaviatura tugmasi.
 export function webAppButton() {
-  return { text: '📱 Posway', web_app: { url: `${APP_URL}/?tg=1` } };
+  // Filialning o'z botidagi tugma — aynan shu filialni ochadi.
+  const ids = servedBranchIds(currentBot());
+  const filial = allBranches().length > 1 && ids.length === 1 ? `&filial=${ids[0]}` : '';
+  return { text: '📱 Posway', web_app: { url: `${APP_URL}/?tg=1${filial}` } };
 }

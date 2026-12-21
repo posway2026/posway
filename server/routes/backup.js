@@ -88,7 +88,7 @@ router.post('/restore', wrap(async (req, res) => {
 // marta sanalib ketadi — avval jo'natmalar yakunlansin.
 function transfersClosed(res) {
   if (openTransfersOf(currentBranchId()).length === 0) return true;
-  res.status(400).json({ error: "Bu filialda yo'ldagi mol bor. Avval «Filialga jo'natish» bo'limida uni qabul qiling yoki bekor qiling." });
+  res.status(400).json({ error: "Bu filialda yo'ldagi yoki kam kelib, hali aniqlanmagan mol bor. Avval «Filialga jo'natish» bo'limida yakunlang." });
   return false;
 }
 
