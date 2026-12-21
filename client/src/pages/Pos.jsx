@@ -158,7 +158,7 @@ export default function Pos() {
     .filter((l) => Number(l.id) !== Number(saleLocationId) && stockAt(p, l.id) > 0)
     .map((l) => `${l.name}da ${Math.round(stockAt(p, l.id) * 1000) / 1000}`)
     .join(', ');
-  // Bugungi cheklar — kassa sahifasining pastida (qaytarish uchun tez topish).
+  // Bugungi cheklar — kassa qidiruv ostidagi tugma bilan oynada ochiladi (qaytarish uchun tez topish).
   const [todaySales, setTodaySales] = useState([]);
   const [showTodaySales, setShowTodaySales] = useState(false);
   function loadTodaySales() {
@@ -1065,8 +1065,9 @@ export default function Pos() {
             onKeyDown={handleSearchKeyDown}
             style={{ marginBottom: 8 }}
           />
-          <div style={{ marginBottom: 10 }}>
+          <div style={{ marginBottom: 10, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />
+            <button type="button" className="btn secondary today-btn" onClick={() => { loadTodaySales(); setShowTodaySales(true); }}>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length})</button>
           </div>
           {/* (2026-12-07) Ro'yxat endi ekran balandligiga qarab cho'ziladi —
               avval 420px bilan cheklangani uchun pastda bo'sh joy qolardi. */}
@@ -1103,7 +1104,7 @@ export default function Pos() {
                           "butun" (masalan shisha) yoki o'lchov (masalan
                           litr) bo'yicha qo'shish, alohida tugmalar bilan. */}
                       {p.dual_mode ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div className="dual-add">
                           <button className="btn secondary" disabled={shopQty(p) < p.whole_size} onClick={() => addToCart(p, 'whole')}>+ {p.whole_label || 'Butun'}</button>
                           <button className="btn secondary" disabled={shopQty(p) <= 0} onClick={() => addToCart(p, 'measure')}>+ {p.unit}</button>
                         </div>
@@ -1687,17 +1688,13 @@ export default function Pos() {
       {/* Bugungi cheklar — mijoz o'sha kuni tovar qaytarsa, chekni shu
           yerning o'zidan tez topib ochish uchun (Hisobotlar sahifasiga
           izlab borish shart emas). */}
-      <div className="card today-sales" style={{ marginTop: 16 }}>
-        <button
-          type="button"
-          className="btn secondary"
-          style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}
-          onClick={() => { if (!showTodaySales) loadTodaySales(); setShowTodaySales((v) => !v); }}
-        >
-          <span>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length} ta)</span>
-          <span>{showTodaySales ? '▲ Yopish' : '▼ Ochish'}</span>
-        </button>
-        {showTodaySales && (
+      {showTodaySales && (
+        <div className="modal-overlay" onClick={() => setShowTodaySales(false)}>
+          <div className="modal modal--wide today-sales" role="dialog" aria-label="Bugungi cheklar" onClick={(e) => e.stopPropagation()}>
+            <div className="today-head">
+              <h3>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length} ta)</h3>
+              <button type="button" className="btn secondary" onClick={() => setShowTodaySales(false)}>✕ Yopish</button>
+            </div>
           <table className="xl-table xl-flat" style={{ marginTop: 10 }}>
             <thead><tr><th>Chek</th><th>Vaqt</th><th>Mijoz</th><th>To'lov</th><th>Jami</th><th></th></tr></thead>
             <tbody>
@@ -1743,8 +1740,9 @@ export default function Pos() {
               {todaySales.length === 0 && offlineQueue.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Bugun hali sotuv yo'q</td></tr>}
             </tbody>
           </table>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
 
       {/* (20) Mobilda savatni ochish uchun pastda suzuvchi tugma. Katta
           ekranda CSS orqali yashiriladi (savat allaqachon ko'rinib turadi). */}

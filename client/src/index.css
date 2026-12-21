@@ -974,11 +974,11 @@ th { font-size: 17px; color: #334155; }
   .pos-grid > .card { margin-right: 0 !important; }
   .pos-product-scroll { max-height: none !important; height: auto !important; overflow: visible !important; }
   .pos-product-row thead { display: none; }
-  .pos-product-row tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 2px; border-bottom: 2px solid var(--border, #e2e8f0); }
-  .pos-product-row td { border: none !important; padding: 0 !important; }
+  .pos-product-row tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 2px; border-bottom: 2px solid var(--border, #e2e8f0); }
+  .pos-product-row td { border: none !important; padding: 0 !important; min-width: 0; white-space: normal !important; overflow-wrap: anywhere; }
   .pos-product-row td:nth-child(1) { grid-column: 1 / -1; font-size: 19px; font-weight: 800; }
   .pos-product-row td:nth-child(2) { font-size: 18px; font-weight: 800; color: var(--accent); }
-  .pos-product-row td:nth-child(3) { text-align: right; font-size: 16px; }
+  .pos-product-row td:nth-child(3) { text-align: right; font-size: 16px; max-width: 45vw; }
   .pos-product-row td:nth-child(3)::before { content: 'Qoldiq: '; color: var(--text-dim); font-weight: 700; }
   .pos-product-row td:nth-child(4) { grid-column: 1 / -1; }
   .pos-product-row td:nth-child(4) .btn { width: 100%; min-height: 50px; font-size: 18px; }
@@ -2413,3 +2413,21 @@ th { font-size: 17px; color: #334155; }
 
 .print-old { position: fixed; right: 20px; bottom: 96px; z-index: 60; max-width: min(360px, calc(100vw - 24px)); padding: 10px 14px; border: 2px solid #f59e0b; border-radius: 12px; background: #fffbeb; color: #92400e; font-weight: 800; font-size: 15px; text-align: left; }
 @media (max-width: 700px) { .print-old { display: none; } }
+
+/* (2026-12-22) Kassada «Bugungi cheklar» — qidiruv ostidagi tugma va oyna */
+.today-btn { margin-left: auto; }
+.today-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.today-head h3 { margin: 0; }
+@media (max-width: 900px) { .today-btn { flex: 1 1 100%; } }
+/* Uzun «butun» nomi (masalan KORZINKA MUSTA DISKA KOMPLEK) qoldiq ustiga chiqib ketmasin */
+table.pos-product-row.xl-table.pos-xl td:nth-child(2) { white-space: normal !important; overflow-wrap: anywhere; }
+table.pos-product-row.xl-table.pos-xl .dual-add { display: flex; flex-direction: column; gap: 4px; min-width: 112px; max-width: 170px; }
+table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line-height: 1.2; }
+@media (max-width: 900px) {
+  table.pos-product-row.xl-table.pos-xl td { min-width: 0; max-width: none !important; width: auto !important; }
+  table.pos-product-row.xl-table.pos-xl td:nth-child(3) { white-space: nowrap; }
+  .today-sales td { white-space: normal !important; }
+  .today-sales td .btn { margin: 4px 6px 0 0 !important; }
+  table.pos-product-row.xl-table.pos-xl .dual-add { max-width: none; }
+  .today-head .btn { flex: none; }
+}

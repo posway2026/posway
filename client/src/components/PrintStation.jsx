@@ -59,7 +59,7 @@ export default function PrintStation({ onCount }) {
       if (busy.current) return;
       busy.current = true;
       try {
-        if (on && !stopped && tick.n % 100 === 0) helperStatus().then((st) => { if (st && !stopped) setOld(helperOutdated(st.version)); });
+        if (on && !stopped && (tick.n % 100 === 0 || (tick.old && tick.n % 2 === 0))) helperStatus().then((st) => { if (st && !stopped) { tick.old = helperOutdated(st.version); setOld(tick.old); } });
         tick.n += 1;
         await flushLocalPrints();
         if (!on) {
