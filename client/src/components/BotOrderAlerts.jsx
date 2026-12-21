@@ -105,6 +105,8 @@ const TITLES = {
   pricing: "💰 Narx so'ralmoqda",
   overdue: '⏰ Mijoz kelmadi',
   cancel_requested: '🛑 Mijoz bekor qilmoqchi',
+  cart: '🛒 Savatda qolib ketdi',
+  likes: '❤️ Mijoz yoqtirib qo\'ydi',
 };
 
 function pickupText(iso) {
@@ -202,16 +204,17 @@ export default function BotOrderAlerts({ enabled, onCount }) {
           tabIndex={0}
           onClick={() => {
             // Shu buyurtmaning hamma xabarlari yopiladi.
+            if (!t.id) { close(t.key); navigate('/onlayn-magazin?bolim=savat'); return; }
             toasts.filter((x) => x.id === t.id).forEach((x) => close(x.key));
             navigate(`/bot-buyurtmalar?ochish=${t.id}`);
           }}
         >
           <div className="botorder-toast-head">
-            <span>{TITLES[t.kind] || 'Buyurtma'} #{t.id}</span>
+            <span>{TITLES[t.kind] || 'Buyurtma'}{t.id ? ` #${t.id}` : ''}</span>
             <button type="button" className="botorder-toast-x" title="Yopish" onClick={(e) => { e.stopPropagation(); close(t.key); }}>✕</button>
           </div>
           <div className="botorder-toast-body">
-            👤 {t.customer_name} — {t.count} ta mahsulot, {money(t.amount)}
+            👤 {t.customer_name}{t.phone ? ` (${t.phone})` : ''} — {t.count} ta mahsulot{t.kind === 'likes' ? '' : `, ${money(t.amount)}`}
           </div>
           <div className="botorder-toast-foot">
             {t.kind === 'confirmed'

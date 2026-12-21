@@ -1,3 +1,4 @@
+import { useScanSearch } from '../lib/scanSearch.js';
 import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
@@ -121,6 +122,19 @@ export function TransferModal({ products, locations, initialProduct, onClose, on
     setSearch('');
   }
 
+  // Skaner: mol darrov ro'yxatga tushadi, yana skanerlansa soni 1 taga oshadi.
+  const scanRef = useScanSearch((code) => {
+    const p = available.find((x) => String(x.barcode || '') === code || (x.alt_barcodes || []).some((b) => String(b) === code));
+    if (!p) { setSearch(code); return; }
+    setSearch('');
+    setLines((ls) => {
+      if (ls.some((l) => String(l.product_id) === String(p.id))) return ls.map((l) => (String(l.product_id) === String(p.id) ? { ...l, quantity: String(Math.min(stockAt(p, fromId), (Number(String(l.quantity).replace(',', '.')) || 0) + 1)) } : l));
+      const line = { key: Date.now(), product_id: p.id, quantity: String(Math.min(1, stockAt(p, fromId))) };
+      const empty = ls.find((l) => !l.product_id);
+      return empty ? ls.map((l) => (l === empty ? { ...line, key: l.key } : l)) : [...ls, line];
+    });
+  }, { modal: true });
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (String(fromId) === String(toId)) { alert("Qayerdan va qayerga bir xil bo'lishi mumkin emas"); return; }
@@ -176,7 +190,7 @@ export function TransferModal({ products, locations, initialProduct, onClose, on
 
         <div className="form-row" style={{ marginTop: 12 }}>
           <label>Mahsulot qo'shish ({fromName}da bor mahsulotlar)</label>
-          <input placeholder="Nomi, brend yoki shtrix-kod..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input ref={scanRef} placeholder="Nomini yozing yoki skanerlang" value={search} onChange={(e) => setSearch(e.target.value)} />
           {searchResults.length > 0 && (
             <div style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, marginTop: 4, maxHeight: 220, overflowY: 'auto' }}>
               {searchResults.map((p) => (

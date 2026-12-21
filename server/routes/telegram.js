@@ -23,6 +23,7 @@ import {
   readData, writeData, runInBranch, outsideBranch, activeBranches, isMultiBranch, branchData, branchName, findBranch, sharedData, writeShared, MAIN_BRANCH,
 } from '../db/store.js';
 import { branchesSummary } from '../lib/branches.js';
+import { muteReminders } from '../lib/webCustomers.js';
 import { savedCart, webShopOn } from '../lib/webShop.js';
 import { takeBotCode, addOwner } from '../lib/botSetup.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
@@ -404,6 +405,13 @@ async function handleCallback(cq) {
 
   // (2026-12-13) Bot-magazin: mijoz tanlovi va egasining narx tugmalari
   // (egalik shopBot ichida tekshiriladi).
+  // (2026-12-22) Magazin eslatmasi: «Eslatma kerak emas».
+  if (action === 'ws') {
+    muteReminders(readData(), chatId, true);
+    await answerCallbackQuery(cq.id, 'Endi eslatma yubormaymiz').catch(() => {});
+    await sendMessage(chatId, "Xo'p, savat haqida boshqa eslatmaymiz. Profil bo'limida qayta yoqsangiz bo'ladi.");
+    return;
+  }
   if (action === 'bm') {
     await handleShopCallback(cq);
     return;

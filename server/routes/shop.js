@@ -2,11 +2,12 @@
 // Buyurtma va «Buyurtmalarim» — faqat Telegram imzosi (initData) bilan.
 import { Router } from 'express';
 import { readData, writeData, runInBranch, activeBranches, branchData, readPhoto, MAIN_BRANCH } from '../db/store.js';
-import { getWebShop, shopHome, shopProducts, checkCart, keepCart, savedCart } from '../lib/webShop.js';
+import { onSale, listed, publicProduct, getWebShop, shopHome, shopProducts, checkCart, keepCart, savedCart } from '../lib/webShop.js';
 import { customersForChat, linkByPhone } from '../lib/customerBot.js';
 import { placeWebOrder, customerOrders, cancelByCustomer, pickupChoices } from '../lib/shopBot.js';
 import { verifyInitData, verifyContact } from '../lib/tgLink.js';
-import { botUsername, isConfigured } from '../lib/telegram.js';
+import { webCustomer, saveState, saveProfile, profile } from '../lib/webCustomers.js';
+import { botUsername, isConfigured, readShopKey } from '../lib/telegram.js';
 
 const router = Router();
 
@@ -45,14 +46,20 @@ router.use((req, res, next) => {
 });
 
 function who(req) {
-  const user = verifyInitData(req.headers['x-tg-init']);
+  const user = verifyInitData(req.headers['x-tg-init']) || readShopKey(req.headers['x-shop-key']);
   return user ? { user, customers: customersForChat(readData(), user.id) } : null;
 }
 
+// Ochilishda hammasi BITTA so'rovda keladi — sahifa tez chiqadi.
 router.get('/home', (req, res) => {
   const me = who(req);
+  const data = readData();
+  const mine = me ? webCustomer(data, me.user.id) : null;
   res.json({
-    ...shopHome(readData()),
+    ...shopHome(data),
+    products: shopProducts(data, {}),
+    sales: onSale(data),
+    saved: mine ? { items: mine.items, likes: mine.likes } : null,
     filial: req.shopBranch.id,
     filiallar: shops().map((b) => ({ id: b.id, name: b.name })),
     bot: isConfigured() ? botUsername() : '',
@@ -60,6 +67,13 @@ router.get('/home', (req, res) => {
   });
 });
 router.get('/products', (req, res) => res.json(shopProducts(readData(), req.query)));
+// Yoqtirganlar ro'yxati (tugaganlari ham ko'rinadi).
+router.post('/list', (req, res) => {
+  const data = readData();
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).slice(0, 200).map(Number);
+  const by = new Map(data.products.map((p) => [Number(p.id), p]));
+  res.json({ items: ids.map((id) => by.get(id)).filter((p) => p && listed(p)).map((p) => publicProduct(data, p)) });
+});
 router.post('/check', (req, res) => res.json({ ...checkCart(readData(), req.body?.items), pickup: pickupChoices() }));
 
 router.post('/cart', (req, res) => {
@@ -82,6 +96,18 @@ router.use((req, res, next) => {
   return next();
 });
 
+// Savat va yoqtirganlar serverda ham turadi: boshqa telefonda ham chiqadi,
+// qolib ketsa eslatma boradi.
+router.post('/state', (req, res) => {
+  saveState(readData(), req.me.user, req.body || {});
+  res.json({ ok: true });
+});
+router.get('/profile', (req, res) => res.json(profile(readData(), req.me)));
+router.post('/profile', (req, res) => {
+  saveProfile(readData(), req.me.user, req.body || {});
+  res.json(profile(readData(), req.me));
+});
+
 router.get('/me', (req, res) => res.json({ linked: req.me.customers.length > 0 }));
 
 // Raqamini Mini App ichida yubordi (Telegram imzolagan kontakt).
@@ -100,7 +126,9 @@ router.get('/orders', (req, res) => res.json(customerOrders(readData(), req.me.u
 
 router.post('/orders', async (req, res) => {
   if (req.me.customers.length === 0) return res.status(409).json({ error: 'Avval telefon raqamingizni yuboring', need_phone: true });
-  if (tooMany(`o${req.me.user.id}`, 10, 3600000)) return res.status(429).json({ error: "Juda ko'p buyurtma. Birozdan keyin urinib ko'ring yoki do'konga yozing." });
+  // Xato tuzatib qayta bosish hisobga olinmaydi — faqat berilgan buyurtmalar.
+  const lately = customerOrders(readData(), req.me.user.id).filter((o) => Date.now() - Date.parse(o.at) < 3600000).length;
+  if (lately >= 10 || tooMany(`o${req.me.user.id}`, 60, 3600000)) return res.status(429).json({ error: "Juda ko'p buyurtma. Birozdan keyin urinib ko'ring yoki do'konga yozing." });
   const r = await placeWebOrder({ chatId: req.me.user.id, customer: req.me.customers[0], body: req.body || {} });
   return r.error ? res.status(409).json(r) : res.json(r);
 });

@@ -33,6 +33,7 @@ import { startServerPaymentWatch } from './lib/serverPayment.js';
 import { startBackupWatch } from './lib/backup.js';
 import { setupAllBots } from './lib/telegram.js';
 import { startPaymentWatch } from './lib/deliveryBot.js';
+import { startWebShopWatch } from './lib/webCustomers.js';
 import { startPickupWatch } from './lib/shopBot.js';
 import { startPendingKirimWatch } from './lib/pendingKirimNotify.js';
 
@@ -92,6 +93,7 @@ app.listen(PORT, () => {
   startPaymentWatch();
   // (2026-12-13) Bot buyurtmasi: olib ketishga kelmagan mijoz nazorati.
   startPickupWatch();
+  startWebShopWatch();
   // (2026-12-14) Kutilayotgan kirim 1 kun tasdiqlanmasa — egasining botiga eslatma.
   startPendingKirimWatch();
   // (2026-12-15) Har kecha to'liq zaxira nusxa: bazaga va egasining botiga.

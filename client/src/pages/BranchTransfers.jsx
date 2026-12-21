@@ -1,3 +1,4 @@
+import { useScanSearch } from '../lib/scanSearch.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
@@ -154,7 +155,7 @@ function SendModal({ targets, onClose, onDone }) {
   const from = loc ?? saleLocationId;
 
   const [scanMsg, setScanMsg] = useState('');
-  const searchRef = useRef(null);
+  const searchRef = useScanSearch((code) => takeCode(code));
   const left = (p) => stockAt(p, from);
 
   const found = useMemo(() => {
@@ -185,10 +186,12 @@ function SendModal({ targets, onClose, onDone }) {
   function onSearchKey(e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const code = e.currentTarget.value.trim();
+    takeCode(e.currentTarget.value.trim());
+  }
+  function takeCode(code) {
     if (!code) return;
     const p = products.find((x) => !x.is_deleted && (String(x.barcode || '') === code || (x.alt_barcodes || []).includes(code)))
-      || (found.length === 1 ? found[0] : null);
+      || (found.length === 1 && !/^\d{6,}$/.test(code) ? found[0] : null);
     if (p) add(p);
     else if (/^\d{6,}$/.test(code) || found.length === 0) {
       playErrorSound();

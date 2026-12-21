@@ -1360,8 +1360,8 @@ export default function Pos() {
               </div>
             </>
           )}
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 700, margin: '10px 0' }}>
-            <span>Jami to'lov:</span><span>{money(total)}</span>
+          <div className="pos-grand-total">
+            <span>Jami to'lov:</span><b>{money(total)}</b>
           </div>
           {cart.some(isLowPrice) && (
             <div className="pos-low-note">⚠️ Narx past: {cart.filter(isLowPrice).map((it) => it.product_name).join(', ')}</div>

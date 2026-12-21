@@ -1,89 +1,116 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
-import ProductPhotos, { photoUrl } from '../components/ProductPhotos.jsx';
+import MoneyInput from '../components/MoneyInput.jsx';
+import ProductPhotos, { photoUrl, shrink } from '../components/ProductPhotos.jsx';
+import { useScanSearch } from '../lib/scanSearch.js';
 import { som } from '../lib/som.js';
 
-// (2026-12-22) ONLAYN MAGAZIN boshqaruvi: yoqish, narx, yashirish, rasm.
-const FILTERS = [['all', 'Hammasi'], ['nophoto', 'Rasmi yo\'q'], ['visible', "Ko'rinyapti"], ['hidden', "Ko'rinmayapti"], ['noprice', 'Narxi yashirin']];
+// (2026-12-22) ONLAYN MAGAZIN boshqaruvi.
+const FILTERS = [['all', 'Hammasi'], ['nophoto', "Rasmi yo'q"], ['visible', "Ko'rinyapti"], ['hidden', "Ko'rinmayapti"], ['price', 'Narxi ochiq'], ['sale', 'Aksiyada']];
+const day = (iso) => (iso ? new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 
 export default function WebShop() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const admin = user.role === 'admin';
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('bolim') || 'mol';
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState('all');
-  const [limit, setLimit] = useState(60);
-  const [photoId, setPhotoId] = useState(null);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => { api.webShop().then(setD).catch((e) => setError(e.message)); }, []);
   async function run(p) {
     setError('');
-    try { const r = await p; setD((o) => ({ ...o, ...r })); } catch (e) { setError(e.message); }
+    try { const r = await p; setD((o) => ({ ...o, ...r })); return true; } catch (e) { setError(e.message); return false; }
   }
-  const set = (patch) => run(api.saveWebShop(patch));
-  const change = (ids, patch) => run(api.webShopProducts({ ids, ...patch }));
+  if (!d) return <div>{error || 'Yuklanmoqda...'}</div>;
+  const tabs = [['mol', '📦 Mahsulotlar'], ['reklama', '🖼 Bannerlar'], ...(can('sotuv') ? [['savat', '🛒 Mijozlar savati']] : []), ['sozlama', '⚙️ Sozlama']];
+  return (
+    <div className="webshop">
+      <h2>🌐 Onlayn magazin</h2>
+      <div className="ws-tabs">{tabs.map(([k, t]) => <button key={k} type="button" className={`btn ${tab === k ? '' : 'secondary'}`} onClick={() => setParams({ bolim: k }, { replace: true })}>{t}</button>)}</div>
+      {!d.settings.enabled && tab !== 'sozlama' && <p className="ws-warn">Magazin yopiq, mijozlar ko'rmaydi. Ochish: ⚙️ Sozlama.</p>}
+      {error && <div style={{ color: 'var(--red)', marginBottom: 10 }}>{error}</div>}
+      {tab === 'mol' && <Goods d={d} setD={setD} run={run} />}
+      {tab === 'reklama' && <Banners d={d} run={run} />}
+      {tab === 'savat' && <Carts settings={d.settings} />}
+      {tab === 'sozlama' && <ShopSettings d={d} admin={admin} run={run} />}
+    </div>
+  );
+}
 
+function ShopSettings({ d, admin, run }) {
+  const s = d.settings;
+  const [copied, setCopied] = useState(false);
+  const [hours, setHours] = useState(String(s.remind_hours));
+  const set = (patch) => run(api.saveWebShop(patch));
+  return (
+    <div className="card">
+      <label className="ws-check"><input type="checkbox" disabled={!admin} checked={s.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Magazin ochiq</label>
+      <p>{s.enabled ? "Mijoz botdagi «🛍 Magazin» tugmasi yoki shu havola orqali kiradi:" : "Hozir yopiq: mijozlar ko'rmaydi, botda eski «Buyurtma berish» ishlaydi."}</p>
+      {s.enabled && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
+          <a href={d.url} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>{d.url}</a>
+          <button type="button" className="btn secondary" onClick={() => { navigator.clipboard?.writeText(d.url).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Nusxalandi' : 'Nusxalash'}</button>
+        </div>
+      )}
+      {s.enabled && !d.bot && <p style={{ color: 'var(--red)' }}>Bot ulanmagan: mijoz ko'ra oladi, lekin buyurtma bera olmaydi. Sozlamalar bo'limida botni ulang.</p>}
+      <label className="ws-check"><input type="checkbox" disabled={!admin} checked={s.show_out} onChange={(e) => set({ show_out: e.target.checked })} /> Tugagan mahsulot ham ko'rinsin</label>
+      <h3>Savatda qolgan mollar</h3>
+      <div className="ws-opts">
+        <label>Necha soatdan keyin xabar berilsin?
+          <input type="number" min="1" max="720" disabled={!admin} value={hours} onChange={(e) => setHours(e.target.value)} onBlur={async () => { if (Number(hours) !== s.remind_hours) { const h = Math.min(720, Math.max(1, Math.round(Number(hours)) || 24)); setHours(String(h)); await set({ remind_hours: h }); } }} />
+        </label>
+      </div>
+      <label className="ws-check"><input type="checkbox" disabled={!admin} checked={s.remind} onChange={(e) => set({ remind: e.target.checked })} /> Mijozga ham botdan eslatma borsin</label>
+      <p style={{ color: 'var(--text-dim)', fontSize: 14, marginBottom: 0 }}>Eslatma bitta savatga bir marta, faqat 9:00–20:00 orasida boradi. Sizga Posway'da va botda mijoz ismi, raqami va mollari chiqadi.</p>
+    </div>
+  );
+}
+
+function Goods({ d, setD, run }) {
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [limit, setLimit] = useState(60);
+  const [photoId, setPhotoId] = useState(null);
+  const [saleId, setSaleId] = useState(null);
+  const scanRef = useScanSearch((code) => { setFilter('all'); setQ(code); });
+  const change = (ids, patch) => run(api.webShopProducts({ ids, ...patch }));
   const list = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return (d?.products || []).filter((p) => {
+    const text = q.trim().toLowerCase();
+    const words = text.split(/\s+/).filter(Boolean);
+    return d.products.filter((p) => {
       if (filter === 'nophoto' && p.photos.length) return false;
       if (filter === 'visible' && !p.visible) return false;
       if (filter === 'hidden' && p.visible) return false;
-      if (filter === 'noprice' && p.price_shown) return false;
-      const t = `${p.name} ${p.brand} ${p.barcode}`.toLowerCase();
+      if (filter === 'price' && !p.price_shown) return false;
+      if (filter === 'sale' && !p.sale) return false;
+      if (text && (p.barcode === text || p.alt.some((b) => String(b) === text))) return true;
+      const t = `${p.name} ${p.brand} ${p.cars} ${p.barcode}`.toLowerCase();
       return words.every((w) => t.includes(w));
     });
-  }, [d, q, filter]);
-
-  if (!d) return <div>{error || 'Yuklanmoqda...'}</div>;
-  const s = d.settings;
+  }, [d.products, q, filter]);
   const photoProduct = d.products.find((p) => p.id === photoId);
+  const saleProduct = d.products.find((p) => p.id === saleId);
+  const all = !q && filter === 'all';
+  const ids = list.map((p) => p.id);
+  const sure = (t) => confirm(`${all ? 'HAMMA' : `Topilgan ${list.length} ta`} mahsulot: ${t}?`);
   const shown = d.products.filter((p) => p.visible);
   return (
-    <div className="webshop">
-      <h2>🛍 Onlayn magazin</h2>
-      {error && <div style={{ color: 'var(--red)', marginBottom: 10 }}>{error}</div>}
-      <div className="card" style={{ marginBottom: 16 }}>
-        <label className="ws-check"><input type="checkbox" disabled={!admin} checked={s.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Magazin ochiq</label>
-        <p>{s.enabled ? "Mijoz botdagi «🛍 Magazin» tugmasi yoki quyidagi havola orqali kiradi." : "Hozir yopiq: mijozlar ko'rmaydi, botda eski «Buyurtma berish» ishlaydi."} Ko'rinadigan mahsulot: {shown.length} ta, rasmlisi: {shown.filter((p) => p.photos.length).length} ta.</p>
-        {s.enabled && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-            <a href={d.url} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>{d.url}</a>
-            <button type="button" className="btn secondary" onClick={() => { navigator.clipboard?.writeText(d.url).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Nusxalandi' : 'Nusxalash'}</button>
-          </div>
-        )}
-        {s.enabled && !d.bot && <p style={{ color: 'var(--red)' }}>Bot ulanmagan: mijoz ko'ra oladi, lekin buyurtma bera olmaydi. Sozlamalar bo'limida botni ulang.</p>}
-        <div className="ws-opts">
-          <label>Narxlar
-            <select disabled={!admin} value={s.price} onChange={(e) => set({ price: e.target.value })}>
-              <option value="show">Ko'rsatilsin</option>
-              <option value="hide">Yashirilsin (mijoz narxini so'raydi)</option>
-            </select>
-          </label>
-          <label>Tugagan mahsulot
-            <select disabled={!admin} value={s.show_out ? '1' : ''} onChange={(e) => set({ show_out: !!e.target.value })}>
-              <option value="">Ko'rinmasin</option>
-              <option value="1">«Tugagan» deb ko'rinsin</option>
-            </select>
-          </label>
-        </div>
-        <p style={{ color: 'var(--text-dim)', fontSize: 14, marginBottom: 0 }}>Tannarx va aniq qoldiq soni mijozga hech qachon ko'rinmaydi. Narxi yashirin mol olinsa, avval siz narx aytasiz (kamida {s.min_items} xil mahsulot).</p>
-      </div>
-
+    <>
       <div className="ws-find">
-        <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(60); }} placeholder="Nomi yoki shtrix-kod" />
+        <input ref={scanRef} value={q} onChange={(e) => { setQ(e.target.value); setLimit(60); }} placeholder="Nomini yozing yoki skanerlang" />
         <select value={filter} onChange={(e) => { setFilter(e.target.value); setLimit(60); }}>{FILTERS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
       </div>
-      {(q || filter !== 'all') && list.length > 0 && (
+      <p className="ws-sum">Magazinda {shown.length} ta mahsulot ko'rinadi, {shown.filter((p) => p.photos.length).length} tasi rasmli, {shown.filter((p) => p.price_shown).length} tasining narxi ochiq. Narx belgi qo'yilmaguncha mijozga chiqmaydi.</p>
+      {list.length > 0 && (
         <div className="ws-bulk">
-          <span>Topilgan {list.length} tasiga:</span>
-          <button type="button" className="btn secondary" onClick={() => { if (confirm(`${list.length} ta mahsulot magazindan yashirilsinmi?`)) change(list.map((p) => p.id), { hidden: true }); }}>Yashirish</button>
-          <button type="button" className="btn secondary" onClick={() => change(list.map((p) => p.id), { hidden: false })}>Ko'rsatish</button>
-          <button type="button" className="btn secondary" onClick={() => { if (confirm(`${list.length} ta mahsulotning narxi yashirilsinmi?`)) change(list.map((p) => p.id), { price_mode: 'hide' }); }}>Narxini yashirish</button>
-          <button type="button" className="btn secondary" onClick={() => { if (confirm(`${list.length} ta mahsulotning narxi ko'rsatilsinmi?`)) change(list.map((p) => p.id), { price_mode: 'show' }); }}>Narxini ko'rsatish</button>
+          <span>{all ? 'Hammasiga' : `Topilgan ${list.length} tasiga`}:</span>
+          <button type="button" className="btn secondary" onClick={() => sure("narxi yashirilsinmi") && change(ids, { show_price: false })}>Narxini yashirish</button>
+          <button type="button" className="btn secondary" onClick={() => sure("narxi mijozga ko'rsatilsinmi") && change(ids, { show_price: true })}>Narxini ko'rsatish</button>
+          <button type="button" className="btn secondary" onClick={() => sure('magazindan yashirilsinmi') && change(ids, { hidden: true })}>Magazindan yashirish</button>
+          <button type="button" className="btn secondary" onClick={() => sure("magazinda ko'rsatilsinmi") && change(ids, { hidden: false })}>Magazinda ko'rsatish</button>
         </div>
       )}
       {list.length === 0 && <p>Mahsulot topilmadi.</p>}
@@ -91,16 +118,12 @@ export default function WebShop() {
         <div className={`ws-row${p.visible ? '' : ' ws-row--off'}`} key={p.id}>
           <button type="button" className="ws-pic" onClick={() => setPhotoId(p.id)} title="Rasmlar">{p.photos.length ? <img src={photoUrl(p.photos[0], true)} alt="" loading="lazy" /> : '📷 +'}</button>
           <div className="ws-name"><b>{p.name}</b><span>{[p.brand, som(p.sale_price), `${p.qty} ${p.unit}`].filter(Boolean).join(' · ')}{p.why && <em> — {p.why}</em>}</span></div>
-          <label className="ws-check"><input type="checkbox" checked={!p.hidden} onChange={(e) => change([p.id], { hidden: !e.target.checked })} /> Ko'rinsin</label>
-          <select aria-label="Narx" value={p.price_mode} onChange={(e) => change([p.id], { price_mode: e.target.value })}>
-            <option value="">Narx: umumiy</option>
-            <option value="show">Narx: ko'rinsin</option>
-            <option value="hide">Narx: yashirin</option>
-          </select>
+          <label className="ws-check"><input type="checkbox" checked={!p.hidden} onChange={(e) => change([p.id], { hidden: !e.target.checked })} /> Magazinda</label>
+          <label className="ws-check"><input type="checkbox" checked={p.price_shown} onChange={(e) => change([p.id], { show_price: e.target.checked })} /> Narxi</label>
+          <button type="button" className={`btn ${p.sale ? '' : 'secondary'}`} onClick={() => setSaleId(p.id)}>{p.sale ? `🔥 −${p.sale.percent}%` : 'Aksiya'}</button>
         </div>
       ))}
       {list.length > limit && <button type="button" className="btn secondary" style={{ width: '100%' }} onClick={() => setLimit(limit + 100)}>Yana ko'rsatish ({list.length - limit})</button>}
-
       {photoProduct && (
         <div className="modal-overlay" onClick={() => setPhotoId(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -110,6 +133,133 @@ export default function WebShop() {
           </div>
         </div>
       )}
+      {saleProduct && <SaleModal p={saleProduct} onClose={() => setSaleId(null)} run={run} />}
+    </>
+  );
+}
+
+function SaleModal({ p, onClose, run }) {
+  const [price, setPrice] = useState(p.sale ? String(p.sale.price) : '');
+  const [until, setUntil] = useState(p.sale?.until || '');
+  const [busy, setBusy] = useState(false);
+  const v = Number(price) || 0;
+  async function save(payload) {
+    setBusy(true);
+    if (await run(api.saveProductSale(p.id, payload))) onClose();
+    setBusy(false);
+  }
+  return (
+    <div className="modal-overlay">
+      <form className="modal" onSubmit={(e) => { e.preventDefault(); save({ price: v, until }); }}>
+        <h3 style={{ marginTop: 0 }}>🔥 Aksiya: {p.name}</h3>
+        <p>Hozirgi narxi: <b>{som(p.sale_price)}</b></p>
+        <div className="form-row"><label>Aksiya narxi</label><MoneyInput required value={price} onChange={setPrice} /></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>{[5, 10, 15, 20].map((n) => <button key={n} type="button" className="btn secondary" onClick={() => setPrice(String(Math.round((p.sale_price * (100 - n)) / 100 / 1000) * 1000 || Math.round((p.sale_price * (100 - n)) / 100)))}>−{n}%</button>)}</div>
+        <div className="form-row"><label>Qachongacha (bo'sh qolsa, o'zingiz to'xtatguncha)</label><input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></div>
+        {v > 0 && v < p.cost && <p style={{ color: 'var(--red)' }}>⚠️ Bu tannarxdan past: zarar qilasiz.</p>}
+        <p style={{ color: 'var(--text-dim)', fontSize: 14 }}>{p.price_shown ? 'Mijoz eski va yangi narxni ko\'radi.' : "Narxi yashirin, mijoz faqat foizini ko'radi (masalan −10%)."} Aksiya narxi onlayn magazin uchun, kassadagi narx o'zgarmaydi.</p>
+        <div className="modal-actions" style={{ display: 'flex', gap: 10 }}>
+          <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={onClose}>Yopish</button>
+          {p.sale && <button type="button" className="btn danger" style={{ flex: 1 }} disabled={busy} onClick={() => save({ price: 0 })}>To'xtatish</button>}
+          <button className="btn" style={{ flex: 1 }} disabled={busy || !(v > 0)}>Saqlash</button>
+        </div>
+      </form>
     </div>
+  );
+}
+
+const KINDS = [['none', 'Hech narsa'], ['sale', "Chegirmadagi mollar"], ['product', 'Bitta mahsulot'], ['car', 'Mashina bo\'yicha mollar'], ['brand', "Brend bo'yicha mollar"], ['search', 'Qidiruv natijasi'], ['url', 'Havola (sayt, Telegram kanal...)']];
+const kindText = (b, products) => {
+  const t = KINDS.find(([k]) => k === b.kind)?.[1] || '';
+  const v = b.kind === 'product' ? products.find((p) => String(p.id) === String(b.value))?.name || 'mahsulot topilmadi' : b.value;
+  return v ? `${t}: ${v}` : t;
+};
+function Banners({ d, run }) {
+  const list = d.settings.banners;
+  const [f, setF] = useState({ title: '', text: '', kind: 'sale', value: '' });
+  const [pic, setPic] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState('');
+  const save = (next) => run(api.saveBanners(next.map((b) => ({ id: b.id, active: b.active !== false }))));
+  const move = (i, by) => { const n = [...list]; [n[i], n[i + by]] = [n[i + by], n[i]]; save(n); };
+  const found = f.kind === 'product' && f.q ? d.products.filter((p) => p.name.toLowerCase().includes(f.q.toLowerCase()) || p.barcode === f.q).slice(0, 6) : [];
+  async function add(e) {
+    e.preventDefault();
+    setBusy(true);
+    if (await run(api.addBanner({ ...f, ...(pic || {}) }))) { setF({ title: '', text: '', kind: 'sale', value: '' }); setPic(null); }
+    setBusy(false);
+  }
+  return (
+    <>
+      <form className="card" onSubmit={add} style={{ marginBottom: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Yangi banner</h3>
+        <div className="ws-banner-form">
+          <div>
+            <label className="ws-banner-pic">{pic ? <img src={pic.image} alt="" /> : '🖼 Rasm tanlash'}
+              <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; setBad(''); try { setPic(await shrink(file)); } catch (err) { setBad(err.message); } }} />
+            </label>
+            <div style={{ fontSize: 14, color: bad ? 'var(--red)' : 'var(--text-dim)', marginTop: 6 }}>{bad || "Eni bo'yidan 2 barobar katta rasm chiroyli chiqadi. Rasmsiz ham bo'ladi."}</div>
+          </div>
+          <div>
+            <div className="form-row"><label>Sarlavha</label><input maxLength={80} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Yangi yil chegirmalari" /></div>
+            <div className="form-row"><label>Qisqa matn</label><input maxLength={140} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} placeholder="31-dekabrgacha" /></div>
+            <div className="form-row"><label>Bosilganda nima ochilsin?</label><select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, value: '', q: '' })}>{KINDS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
+            {f.kind === 'product' && (
+              <div className="form-row"><label>Mahsulot</label><input value={f.q || ''} onChange={(e) => setF({ ...f, q: e.target.value, value: '' })} placeholder="Nomini yozing" />
+                {!f.value && found.map((p) => <button key={p.id} type="button" className="btn secondary" style={{ display: 'block', width: '100%', marginTop: 4, textAlign: 'left' }} onClick={() => setF({ ...f, value: p.id, q: p.name })}>{p.name}</button>)}</div>
+            )}
+            {['car', 'brand', 'search', 'url'].includes(f.kind) && <div className="form-row"><label>{{ car: 'Mashina nomi', brand: 'Brend nomi', search: "Qidiruv so'zi", url: 'Havola' }[f.kind]}</label><input required value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} placeholder={{ car: 'Nexia', brand: 'Bosch', search: 'balon', url: 'https://t.me/...' }[f.kind]} /></div>}
+            <button className="btn" disabled={busy || (!pic && !f.title.trim()) || (f.kind === 'product' && !f.value)}>{busy ? 'Saqlanmoqda...' : "Banner qo'shish"}</button>
+          </div>
+        </div>
+      </form>
+      {list.length === 0 && <p>Hali banner yo'q. Birinchisini qo'shsangiz, magazinning bosh sahifasi tepasida chiqadi.</p>}
+      {list.map((b, i) => (
+        <div className="ws-row ws-row--banner" key={b.id}>
+          <div className="ws-pic">{b.photo ? <img src={photoUrl(b.photo, true)} alt="" /> : '🖼'}</div>
+          <div className="ws-name"><b>{b.title || 'Rasmli banner'}</b><span>{kindText(b, d.products)}</span></div>
+          <label className="ws-check"><input type="checkbox" checked={b.active !== false} onChange={(e) => save(list.map((x) => (x.id === b.id ? { ...x, active: e.target.checked } : x)))} /> Ko'rinsin</label>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button type="button" className="btn secondary" aria-label="Yuqoriga" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+            <button type="button" className="btn secondary" aria-label="Pastga" disabled={i === list.length - 1} onClick={() => move(i, 1)}>↓</button>
+            <button type="button" className="btn danger" onClick={() => { if (confirm("Banner o'chirilsinmi?")) save(list.filter((x) => x.id !== b.id)); }}>O'chirish</button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Carts({ settings }) {
+  const [list, setList] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(null);
+  const load = () => api.webShopCarts().then((r) => setList(r.carts)).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, []);
+  async function remind(c) {
+    setBusy(c.chat_id);
+    setError('');
+    try { setList((await api.remindCart(c.chat_id)).carts); } catch (e) { setError(`${c.name}: ${e.message}`); }
+    setBusy(null);
+  }
+  if (!list) return <p>{error || 'Yuklanmoqda...'}</p>;
+  return (
+    <>
+      {error && <div style={{ color: 'var(--red)', marginBottom: 10 }}>{error}</div>}
+      <p className="ws-sum">Mijozlar savatga yig'ib, hali buyurtma bermagan mollar. {settings.remind_hours} soatdan keyin o'zi xabar beradi.</p>
+      {list.length === 0 && <p>Hozircha hech kimning savatida mol yo'q.</p>}
+      {list.map((c) => (
+        <div className="card ws-cart" key={c.chat_id}>
+          <div className="ws-cart-h">
+            <b>{c.name}</b>
+            {c.phone ? <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>{c.phone}</a> : c.username ? <a href={`https://t.me/${c.username}`} target="_blank" rel="noreferrer">@{c.username}</a> : <span>raqamini bermagan</span>}
+            {c.items.length > 0 && <button type="button" className="btn secondary" disabled={busy === c.chat_id || c.muted} onClick={() => remind(c)}>{c.muted ? "Eslatmani o'chirgan" : '✉️ Eslatma yuborish'}</button>}
+          </div>
+          {c.items.length > 0 && <><div className="ws-cart-t">🛒 Savatda ({day(c.cart_at)}), jami {som(c.total)}</div><ul>{c.items.map((x) => <li key={x.id}>{x.name} — {x.qty} {x.unit}{x.in_stock ? '' : ' (tugagan)'}</li>)}</ul></>}
+          {c.likes.length > 0 && <div className="ws-cart-t">❤️ Yoqtirgan: {c.likes.map((x) => x.name).join(', ')}</div>}
+          {c.reminded_at && <div style={{ fontSize: 14, color: 'var(--text-dim)' }}>Eslatma yuborilgan: {day(c.reminded_at)}</div>}
+        </div>
+      ))}
+    </>
   );
 }

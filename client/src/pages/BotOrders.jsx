@@ -325,6 +325,13 @@ function SettingsBox({ settings, onSaved }) {
   );
 }
 
+// Manzil matni va (bo'lsa) lokatsiya havolasi.
+function AddressText({ text }) {
+  const m = /📍 (https?:\/\/\S+)/.exec(text || '');
+  const rest = String(text || '').replace(m?.[0] || '', '').trim();
+  return <>{rest}{m && <>{rest ? ' ' : ''}<a href={m[1]} target="_blank" rel="noreferrer">📍 xaritada ochish</a></>}{!rest && !m && '—'}</>;
+}
+
 export default function BotOrders() {
   const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   const navigate = useNavigate();
@@ -472,7 +479,7 @@ export default function BotOrders() {
           {o.delivery_type && (
             <div style={{ marginTop: 4, fontSize: 16 }}>
               {o.delivery_type === 'dastavka' ? (
-                <>🚚 Dastavka: {/^📍 https?:/.test(o.address) ? <a href={o.address.replace(/^📍 /, '')} target="_blank" rel="noreferrer">📍 xaritada ochish</a> : o.address || '—'}</>
+                <>🚚 Dastavka: <AddressText text={o.address} /></>
               ) : (
                 <>🏪 O'zi olib ketadi: <b>{pickupText(o.pickup_at)}</b>{o.overdue && <span className="badge red" style={{ marginLeft: 8 }}>⏰ kelmadi</span>}</>
               )}
@@ -580,9 +587,7 @@ export default function BotOrders() {
               {detailFresh.delivery_type === 'dastavka' && (
                 <div>
                   🚚 Dastavka:{' '}
-                  {/^📍 https?:/.test(detailFresh.address)
-                    ? <a href={detailFresh.address.replace(/^📍 /, '')} target="_blank" rel="noreferrer">📍 xaritada ochish</a>
-                    : detailFresh.address || '—'}
+                  <AddressText text={detailFresh.address} />
                 </div>
               )}
               {detailFresh.delivery_type === 'olib_ketish' && <div>🏪 O'zi olib ketadi: <b>{pickupText(detailFresh.pickup_at)}</b>{detailFresh.overdue && <span className="badge red" style={{ marginLeft: 8 }}>⏰ kelmadi</span>}</div>}

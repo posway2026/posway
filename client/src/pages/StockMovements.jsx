@@ -1,3 +1,4 @@
+import { useScanSearch } from '../lib/scanSearch.js';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
@@ -65,9 +66,10 @@ export default function StockMovements() {
     api.listProducts('', true).then((rows) => setUnitById(Object.fromEntries(rows.map((p) => [p.id, p.unit || 'dona'])))).catch(() => {});
   }, []);
 
-  function load() {
+  const scanRef = useScanSearch((code) => { setQ(code); load(code); });
+  function load(text = q) {
     setLoading(true);
-    const params = { type: type || undefined, q: q || undefined, location_id: locationId || undefined };
+    const params = { type: type || undefined, q: text || undefined, location_id: locationId || undefined };
     if (useDateRange) {
       params.from = from;
       params.to = to;
@@ -75,7 +77,7 @@ export default function StockMovements() {
     api.listStockMovements(params).then(setRows).catch(() => setRows([])).finally(() => setLoading(false));
   }
 
-  useEffect(load, [useDateRange, from, to, type, locationId]);
+  useEffect(() => { load(); }, [useDateRange, from, to, type, locationId]);
 
   function handleSearch(e) {
     e.preventDefault();
@@ -106,7 +108,8 @@ export default function StockMovements() {
         />
       <form className="xl-filters" onSubmit={handleSearch}>
         <input
-          placeholder="Qidirish: mahsulot, ta'minotchi, mijoz, izoh..."
+          ref={scanRef}
+          placeholder="Qidirish: mahsulot, skaner, ta'minotchi, mijoz, izoh..."
           value={q}
           onChange={(e) => setQ(e.target.value)}
           className="xl-search"

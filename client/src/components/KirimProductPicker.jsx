@@ -75,7 +75,7 @@ export default function KirimProductPicker({ products, value, onSelect, onUnknow
         return;
       }
       if (matches[hi]) pick(matches[hi]);
-      else setMsg('Topilmadi');
+      else { setMsg('Topilmadi'); e.currentTarget.select(); }
     }
   }
 

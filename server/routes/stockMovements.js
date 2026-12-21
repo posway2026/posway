@@ -29,12 +29,15 @@ router.get('/', authRequired, (req, res) => {
   if (location_id) rows = rows.filter((m) => m.location_id == location_id);
   if (q) {
     const s = q.toLowerCase();
+    // Skanerlangan shtrix-kod — shu mahsulotning tarixi.
+    const byCode = new Set((data.products || []).filter((p) => String(p.barcode || '') === q.trim() || (p.alt_barcodes || []).some((b) => String(b) === q.trim())).map((p) => Number(p.id)));
     rows = rows.filter(
       (m) =>
         (m.product_name || '').toLowerCase().includes(s) ||
         (m.supplier_name || '').toLowerCase().includes(s) ||
         (m.customer_name || '').toLowerCase().includes(s) ||
-        (m.note || '').toLowerCase().includes(s)
+        (m.note || '').toLowerCase().includes(s) ||
+        byCode.has(Number(m.product_id))
     );
   }
   if (!(from && to)) rows = rows.slice(0, 300);

@@ -1,3 +1,4 @@
+import { useScanSearch } from '../lib/scanSearch.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
@@ -128,6 +129,7 @@ function localTodayStr() {
 export default function Products() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState('');
+  const scanRef = useScanSearch((code) => { setSearch(code); load(code); });
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const [editingId, setEditingId] = useState(null);
@@ -893,7 +895,8 @@ export default function Products() {
       {/* Qidiruv, turi, joy, saralash — bitta qatorda. */}
       <div className="xl-filters">
         <input
-          placeholder="🔍 Qidirish: nomi, brend, mashina modeli..."
+          ref={scanRef}
+          placeholder="🔍 Qidirish: nomi, brend, mashina yoki skaner..."
           value={search}
           onChange={(e) => { setSearch(e.target.value); load(e.target.value); }}
           className="xl-search"
@@ -1362,7 +1365,7 @@ export default function Products() {
                     {line.isNew ? (
                       <div className="kl-newname">
                         <input required placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateBulkKirimLine(line.key, { new_product_name: e.target.value })} />
-                        <input className="kl-bc" placeholder="🏷 Shtrix-kod (bo'sh — avto)" value={line.new_product_barcode || ''} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => updateBulkKirimLine(line.key, { new_product_barcode: e.target.value.trim() })} title="Mahsulotda zavod shtrix-kodi bo'lsa — skaner bilan o'qiting. Bo'sh qolsa avtomatik yaratiladi." />
+                        <input className="kl-bc" placeholder="🏷 Shtrix-kod (bo'sh — avto)" value={line.new_product_barcode || ''} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.select(); } }} onChange={(e) => updateBulkKirimLine(line.key, { new_product_barcode: e.target.value.trim() })} title="Mahsulotda zavod shtrix-kodi bo'lsa — skaner bilan o'qiting. Bo'sh qolsa avtomatik yaratiladi." />
                       </div>
                     ) : (
                       <KirimProductPicker

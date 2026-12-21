@@ -4,6 +4,7 @@
 // Buyurtmalarning o'zi Telegram bot orqali yaratiladi (lib/shopBot.js).
 // ---------------------------------------------------------------------
 
+import { webShopEvents } from '../lib/webCustomers.js';
 import { Router } from 'express';
 import { readData, writeData } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
@@ -108,6 +109,7 @@ router.get('/alerts', authRequired, (req, res) => {
       events.push({ key: `x${o.id}:${o.cancel_requested_at}`, id: o.id, kind: 'cancel_requested', at: o.cancel_requested_at, customer_name: name, amount: o.final_total || 0, count: (o.items || []).length, reason: o.cancel_request_reason || '' });
     }
   }
+  events.push(...webShopEvents(data, since));
   events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   res.json({ pricing, confirmed, events, server_time: new Date().toISOString() });
 });

@@ -368,6 +368,11 @@ export const api = {
   saveWebShop: (patch) => request('/web-shop/settings', { method: 'PUT', body: JSON.stringify(patch) }),
   webShopProducts: (payload) => request('/web-shop/products', { method: 'PUT', body: JSON.stringify(payload) }),
   addProductPhoto: (id, payload) => request(`/web-shop/products/${id}/photos`, { method: 'POST', body: JSON.stringify(payload) }),
+  saveProductSale: (id, payload) => request(`/web-shop/products/${id}/sale`, { method: 'PUT', body: JSON.stringify(payload) }),
+  addBanner: (payload) => request('/web-shop/banners', { method: 'POST', body: JSON.stringify(payload) }),
+  saveBanners: (banners) => request('/web-shop/banners', { method: 'PUT', body: JSON.stringify({ banners }) }),
+  webShopCarts: () => request('/web-shop/carts'),
+  remindCart: (chat) => request(`/web-shop/carts/${chat}/remind`, { method: 'POST' }),
   setProductPhotos: (id, photos) => request(`/web-shop/products/${id}/photos`, { method: 'PUT', body: JSON.stringify({ photos }) }),
   cancelBranchTransfer: (id) => request(`/branches/transfers/${id}/cancel`, { method: 'POST' }),
 };

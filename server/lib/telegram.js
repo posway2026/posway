@@ -111,6 +111,31 @@ function tagButtons(extra) {
   return { ...extra, reply_markup: { ...extra.reply_markup, inline_keyboard: rows.map((r) => r.map(tag)) } };
 }
 
+// (2026-12-22) Pastdagi klaviaturadan ochilgan Mini App'ga Telegram mijoz kimligini
+// bermaydi. Shuning uchun «🛍 Magazin» tugmasi manziliga shu chatning
+// imzolangan kaliti qo'shiladi (180 kun; menyu har yangilanganda yangilanadi).
+const shopKeyMac = (token, body) => crypto.createHmac('sha256', `posway-shop:${token}`).update(body).digest('hex').slice(0, 40);
+export function shopKey(chatId) {
+  const body = `${chatId}.${Math.floor(Date.now() / 86400000) + 180}`;
+  return `${body}.${shopKeyMac(getToken(), body)}`;
+}
+export function readShopKey(key) {
+  const m = /^(\d{1,20})\.(\d{1,6})\.([0-9a-f]{40})$/.exec(String(key || ''));
+  if (!m || Number(m[2]) < Date.now() / 86400000) return null;
+  for (const bot of allBots()) {
+    const mac = shopKeyMac(botToken(bot), `${m[1]}.${m[2]}`);
+    if (crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(m[3]))) return { id: Number(m[1]) };
+  }
+  return null;
+}
+function signShopButton(chatId, extra) {
+  const rows = extra?.reply_markup?.keyboard;
+  if (!Array.isArray(rows) || !(Number(chatId) > 0)) return extra;
+  const sign = (b) => (b.web_app?.url?.includes('/magazin.html')
+    ? { ...b, web_app: { url: `${b.web_app.url}${b.web_app.url.includes('?') ? '&' : '?'}k=${shopKey(chatId)}` } } : b);
+  return { ...extra, reply_markup: { ...extra.reply_markup, keyboard: rows.map((r) => r.map(sign)) } };
+}
+
 async function callApi(method, body) {
   return askTelegram(getToken(), method, body);
 }
@@ -145,7 +170,7 @@ export async function askTelegram(token, method, body) {
 }
 
 export async function sendMessage(chatId, text, extra = {}) {
-  return callApi('sendMessage', { chat_id: chatId, text: withBranchName(chatId, text), ...tagButtons(extra) });
+  return callApi('sendMessage', { chat_id: chatId, text: withBranchName(chatId, text), ...signShopButton(chatId, tagButtons(extra)) });
 }
 
 // Uzun matnni (4096 belgi chegarasi) bir nechta xabarga bo'lib yuboradi —

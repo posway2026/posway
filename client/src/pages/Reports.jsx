@@ -1,3 +1,4 @@
+import { useScanSearch } from '../lib/scanSearch.js';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
@@ -154,10 +155,14 @@ export default function Reports() {
   }
 
   const [chekCode, setChekCode] = useState('');
+  const scanRef = useScanSearch((code) => findChek(code));
   function handleChekCodeKeyDown(e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const raw = chekCode.trim().replace(/^#/, '');
+    findChek(chekCode);
+  }
+  function findChek(text) {
+    const raw = text.trim().replace(/^#/, '');
     if (parseOfflineBarcode(raw) || /^off-?\d+$/i.test(raw)) {
       setChekCode('');
       openOfflineChek(parseOfflineBarcode(raw) || `OFF-${raw.replace(/\D/g, '')}`);
@@ -340,6 +345,7 @@ export default function Reports() {
         <div className="form-row" style={{ marginBottom: 0 }}>
           <label>🔎 Chekni topish — shtrix-kodini skanerlang yoki chek raqamini yozib Enter bosing</label>
           <input
+            ref={scanRef}
             value={chekCode}
             onChange={(e) => setChekCode(e.target.value)}
             onKeyDown={handleChekCodeKeyDown}

@@ -4,6 +4,8 @@ import crypto from 'crypto';
 import { authRequired, roleRequired, permRequired } from '../middleware/auth.js';
 import { readData, writeData, savePhoto, deletePhoto, allBranches, branchData } from '../db/store.js';
 import { getWebShop, saveWebShop, adminProducts, shopUrl, photoUsedIn, MAX_PHOTOS } from '../lib/webShop.js';
+import { tashkentToday } from '../lib/customerBot.js';
+import { listCarts, remindNow } from '../lib/webCustomers.js';
 import { getShopSettings } from '../lib/shopBot.js';
 import { botUsername, isConfigured } from '../lib/telegram.js';
 
@@ -23,16 +25,84 @@ router.put('/settings', authRequired, roleRequired('admin'), (req, res) => {
   res.json({ ...state(data), products: adminProducts(data) });
 });
 
-// Bir yoki bir nechta mahsulot: { ids, hidden?, price_mode? }
+// ---------- Reklama bannerlari ----------
+const KINDS = ['none', 'sale', 'product', 'car', 'type', 'brand', 'search', 'url'];
+function cleanBanner(b, data) {
+  const kind = KINDS.includes(b.kind) ? b.kind : 'none';
+  const value = String(b.value ?? '').trim().slice(0, 500);
+  const title = String(b.title || '').trim().slice(0, 80);
+  const text = String(b.text || '').trim().slice(0, 140);
+  if (!['none', 'sale'].includes(kind) && !value) return { error: 'Banner bosilganda nima ochilishini tanlang' };
+  if (kind === 'url' && !/^https?:\/\/[^\s]+$/i.test(value)) return { error: "Havola https:// bilan boshlanishi kerak" };
+  if (kind === 'product' && !find(data, value)) return { error: 'Mahsulot topilmadi' };
+  return { title, text, kind, value: ['none', 'sale'].includes(kind) ? '' : value };
+}
+router.post('/banners', canEdit, async (req, res) => {
+  const b = cleanBanner(req.body || {}, readData());
+  if (b.error) return res.status(400).json(b);
+  if (!req.body.image && !b.title) return res.status(400).json({ error: 'Rasm yoki sarlavha kiriting' });
+  if (getWebShop(readData()).banners.length >= 10) return res.status(400).json({ error: "Ko'pi bilan 10 ta banner" });
+  let photo = null;
+  if (req.body.image) {
+    const full = jpeg(req.body.image, 1500 * 1024);
+    const small = jpeg(req.body.thumb, 200 * 1024);
+    if (!full || !small) return res.status(400).json({ error: "Rasm o'qilmadi. Boshqa rasm tanlang" });
+    photo = crypto.randomBytes(10).toString('hex');
+    try { await savePhoto(photo, full, small); } catch { return res.status(500).json({ error: "Rasm saqlanmadi, qaytadan urinib ko'ring" }); }
+  }
+  const data = readData();
+  const list = getWebShop(data).banners;
+  saveWebShop(data, { banners: [...list, { ...b, photo, id: crypto.randomBytes(4).toString('hex'), active: true }] });
+  writeData(data);
+  return res.json(state(data));
+});
+// Tartibi, yoqilgani, o'chirilgani: { banners: [{ id, active }] }
+router.put('/banners', canEdit, async (req, res) => {
+  const data = readData();
+  const old = getWebShop(data).banners;
+  const next = (Array.isArray(req.body?.banners) ? req.body.banners : []).map((x) => {
+    const b = old.find((y) => y.id === x?.id);
+    return b ? { ...b, active: x.active !== false } : null;
+  }).filter(Boolean);
+  saveWebShop(data, { banners: next });
+  writeData(data);
+  for (const b of old) if (b.photo && !next.some((x) => x.id === b.id)) await deletePhoto(b.photo).catch(() => {});
+  return res.json(state(data));
+});
+
+// ---------- Aksiya narxi ----------
+router.put('/products/:id(\\d+)/sale', canEdit, (req, res) => {
+  const data = readData();
+  const p = find(data, req.params.id);
+  if (!p) return res.status(404).json({ error: 'Mahsulot topilmadi' });
+  const v = Math.round(Number(req.body?.price) || 0);
+  const until = String(req.body?.until || '');
+  if (!v) p.web_sale = null;
+  else {
+    if (v >= Number(p.sale_price)) return res.status(400).json({ error: "Aksiya narxi hozirgi narxdan past bo'lishi kerak" });
+    if (until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < tashkentToday())) return res.status(400).json({ error: "Tugash sanasi o'tib ketgan" });
+    p.web_sale = { price: v, until: until || null };
+  }
+  writeData(data);
+  return res.json({ products: adminProducts(data) });
+});
+
+// ---------- Savatda qolgan va yoqtirilgan mollar ----------
+router.get('/carts', authRequired, permRequired('sotuv'), (req, res) => res.json({ carts: listCarts(readData()) }));
+router.post('/carts/:chat(\\d+)/remind', authRequired, permRequired('sotuv'), async (req, res) => {
+  const r = await remindNow(readData(), req.params.chat);
+  return r.error ? res.status(400).json(r) : res.json({ carts: listCarts(readData()) });
+});
+
+// Bir yoki bir nechta mahsulot: { ids, hidden?, show_price? }
 router.put('/products', canEdit, (req, res) => {
   const ids = new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number));
-  const { hidden, price_mode } = req.body || {};
-  if (price_mode !== undefined && !['', 'show', 'hide'].includes(price_mode)) return res.status(400).json({ error: "Noto'g'ri tanlov" });
+  const { hidden, show_price } = req.body || {};
   const data = readData();
   for (const p of data.products) {
     if (!ids.has(Number(p.id))) continue;
     if (hidden !== undefined) p.web_hidden = !!hidden;
-    if (price_mode !== undefined) p.web_price = price_mode || null;
+    if (show_price !== undefined) p.web_price = show_price ? 'show' : null;
   }
   writeData(data);
   return res.json({ products: adminProducts(data) });

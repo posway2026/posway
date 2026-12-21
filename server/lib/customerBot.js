@@ -275,7 +275,7 @@ export function customerMenu() {
 // (2026-12-21) Klaviatura har xabarda qayta yuborilmaydi — aks holda mijoz
 // yopib qo'ygan tugmalar har xabarda yana ochilib ketadi. Faqat yangi
 // (yopiladigan) klaviaturani hali olmagan mijozga BIR MARTA yuboriladi.
-const menuVersion = () => (webShopOn() ? 3 : 2);
+const menuVersion = () => (webShopOn() ? 4 : 2);
 export function menuFor(customers) {
   const list = (Array.isArray(customers) ? customers : [customers]).filter(Boolean);
   if (list.length > 0 && list.every((c) => c.telegram_menu_v === menuVersion())) return {};

@@ -16,7 +16,7 @@ import { getStock, saleLocationId, roundQty } from './locations.js';
 import { searchProducts } from './productSearch.js';
 import { getShopSettings } from './shopBot.js';
 import { shopName } from './shopInfo.js';
-import { getBotSettings } from './customerBot.js';
+import { getBotSettings, tashkentToday } from './customerBot.js';
 import { APP_URL } from './tgLink.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -25,12 +25,19 @@ export const MAX_CART = 50;
 
 export function getWebShop(data) {
   const s = data.meta?.web_shop || {};
-  return { enabled: s.enabled === true, price: s.price === 'hide' ? 'hide' : 'show', show_out: s.show_out === true };
+  const h = Math.round(Number(s.remind_hours));
+  return {
+    enabled: s.enabled === true, show_out: s.show_out === true,
+    remind: s.remind !== false, remind_hours: h >= 1 && h <= 720 ? h : 24,
+    banners: arr(s.banners),
+  };
 }
 export function saveWebShop(data, patch) {
   const s = getWebShop(data);
   if (patch.enabled !== undefined) s.enabled = !!patch.enabled;
-  if (patch.price !== undefined) s.price = patch.price === 'hide' ? 'hide' : 'show';
+  if (patch.remind !== undefined) s.remind = !!patch.remind;
+  if (patch.remind_hours !== undefined) s.remind_hours = Math.min(720, Math.max(1, Math.round(Number(patch.remind_hours)) || 24));
+  if (patch.banners !== undefined) s.banners = patch.banners;
   if (patch.show_out !== undefined) s.show_out = !!patch.show_out;
   if (!data.meta) data.meta = {};
   data.meta.web_shop = s;
@@ -43,8 +50,17 @@ export function shopUrl(extra = '') {
   return `${APP_URL}/magazin.html${q ? `?${q}` : ''}`;
 }
 
-export const priceShown = (s, p) => (p.web_price === 'show' ? true : p.web_price === 'hide' ? false : s.price === 'show');
+// (2026-12-22) Narx faqat belgi qo'yilgan mahsulotda chiqadi; yangi mahsulotda — yashirin.
+export const priceShown = (p) => p.web_price === 'show';
 const price = (p) => Math.round(Number(p.sale_price) || 0);
+// Aksiya: { price, until: 'YYYY-MM-DD' | null }. Muddati o'tsa o'zi tugaydi.
+export function saleOf(p) {
+  const s = p.web_sale;
+  const v = Math.round(Number(s?.price) || 0);
+  if (!(v > 0) || v >= price(p) || (s.until && s.until < tashkentToday())) return null;
+  return { price: v, until: s.until || null, percent: Math.max(1, Math.round((1 - v / price(p)) * 100)) };
+}
+export const webPrice = (p) => saleOf(p)?.price ?? price(p);
 const shopQty = (data, p) => getStock(p, saleLocationId(data));
 export const listed = (p) => !p.is_deleted && !p.web_hidden && price(p) > 0;
 
@@ -54,16 +70,20 @@ function typeLabel(data, key) {
 }
 const cars = (p) => String(p.car_models || '').split(/[,;/]+/).map((x) => x.trim()).filter((x) => x.length > 1 && x.length <= 30);
 
-function publicProduct(data, s, p) {
+export function publicProduct(data, p) {
+  const sale = saleOf(p);
+  const shown = priceShown(p);
   return {
     id: p.id, name: p.name, brand: p.brand || '', cars: p.car_models || '', type: typeLabel(data, p.part_type), unit: p.unit || 'dona',
-    price: priceShown(s, p) ? price(p) : null,
+    price: shown ? webPrice(p) : null,
+    // Narxi yashirin bo'lsa — faqat foizi chiqadi.
+    old_price: shown && sale ? price(p) : null, sale: sale ? sale.percent : 0,
     in_stock: shopQty(data, p) > 0,
     photos: arr(p.photos),
   };
 }
 
-const visible = (data, s) => arr(data.products).filter((p) => listed(p) && (s.show_out || shopQty(data, p) > 0));
+export const visible = (data, s) => arr(data.products).filter((p) => listed(p) && (s.show_out || shopQty(data, p) > 0));
 
 export function shopHome(data) {
   const s = getWebShop(data);
@@ -83,14 +103,19 @@ export function shopHome(data) {
     name: shopName(data) || b.shop_name || "Do'kon", logo: data.meta?.shop?.logo || null,
     phone: b.contact_phone || '', telegram: b.contact_telegram || '',
     min_items: getShopSettings(data).min_items,
-    types: count(list.map((p) => typeLabel(data, p.part_type)).filter(Boolean)).map((x) => x.name),
-    cars: count(list.flatMap(cars)).slice(0, 24).map((x) => x.name),
+    types: count(list.map((p) => typeLabel(data, p.part_type)).filter(Boolean)),
+    cars: count(list.flatMap(cars)).slice(0, 60),
+    brands: count(list.map((p) => String(p.brand || '').trim()).filter((x) => x.length > 1)).slice(0, 60),
+    banners: s.banners.filter((x) => x.active !== false).map(({ id, photo, title, text, kind, value }) => ({ id, photo, title, text, kind, value })),
     total: list.length,
   };
 }
 
 const PAGE = 24;
-export function shopProducts(data, { q, type, car, page }) {
+export const onSale = (data, max = 12) => visible(data, getWebShop(data)).filter((p) => saleOf(p) && shopQty(data, p) > 0)
+  .sort((a, b) => saleOf(b).percent - saleOf(a).percent).slice(0, max).map((p) => publicProduct(data, p));
+
+export function shopProducts(data, { q, type, car, brand, sale, page }) {
   const s = getWebShop(data);
   const query = String(q || '').trim().slice(0, 80);
   let list = visible(data, s);
@@ -101,18 +126,19 @@ export function shopProducts(data, { q, type, car, page }) {
   }
   if (type) list = list.filter((p) => typeLabel(data, p.part_type) === type);
   if (car) list = list.filter((p) => cars(p).some((c) => c.toLowerCase() === String(car).toLowerCase()));
+  if (brand) list = list.filter((p) => String(p.brand || '').trim().toLowerCase() === String(brand).toLowerCase());
+  if (sale === '1') list = list.filter((p) => saleOf(p));
   // Bori oldin, keyin rasmi borlari, keyin ko'p sotilgani (qidiruvda — mosligi).
   if (!query) {
     const rank = (p) => (shopQty(data, p) > 0 ? 0 : 2) + (arr(p.photos).length ? 0 : 1);
     list = [...list].sort((a, b) => rank(a) - rank(b) || (Number(b.sold_count) || 0) - (Number(a.sold_count) || 0) || String(a.name).localeCompare(String(b.name)));
   }
   const n = Math.max(0, Math.floor(Number(page) || 0));
-  return { total: list.length, items: list.slice(n * PAGE, (n + 1) * PAGE).map((p) => publicProduct(data, s, p)), more: list.length > (n + 1) * PAGE };
+  return { total: list.length, items: list.slice(n * PAGE, (n + 1) * PAGE).map((p) => publicProduct(data, p)), more: list.length > (n + 1) * PAGE };
 }
 
 // Savatni tekshiradi: narx va borligi HOZIRGI holatdan olinadi.
 export function checkCart(data, rawItems) {
-  const s = getWebShop(data);
   const want = new Map();
   for (const it of arr(rawItems).slice(0, MAX_CART)) {
     const id = Number(it?.id);
@@ -133,7 +159,7 @@ export function checkCart(data, rawItems) {
     if (have <= 0) problem = 'Tugagan';
     else if (qty > have) problem = "Do'konda buncha yo'q, kamaytiring";
     else if (unit === 'dona' && !Number.isInteger(qty)) problem = "Butun son bo'lishi kerak";
-    items.push({ ...publicProduct(data, s, p), qty, problem });
+    items.push({ ...publicProduct(data, p), qty, problem });
   }
   const hidden = items.some((x) => x.price === null);
   return {
@@ -166,7 +192,8 @@ export function adminProducts(data) {
   const s = getWebShop(data);
   return arr(data.products).filter((p) => !p.is_deleted).map((p) => ({
     id: p.id, name: p.name, brand: p.brand || '', barcode: p.barcode || '', sale_price: price(p), qty: shopQty(data, p), unit: p.unit || 'dona',
-    photos: arr(p.photos), hidden: !!p.web_hidden, price_mode: p.web_price || '', price_shown: priceShown(s, p),
+    photos: arr(p.photos), hidden: !!p.web_hidden, price_shown: priceShown(p), alt: arr(p.alt_barcodes), cars: p.car_models || '',
+    sale: saleOf(p), cost: Math.round(Number(p.costPrice ?? p.purchase_price) || 0),
     // Nega ko'rinmayotgani.
     visible: listed(p) && (s.show_out || shopQty(data, p) > 0),
     why: p.web_hidden ? 'yashirilgan' : price(p) <= 0 ? "narxi yo'q" : !s.show_out && shopQty(data, p) <= 0 ? 'tugagan' : '',

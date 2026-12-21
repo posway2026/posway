@@ -28,7 +28,8 @@ import {
 } from './customerBot.js';
 import { searchProducts } from './productSearch.js';
 import { getStock, saleLocationId, roundQty } from './locations.js';
-import { webShopOn, shopUrl, checkCart } from './webShop.js';
+import { webShopOn, shopUrl, checkCart, webPrice } from './webShop.js';
+import { orderPlaced } from './webCustomers.js';
 import { performSaleReturn } from './saleReturn.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 
@@ -372,7 +373,7 @@ function computeItems(data, order) {
     }
     const qty = Math.min(wanted, have);
     if (qty < wanted) notes.push(`«${p.name}»: ${wanted} ta so'ralgan, do'konda ${q(have)} — ${q(qty)} ta olindi`);
-    const price = Number(p.sale_price) || 0;
+    const price = order.source === 'magazin' ? webPrice(p) : Number(p.sale_price) || 0;
     const cost = Number(p.costPrice ?? p.purchase_price ?? 0) || 0;
     items.push({ product_id: pid, product_name: p.name, unit: p.unit || 'dona', qty, unit_price: price, unit_cost: cost });
   }
@@ -1058,14 +1059,18 @@ export async function placeWebOrder({ chatId, customer, body }) {
   if (cart.hidden && cart.items.length < cart.min_items) return { error: `Narxi so'raladigan mol bo'lsa, kamida ${cart.min_items} xil mahsulot tanlang (hozir ${cart.items.length}).`, cart };
 
   let pickup_at = null;
-  const address = String(body.address || '').trim().slice(0, 300);
+  const lat = Number(body.lat);
+  const lng = Number(body.lng);
+  const hasPoint = body.lat != null && body.lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  const typed = String(body.address || '').trim().slice(0, 300);
+  const address = [typed, hasPoint ? `📍 https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}` : ''].filter(Boolean).join('\n');
   if (!cart.hidden) {
     if (body.delivery === 'olib_ketish') {
       const day = pickupChoices().find((d) => d.off === Number(body.day));
       if (!day || !day.hours.includes(Number(body.hour))) return { error: 'Olib ketish kuni va soatini tanlang', cart };
       pickup_at = new Date(pickupIso(day.off, Number(body.hour))).toISOString();
     } else if (body.delivery === 'dastavka') {
-      if (address.length < 5) return { error: "Manzilni to'liqroq yozing", cart };
+      if (typed.length < 5 && !hasPoint) return { error: "Manzilni to'liqroq yozing", cart };
     } else return { error: 'Qanday olishingizni tanlang', cart };
   }
 
@@ -1075,7 +1080,7 @@ export async function placeWebOrder({ chatId, customer, body }) {
   if (same) return { ok: true, id: same.id, status: same.status };
 
   const now = new Date().toISOString();
-  const { items, subtotal } = computeItems(data, { lines: cart.items.map((x) => ({ picked: [x.id], qty: x.qty })) });
+  const { items, subtotal } = computeItems(data, { source: 'magazin', lines: cart.items.map((x) => ({ picked: [x.id], qty: x.qty })) });
   const order = {
     id: nextId(data, 'bot_orders'), customer_id: Number(customer.id), chat_id: Number(chatId), source: 'magazin', web_uid: uid,
     status: 'pricing', lines: [], items, subtotal, notes: [], created_at: now, requested_at: now,
@@ -1084,6 +1089,7 @@ export async function placeWebOrder({ chatId, customer, body }) {
   if (note) order.notes.push(`Mijoz izohi: ${note}`);
   orders(data).push(order);
   setState(data, chatId, null);
+  orderPlaced(data, chatId, !cart.hidden && !pickup_at ? { address: typed, lat: hasPoint ? lat : null, lng: hasPoint ? lng : null } : null);
   if (cart.hidden) {
     writeData(data);
     sendMessage(chatId, `🛍 Buyurtma #${order.id} — ${items.length} xil mahsulot.\n\n⏳ Narx so'raldi. Tez orada shu yerga umumiy summa keladi.`, customerMenu()).catch(() => {});
@@ -1106,7 +1112,7 @@ export function customerOrders(data, chatId) {
     label: { pricing: 'Narx kutilmoqda', offered: 'Narx botga yuborildi', confirmed: 'Qabul qilindi', reserved: "Yig'ib qo'yildi", sold: 'Topshirildi', cancel_requested: "Bekor qilish so'raldi", declined: 'Voz kechilgan', rejected: 'Bajarilmadi', cancelled: 'Bekor qilindi' }[o.status] || o.status,
     items: (o.items || []).map((it) => ({ name: it.product_name, qty: it.qty, unit: it.unit })),
     total: o.final_total ?? null,
-    delivery: o.delivery_type === 'dastavka' ? `Dastavka: ${o.address || ''}` : o.delivery_type === 'olib_ketish' ? `Olib ketish: ${fmtPickup(o.pickup_at)}` : '',
+    delivery: o.delivery_type === 'dastavka' ? `Dastavka: ${String(o.address || '').replace(/\s*📍 https?:\S+/, ' (lokatsiya bor)').trim()}` : o.delivery_type === 'olib_ketish' ? `Olib ketish: ${fmtPickup(o.pickup_at)}` : '',
     can_cancel: ['pricing', 'confirmed', 'reserved'].includes(o.status),
   }));
 }
