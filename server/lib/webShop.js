@@ -69,6 +69,9 @@ function typeLabel(data, key) {
   return t ? t.label : { original: 'GM', oem: 'OEM XITOY', oem_xitoy: 'OEM XITOY', ishlatilgan: 'B/U' }[key] || '';
 }
 const cars = (p) => String(p.car_models || '').split(/[,;/]+/).map((x) => x.trim()).filter((x) => x.length > 1 && x.length <= 30);
+// «barcha», «universal» — model emas: hamma modelga mos keladi.
+const ANY_CAR = /^(barcha|hamma|universal|все|all)/i;
+const nice = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function publicProduct(data, p) {
   const sale = saleOf(p);
@@ -104,8 +107,8 @@ export function shopHome(data) {
     phone: b.contact_phone || '', telegram: b.contact_telegram || '',
     min_items: getShopSettings(data).min_items,
     types: count(list.map((p) => typeLabel(data, p.part_type)).filter(Boolean)),
-    cars: count(list.flatMap(cars)).slice(0, 60),
-    brands: count(list.map((p) => String(p.brand || '').trim()).filter((x) => x.length > 1)).slice(0, 60),
+    cars: count(list.flatMap(cars).filter((x) => !ANY_CAR.test(x)).map(nice)).slice(0, 60),
+    brands: count(list.map((p) => String(p.brand || '').trim()).filter((x) => x.length > 1).map(nice)).slice(0, 60),
     banners: s.banners.filter((x) => x.active !== false).map(({ id, photo, title, text, kind, value }) => ({ id, photo, title, text, kind, value })),
     total: list.length,
   };
@@ -125,7 +128,7 @@ export function shopProducts(data, { q, type, car, brand, sale, page }) {
     list = found;
   }
   if (type) list = list.filter((p) => typeLabel(data, p.part_type) === type);
-  if (car) list = list.filter((p) => cars(p).some((c) => c.toLowerCase() === String(car).toLowerCase()));
+  if (car) list = list.filter((p) => cars(p).some((c) => ANY_CAR.test(c) || c.toLowerCase() === String(car).toLowerCase()));
   if (brand) list = list.filter((p) => String(p.brand || '').trim().toLowerCase() === String(brand).toLowerCase());
   if (sale === '1') list = list.filter((p) => saleOf(p));
   // Bori oldin, keyin rasmi borlari, keyin ko'p sotilgani (qidiruvda — mosligi).

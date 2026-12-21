@@ -409,7 +409,7 @@ async function handleCallback(cq) {
   if (action === 'ws') {
     muteReminders(readData(), chatId, true);
     await answerCallbackQuery(cq.id, 'Endi eslatma yubormaymiz').catch(() => {});
-    await sendMessage(chatId, "Xo'p, savat haqida boshqa eslatmaymiz. Profil bo'limida qayta yoqsangiz bo'ladi.");
+    await sendMessage(chatId, "Xo'p, savat haqida boshqa eslatmaymiz.");
     return;
   }
   if (action === 'bm') {

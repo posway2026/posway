@@ -168,7 +168,7 @@ function SaleModal({ p, onClose, run }) {
   );
 }
 
-const KINDS = [['none', 'Hech narsa'], ['sale', "Chegirmadagi mollar"], ['product', 'Bitta mahsulot'], ['car', 'Mashina bo\'yicha mollar'], ['brand', "Brend bo'yicha mollar"], ['search', 'Qidiruv natijasi'], ['url', 'Havola (sayt, Telegram kanal...)']];
+const KINDS = [['none', 'Hech narsa'], ['sale', "Chegirmadagi mollar"], ['product', 'Bitta mahsulot'], ['car', 'Model bo\'yicha mollar'], ['brand', "Brend bo'yicha mollar"], ['search', 'Qidiruv natijasi'], ['url', 'Havola (sayt, Telegram kanal...)']];
 const kindText = (b, products) => {
   const t = KINDS.find(([k]) => k === b.kind)?.[1] || '';
   const v = b.kind === 'product' ? products.find((p) => String(p.id) === String(b.value))?.name || 'mahsulot topilmadi' : b.value;
@@ -176,29 +176,44 @@ const kindText = (b, products) => {
 };
 function Banners({ d, run }) {
   const list = d.settings.banners;
-  const [f, setF] = useState({ title: '', text: '', kind: 'sale', value: '' });
+  const EMPTY = { title: '', text: '', kind: 'sale', value: '' };
+  const [f, setF] = useState(EMPTY);
+  const [edit, setEdit] = useState(null); // tahrirlanayotgan banner
+  const [noPhoto, setNoPhoto] = useState(false);
+  const oldPhoto = edit && !noPhoto ? edit.photo : null;
   const [pic, setPic] = useState(null);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState('');
   const save = (next) => run(api.saveBanners(next.map((b) => ({ id: b.id, active: b.active !== false }))));
   const move = (i, by) => { const n = [...list]; [n[i], n[i + by]] = [n[i + by], n[i]]; save(n); };
   const found = f.kind === 'product' && f.q ? d.products.filter((p) => p.name.toLowerCase().includes(f.q.toLowerCase()) || p.barcode === f.q).slice(0, 6) : [];
+  function reset() { setF(EMPTY); setPic(null); setEdit(null); setNoPhoto(false); setBad(''); }
+  function startEdit(b) {
+    setEdit(b);
+    setPic(null);
+    setNoPhoto(false);
+    setBad('');
+    setF({ title: b.title || '', text: b.text || '', kind: b.kind, value: b.value, q: b.kind === 'product' ? d.products.find((p) => String(p.id) === String(b.value))?.name || '' : '' });
+    document.querySelector('.ws-banner-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
   async function add(e) {
     e.preventDefault();
     setBusy(true);
-    if (await run(api.addBanner({ ...f, ...(pic || {}) }))) { setF({ title: '', text: '', kind: 'sale', value: '' }); setPic(null); }
+    const body = { title: f.title, text: f.text, kind: f.kind, value: f.value, ...(pic || {}), no_photo: noPhoto };
+    if (await run(edit ? api.editBanner(edit.id, body) : api.addBanner(body))) reset();
     setBusy(false);
   }
   return (
     <>
       <form className="card" onSubmit={add} style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Yangi banner</h3>
+        <h3 style={{ marginTop: 0 }}>{edit ? '✏️ Bannerni tahrirlash' : 'Yangi banner'}</h3>
         <div className="ws-banner-form">
           <div>
-            <label className="ws-banner-pic">{pic ? <img src={pic.image} alt="" /> : '🖼 Rasm tanlash'}
-              <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; setBad(''); try { setPic(await shrink(file)); } catch (err) { setBad(err.message); } }} />
+            <label className="ws-banner-pic">{pic ? <img src={pic.image} alt="" /> : oldPhoto ? <img src={photoUrl(oldPhoto)} alt="" /> : '🖼 Rasm tanlash'}
+              <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; setBad(''); try { setPic(await shrink(file)); setNoPhoto(false); } catch (err) { setBad(err.message); } }} />
             </label>
-            <div style={{ fontSize: 14, color: bad ? 'var(--red)' : 'var(--text-dim)', marginTop: 6 }}>{bad || "Eni bo'yidan 2 barobar katta rasm chiroyli chiqadi. Rasmsiz ham bo'ladi."}</div>
+            <div style={{ fontSize: 14, color: bad ? 'var(--red)' : 'var(--text-dim)', marginTop: 6 }}>{bad || "Rasmni bosib almashtirasiz. Eni bo'yidan 2 barobar katta bo'lsa chiroyli chiqadi."}</div>
+            {(pic || oldPhoto) && <button type="button" className="btn secondary" style={{ marginTop: 6 }} onClick={() => { setPic(null); setNoPhoto(true); }}>Rasmni olib tashlash</button>}
           </div>
           <div>
             <div className="form-row"><label>Sarlavha</label><input maxLength={80} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Yangi yil chegirmalari" /></div>
@@ -208,8 +223,9 @@ function Banners({ d, run }) {
               <div className="form-row"><label>Mahsulot</label><input value={f.q || ''} onChange={(e) => setF({ ...f, q: e.target.value, value: '' })} placeholder="Nomini yozing" />
                 {!f.value && found.map((p) => <button key={p.id} type="button" className="btn secondary" style={{ display: 'block', width: '100%', marginTop: 4, textAlign: 'left' }} onClick={() => setF({ ...f, value: p.id, q: p.name })}>{p.name}</button>)}</div>
             )}
-            {['car', 'brand', 'search', 'url'].includes(f.kind) && <div className="form-row"><label>{{ car: 'Mashina nomi', brand: 'Brend nomi', search: "Qidiruv so'zi", url: 'Havola' }[f.kind]}</label><input required value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} placeholder={{ car: 'Nexia', brand: 'Bosch', search: 'balon', url: 'https://t.me/...' }[f.kind]} /></div>}
-            <button className="btn" disabled={busy || (!pic && !f.title.trim()) || (f.kind === 'product' && !f.value)}>{busy ? 'Saqlanmoqda...' : "Banner qo'shish"}</button>
+            {['car', 'brand', 'search', 'url'].includes(f.kind) && <div className="form-row"><label>{{ car: 'Model nomi', brand: 'Brend nomi', search: "Qidiruv so'zi", url: 'Havola' }[f.kind]}</label><input required value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} placeholder={{ car: 'Nexia', brand: 'Bosch', search: 'balon', url: 'https://t.me/...' }[f.kind]} /></div>}
+            {edit && <button type="button" className="btn secondary" style={{ marginRight: 8 }} onClick={reset}>Bekor qilish</button>}
+            <button className="btn" disabled={busy || (!pic && !oldPhoto && !f.title.trim()) || (f.kind === 'product' && !f.value)}>{busy ? 'Saqlanmoqda...' : edit ? 'Saqlash' : "Banner qo'shish"}</button>
           </div>
         </div>
       </form>
@@ -222,7 +238,8 @@ function Banners({ d, run }) {
           <div style={{ display: 'flex', gap: 6 }}>
             <button type="button" className="btn secondary" aria-label="Yuqoriga" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
             <button type="button" className="btn secondary" aria-label="Pastga" disabled={i === list.length - 1} onClick={() => move(i, 1)}>↓</button>
-            <button type="button" className="btn danger" onClick={() => { if (confirm("Banner o'chirilsinmi?")) save(list.filter((x) => x.id !== b.id)); }}>O'chirish</button>
+            <button type="button" className="btn secondary" onClick={() => startEdit(b)}>✏️ Tahrirlash</button>
+            <button type="button" className="btn danger" onClick={() => { if (edit?.id === b.id) reset(); if (confirm("Banner o'chirilsinmi?")) save(list.filter((x) => x.id !== b.id)); }}>O'chirish</button>
           </div>
         </div>
       ))}

@@ -370,6 +370,7 @@ export const api = {
   addProductPhoto: (id, payload) => request(`/web-shop/products/${id}/photos`, { method: 'POST', body: JSON.stringify(payload) }),
   saveProductSale: (id, payload) => request(`/web-shop/products/${id}/sale`, { method: 'PUT', body: JSON.stringify(payload) }),
   addBanner: (payload) => request('/web-shop/banners', { method: 'POST', body: JSON.stringify(payload) }),
+  editBanner: (id, payload) => request(`/web-shop/banners/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   saveBanners: (banners) => request('/web-shop/banners', { method: 'PUT', body: JSON.stringify({ banners }) }),
   webShopCarts: () => request('/web-shop/carts'),
   remindCart: (chat) => request(`/web-shop/carts/${chat}/remind`, { method: 'POST' }),

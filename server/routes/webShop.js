@@ -37,22 +37,42 @@ function cleanBanner(b, data) {
   if (kind === 'product' && !find(data, value)) return { error: 'Mahsulot topilmadi' };
   return { title, text, kind, value: ['none', 'sale'].includes(kind) ? '' : value };
 }
+async function bannerPhoto(body) {
+  if (!body.image) return { photo: null };
+  const full = jpeg(body.image, 1500 * 1024);
+  const small = jpeg(body.thumb, 200 * 1024);
+  if (!full || !small) return { error: "Rasm o'qilmadi. Boshqa rasm tanlang" };
+  const photo = crypto.randomBytes(10).toString('hex');
+  try { await savePhoto(photo, full, small); } catch { return { error: "Rasm saqlanmadi, qaytadan urinib ko'ring" }; }
+  return { photo };
+}
+// (2026-12-22) Bannerni tahrirlash. Yangi rasm yuborilmasa, eskisi qoladi.
+router.put('/banners/:id([0-9a-f]{8})', canEdit, async (req, res) => {
+  const old = getWebShop(readData()).banners.find((x) => x.id === req.params.id);
+  if (!old) return res.status(404).json({ error: 'Banner topilmadi' });
+  const b = cleanBanner(req.body || {}, readData());
+  if (b.error) return res.status(400).json(b);
+  const drop = req.body.no_photo === true && !req.body.image;
+  if (!req.body.image && (drop || !old.photo) && !b.title) return res.status(400).json({ error: 'Rasm yoki sarlavha kiriting' });
+  const pic = await bannerPhoto(req.body);
+  if (pic.error) return res.status(400).json(pic);
+  const photo = pic.photo || (drop ? null : old.photo);
+  const data = readData();
+  saveWebShop(data, { banners: getWebShop(data).banners.map((x) => (x.id === old.id ? { ...x, ...b, photo } : x)) });
+  writeData(data);
+  if (old.photo && old.photo !== photo) await deletePhoto(old.photo).catch(() => {});
+  return res.json(state(data));
+});
 router.post('/banners', canEdit, async (req, res) => {
   const b = cleanBanner(req.body || {}, readData());
   if (b.error) return res.status(400).json(b);
   if (!req.body.image && !b.title) return res.status(400).json({ error: 'Rasm yoki sarlavha kiriting' });
   if (getWebShop(readData()).banners.length >= 10) return res.status(400).json({ error: "Ko'pi bilan 10 ta banner" });
-  let photo = null;
-  if (req.body.image) {
-    const full = jpeg(req.body.image, 1500 * 1024);
-    const small = jpeg(req.body.thumb, 200 * 1024);
-    if (!full || !small) return res.status(400).json({ error: "Rasm o'qilmadi. Boshqa rasm tanlang" });
-    photo = crypto.randomBytes(10).toString('hex');
-    try { await savePhoto(photo, full, small); } catch { return res.status(500).json({ error: "Rasm saqlanmadi, qaytadan urinib ko'ring" }); }
-  }
+  const pic = await bannerPhoto(req.body);
+  if (pic.error) return res.status(400).json(pic);
   const data = readData();
   const list = getWebShop(data).banners;
-  saveWebShop(data, { banners: [...list, { ...b, photo, id: crypto.randomBytes(4).toString('hex'), active: true }] });
+  saveWebShop(data, { banners: [...list, { ...b, photo: pic.photo, id: crypto.randomBytes(4).toString('hex'), active: true }] });
   writeData(data);
   return res.json(state(data));
 });

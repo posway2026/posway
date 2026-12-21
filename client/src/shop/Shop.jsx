@@ -202,42 +202,89 @@ function Card({ p, cart, likes, setQty, like, go }) {
 }
 const Grid = ({ items, ...ctx }) => <div className="grid">{items.map((p) => <Card key={p.id} p={p} {...ctx} />)}</div>;
 
+// (2026-12-22) Bannerlar har 3 soniyada sekin, ketma-ket aylanadi. Barmoq
+// tekkanda kutib turadi, qo'yib yuborilsa davom etadi. Oxirida birinchisining
+// nusxasi bor — orqaga "yugurib" qaytmaydi.
+const BAN_WAIT = 3000;
+const BAN_MOVE = 1100;
 function Banners({ list, onOpen }) {
   const box = useRef(null);
-  const touched = useRef(false);
+  const hold = useRef(false);
   const [i, setI] = useState(0);
+  const many = list.length > 1;
   useEffect(() => {
-    if (list.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const t = setInterval(() => {
+    if (!many) return undefined;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let frame = 0;
+    let timer = 0;
+    const plan = () => { timer = setTimeout(step, BAN_WAIT); };
+    function step() {
       const el = box.current;
-      if (!el || !el.offsetParent || touched.current || document.hidden) return;
-      const next = (Math.round(el.scrollLeft / el.clientWidth) + 1) % list.length;
-      el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
-    }, 5000);
-    return () => clearInterval(t);
-  }, [list.length]);
+      if (!el || !el.offsetParent || hold.current || document.hidden) { plan(); return; }
+      const w = el.clientWidth;
+      const from = el.scrollLeft;
+      const n = Math.round(from / w) + 1;
+      const settle = () => {
+        el.scrollLeft = n >= list.length ? 0 : n * w;
+        el.style.scrollSnapType = '';
+        plan();
+      };
+      el.style.scrollSnapType = 'none';
+      if (calm) { settle(); return; }
+      const t0 = performance.now();
+      const move = (t) => {
+        if (hold.current) { el.style.scrollSnapType = ''; plan(); return; }
+        const k = Math.min(1, (t - t0) / BAN_MOVE);
+        el.scrollLeft = from + (n * w - from) * (k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2);
+        if (k < 1) frame = requestAnimationFrame(move); else settle();
+      };
+      frame = requestAnimationFrame(move);
+    }
+    plan();
+    return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
+  }, [many, list.length]);
+  useEffect(() => {
+    const free = () => { hold.current = false; };
+    const evs = ['pointerup', 'touchend', 'touchcancel', 'blur'];
+    evs.forEach((e) => window.addEventListener(e, free));
+    return () => evs.forEach((e) => window.removeEventListener(e, free));
+  }, []);
+  function scrolled(e) {
+    const el = e.currentTarget;
+    const n = Math.round(el.scrollLeft / el.clientWidth);
+    setI(n % list.length);
+    // Qo'lda oxirgi nusxagacha surilsa — sezdirmay birinchisiga o'tadi.
+    if (many && hold.current === false && el.style.scrollSnapType !== 'none' && el.scrollLeft >= list.length * el.clientWidth - 1) el.scrollLeft = 0;
+  }
+  const slide = (b, copy) => {
+    const inside = (
+      <>
+        {b.photo && <img src={photoUrl(b.photo)} alt={b.title || 'Reklama'} draggable="false" />}
+        {(b.title || b.text) && <span className={`ban-t${b.photo ? ' ban-t--pic' : ''}`}>{b.title && <b>{b.title}</b>}{b.text && <span>{b.text}</span>}</span>}
+      </>
+    );
+    return <div className="ban" key={copy ? 'nusxa' : b.id} aria-hidden={copy || undefined}>{b.kind === 'none' ? <div className="ban-in">{inside}</div> : <button type="button" className="ban-in" tabIndex={copy ? -1 : undefined} onClick={() => onOpen(b)}>{inside}</button>}</div>;
+  };
   return (
     <section className="banners" aria-label="Aksiyalar">
-      <div className="ban-box" ref={box} onPointerDown={() => { touched.current = true; }} onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
-        {list.map((b) => {
-          const inside = (
-            <>
-              {b.photo && <img src={photoUrl(b.photo)} alt={b.title || 'Reklama'} />}
-              {(b.title || b.text) && <span className={`ban-t${b.photo ? ' ban-t--pic' : ''}`}>{b.title && <b>{b.title}</b>}{b.text && <span>{b.text}</span>}</span>}
-            </>
-          );
-          return <div className="ban" key={b.id}>{b.kind === 'none' ? <div className="ban-in">{inside}</div> : <button type="button" className="ban-in" onClick={() => onOpen(b)}>{inside}</button>}</div>;
-        })}
+      <div className="ban-box" ref={box} onPointerDown={() => { hold.current = true; }} onScroll={scrolled}>
+        {list.map((b) => slide(b))}
+        {many && slide(list[0], true)}
       </div>
-      {list.length > 1 && <div className="dots" aria-hidden="true">{list.map((b, n) => <i key={b.id} className={n === i ? 'on' : ''} />)}</div>}
+      {many && <div className="dots" aria-hidden="true">{list.map((b, n) => <i key={b.id} className={n === i ? 'on' : ''} />)}</div>}
     </section>
   );
 }
+
+const groups = (home) => [['car', "Model bo'yicha", home.cars], ['type', "Turi bo'yicha", home.types], ['brand', "Brend bo'yicha", home.brands]].filter((g) => g[2].length > 0);
 
 function Home(ctx) {
   const { home, likes, go, onBranch, openBanner } = ctx;
   const [more, setMore] = useState({ items: [], page: 0, more: null });
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState('');
+  const parts = groups(home);
+  const shown = parts.find((g) => g[0] === open);
   useEffect(() => { setMore({ items: [], page: 0, more: null }); }, [home.products]);
   async function next() {
     setBusy(true);
@@ -263,10 +310,10 @@ function Home(ctx) {
         </div>
       </header>
       {home.banners.length > 0 && <Banners list={home.banners} onOpen={openBanner} />}
-      {home.cars.length > 1 && (
+      {parts.length > 0 && (
         <section>
-          <h2>Mashinangizni tanlang</h2>
-          <div className="chips">{home.cars.slice(0, 14).map((c) => <button key={c.name} type="button" onClick={() => go({ name: 'list', title: c.name, filter: { car: c.name } })}>{c.name}</button>)}</div>
+          <div className="segs">{parts.map(([k, t]) => <button key={k} type="button" className={open === k ? 'on' : ''} aria-expanded={open === k} onClick={() => setOpen(open === k ? '' : k)}>{t}</button>)}</div>
+          {shown && <div className="chips chips--wrap">{shown[2].map((x) => <button key={x.name} type="button" onClick={() => go({ name: 'list', title: x.name, filter: { [shown[0]]: x.name } })}>{x.name}</button>)}</div>}
         </section>
       )}
       {home.sales.length > 0 && (
@@ -286,9 +333,7 @@ function Home(ctx) {
 }
 
 function Catalog({ home, go }) {
-  const part = (title, list, key) => list.length > 0 && (
-    <section><h2>{title}</h2><div className="menu">{list.map((x) => <button key={x.name} type="button" onClick={() => go({ name: 'list', title: x.name, filter: { [key]: x.name } })}><span>{x.name}</span><Arrow /></button>)}</div></section>
-  );
+  const [open, setOpen] = useState('');
   return (
     <main className="narrow">
       <button type="button" className="find-b find-b--page" onClick={() => go({ name: 'list', title: 'Qidirish', filter: {}, focus: true })}><SearchIcon />Mahsulot qidirish</button>
@@ -296,9 +341,12 @@ function Catalog({ home, go }) {
         <button type="button" onClick={() => go({ name: 'list', title: 'Hamma mahsulotlar', filter: {} })}><span>Hamma mahsulotlar</span><Arrow /></button>
         {home.sales.length > 0 && <button type="button" onClick={() => go({ name: 'list', title: 'Chegirmalar', filter: { sale: '1' } })}><span className="hot">Chegirmalar</span><Arrow /></button>}
       </div>
-      {part('Mashina', home.cars, 'car')}
-      {part('Turi', home.types, 'type')}
-      {part('Brend', home.brands, 'brand')}
+      {groups(home).map(([k, title, list]) => (
+        <div className="menu" key={k}>
+          <button type="button" className={`acc${open === k ? ' on' : ''}`} aria-expanded={open === k} onClick={() => setOpen(open === k ? '' : k)}><span>{title}</span><span className="side">{list.length}</span><Arrow /></button>
+          {open === k && list.map((x) => <button key={x.name} type="button" className="sub-i" onClick={() => go({ name: 'list', title: x.name, filter: { [k]: x.name } })}><span>{x.name}</span><span className="side">{x.n}</span><Arrow /></button>)}
+        </div>
+      ))}
     </main>
   );
 }
