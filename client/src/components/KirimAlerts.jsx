@@ -55,7 +55,7 @@ export default function KirimAlerts({ enabled, onCount }) {
         }
         return;
       }
-      const fresh = (r.events || []).filter((e) => Date.parse(e.at) > Date.parse(seen));
+      const fresh = (r.events || []).filter((e) => Date.parse(e.at) > Date.parse(seen) && !(e.kind !== 'old' && (window.__poswayOwnKirims || []).includes(Number(e.id))));
       if (fresh.length === 0) return;
       try {
         localStorage.setItem(SEEN_KEY, fresh[fresh.length - 1].at);

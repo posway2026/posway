@@ -9,6 +9,7 @@ import SaleDeliveryInfo, { ReturnedRows } from '../components/SaleDeliveryInfo.j
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import { som } from '../lib/som.js';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -437,7 +438,7 @@ export default function Reports() {
                           <td>{e.product_name}</td>
                           <td>{e.kind === 'yaroqsiz' ? '🗑️ Yaroqsiz' : e.kind === 'yoqolgan' ? "🔍 Yo'qolgan" : '✅ Topildi'}</td>
                           <td>{e.kind === 'topildi' ? '+' : '−'}{e.quantity} {e.unit || 'dona'}</td>
-                          <td>{money(e.amount)}</td>
+                          <td>{som(e.amount)}</td>
                           <td style={{ fontSize: 13 }}>{e.by}{e.note ? ` — ${e.note}` : ''}</td>
                         </tr>
                       ))}
@@ -460,10 +461,10 @@ export default function Reports() {
                         <td>{s.id}</td>
                         <td>{new Date(s.created_at).toLocaleString('uz-UZ')}</td>
                         <td>{s.customer_name || '—'}</td>
-                        <td>{money(s.total_amount)}</td>
-                        <td>{money(s.cost_amount)}</td>
-                        <td style={{ color: 'var(--red)' }}>{money(s.margin)}</td>
-                        <td>{money(s.debt_remaining)}</td>
+                        <td>{som(s.total_amount)}</td>
+                        <td>{som(s.cost_amount)}</td>
+                        <td style={{ color: 'var(--red)' }}>{som(s.margin)}</td>
+                        <td>{som(s.debt_remaining)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -511,20 +512,20 @@ export default function Reports() {
                     {s.payment_type === 'kutilmoqda' ? "🚚 to'lov kutilmoqda" : s.payment_type}
                   </span>
                   {s.delivery && s.payment_type !== 'kutilmoqda' && <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>🚚 dastavka</div>}
-                  {isFullyReturned(s) && <div><span className="badge red">↩️ to'liq qaytarilgan</span></div>}
-                  {!isFullyReturned(s) && Array.isArray(s.return_history) && s.return_history.length > 0 && <div><span className="badge orange">↩️ qisman qaytarilgan −{money(s.return_history.reduce((t, r) => t + Number(r.returnedValue || 0), 0))}</span></div>}
+                  {isFullyReturned(s) && <span className="ret-mark is-full" title="To'liq qaytarilgan">↩</span>}
+                  {!isFullyReturned(s) && Array.isArray(s.return_history) && s.return_history.length > 0 && <span className="ret-mark is-part" title="Qisman qaytarilgan">↩ −{som(s.return_history.reduce((t, r) => t + Number(r.returnedValue || 0), 0))}</span>}
                   {/* (34) Aralash yoki qisman to'langan qarz sotuvlarida naqd/karta
                       ulushini ham ko'rsatamiz, shunda tarkibi shaffof bo'ladi. */}
                   {Number(s.paid_naqd) > 0 && Number(s.paid_karta) > 0 && (
                     <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
-                      💵 {money(s.paid_naqd)} + 💳 {money(s.paid_karta)}
+                      💵 {som(s.paid_naqd)} + 💳 {som(s.paid_karta)}
                     </div>
                   )}
                 </td>
                 <td className="xl-r">
-                  {money(s.total_amount)}
+                  {som(s.total_amount)}
                   {Number(s.discount_amount) > 0 && (
-                    <div style={{ fontSize: 11, color: 'var(--red)' }}>Chegirma: -{money(s.discount_amount)}</div>
+                    <div style={{ fontSize: 11, color: 'var(--red)' }}>Chegirma: -{som(s.discount_amount)}</div>
                   )}
                 </td>
                 <td style={{ display: 'flex', gap: 6 }}>
@@ -675,7 +676,7 @@ export default function Reports() {
                         <td>{e.description}</td>
                         <td>{e.payment_method}</td>
                         <td>{e.recorded_by}</td>
-                        <td style={{ textAlign: 'right', color: 'var(--red)' }}>{money(e.amount)}</td>
+                        <td style={{ textAlign: 'right', color: 'var(--red)' }}>{som(e.amount)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -706,8 +707,8 @@ export default function Reports() {
                   <tr key={it.id}>
                     <td>{it.product_name}</td>
                     <td>{it.display_quantity ?? it.quantity} {it.display_unit || ''}</td>
-                    <td>{money(it.display_unit_price ?? it.unit_price)}</td>
-                    <td>{money(it.total_price)}</td>
+                    <td>{som(it.display_unit_price ?? it.unit_price)}</td>
+                    <td>{som(it.total_price)}</td>
                   </tr>
                 ))}
                 <ReturnedRows sale={viewModal.sale} />

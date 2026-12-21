@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import MoneyInput from './MoneyInput.jsx';
 import { useAuth } from '../AuthContext.jsx';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // (Dastavka) TO'LOVNI BELGILASH
@@ -214,7 +215,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
                       <td>
                         {l.name}
                         {returned > 0 && <div style={{ fontSize: 12, color: '#c2410c', fontWeight: 700 }}>↩️ qaytdi: {returned} {l.unit}</div>}
-                        {Math.abs(Number(l.price) - l.origPrice) > 0.5 && <div style={{ fontSize: 12, color: '#c2410c', fontWeight: 700 }}>✏️ {money(l.origPrice)} → {money(l.price)}</div>}
+                        {Math.abs(Number(l.price) - l.origPrice) > 0.5 && <div style={{ fontSize: 12, color: '#c2410c', fontWeight: 700 }}>✏️ {som(l.origPrice)} → {som(l.price)}</div>}
                       </td>
                       <td style={{ minWidth: 120 }}>
                         {editOpen ? (
@@ -225,9 +226,9 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
                         ) : `${l.qty} ${l.unit}`}
                       </td>
                       <td style={{ minWidth: 130 }}>
-                        {editOpen ? <MoneyInput value={l.price} onFocus={(e) => e.target.select()} onChange={(v) => updateLine(l.id, { price: v })} /> : money(l.price)}
+                        {editOpen ? <MoneyInput value={l.price} onFocus={(e) => e.target.select()} onChange={(v) => updateLine(l.id, { price: v })} /> : som(l.price)}
                       </td>
-                      <td>{money(q * (Number(l.price) || 0))}</td>
+                      <td>{som(q * (Number(l.price) || 0))}</td>
                     </tr>
                   );
                 })}

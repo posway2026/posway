@@ -15,6 +15,7 @@ import { playErrorSound } from '../components/BotOrderAlerts.jsx';
 import { isOnline, onNetChange } from '../lib/net.js';
 import { createOfflineSale, newUid, parseOfflineBarcode, findLocalOffline } from '../lib/offlineSales.js';
 import { useOfflineQueue } from '../components/OfflineBar.jsx';
+import { som } from '../lib/som.js';
 
 // Qurilmaning o'z (Toshkent) vaqti bo'yicha YYYY-MM-DD.
 function localDayStr(d = new Date()) {
@@ -26,6 +27,8 @@ const PAYMENT_LABELS = { naqd: '💵 Naqd', karta: '💳 Karta', aralash: '🔀 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
+
+const MIN_MARKUP = 0.2; // 20% ustama
 
 // (1) Qo'lda sana kiritish (kalendar) noqulay/xatoga moyil bo'lgani uchun
 // eng ko'p ishlatiladigan muddatlarni bitta bosish bilan tanlash imkonini
@@ -188,6 +191,17 @@ export default function Pos() {
     const code = buildCostCode(p);
     costCodeCache.current.set(key, code);
     return code;
+  }
+  // (2026-12-21) Arzonga sotilayotgan qator: ustama (tan narx ustiga) 20% dan
+  // past bo'lsa — faqat ogohlantirish, sotish to'xtamaydi. Umumiy chegirma ham
+  // hisobga olinadi. Foizi yozilmaydi — ekranni mijoz ham ko'rishi mumkin.
+  function isLowPrice(it) {
+    const p = products.find((x) => String(x.id) === String(it.product_id));
+    const base = Math.round(Number(p?.costPrice ?? p?.purchase_price ?? 0) || 0);
+    if (!(base > 0)) return false;
+    const cost = base * (it.mode === 'whole' ? Number(it.whole_size) || 1 : 1);
+    const net = Number(it.unit_price) * (subtotal > 0 ? 1 - discountAmount / subtotal : 1);
+    return net < cost * (1 + MIN_MARKUP) - 0.5;
   }
   // Turi bo'yicha filtr (GM / OEM XITOY / B/U).
   const partTypes = usePartTypes();
@@ -1066,10 +1080,10 @@ export default function Pos() {
                     <td>
                       {p.dual_mode ? (
                         <>
-                          {money(p.whole_price)}/{p.whole_label || 'butun'}
-                          <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{money(p.sale_price)}/{p.unit}</div>
+                          {som(p.whole_price)}/{p.whole_label || 'butun'}
+                          <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{som(p.sale_price)}/{p.unit}</div>
                         </>
-                      ) : money(p.sale_price)}
+                      ) : som(p.sale_price)}
                     </td>
                     <td>
                       {Math.round(shopQty(p) * 1000) / 1000} {p.unit && p.unit !== 'dona' ? p.unit : ''}
@@ -1179,6 +1193,7 @@ export default function Pos() {
                         qo'shilganini har doim ko'rsatamiz. */}
                     {(it.mode || (it.unit && it.unit !== 'dona')) && <span style={{ fontWeight: 500, color: 'var(--text-dim)' }}> ({it.unit})</span>}
                     {cartCostCode(it.product_id) && <span className="pos-cost-code" title="Tan narx kodi">{cartCostCode(it.product_id)}</span>}
+                    {isLowPrice(it) && <span className="pos-low-price" title="Ustamasi 20% dan past — sotish mumkin">⚠️ narx past</span>}
                     {hasWarranty && !isEditingWarranty && (
                       <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 500 }}>🛡️ {it.warranty_days} kun</div>
                     )}
@@ -1226,11 +1241,11 @@ export default function Pos() {
                     <div className="pos-cart-price" style={{ width: 90, fontSize: 13, textAlign: 'right' }}>
                       {isDiscounted && (
                         <div style={{ textDecoration: 'line-through', color: 'var(--text-dim)', fontSize: 11 }}>
-                          {money(it.quantity * it.original_price)}
+                          {som(it.quantity * it.original_price)}
                         </div>
                       )}
                       <div style={{ color: isDiscounted ? 'var(--accent)' : undefined, fontWeight: isDiscounted ? 700 : undefined }}>
-                        {money(it.quantity * it.unit_price)}
+                        {som(it.quantity * it.unit_price)}
                       </div>
                     </div>
                   )}
@@ -1334,16 +1349,19 @@ export default function Pos() {
           {discountAmount > 0 && (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: 'var(--text-dim)' }}>
-                <span>Mahsulotlar jami:</span><span>{money(subtotal)}</span>
+                <span>Mahsulotlar jami:</span><span>{som(subtotal)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: 'var(--red)' }}>
-                <span>Chegirma:</span><span>-{money(discountAmount)}</span>
+                <span>Chegirma:</span><span>-{som(discountAmount)}</span>
               </div>
             </>
           )}
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 700, margin: '10px 0' }}>
             <span>Jami to'lov:</span><span>{money(total)}</span>
           </div>
+          {cart.some(isLowPrice) && (
+            <div className="pos-low-note">⚠️ Narx past: {cart.filter(isLowPrice).map((it) => it.product_name).join(', ')}</div>
+          )}
 
           {activeCart.botOrderId && (
             <div className="bot-warn" style={{ background: '#eef6ff', color: 'var(--accent)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -1476,7 +1494,7 @@ export default function Pos() {
                   </div>
                 </div>
                 <div style={{ fontSize: 12, color: (Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0) === total ? 'var(--text-dim)' : 'var(--red)', marginBottom: 8 }}>
-                  Jami: {money((Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0))} / {money(total)}
+                  Jami: {som((Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0))} / {som(total)}
                   {(Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0) !== total && ' — summalar mos kelmayapti'}
                 </div>
                 <button
@@ -1646,7 +1664,7 @@ export default function Pos() {
                   </td>
                   <td>{s.delivery?.courier_name || '—'}</td>
                   <td>
-                    <b>{money(s.pending_amount)}</b>
+                    <b>{som(s.pending_amount)}</b>
                     {s.customer_payment && <div><PayChoiceBadge cp={s.customer_payment} /></div>}
                   </td>
                   <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1691,7 +1709,7 @@ export default function Pos() {
                   <td>{new Date(e.at).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}</td>
                   <td>{e.receipt.customerName || '—'}</td>
                   <td>Hali yuborilmagan</td>
-                  <td><b>{money(e.receipt.sale.total_amount)}</b></td>
+                  <td><b>{som(e.receipt.sale.total_amount)}</b></td>
                   <td>
                     <button type="button" className="btn secondary" onClick={() => printReceipt(lastReceiptData(e.receipt))}>🖨️ Chek</button>
                   </td>
@@ -1704,11 +1722,11 @@ export default function Pos() {
                   <td>{s.customer_name || '—'}</td>
                   <td>{s.payment_type === 'kutilmoqda' ? "🚚 Kutilmoqda" : (PAYMENT_LABELS[s.payment_type] || s.payment_type)}</td>
                   <td>
-                    <b>{money(s.total_amount)}</b>
+                    <b>{som(s.total_amount)}</b>
                     {/* (2026-12-19) Qaytarish bo'lgan chek — kassada ham ko'rinadi. */}
                     {Array.isArray(s.return_history) && s.return_history.length > 0 && (
                       <span className={`badge ${s.fully_returned ? 'red' : 'orange'}`} style={{ marginLeft: 6 }}>
-                        ↩ {s.fully_returned ? "to'liq qaytgan" : `qaytgan −${money(s.return_history.reduce((t, r) => t + Number(r.returnedValue || 0), 0))}`}
+                        ↩ {s.fully_returned ? "to'liq qaytgan" : `qaytgan −${som(s.return_history.reduce((t, r) => t + Number(r.returnedValue || 0), 0))}`}
                       </span>
                     )}
                   </td>
@@ -1793,7 +1811,7 @@ export default function Pos() {
                       )}
                     </td>
                     <td>{it.quantity} {it.display_unit && it.display_unit !== 'dona' ? it.display_unit : ''}</td>
-                    <td>{money(it.total_price)}</td>
+                    <td>{som(it.total_price)}</td>
                   </tr>
                 ))}
               </tbody>

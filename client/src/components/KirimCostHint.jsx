@@ -1,4 +1,5 @@
 import React from 'react';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-10) KIRIMDA MAVJUD MAHSULOTNING HOZIRGI TAN NARXI.
@@ -36,13 +37,30 @@ export function confirmBigCostChanges(lines, products) {
   return confirm(`Diqqat! Tan narx eskisidan 2 barobardan ko'p farq qiladi:\n${msg}\n\nNol ortiqcha/kam yozilmaganmi? To'g'ri bo'lsa — OK.`);
 }
 
-export default function KirimCostHint({ product, unitCost, onUseOld }) {
+export default function KirimCostHint({ product, unitCost, onUseOld, compact = false }) {
   if (!product) return null;
   const oldCost = productCost(product);
   const newCost = Math.round(Number(unitCost) || 0);
   const changed = newCost > 0 && oldCost > 0 && newCost !== oldCost;
   const ratio = costRatio(oldCost, newCost);
   const isUsd = product.cost_currency === 'USD' && Number(product.cost_usd) > 0;
+  const useOld = () => onUseOld(isUsd
+    ? { cost_currency: 'USD', cost_usd: String(product.cost_usd), unit_cost: String(oldCost) }
+    : { cost_currency: 'UZS', cost_usd: '', unit_cost: String(oldCost) });
+  // (2026-12-21) Yuk kirim jadvalida — bitta qisqa qator.
+  if (compact) {
+    return (
+      <div className={`kl-note kl-cost-note ${changed ? (ratio >= 2 ? 'is-bad' : 'is-changed') : ''}`}>
+        {changed ? (
+          <span>
+            {ratio >= 2 && <b>⚠️ {ratio.toFixed(1)} barobar farq, nolini tekshiring. </b>}
+            Tan narx: {som(oldCost)} → <b>{som(newCost)}</b> (do'kondagi qoldiqqa ham yoziladi)
+          </span>
+        ) : <span>Hozir: tan narx <b>{oldCost > 0 ? som(oldCost) : '—'}</b>{isUsd ? ` ($${product.cost_usd})` : ''} · sotish <b>{som(product.sale_price)}</b></span>}
+        {oldCost > 0 && newCost !== oldCost && <button type="button" className="btn secondary" onClick={useOld}>⤵ Eski narx</button>}
+      </div>
+    );
+  }
   return (
     <div className="card" style={{ background: 'var(--panel-light)', padding: '10px 12px', margin: '6px 0 10px' }}>
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 15 }}>

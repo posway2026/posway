@@ -30,14 +30,15 @@ import { authRequired, roleRequired } from '../middleware/auth.js';
 import { markPaid, niceDay } from '../lib/serverPayment.js';
 import {
   getBotSettings, saveBotSettings, fillTemplate, linkByPhone, unlinkChat, customersForChat,
-  customerMenu, askPhoneKeyboard, buildDebtText, buildPurchasesText, buildContactText,
+  customerMenu, menuFor, fullMenuFor, sendOwnerCopies, sendOwnerMessage, overdueDebtTemplate, isLinked, askPhoneKeyboard, buildDebtText, buildPurchasesText, buildContactText,
   customerDebtTotal, broadcast, broadcastCopy, runDaily, linkedCustomers, tashkentToday, money as moneyText,
   MENU_DEBT, MENU_PURCHASES, MENU_CONTACT, NEWS_TEMPLATES, nextNewsTemplate,
 } from '../lib/customerBot.js';
 import {
   ownerMenu, buildDebtorsList, buildDebtorDetail,
   OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD,
-  OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS, searchKeyboard,
+  OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS, OWNER_MSG, searchKeyboard,
+  findMessageCustomers, messageCustomersKeyboard,
 } from '../lib/ownerBot.js';
 import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProducts } from '../lib/lowStock.js';
 import { handleCustomerPayCallback, handleCustomerReceipt, handleOwnerPayCallback } from '../lib/deliveryBot.js';
@@ -225,7 +226,88 @@ function kodText(id) {
 }
 
 const OWNER_HELP =
-  "Pastdagi tugmalar (⌨️ belgisi bilan yashirish / ochish mumkin):\n🔍 Mahsulot qidirish — bosing, keyin nomini yozing (masalan: balon): qoldig'i, narxi va tan narxi chiqadi. Noto'g'ri yozilsa ham yaqinlarini topadi. «⬅️ Orqaga» — menyuga qaytish.\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n🛍 Buyurtmalar — botdan kelgan ochiq buyurtmalar (istalganini bekor qilish mumkin)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
+  "Pastdagi tugmalar (⌨️ belgisi bilan yashirish / ochish mumkin):\n🔍 Mahsulot qidirish — bosing, keyin nomini yozing (masalan: balon): qoldig'i, narxi va tan narxi chiqadi. Noto'g'ri yozilsa ham yaqinlarini topadi. «⬅️ Orqaga» — menyuga qaytish.\n📊 Holat — do'konning hozirgi holati\n🧾 Qarzdorlar — kimda qancha qarz (bosib batafsil ko'rasiz)\n⚠️ Kam qolganlar — tugayotgan mahsulotlar\n📄 Hisobot — to'liq umumiy hisobot (PDF)\n🛍 Buyurtmalar — botdan kelgan ochiq buyurtmalar (istalganini bekor qilish mumkin)\n📢 Yangilik — mijozlarga xabar (tayyor matn yoki o'zingiz yozgan matn/rasm/video)\n✉️ Mijozga xabar — bitta mijozga alohida xabar (matn, rasm, video yoki tayyor qarz eslatmasi)\n\nParolni unutsangiz (siz yoki xodim): Menyu → /parol\n\nZakas guruhi: botni guruhga qo'shib, guruhda /guruh deb yozing.";
+
+// ---------- (2026-12-21) Bitta mijozga xabar ----------
+async function startMessageFlow(chatId) {
+  const data = readData();
+  const { rows, total } = findMessageCustomers(data);
+  if (total === 0) {
+    await sendMessage(chatId, "Hali hech bir mijoz botga ulanmagan — yuboradigan odam yo'q.", ownerMenu());
+    return;
+  }
+  setOwnerState(data, chatId, { step: 'msg_find' });
+  writeData(data);
+  await sendMessage(chatId, "✉️ Kimga yozamiz?\n\nMijozning ismini yoki telefon raqamini yozing — yoki pastdagi ro'yxatdan tanlang.", searchKeyboard('Mijoz ismi yoki telefoni'));
+  await sendMessage(chatId, `Botga ulangan mijozlar${total > rows.length ? ` (${total} tadan ${rows.length} tasi)` : ''}:`, messageCustomersKeyboard(rows));
+}
+
+function msgConfirmKeyboard(customerId) {
+  return {
+    reply_markup: {
+      inline_keyboard: [[{ text: '✅ Yuborish', callback_data: `mxs:${customerId}` }, { text: '❌ Bekor qilish', callback_data: 'mxno:0' }]],
+    },
+  };
+}
+
+// Mijozga xabar tugmalari: mx — tanlash, mxt — tayyor qarz eslatmasi,
+// mxs — yuborish, mxno — bekor.
+async function handleMessageCallback(cq, action, arg) {
+  const chatId = cq.message?.chat?.id;
+  const data = readData();
+  if (action === 'mxno') {
+    setOwnerState(data, chatId, null);
+    writeData(data);
+    await answerCallbackQuery(cq.id, 'Bekor qilindi');
+    await sendMessage(chatId, '❌ Xabar yuborilmadi.', ownerMenu(true));
+    return;
+  }
+  const c = (data.customers || []).find((x) => String(x.id) === String(arg));
+  if (!isLinked(c)) {
+    await answerCallbackQuery(cq.id, 'Bu mijoz botga ulanmagan — xabar bormaydi.', true);
+    return;
+  }
+  if (action === 'mx') {
+    setOwnerState(data, chatId, { step: 'msg_compose', customer_id: c.id });
+    writeData(data);
+    await answerCallbackQuery(cq.id);
+    const debt = customerDebtTotal(data, [c.id]);
+    const buttons = [];
+    if (debt > 0) buttons.push([{ text: '📋 Tayyor qarz eslatmasi', callback_data: `mxt:${c.id}` }]);
+    buttons.push([{ text: '❌ Bekor qilish', callback_data: 'mxno:0' }]);
+    await sendMessage(
+      chatId,
+      `👤 ${c.full_name}${c.phone ? ` (${c.phone})` : ''}\n${debt > 0 ? `💰 Qarzi: ${moneyText(debt)}` : "Qarzi yo'q"}\n\n✍️ Endi xabarni yuboring: matn, rasm, video yoki ovozli xabar. Yuborishdan oldin yana so'rayman.`,
+      { reply_markup: { inline_keyboard: buttons } }
+    );
+    return;
+  }
+  if (action === 'mxt') {
+    const { text } = overdueDebtTemplate(data, c);
+    setOwnerState(data, chatId, { step: 'msg_confirm', customer_id: c.id, text });
+    writeData(data);
+    await answerCallbackQuery(cq.id);
+    await sendMessage(chatId, `${c.full_name} ga shu matn yuboriladi:\n\n━━━━━━━━━━\n${text}\n━━━━━━━━━━`, msgConfirmKeyboard(c.id));
+    return;
+  }
+  // mxs — yuborish
+  const st = getOwnerState(data, chatId);
+  if (!st || st.step !== 'msg_confirm' || String(st.customer_id) !== String(c.id)) {
+    await answerCallbackQuery(cq.id, "Bu so'rov eskirgan. «✉️ Mijozga xabar» ni qaytadan bosing.", true);
+    return;
+  }
+  setOwnerState(data, chatId, null); // ikki marta bosilsa ham bir marta ketadi
+  writeData(data);
+  await answerCallbackQuery(cq.id, 'Yuborilmoqda...').catch(() => {});
+  try {
+    if (st.text) await sendOwnerMessage(c, { text: st.text });
+    else await sendOwnerCopies(c, chatId, st.message_ids || []);
+    await sendMessage(chatId, `✅ Yuborildi: ${c.full_name}`, ownerMenu(true));
+  } catch (err) {
+    writeData(data);
+    await sendMessage(chatId, `❌ ${c.full_name} ga yuborilmadi: ${err.message}`, ownerMenu(true));
+  }
+}
 
 // ---------- Guruh (zakas guruhi) ----------
 async function handleGroupMessage(message) {
@@ -333,6 +415,11 @@ async function handleCallback(cq) {
     const r = markPaid(store, arg, personName(from));
     if (!r.error) writeData(store);
     await answerCallbackQuery(cq.id, r.error || `✅ Belgilandi. Keyingi to'lov: ${niceDay(r.next_date)}`, true);
+    return;
+  }
+
+  if (action === 'mx' || action === 'mxt' || action === 'mxs' || action === 'mxno') {
+    await handleMessageCallback(cq, action, arg);
     return;
   }
 
@@ -504,7 +591,7 @@ async function handleMessage(message) {
 
   // ---- EGA ----
   if (owner) {
-    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD, OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS].includes(text);
+    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD, OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS, OWNER_MSG].includes(text);
     // Ega "o'zim yozaman" ni tanlagan bo'lsa — keyingi (buyruq/tugma bo'lmagan)
     // xabari yangilik sifatida olinadi.
     if (!command && !isMenuButton) {
@@ -538,6 +625,32 @@ async function handleMessage(message) {
         setOwnerState(data, chatId, null);
         writeData(data);
         await sendMessage(chatId, kodText(id), ownerMenu(true));
+        return;
+      }
+      // (2026-12-21) Bitta mijozga xabar: avval mijoz izlanadi, keyin xabar olinadi.
+      if (st && st.step === 'msg_find' && text) {
+        const { rows, total } = findMessageCustomers(data, text);
+        const linkedRows = rows.filter((r) => r.linked);
+        const off = rows.filter((r) => !r.linked);
+        const lines = [];
+        if (total === 0) lines.push(`«${text}» topilmadi. Ismini boshqacha yoki telefon raqamini yozib ko'ring.`);
+        else if (linkedRows.length) lines.push('Kimga yozamiz? 👇');
+        if (off.length) lines.push(`${lines.length ? '\n' : ''}📵 Botga ulanmagan (xabar bormaydi): ${off.slice(0, 10).map((r) => r.customer.full_name).join(', ')}`);
+        await sendMessage(chatId, lines.join('\n'), linkedRows.length ? messageCustomersKeyboard(linkedRows) : {});
+        return;
+      }
+      if (st && (st.step === 'msg_compose' || (st.step === 'msg_confirm' && !st.text))) {
+        const c = (data.customers || []).find((x) => String(x.id) === String(st.customer_id));
+        const ids = [...(st.message_ids || []), message.message_id];
+        const album = message.media_group_id || '';
+        setOwnerState(data, chatId, { step: 'msg_confirm', customer_id: st.customer_id, message_ids: ids, album });
+        writeData(data);
+        // Albom (bir nechta rasm) bo'lib kelsa — bir marta so'raladi, hammasi ketadi.
+        if (album && album === st.album) return;
+        await sendMessage(chatId, `☝️ ${ids.length > 1 && !album ? `Shu ${ids.length} ta xabar` : 'Shu xabar'} ${c ? c.full_name : 'mijoz'} ga yuborilsinmi?`, {
+          ...msgConfirmKeyboard(st.customer_id),
+          reply_to_message_id: message.message_id,
+        });
         return;
       }
       if (st && st.step === 'await_custom') {
@@ -591,6 +704,10 @@ async function handleMessage(message) {
       setOwnerState(data, chatId, { step: 'await_kod' });
       writeData(data);
       await sendMessage(chatId, "🔑 Do'kon ID'sini yozing (masalan: TFAV-9HKK).\n\nDo'kon ID — o'sha do'kondagi Posway: Sozlamalar → Reklamalar.", searchKeyboard());
+      return;
+    }
+    if (command === 'xabar' || text === OWNER_MSG) {
+      await startMessageFlow(chatId);
       return;
     }
     if (command === 'buyurtmalar' || text === OWNER_ORDERS) {
@@ -686,9 +803,9 @@ async function handleMessage(message) {
       "Pastdagi tugmalar orqali qarzingiz, xaridlaringiz va aloqa ma'lumotlarini ko'rishingiz mumkin. Har bir xarid va to'lovingiz haqida shu yerga xabar keladi.",
     ];
     if (settings.channel_url) lines.push('', `📢 Yangiliklar kanalimiz: ${settings.channel_url}`);
-    await sendMessage(chatId, lines.join('\n'), customerMenu());
+    await sendMessage(chatId, lines.join('\n'), fullMenuFor(result.customers));
     // (2026-12-08) Qarzi bo'lsa — to'liq ro'yxat (eski qarz + har bir chek).
-    if (debt > 0) await sendMessage(chatId, buildDebtText(data, result.customers), customerMenu());
+    if (debt > 0) await sendLongMessage(chatId, buildDebtText(data, result.customers));
     return;
   }
 
@@ -715,7 +832,7 @@ async function handleMessage(message) {
         if (c.telegram_blocked) { c.telegram_blocked = false; changed = true; }
       }
       if (changed) writeData(data);
-      await sendMessage(chatId, `Assalomu alaykum, ${linked[0].full_name}! ${settings.shop_name} botiga xush kelibsiz.\nPastdagi tugmalardan foydalaning.`, customerMenu());
+      await sendMessage(chatId, `Assalomu alaykum, ${linked[0].full_name}! ${settings.shop_name} botiga xush kelibsiz.\nPastdagi tugmalardan foydalaning.`, fullMenuFor(linked));
       return;
     }
     await sendMessage(
@@ -747,7 +864,7 @@ async function handleMessage(message) {
   if (command === 'qarz' || command === 'xaridlar' || command === 'aloqa' || text === MENU_DEBT || text === MENU_PURCHASES || text === MENU_CONTACT) {
     const data = readData();
     if (command === 'aloqa' || text === MENU_CONTACT) {
-      await sendMessage(chatId, buildContactText(data), customersForChat(data, chatId).length > 0 ? customerMenu() : askPhoneKeyboard());
+      await sendMessage(chatId, buildContactText(data), customersForChat(data, chatId).length > 0 ? menuFor(customersForChat(data, chatId)) : askPhoneKeyboard());
       return;
     }
     const linked = customersForChat(data, chatId);
@@ -756,7 +873,7 @@ async function handleMessage(message) {
       return;
     }
     const reply = command === 'qarz' || text === MENU_DEBT ? buildDebtText(data, linked) : buildPurchasesText(data, linked);
-    await sendMessage(chatId, reply, customerMenu());
+    await sendLongMessage(chatId, reply, menuFor(linked));
     return;
   }
 

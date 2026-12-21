@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-12) 💎 MIJOZLAR FOYDASI — faqat do'kon egasi, alohida PIN bilan.
@@ -133,9 +134,9 @@ function AggTable({ rows, keyLabel, fmtKey, onPick, picked }) {
             <tr key={r.key} onClick={onPick ? () => onPick(r.key) : undefined} style={{ cursor: onPick ? 'pointer' : 'default', background: picked === r.key ? 'rgba(37,99,235,0.10)' : undefined }}>
               <td data-label={keyLabel} className="stack-title" style={{ fontWeight: 800 }}>{fmtKey(r.key)}{picked === r.key ? ' ◀' : ''}</td>
               <td data-label="Cheklar" style={{ textAlign: 'right' }}>{r.cheks}</td>
-              <td data-label="Xarid" style={{ textAlign: 'right' }}>{money(r.revenue)}</td>
-              <td data-label="Tannarx" style={{ textAlign: 'right' }}>{money(r.cost)}</td>
-              <td data-label="Foyda" style={{ textAlign: 'right', fontWeight: 800, color: profitColor(r.profit) }}>{money(r.profit)}</td>
+              <td data-label="Xarid" style={{ textAlign: 'right' }}>{som(r.revenue)}</td>
+              <td data-label="Tannarx" style={{ textAlign: 'right' }}>{som(r.cost)}</td>
+              <td data-label="Foyda" style={{ textAlign: 'right', fontWeight: 800, color: profitColor(r.profit) }}>{som(r.profit)}</td>
               <td data-label="%" style={{ textAlign: 'right' }}>{pct(r.percent)}</td>
             </tr>
           ))}
@@ -221,9 +222,9 @@ function CustomerDetail({ id, call, onBack }) {
                               <tr key={i}>
                                 <td data-label="Mahsulot" className="stack-title" style={{ fontWeight: 700 }}>{it.name}</td>
                                 <td data-label="Soni" style={{ textAlign: 'right' }}>{it.qty} {it.unit}</td>
-                                <td data-label="Summa" style={{ textAlign: 'right' }}>{money(it.total)}</td>
-                                <td data-label="Tannarx" style={{ textAlign: 'right' }}>{money(it.cost)}</td>
-                                <td data-label="Foyda" style={{ textAlign: 'right', color: profitColor(it.profit) }}>{money(it.profit)}</td>
+                                <td data-label="Summa" style={{ textAlign: 'right' }}>{som(it.total)}</td>
+                                <td data-label="Tannarx" style={{ textAlign: 'right' }}>{som(it.cost)}</td>
+                                <td data-label="Foyda" style={{ textAlign: 'right', color: profitColor(it.profit) }}>{som(it.profit)}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -380,12 +381,12 @@ export default function CustomerProfit() {
                       <td data-label="Mijoz" className="stack-title" style={{ fontWeight: 800 }}>
                         {c.name}
                         {c.phone && <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dim)' }}>{c.phone}</div>}
-                        {c.old_debt_total > 0 && <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-dim)' }}>+ eski qarz {money(c.old_debt_total)} (foydasiz)</div>}
+                        {c.old_debt_total > 0 && <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-dim)' }}>+ eski qarz {som(c.old_debt_total)} (foydasiz)</div>}
                       </td>
                       <td data-label="Cheklar" style={{ textAlign: 'right' }}>{c.cheks}</td>
-                      <td data-label="Xarid" style={{ textAlign: 'right' }}>{money(c.revenue)}</td>
-                      <td data-label="Tannarx" style={{ textAlign: 'right' }}>{money(c.cost)}</td>
-                      <td data-label="Foyda" style={{ textAlign: 'right', fontWeight: 800, color: profitColor(c.profit) }}>{money(c.profit)}</td>
+                      <td data-label="Xarid" style={{ textAlign: 'right' }}>{som(c.revenue)}</td>
+                      <td data-label="Tannarx" style={{ textAlign: 'right' }}>{som(c.cost)}</td>
+                      <td data-label="Foyda" style={{ textAlign: 'right', fontWeight: 800, color: profitColor(c.profit) }}>{som(c.profit)}</td>
                       <td data-label="%" style={{ textAlign: 'right' }}>{pct(c.percent)}</td>
                       <td data-label="Oxirgi xarid">{c.last_purchase ? dateTime(c.last_purchase) : '—'}</td>
                     </tr>

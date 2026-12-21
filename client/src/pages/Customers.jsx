@@ -8,6 +8,7 @@ import { useAuth } from '../AuthContext.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 import { useXlHead } from '../lib/xlHead.js';
 import BotMessageModal from '../components/BotMessageModal.jsx';
+import { som } from '../lib/som.js';
 
 function shortDate(iso) {
   const d = new Date(iso);
@@ -452,14 +453,14 @@ export default function Customers() {
                 </td>
                 <td data-label="Telefon">{c.phone}</td>
                 <td data-label="Qarzi">
-                  <span className={`badge ${c.current_debt > 0 ? 'red' : 'green'}`}>{money(c.current_debt)}</span>
+                  <span className={`badge ${c.current_debt > 0 ? 'red' : 'green'}`}>{som(c.current_debt)}</span>
                   {c.overdue_debt && <span className="badge red" style={{ marginLeft: 4 }}>⛔ Qora ro'yxat — muddati o'tgan</span>}
                   {sortBy === 'oldest_debt' && c.oldest_debt_at && (
                     <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>qarz {shortDate(c.oldest_debt_at)} dan beri</div>
                   )}
                 </td>
                 <td data-label="Jami xaridi" style={{ whiteSpace: 'nowrap' }}>
-                  {money(c.total_purchases)}
+                  {som(c.total_purchases)}
                   {c.last_purchase_at && (
                     <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>oxirgi: {shortDate(c.last_purchase_at)}</div>
                   )}
@@ -595,10 +596,10 @@ export default function Customers() {
 
       {detail && (
         <div className="modal-overlay" onClick={() => setDetail(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
+          <div className="modal hist-modal" onClick={(e) => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>{detail.customer.full_name} — tarix</h3>
             <h4>Xaridlar</h4>
-            <table className="xl-table xl-flat">
+            <table className="xl-table xl-flat hist-table">
               <thead><tr><th>Sana</th><th>Jami</th><th>To'langan</th><th>Qarz qoldig'i</th><th>Muddat</th><th></th></tr></thead>
               <tbody>
                 {detail.sales.map((s) => {
@@ -607,17 +608,17 @@ export default function Customers() {
                   return (
                     <tr key={s.id}>
                       <td>
-                        {new Date(s.created_at).toLocaleDateString('uz-UZ')}
-                        {!s.is_manual_debt && <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Chek #{s.id}</div>}
-                        {s.fully_returned && <div><span className="badge red">↩️ to'liq qaytarilgan</span></div>}
-                        {!s.fully_returned && Array.isArray(s.return_history) && s.return_history.length > 0 && <div><span className="badge orange">↩️ qisman qaytarilgan</span></div>}
+                        <span className="hist-date">{new Date(s.created_at).toLocaleDateString('uz-UZ')}</span>
+                        {!s.is_manual_debt && <span className="hist-chek">Chek #{s.id}</span>}
+                        {s.fully_returned && <span className="ret-mark is-full" title="To'liq qaytarilgan">↩</span>}
+                        {!s.fully_returned && Array.isArray(s.return_history) && s.return_history.length > 0 && <span className="ret-mark is-part" title="Qisman qaytarilgan">↩</span>}
                       </td>
-                      <td>{money(s.total_amount)}</td>
-                      <td>{money(s.paid_amount)}</td>
-                      <td>{money(remaining)}</td>
+                      <td data-label="Jami" className="xl-r">{som(s.total_amount)}</td>
+                      <td data-label="To'langan" className="xl-r">{som(s.paid_amount)}</td>
+                      <td data-label="Qarz" className="xl-r">{som(remaining)}</td>
                       <td>
                         {remaining > 0 ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 150 }}>
+                          <div className="hist-due">
                             {canEditCustomer
                               ? <DueDatePicker value={s.due_date ? s.due_date.slice(0, 10) : ''} onChange={(v) => handleSetDueDate(s, v)} />
                               : (s.due_date ? new Date(s.due_date).toLocaleDateString('uz-UZ') : '—')}
@@ -628,7 +629,8 @@ export default function Customers() {
                           s.due_date ? new Date(s.due_date).toLocaleDateString('uz-UZ') : '—'
                         )}
                       </td>
-                      <td style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      <td className="hist-acts">
+                       <div>
                         {s.is_manual_debt && <span className="badge" style={{ fontSize: 12 }}>Eski qarz</span>}
                         {/* (2026-12-08) Xato kiritilgan eski qarz — hech narsa to'lanmagan bo'lsa o'chirish mumkin. */}
                         {s.is_manual_debt && canOldDebt && Number(s.debt_remaining ?? s.debt_amount ?? 0) >= Number(s.total_amount || 0) - 0.5 && !s.debt_closed_at && (
@@ -646,9 +648,10 @@ export default function Customers() {
                             Qarzni yopish
                           </button>
                         )}
-                        {remaining <= 0 && s.debt_resolution && (
+                        {remaining <= 0 && s.debt_resolution && !s.fully_returned && !(s.return_history || []).length && (
                           <span className="badge" style={{ fontSize: 10 }}>{RESOLUTION_LABELS[s.debt_resolution] || s.debt_resolution}</span>
                         )}
+                       </div>
                       </td>
                     </tr>
                   );
@@ -661,7 +664,7 @@ export default function Customers() {
               <thead><tr><th>Sana</th><th>Summa</th></tr></thead>
               <tbody>
                 {detail.payments.map((p) => (
-                  <tr key={p.id}><td>{new Date(p.created_at).toLocaleDateString('uz-UZ')}</td><td>{money(p.amount)}</td></tr>
+                  <tr key={p.id}><td>{new Date(p.created_at).toLocaleDateString('uz-UZ')}</td><td>{som(p.amount)}</td></tr>
                 ))}
                 {detail.payments.length === 0 && <tr><td colSpan={2} style={{ color: 'var(--text-dim)' }}>To'lovlar yo'q</td></tr>}
               </tbody>
@@ -761,8 +764,8 @@ export default function Customers() {
                   <tr key={it.id}>
                     <td>{it.product_name}</td>
                     <td>{it.display_quantity ?? it.quantity} {it.display_unit || ''}</td>
-                    <td>{money(it.display_unit_price ?? it.unit_price)}</td>
-                    <td>{money(it.total_price)}</td>
+                    <td>{som(it.display_unit_price ?? it.unit_price)}</td>
+                    <td>{som(it.total_price)}</td>
                   </tr>
                 ))}
                 <ReturnedRows sale={viewSaleModal.sale} />

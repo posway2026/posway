@@ -8,13 +8,16 @@ import { isVendor } from './license.js';
 // chaqiruvchi (routes/telegram.js) egalikni oldindan tekshiradi.
 // ---------------------------------------------------------------------
 
-import { money, fmtDateTime, tashkentToday } from './customerBot.js';
+import { money, fmtDateTime, tashkentToday, isLinked } from './customerBot.js';
+import { normalizeText, skeleton } from './productSearch.js';
 
 export const OWNER_HOLAT = '📊 Holat';
 export const OWNER_DEBTORS = '🧾 Qarzdorlar';
 export const OWNER_LOW = '⚠️ Kam qolganlar';
 export const OWNER_REPORT = '📄 Hisobot (PDF)';
 export const OWNER_NEWS = '📢 Yangilik yuborish';
+// (2026-12-21) Bitta mijozga alohida xabar (matn, rasm, video).
+export const OWNER_MSG = '✉️ Mijozga xabar';
 export const OWNER_CANCEL = '❌ Bekor qilish';
 export const OWNER_PASSWORD = '🔑 Parol tiklash';
 // (2026-12-10) Mahsulot qidirish — tugma bosilgach nom so'raladi.
@@ -26,13 +29,13 @@ export const OWNER_KOD = '🔑 Kod berish';
 export const OWNER_ORDERS = '🛍 Buyurtmalar';
 
 // Qidiruv rejimidagi klaviatura: faqat "Orqaga".
-export function searchKeyboard() {
+export function searchKeyboard(placeholder = 'Mahsulot nomi, masalan: balon') {
   return {
     reply_markup: {
       keyboard: [[{ text: OWNER_BACK }]],
       resize_keyboard: true,
       is_persistent: true,
-      input_field_placeholder: 'Mahsulot nomi, masalan: balon',
+      input_field_placeholder: placeholder,
     },
   };
 }
@@ -51,6 +54,7 @@ export function ownerMenu(full = false) {
         [{ text: OWNER_HOLAT }, { text: OWNER_DEBTORS }],
         [{ text: OWNER_LOW }, { text: OWNER_REPORT }],
         [{ text: OWNER_ORDERS }, { text: OWNER_NEWS }],
+        [{ text: OWNER_MSG }],
         ...(isVendor() ? [[{ text: OWNER_KOD }]] : []),
         // (2026-12-10) Telegram Mini App — Posway telefonda.
         [webAppButton()],
@@ -204,4 +208,43 @@ export function buildDebtorDetail(data, customerId) {
     lines.push('', "Qarz bo'yicha to'lov hali yo'q.");
   }
   return lines.join('\n');
+}
+
+// ---------- (2026-12-21) Bitta mijozga xabar ----------
+// So'rov bo'sh bo'lsa — botga ulanganlar (muddati o'tgan qarzdorlar avval).
+// So'rov bo'lsa — ism (kirill/lotin, 1-2 harf farqi bilan) yoki telefon.
+export function findMessageCustomers(data, query = '', limit = 20) {
+  const debts = new Map(debtorRows(data).map((r) => [Number(r.customer.id), r]));
+  const all = (data.customers || []).filter((c) => !c.is_deleted);
+  let list;
+  const q = normalizeText(query);
+  if (!q) {
+    list = all.filter(isLinked);
+  } else {
+    const digits = String(query).replace(/\D/g, '');
+    const words = q.split(' ').filter(Boolean);
+    list = all.filter((c) => {
+      if (digits.length >= 3 && String(c.phone || '').replace(/\D/g, '').includes(digits)) return true;
+      const n = normalizeText(c.full_name);
+      const sk = skeleton(c.full_name);
+      return words.every((w) => n.includes(w) || (skeleton(w).length > 1 && sk.includes(skeleton(w))));
+    });
+  }
+  const rank = (c) => {
+    const d = debts.get(Number(c.id));
+    return (isLinked(c) ? 0 : 10) + (d?.overdue > 0 ? 0 : d ? 1 : 2);
+  };
+  list = [...list].sort((a, b) => rank(a) - rank(b) || String(a.full_name || '').localeCompare(String(b.full_name || '')));
+  return {
+    total: list.length,
+    rows: list.slice(0, limit).map((c) => ({ customer: c, linked: isLinked(c), debt: debts.get(Number(c.id)) || null })),
+  };
+}
+
+export function messageCustomersKeyboard(rows) {
+  const buttons = rows.filter((r) => r.linked).map((r) => [{
+    text: `${r.debt?.overdue > 0 ? '⚠️ ' : ''}${r.customer.full_name}${r.debt ? ` — qarz ${shortMoney(r.debt.total)}` : ''}`.slice(0, 60),
+    callback_data: `mx:${r.customer.id}`,
+  }]);
+  return { reply_markup: { inline_keyboard: buttons } };
 }

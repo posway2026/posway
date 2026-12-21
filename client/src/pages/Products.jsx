@@ -18,6 +18,7 @@ import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
 import ExistingChoice from '../components/KirimExistingChoice.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import KirimImport from '../components/KirimImport.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 import { lineFromAi } from '../lib/aiKirim.js';
@@ -30,6 +31,7 @@ const DRAFT_FORM = 'product_form';
 const DRAFT_KIRIM = 'product_kirim';
 const DRAFT_BULK = 'bulk_kirim';
 import { AdjustStockModal, LossesModal } from '../components/StockLossModals.jsx';
+import { som } from '../lib/som.js';
 
 // (3/c) O'lchov birliklari — "dona" standart. Ikki xil rejim (dual_mode)
 // yoqilganda mahsulot HAM "butun" holda (whole_label/whole_size/whole_price),
@@ -274,7 +276,7 @@ export default function Products() {
         setRestored((r) => ({ ...r, bulk: false }));
         setBulkKirimSupplier('');
         setBulkDocDate(localTodayStr());
-        setBulkDocNote(rec.note || `📥 ${rec.source || 'AI'} orqali (kutilayotgan kirim #${rec.id}) — do'konda bor yuk`);
+        setBulkDocNote(rec.note || '');
         setBulkKirimLines(rec.items.length ? rec.items.map((it) => lineFromAi(it, emptyBulkKirimLine())) : [emptyBulkKirimLine()]);
         setBulkPaymentMode('boshlangich');
         setBulkMixedOpen(false);
@@ -290,7 +292,7 @@ export default function Products() {
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (bulkKirimModal && bulkLocationId == null && locations.length > 0) setBulkLocationId(defaultKirimLocationId(locations, saleLocationId));
-  }, [bulkKirimModal, locations]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bulkKirimModal, locations, bulkLocationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const askDiscard = (dirty) => !dirty || confirm("Yozilganlar o'chib ketadi. Bekor qilinsinmi?");
 
@@ -380,6 +382,14 @@ export default function Products() {
       cost_usd: '',
       note: '',
     };
+  }
+
+  // (2026-12-21) 🎤 Gapirib / 📊 Excel'dan kirim — shu sahifadan. Bitta kirim
+  // bo'lsa tayyor to'lgan kirim oynasi darhol ochiladi.
+  const [importMode, setImportMode] = useState(null); // 'gap' | 'excel'
+  function onImported(r) {
+    setImportMode(null);
+    navigate(r.ids.length === 1 ? `/mahsulotlar?kutilayotgan=${r.ids[0]}` : '/kutilayotgan-kirimlar');
   }
 
   function openBulkKirimModal() {
@@ -863,9 +873,9 @@ export default function Products() {
         <div className="xl-chips">
           <span className="xl-chip">Turi: <b>{stats.typeCount}</b></span>
           <span className="xl-chip">Miqdor: <b>{stats.totalUnits}</b></span>
-          <span className="xl-chip">Tan narx: <b>{showCostPrices ? money(stats.costValue) : '••••••'}</b></span>
-          <span className="xl-chip">Sotish: <b>{money(stats.saleValue)}</b></span>
-          <span className="xl-chip">Foyda: <b style={{ color: 'var(--green)' }}>{showCostPrices ? money(stats.potentialProfit) : '••••••'}</b></span>
+          <span className="xl-chip">Tan narx: <b>{showCostPrices ? som(stats.costValue) : '••••••'}</b></span>
+          <span className="xl-chip">Sotish: <b>{som(stats.saleValue)}</b></span>
+          <span className="xl-chip">Foyda: <b style={{ color: 'var(--green)' }}>{showCostPrices ? som(stats.potentialProfit) : '••••••'}</b></span>
           <span className="xl-chip">Kam qolgan: <b style={{ color: stats.lowStockCount > 0 ? 'var(--red)' : undefined }}>{stats.lowStockCount}</b></span>
         </div>
         <div className="xl-head-btns">
@@ -873,7 +883,9 @@ export default function Products() {
           {canMove && locations.length > 1 && <button className="btn secondary" onClick={() => setTransferModal({ product: null })}>⇄ Ko'chirish</button>}
           <button className="btn secondary" onClick={() => setLocationsModal(true)}>🏬 Joylar</button>
           <button className="btn secondary" onClick={() => setLossesOpen(true)}>📦 Yo'qolganlar{openLossCount > 0 ? ` (${openLossCount})` : ''}</button>
-          {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>🤖 Yuk kirim</button>}
+          {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>📥 Yuk kirim</button>}
+          {canKirim && <button className="btn secondary" onClick={() => setImportMode('gap')}>🎤 Gapirib kirim</button>}
+          {canKirim && <button className="btn secondary" onClick={() => setImportMode('excel')}>📊 Excel'dan kirim</button>}
           {canEdit && <button className="btn" onClick={openNew}>+ Yangi</button>}
         </div>
       {/* Qidiruv, turi, joy, saralash — bitta qatorda. */}
@@ -956,20 +968,20 @@ export default function Products() {
                   </span>
                 </td>
                 <td data-label="Tan narx" className="xl-r">
-                  {showCostPrices ? money(p.costPrice ?? p.purchase_price ?? 0) : '••••••'}
+                  {showCostPrices ? som(p.costPrice ?? p.purchase_price ?? 0) : '••••••'}
                   {showCostPrices && p.cost_currency === 'USD' && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>${p.cost_usd}</div>}
                   {showCostPrices && wholeFactor(p) > 1 && (
-                    <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>1 {p.whole_label || 'butun'}: {money((Number(p.costPrice) || 0) * wholeFactor(p))}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>1 {p.whole_label || 'butun'}: {som((Number(p.costPrice) || 0) * wholeFactor(p))}</div>
                   )}
                   {p.price_review && <div className="badge red" style={{ fontSize: 10, marginTop: 4 }}>narxni ko'ring</div>}
                 </td>
                 <td data-label="Narx" className="xl-r">
                   {p.dual_mode ? (
                     <>
-                      {money(p.whole_price)} / {p.whole_label || 'butun'}
-                      <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{money(p.sale_price)} / {p.unit}</div>
+                      {som(p.whole_price)} / {p.whole_label || 'butun'}
+                      <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{som(p.sale_price)} / {p.unit}</div>
                     </>
-                  ) : money(p.sale_price)}
+                  ) : som(p.sale_price)}
                 </td>
                 <td data-label="Qoldiq">
                   <span className={`badge ${isLow(p) ? 'red' : 'green'}`}>{Math.round(qtyOf(p) * 1000) / 1000} {p.unit || 'dona'}</span>
@@ -1288,18 +1300,13 @@ export default function Products() {
           Mahsulotlar sahifasidan ham ochiladi (ta'minotchi shu yerda
           tanlanadi). Tashqariga bosilganda yopilmaydi — ma'lumot yo'qolib
           qolmasligi uchun. */}
+      {importMode && <KirimImport mode={importMode} onClose={() => setImportMode(null)} onDone={onImported} />}
       {bulkKirimModal && (
         <div className="modal-overlay">
           <form className="modal modal--wide kirim-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim}>
             <h3 style={{ marginTop: 0 }}>Yuk kirim qilish</h3>
             {restored.bulk && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
-            {bulkPending && (
-              <div style={{ background: '#eff6ff', border: '2px solid #2563eb', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 16, fontWeight: 700 }}>
-                📥 Kutilayotgan kirim #{bulkPending.id} — {bulkPending.source}{bulkPending.created_by ? ` (${bulkPending.created_by})` : ''} orqali telefondan yuborilgan.
-                <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>Hammasini tekshiring, xato bo'lsa tuzating. <b>Saqlash</b> bosilgandagina qoldiq qo'shiladi.</div>
-              </div>
-            )}
-
+            <div className="kf-top">
             {locations.length > 1 && <LocationPicker locations={locations} value={bulkLocationId} onChange={setBulkLocationId} label="Yuk qayerga tushadi? *" />}
 
             {bulkPaymentMode !== 'boshlangich' ? (
@@ -1308,18 +1315,18 @@ export default function Products() {
                 <input required list="supplier-names-list" value={bulkKirimSupplier} onChange={(e) => setBulkKirimSupplier(e.target.value)} placeholder="masalan: Mavlon aka, Timsoll" />
               </div>
             ) : (
-              <div className="card" style={{ padding: 10, marginBottom: 12, background: 'var(--panel-light)', fontWeight: 700 }}>
-                📦 Oldindan bor tovarlarni kiritish — ta'minotchi kerak emas
+              <div className="form-row">
+                <label>Ta'minotchi</label>
+                <div style={{ fontWeight: 700 }}>📦 kerak emas — do'konda oldindan bor yuk</div>
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 8 }}>
               <div className="form-row">
-                <label>Yetkazib berish sanasi</label>
+                <label>Sana</label>
                 <input type="date" value={bulkDocDate} disabled={!can('orqa_sana')} onChange={(e) => setBulkDocDate(e.target.value)} />
               </div>
               <div className="form-row">
-                <label>Hujjat izohi (ixtiyoriy)</label>
+                <label>Izoh (ixtiyoriy)</label>
                 <input value={bulkDocNote} onChange={(e) => setBulkDocNote(e.target.value)} placeholder="masalan: bozordan olingan yuk" />
               </div>
             </div>
@@ -1386,9 +1393,9 @@ export default function Products() {
                         <MoneyInput required placeholder={line.new_product_dual_mode ? `1 ${line.new_product_unit} narxi` : 'Sotish narxi'} value={line.new_product_sale_price} onFocus={(e) => e.target.select()} onChange={(val) => updateBulkKirimLine(line.key, { new_product_sale_price: val })} />
                         <MarkupHint cfg={markup} cost={line.unit_cost} value={line.new_product_sale_price} onUse={(val) => updateBulkKirimLine(line.key, { new_product_sale_price: val })} />
                       </>
-                    ) : <span className="kl-dim">{prod ? money(prod.sale_price) : ''}</span>}
+                    ) : <span className="kl-dim">{prod ? som(prod.sale_price) : ''}</span>}
                   </div>
-                  <div className="kl-sum">{Number(line.quantity) > 0 && Number(line.unit_cost) > 0 ? money(Number(line.quantity) * Number(line.unit_cost)) : '—'}</div>
+                  <div className="kl-sum">{Number(line.quantity) > 0 && Number(line.unit_cost) > 0 ? som(Number(line.quantity) * Number(line.unit_cost)) : '—'}</div>
                   <div className="kl-del">
                     {bulkKirimLines.length > 1 && (
                       <button type="button" className="btn danger" title="Qatorni o'chirish" onClick={() => removeBulkKirimLine(line.key)}>✕</button>
@@ -1400,7 +1407,7 @@ export default function Products() {
                 <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} supplier={""} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 <AiCandidatesHint line={line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 {prod && (
-                  <KirimCostHint product={prod} unitCost={line.unit_cost} onUseOld={(patch) => updateBulkKirimLine(line.key, patch)} />
+                  <KirimCostHint compact product={prod} unitCost={line.unit_cost} onUseOld={(patch) => updateBulkKirimLine(line.key, patch)} />
                 )}
                 <AiSalePriceRow line={line} note={bulkPaymentMode === 'boshlangich' ? 'saqlaganda qo\'yiladi' : "saqlagach narx-etiketka oynasida qo'yiladi"} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
 
@@ -1475,7 +1482,7 @@ export default function Products() {
 
             <div className="form-row">
               <label>To'lov turi *</label>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div className="kf-pay">
                 <button
                   type="button"
                   className={`btn ${bulkPaymentMode === 'naqd' && !bulkMixedOpen ? '' : 'secondary'}`}
@@ -1494,22 +1501,15 @@ export default function Products() {
                   style={{ flex: 1 }}
                   onClick={() => { setBulkPaymentMode('nasiya'); setBulkMixedOpen(false); }}
                 >📒 Nasiya</button>
-              </div>
               <button
                 type="button"
                 className={`btn ${bulkPaymentMode === 'boshlangich' ? '' : 'secondary'}`}
-                style={{ width: '100%', marginTop: 8 }}
+                title="To'lovsiz — kassaga va ta'minotchiga ta'sir qilmaydi"
                 onClick={() => { setBulkPaymentMode('boshlangich'); setBulkMixedOpen(false); }}
-              >📦 Oldindan bor edi (to'lovsiz — kassaga va ta'minotchiga ta'sir qilmaydi)</button>
-              {bulkPaymentMode === 'boshlangich' && (
-                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
-                  Posway'dan oldin do'konda/omborda bor bo'lgan tovarlar uchun. Qoldiq va tannarx yoziladi, pul hech qayerdan ayirilmaydi.
-                </div>
-              )}
+              >📦 Oldindan bor edi</button>
               <button
                 type="button"
-                className="btn secondary"
-                style={{ width: '100%', marginTop: 8, ...(bulkMixedOpen ? { background: 'var(--accent)', color: '#fff' } : {}) }}
+                className={`btn ${bulkMixedOpen ? '' : 'secondary'}`}
                 onClick={() => {
                   if (!bulkMixedOpen) {
                     const total = bulkKirimDocTotal();
@@ -1520,7 +1520,13 @@ export default function Products() {
                   setBulkMixedOpen((v) => !v);
                   setBulkPaymentMode('aralash');
                 }}
-              >🔀 Aralash to'lov (naqd + karta + nasiya)</button>
+              >🔀 Aralash</button>
+              </div>
+              {bulkPaymentMode === 'boshlangich' && (
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
+                  Posway'dan oldin do'konda/omborda bor bo'lgan tovarlar uchun. Qoldiq va tannarx yoziladi, pul hech qayerdan ayirilmaydi.
+                </div>
+              )}
 
               {bulkMixedOpen && (
                 <div className="card" style={{ marginTop: 8, background: 'var(--panel-light)' }}>
@@ -1624,8 +1630,8 @@ export default function Products() {
                           {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} {historyProduct.unit || 'dona'}
                           {(m.unit_cost || m.unit_price) ? (
                             <div className="nowrap-lines" style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                              {m.unit_cost ? <div>tan narx: {money(m.unit_cost)}</div> : null}
-                              {m.unit_price ? <div>sotuv narx: {money(m.unit_price)}</div> : null}
+                              {m.unit_cost ? <div>tan narx: {som(m.unit_cost)}</div> : null}
+                              {m.unit_price ? <div>sotuv narx: {som(m.unit_price)}</div> : null}
                             </div>
                           ) : null}
                         </td>

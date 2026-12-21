@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useXlHead } from '../lib/xlHead.js';
-import KirimImport from '../components/KirimImport.jsx';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-14) 📥 KUTILAYOTGAN KIRIMLAR.
@@ -37,8 +37,6 @@ export default function PendingKirims() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [showClosed, setShowClosed] = useState(false);
-  const [importMode, setImportMode] = useState(null); // (2026-12-20) 'gap' | 'excel'
-  const [importMsg, setImportMsg] = useState('');
 
   async function load() {
     try {
@@ -78,27 +76,10 @@ export default function PendingKirims() {
     <div className="xl-page">
       <div className="topbar xl-head" ref={xlHeadRef} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <h2 style={{ margin: 0 }}>📥 Kutilayotgan kirimlar</h2>
-        {/* (2026-12-20) Posway ichida, AI'siz — limit ketmaydi. */}
-        <div className="xl-head-btns" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn" onClick={() => { setImportMsg(''); setImportMode('gap'); }}>🎤 Gapirib kirim</button>
-          <button type="button" className="btn secondary" onClick={() => { setImportMsg(''); setImportMode('excel'); }}>📊 Excel'dan kirim</button>
-        </div>
       </div>
-      {importMsg && <div className="card" style={{ marginBottom: 12, borderColor: 'var(--green)', fontWeight: 800, fontSize: 17 }}>{importMsg}</div>}
-      {importMode && (
-        <KirimImport
-          mode={importMode}
-          onClose={() => setImportMode(null)}
-          onDone={(r) => {
-            setImportMode(null);
-            setImportMsg(`✅ ${r.items} xil mahsulot, jami ${money(r.total)} — ${r.ids.length > 1 ? `${r.ids.length} ta kutilayotgan kirim (#${r.ids[0]}–#${r.ids[r.ids.length - 1]})` : `kutilayotgan kirim #${r.ids[0]}`}. Endi pastda «Tekshirish va kirim qilish» ni bosing.`);
-            load();
-          }}
-        />
-      )}
       <div className="card" style={{ marginBottom: 16, fontSize: 15, color: 'var(--text-dim)' }}>
-        Telefondan <b>Claude yoki ChatGPT</b> orqali, yoki shu yerda <b>🎤 Gapirib kirim</b> / <b>📊 Excel'dan kirim</b> bilan yuborilgan kirimlar (ta'minotchidan kelgan yuk yoki 📦 do'konda oldindan bor yuk). Bu hali <b>kirim emas</b> — qoldiq, kassa va qarz o'zgarmagan.
-        «Tekshirish va kirim qilish» ni bosing: ta'minotchining kirim formasi to'lgan holda ochiladi — xatosini tuzating va <b>Saqlash</b> ni bosing.
+        Telefondan yuborilgan, hali saqlanmagan yuklar. «Tekshirish va kirim qilish» ni bosing, xatosini tuzating va <b>Saqlash</b> ni bosing — shunda qoldiqqa qo'shiladi.
+        Gapirib va Excel'dan kirim endi <b>Mahsulotlar</b> bo'limida.
       </div>
       {err && <div className="card" style={{ color: 'var(--red)', fontWeight: 700 }}>{err}</div>}
       {!data && !err && <div className="card">Yuklanmoqda...</div>}
@@ -151,7 +132,7 @@ export default function PendingKirims() {
                   <tr key={p.id}>
                     <td data-label="#">#{p.id}</td>
                     <td data-label="Ta'minotchi">{isOpening(p) ? "📦 Do'konda bor yuk" : (p.final_supplier_name || p.supplier_name)}</td>
-                    <td data-label="Jami">{money(p.total)}</td>
+                    <td data-label="Jami">{som(p.total)}</td>
                     <td data-label="Holati">
                       {p.status === 'done'
                         ? <span className="badge green">✅ Kirim qilindi · {dt(p.done_at)}{p.done_by ? ` · ${p.done_by}` : ''}</span>

@@ -4,6 +4,7 @@ import MoneyInput from './MoneyInput.jsx';
 import MarkupHint from './MarkupHint.jsx';
 import { useMarkup } from '../lib/markup.js';
 import { buildBarcodeLabelData, printLabelsBatch, LABEL_SIZE_MM } from '../lib/receipt.js';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-10) KIRIMDAN KEYIN NARX VA ETIKETKA.
@@ -185,7 +186,7 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
                         {!r.product && <div style={{ color: 'var(--red)', fontSize: 12 }}>mahsulot o'chirilgan</div>}
                       </td>
                       <td>{Math.round(r.qty * 1000) / 1000} {r.unit}</td>
-                      <td>{money(r.unit_cost)}</td>
+                      <td>{som(r.unit_cost)}</td>
                       <td style={{ minWidth: 170 }}>
                         <MoneyInput value={r.sale_price} disabled={!r.product} onFocus={(e) => e.target.select()} onChange={(v) => patch(i, { sale_price: v })} />
                         {margin !== null && (
@@ -194,7 +195,7 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
                           </div>
                         )}
                         {r.product && Number(r.sale_price) !== r.original_price && r.original_price > 0 && (
-                          <button type="button" className="markup-hint markup-hint--btn" onClick={() => patch(i, { sale_price: String(r.original_price) })}>↩ avvalgisi {money(r.original_price)} qolsin</button>
+                          <button type="button" className="markup-hint markup-hint--btn" onClick={() => patch(i, { sale_price: String(r.original_price) })}>↩ avvalgisi {som(r.original_price)} qolsin</button>
                         )}
                         {r.product && !r.product.dual_mode && <MarkupHint cfg={markup} cost={r.unit_cost} value={r.sale_price} onUse={(v) => patch(i, { sale_price: v })} />}
                       </td>

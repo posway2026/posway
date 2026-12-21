@@ -46,6 +46,8 @@ const FILLER = new Set([
 // (2026-12-21) Belgi so'zlar: keyingi son nimaligini aytadi.
 const LABELS = {
   kelish: 'cost', tan: 'cost', tannarx: 'cost', tannarxi: 'cost', olish: 'cost', zakup: 'cost',
+  kelishi: 'cost', kelishnarxi: 'cost', olishi: 'cost',
+  sotilish: 'sale', sotilishi: 'sale', sotiladigan: 'sale', sotishnarxi: 'sale', sotuvi: 'sale',
   sotish: 'sale', sotishi: 'sale', sotiladi: 'sale', sotuv: 'sale', sotilsin: 'sale', sotamiz: 'sale',
   soni: 'qty', sonì: 'qty', miqdori: 'qty', miqdor: 'qty',
 };
@@ -68,6 +70,9 @@ const CARS = [
 const CAR_NAME = {
   neksiya: 'Nexia', kobalt: 'Cobalt', lasetti: 'Lacetti', kaptiva: 'Captiva', treker: 'Tracker', oniks: 'Onix', tiko: 'Tico',
 };
+// (2026-12-21) Gap oxiridagi bog'lovchi so'zlar — yangi mahsulot nomi emas.
+const TAIL_WORDS = new Set(['bor', "bo'ladi", 'boladi', 'beriladi', 'berilgan', 'ega', 'edi', 'olindi', 'olingan', 'xolos', 'tamom', "bo'ldi", 'boldi', 'deb', 'qilsin', "qo'y"]);
+const NARX_RE = /^narx(i|ida|da|dan|idan|lari)?$/;
 const SEP_WORDS = new Set(['keyingi', 'keyingisi', 'navbatdagi']);
 
 function wordNumber(w) {
@@ -104,6 +109,23 @@ function lex(text) {
     const w = norm(orig).replace(/^[("«]+|[)"»:!?]+$/g, '');
     if (!w) continue;
     if (w === '|' || SEP_WORDS.has(w)) { out.push({ k: 'sep' }); continue; }
+    // Vergul yoki nuqtali minglik: "150,000" / "25.000" / "1.500.000" → butun son.
+    // "0,500" va "1,250 kg" — kasr son.
+    if (/^[1-9]\d{0,2}([.,]\d{3})+$/.test(w)) {
+      const nextW = norm(raw[i + 1]);
+      const measured = /^(kg|kilo|kilogramm|litr|l|metr|m)$/.test(nextW) && /^\d+[.,]\d{3}$/.test(w);
+      out.push({ k: 'num', v: measured ? Number(w.replace(',', '.')) : Number(w.replace(/[.,]/g, '')), digits: true, frac: true, orig });
+      continue;
+    }
+    // Ovozda yopishib qolgan model va soni: "52/5010 dona" → "52/50" + 10 dona.
+    const glued = w.match(/^(\d{1,3}\/\d{2})(\d{1,3})$/);
+    if (glued && Number(glued[2]) > 0 && norm(raw[i + 1]) in UNIT_WORDS) {
+      out.push({ k: 'word', w: glued[1], orig: glued[1] });
+      out.push({ k: 'num', v: Number(glued[2]), digits: true, frac: true, guess: true, orig: glued[2] });
+      continue;
+    }
+    // "kelgan narxi" / "olingan narxi" — tan narx belgisi
+    if (/^(kelgan|olingan|olgan)$/.test(w) && NARX_RE.test(norm(raw[i + 1]))) { out.push({ k: 'lab', v: 'cost', w, orig }); continue; }
     // Bo'shliq bilan yozilgan minglik: "25 000" → 25000
     if (/^\d{3}$/.test(w) && out.length && out[out.length - 1].k === 'num' && out[out.length - 1].digits && !out[out.length - 1].frac) {
       const prev = out[out.length - 1];
@@ -115,8 +137,6 @@ function lex(text) {
       out.push({ k: 'num', v: Number(w.replace(',', '.')), digits: true, frac: /[.,]/.test(w), orig });
       continue;
     }
-    // "25.000" / "1.500.000"
-    if (/^\d{1,3}(\.\d{3})+$/.test(w)) { out.push({ k: 'num', v: Number(w.replace(/\./g, '')), digits: true, orig }); continue; }
     if (w in MAG) { out.push({ k: 'mag', v: MAG[w], orig }); continue; }
     if (w === 'yuz') { out.push({ k: 'yuz', orig }); continue; }
     if (w === 'yarim') { out.push({ k: 'yarim', orig }); continue; }
@@ -251,6 +271,7 @@ function buildRow(part) {
   if (cars.length) row.mashina = [...new Set(cars)].join(', ');
   if (kafolat !== null) row.kafolat_kun = kafolat;
   if (minQty !== null) row.kam_qolganda = minQty;
+  if (slot.qty?.guess) row._warns = [`soni ${slot.qty.value} deb olindi (nomi bilan qo'shilib yozilgan) — tekshiring`];
   return { row, errors };
 }
 
@@ -322,6 +343,7 @@ export function parseGapKirimFull(text) {
       // Belgi kelganda, oldingi mahsulot to'la bo'lsa va bu belgi band bo'lsa — yangi mahsulot emas, shunchaki belgi.
       role = t.v;
       i += 1;
+      while (isWord(toks[i], NARX_RE)) i += 1;
       continue;
     }
     if (t.k === 'word' && /^kafolat(siz)?$/.test(t.w) && t.w === 'kafolatsiz') { cur.push({ k: 'kafolat', days: 0, orig: t.orig }); i += 1; continue; }
@@ -337,7 +359,9 @@ export function parseGapKirimFull(text) {
         continue;
       }
       if (toks[i + 1]?.k === 'word' && /^(yo'q|yoq|siz)$/.test(toks[i + 1].w)) { cur.push({ k: 'kafolat', days: 0, orig: 'kafolatsiz' }); i += 2; continue; }
+      // "kafolati bor" — muddati aytilmagan: odatdagi kafolat qoladi.
       i += 1;
+      while (toks[i]?.k === 'word' && TAIL_WORDS.has(toks[i].w)) i += 1;
       continue;
     }
     if (t.k === 'num' || t.k === 'yuz' || t.k === 'yarim' || t.k === 'mag') {
@@ -367,7 +391,7 @@ export function parseGapKirimFull(text) {
         i = j;
         continue;
       }
-      const rec = { k: 'number', value: n.value, unit, role, orig: [n.orig, unit && toks[n.next]?.orig].filter(Boolean).join(' ') };
+      const rec = { k: 'number', value: n.value, unit, role, guess: !!t.guess, orig: [n.orig, unit && toks[n.next]?.orig].filter(Boolean).join(' ') };
       role = null;
       cur.push(rec);
       numCount += 1;
@@ -377,7 +401,8 @@ export function parseGapKirimFull(text) {
     }
     if (t.k === 'unit') { i += 1; continue; }
     if (t.k === 'word') {
-      if (FILLER.has(t.w) && numCount > 0) { i += 1; continue; }
+      if (NARX_RE.test(t.w)) { i += 1; continue; }
+      if ((FILLER.has(t.w) || TAIL_WORDS.has(t.w)) && numCount > 0) { i += 1; continue; }
       if (t.w in TYPE_WORDS && TYPE_WORDS[t.w] && numCount >= 1) { cur.push(t); i += 1; continue; }
       if (numCount >= 2) endPart();
       else if (numCount === 1 && pendingNums.length) flushPending();

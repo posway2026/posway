@@ -287,7 +287,7 @@ export async function startOrder(chatId) {
   await sendMessage(
     chatId,
     `🛍 Kerakli mahsulotlar ro'yxatini yozing — har birini yangi qatorga (yoki vergul bilan).\n\nMasalan:\nbalon\n2 ta svecha nexia\nfara damas\n\nMen do'konda borlarini topib beraman, siz tanlaysiz. Narxlatish uchun kamida ${s.min_items} ta mahsulot kerak.`,
-    { reply_markup: { keyboard: [[{ text: '❌ Buyurtmani bekor qilish' }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Mahsulotlar ro'yxati" } }
+    { reply_markup: { keyboard: [[{ text: '❌ Buyurtmani bekor qilish' }]], resize_keyboard: true, is_persistent: false, input_field_placeholder: "Mahsulotlar ro'yxati" } }
   );
 }
 
@@ -427,7 +427,7 @@ async function requestPrice(cq, data, order) {
 function offerText(data, order) {
   const st = getBotSettings(data);
   const lines = [`💰 ${st.shop_name} — buyurtma #${order.id} narxi`, '', `${order.items.length} ta mahsulot:`];
-  for (const it of order.items) lines.push(`  • ${it.product_name}${it.qty !== 1 ? ` — ${q(it.qty)} ${it.unit}` : ''}`);
+  for (const it of order.items) lines.push('', `🔹 ${it.product_name} — ${q(it.qty)} ${it.unit}`);
   lines.push('');
   if (Number(order.discount) > 0) {
     lines.push(`Chegirmasiz: ${money(order.subtotal)}`, `✅ Chegirma bilan: ${money(order.final_total)}`);

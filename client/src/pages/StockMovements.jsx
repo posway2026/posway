@@ -6,6 +6,7 @@ import { ListExportButtons } from '../lib/listExport.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import { som } from '../lib/som.js';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -175,8 +176,8 @@ export default function StockMovements() {
                       {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta} {unitById[m.product_id] || 'dona'}
                       {(m.unit_cost || m.unit_price) ? (
                         <div className="nowrap-lines" style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                          {m.unit_cost && showCost ? <div>tan narx: {money(m.unit_cost)}</div> : null}
-                          {m.unit_price ? <div>sotuv narx: {money(m.unit_price)}</div> : null}
+                          {m.unit_cost && showCost ? <div>tan narx: {som(m.unit_cost)}</div> : null}
+                          {m.unit_price ? <div>sotuv narx: {som(m.unit_price)}</div> : null}
                         </div>
                       ) : null}
                       </div>

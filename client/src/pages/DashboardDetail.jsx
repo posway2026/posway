@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
+import { som } from '../lib/som.js';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -55,7 +56,7 @@ function CashView({ d }) {
                         <tr key={i}>
                           <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.date)}</td>
                           <td>{r.text}</td>
-                          <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(r.amount)}</td>
+                          <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{som(r.amount)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -89,10 +90,10 @@ function SalesView({ d }) {
                 <td>{r.id}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.date)}</td>
                 <td>{r.customer || '—'}</td>
-                <td>{money(r.total)}</td>
-                <td>{money(r.naqd)}</td>
-                <td>{money(r.karta)}</td>
-                <td style={{ color: r.debt > 0 ? 'var(--red)' : undefined }}>{money(r.debt)}</td>
+                <td>{som(r.total)}</td>
+                <td>{som(r.naqd)}</td>
+                <td>{som(r.karta)}</td>
+                <td style={{ color: r.debt > 0 ? 'var(--red)' : undefined }}>{som(r.debt)}</td>
               </tr>
             ))}
             {d.rows.length === 0 && <tr><td colSpan={7}>Bu davrda sotuv yo'q</td></tr>}
@@ -134,8 +135,8 @@ function DebtView({ d }) {
                     <tr key={s.id}>
                       <td>{s.id}{s.manual ? ' (eski qarz)' : ''}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(s.date)}</td>
-                      <td>{money(s.total)}</td>
-                      <td style={{ color: 'var(--red)' }}>{money(s.remaining)}</td>
+                      <td>{som(s.total)}</td>
+                      <td style={{ color: 'var(--red)' }}>{som(s.remaining)}</td>
                       <td>{s.due_date || '—'}</td>
                     </tr>
                   ))}
@@ -179,8 +180,8 @@ function ProductsView({ d }) {
                   <span className={`badge ${r.quantity <= r.min_quantity ? 'orange' : 'green'}`}>{r.quantity} {r.unit}</span>
                 </td>
                 {low && <td>{r.min_quantity}</td>}
-                {showCost && <td>{money(r.cost)}</td>}
-                <td>{money(r.price)}</td>
+                {showCost && <td>{som(r.cost)}</td>}
+                <td>{som(r.price)}</td>
               </tr>
             ))}
             {d.rows.length === 0 && <tr><td colSpan={5}>{low ? 'Hammasi yetarli ✅' : "Mahsulot yo'q"}</td></tr>}
@@ -219,8 +220,8 @@ function TopView({ d }) {
                       <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(s.date)}</td>
                       <td>{s.customer || '—'}</td>
                       <td>{s.display}</td>
-                      <td>{money(s.unit_price)}</td>
-                      <td>{money(s.sum)}</td>
+                      <td>{som(s.unit_price)}</td>
+                      <td>{som(s.sum)}</td>
                     </tr>
                   ))}
                 </tbody>

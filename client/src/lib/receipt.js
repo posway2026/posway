@@ -587,9 +587,12 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
   // (37) Kafolat — faqat kafolat kuni belgilangan qatorlarga alohida izoh
   // qo'shiladi (bilingual O'zbek/Rus); qolgan qatorlarga hech narsa
   // qo'shilmaydi (ular kafolatsiz ekani shunchaki ko'rinib turadi).
+  const isNoWarranty = (it) => it.warranty_days !== undefined && it.warranty_days !== null && it.warranty_days !== '' && Number(it.warranty_days) === 0;
   const rowNotes = (items || []).map((it) => {
     const days = Math.round(Number(it.warranty_days) || 0);
-    return days > 0 ? `Kafolat: ${days} kun / Гарантия: ${days} дней` : null;
+    if (days > 0) return `Kafolat: ${days} kun / Гарантия: ${days} дней`;
+    // (2026-12-21) Kafolatsiz tovar — o'z qatori tagida yoziladi (qaysi biri ekani aniq).
+    return isNoWarranty(it) ? 'Kafolatsiz / Без гарантии' : null;
   });
   // (2026-12-19) Qaytarilgan tovarlar chekda QOLADI — ustidan chizilgan,
   // "qaytgan" belgisi bilan (qisman qaytarishda chek to'liq ko'rinadi).
@@ -607,22 +610,10 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
 
   // (2026-12-10) Kafolati "Yo'q" (0 kun) deb sotilgan tovar bo'lsa — chek
   // pastida ramkali ogohlantirish. Eski (kafolat yozilmagan) cheklarda chiqmaydi.
-  const noWarranty = (items || [])
-    .filter((it) => it.warranty_days !== undefined && it.warranty_days !== null && it.warranty_days !== '' && Number(it.warranty_days) === 0)
-    .map((it) => it.product_name);
-  const warningLines = noWarranty.length
-    ? ["⚠️ KAFOLATSIZ TOVAR.", "Iltimos, sotib olgan narsangizni tekshirib oling — kafolat yo'q, qaytarib olinmaydi."]
-    : [];
-  // (2026-12-11) Kafolatli tovar bo'lsa — chek pastida qisqa eslatma:
-  // har bir tovarning kafolat muddati + "faqat chek bilan" qoidasi.
-  const withWarranty = [];
-  (items || []).forEach((it) => {
-    const d = Math.round(Number(it.warranty_days) || 0);
-    if (d > 0 && !withWarranty.some((w) => w.name === it.product_name && w.d === d)) withWarranty.push({ name: it.product_name, d });
-  });
-  if (withWarranty.length) {
-    warningLines.push("Kafolat faqat chek bilan beriladi. Chek bo'lmasa — kafolat berilmaydi.");
-  }
+  // (2026-12-21) Matn qisqartirildi: katta quti o'rniga bir-ikki qisqa qator.
+  const warningLines = [];
+  if ((items || []).some(isNoWarranty)) warningLines.push('Kafolatsiz tovar qaytarilmaydi.');
+  if ((items || []).some((it) => Math.round(Number(it.warranty_days) || 0) > 0)) warningLines.push('Kafolat faqat chek bilan.');
 
   const totals = [];
   // (2026-12-19) Qaytarish bo'lgan chek: dastlabki − qaytgan = hozirgi, va

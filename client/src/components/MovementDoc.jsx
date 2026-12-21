@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import SaleDeliveryInfo, { ReturnedRows } from './SaleDeliveryInfo.jsx';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, buildKirimReceiptData } from '../lib/receipt.js';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-18) Mahsulotlar tarixi: qatordagi "🧾 Chek #12" yoki
@@ -71,8 +72,8 @@ export function MovementDocModal({ doc, onClose }) {
                   <tr key={it.id}>
                     <td>{it.product_name}</td>
                     <td>{it.display_quantity ?? it.quantity} {it.display_unit || ''}</td>
-                    <td>{money(it.display_unit_price ?? it.unit_price)}</td>
-                    <td>{money(it.total_price)}</td>
+                    <td>{som(it.display_unit_price ?? it.unit_price)}</td>
+                    <td>{som(it.total_price)}</td>
                   </tr>
                 ))}
                 <ReturnedRows sale={d.sale} />
@@ -104,8 +105,8 @@ export function MovementDocModal({ doc, onClose }) {
                   <tr key={it.id}>
                     <td>{it.product_name || 'Eski qarz'}</td>
                     <td>{it.quantity ?? '-'}</td>
-                    <td>{money(it.unit_cost)}</td>
-                    <td>{money(it.amount)}</td>
+                    <td>{som(it.unit_cost)}</td>
+                    <td>{som(it.amount)}</td>
                   </tr>
                 ))}
               </tbody>

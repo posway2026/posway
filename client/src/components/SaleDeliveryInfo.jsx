@@ -1,4 +1,5 @@
 import React from 'react';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-08) Chekni ko'rish oynalarida (Mijozlar → Tarix → Ko'rish,
@@ -116,8 +117,8 @@ export function ReturnedRows({ sale, cols = 4 }) {
           <span className="badge red" style={{ textDecoration: 'none' }}>↩ qaytgan {r.at ? new Date(r.at).toLocaleDateString('uz-UZ') : ''}{i.condition === 'defective' ? ' · yaroqsiz' : ''}</span>
         </td>
         <td><s>{fmtQty(q)} {i.display_unit || 'dona'}</s></td>
-        {cols >= 4 && <td><s>{i.unit_price != null ? money(i.unit_price) : ''}</s></td>}
-        <td><s>{money(i.line_total != null ? i.line_total : Number(i.unit_price || 0) * Number(i.quantity || 0))}</s></td>
+        {cols >= 4 && <td><s>{i.unit_price != null ? som(i.unit_price) : ''}</s></td>}
+        <td><s>{som(i.line_total != null ? i.line_total : Number(i.unit_price || 0) * Number(i.quantity || 0))}</s></td>
       </tr>
     );
   }));

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { BigClock } from '../components/Clock.jsx';
+import { som } from '../lib/som.js';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -116,7 +117,7 @@ export default function Dashboard() {
                 <tr key={i}>
                   <td>{p.product_name}</td>
                   <td>{hide(p.total_qty)}</td>
-                  <td>{hide(money(p.total_sum))}</td>
+                  <td>{hide(som(p.total_sum))}</td>
                 </tr>
               ))}
               {data.topProducts.length === 0 && <tr><td colSpan={3} style={{ color: 'var(--text-dim)' }}>Hali sotuv yo'q</td></tr>}

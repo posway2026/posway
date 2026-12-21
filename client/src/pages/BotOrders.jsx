@@ -5,6 +5,7 @@ import { useAuth } from '../AuthContext.jsx';
 import { printReceipt, downloadReceiptPdf } from '../lib/receipt.js';
 import { isAlertSoundOn, setAlertSoundOn, playAlertSound } from '../components/BotOrderAlerts.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-13) 🛍 BOT BUYURTMALARI (bot-magazin).
@@ -503,12 +504,12 @@ export default function BotOrders() {
                         {it.product_name}
                         {it.deleted && <span className="badge red" style={{ marginLeft: 6 }}>o'chirilgan</span>}
                         {!it.deleted && it.current_price != null && Math.abs(it.current_price - it.unit_price) > 0.5 && (
-                          <div style={{ fontSize: 13, color: '#c2410c' }}>Hozirgi narx: {money(it.current_price)}</div>
+                          <div style={{ fontSize: 13, color: '#c2410c' }}>Hozirgi narx: {som(it.current_price)}</div>
                         )}
                       </td>
                       <td data-label="Soni">{q(it.qty)} {it.unit}</td>
-                      <td data-label="Narxi">{money(it.unit_price)}</td>
-                      <td data-label="Summa">{money(it.qty * it.unit_price)}</td>
+                      <td data-label="Narxi">{som(it.unit_price)}</td>
+                      <td data-label="Summa">{som(it.qty * it.unit_price)}</td>
                       {OPEN_STATUSES.includes(o.status) ? (
                         <td data-label="Do'konda" style={{ color: it.shop_qty < it.qty ? 'var(--red)' : undefined, fontWeight: 700 }}>
                           {q(it.shop_qty)}{it.shop_qty < it.qty ? ' ⚠️' : ''}
@@ -620,9 +621,9 @@ export default function BotOrders() {
                       <tr key={it.product_id}>
                         <td data-label="Mahsulot">{it.product_name}</td>
                         <td data-label="Soni">{q(it.qty)} {it.unit}</td>
-                        <td data-label="Narxi">{money(it.unit_price)}</td>
-                        <td data-label="Tan narx">{isAdmin ? money(it.unit_cost) : '—'}</td>
-                        <td data-label="Summa">{money(it.qty * it.unit_price)}</td>
+                        <td data-label="Narxi">{som(it.unit_price)}</td>
+                        <td data-label="Tan narx">{isAdmin ? som(it.unit_cost) : '—'}</td>
+                        <td data-label="Summa">{som(it.qty * it.unit_price)}</td>
                       </tr>
                     ))}
                   </tbody>

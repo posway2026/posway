@@ -21,6 +21,7 @@ import { useMarkup, lineWithMarkup, newPriceForExisting } from '../lib/markup.js
 import MarkupHint from '../components/MarkupHint.jsx';
 import { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import { som } from '../lib/som.js';
 
 const KIRIM_DRAFT = 'supplier_kirim';
 
@@ -241,7 +242,7 @@ export default function SupplierDebts() {
   async function openPendingKirim(rec, supplierName) {
     await openDetail({ supplier_name: supplierName });
     setDocDate(rec.date || localToday());
-    setDocNote(rec.note ? rec.note : `📥 ${rec.source || 'AI'} orqali (kutilayotgan kirim #${rec.id})`);
+    setDocNote(rec.note || '');
     setKirimLines(rec.items.length ? rec.items.map(lineFromAi) : [emptyKirimLine()]);
     applyAiPayment(rec.payment);
     setDocLocationId(defaultKirimLocationId(locations, saleLocationId));
@@ -253,7 +254,7 @@ export default function SupplierDebts() {
   // Sahifa endigina ochilgan bo'lsa joylar ro'yxati keyinroq keladi — shunda tanlab qo'yamiz.
   useEffect(() => {
     if (kirimModal && docLocationId == null && locations.length > 0) setDocLocationId(defaultKirimLocationId(locations, saleLocationId));
-  }, [kirimModal, locations]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kirimModal, locations, docLocationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function applyAiPayment(p) {
     if (!p || !p.mode) return;
@@ -675,11 +676,11 @@ export default function SupplierDebts() {
               <tr key={s.supplier_name} className="row-click" style={{ cursor: 'pointer' }} onClick={() => openDetail(s)} title="Bosing — ichkariga kirish">
                 <td className="stack-title" style={{ fontWeight: 800, fontSize: 17, color: 'var(--accent)' }}>{s.supplier_name} <span style={{ fontSize: 20 }}>›</span></td>
                 <td data-label="Telefon">{s.phone || <span style={{ color: 'var(--text-dim)' }}>—</span>}</td>
-                <td data-label="Jami olingan">{money(s.total_purchased)}</td>
-                <td data-label="Qarz">{money(s.total_debt)}</td>
-                <td data-label="To'langan">{money(s.total_paid)}</td>
+                <td data-label="Jami olingan">{som(s.total_purchased)}</td>
+                <td data-label="Qarz">{som(s.total_debt)}</td>
+                <td data-label="To'langan">{som(s.total_paid)}</td>
                 <td data-label="Qoldiq qarz">
-                  <span className={`badge ${s.balance > 0 ? 'red' : 'green'}`}>{money(s.balance)}</span>
+                  <span className={`badge ${s.balance > 0 ? 'red' : 'green'}`}>{som(s.balance)}</span>
                 </td>
                 <td className="actions-cell"><div className="actions-wrap">
                   <button className="btn" onClick={(e) => { e.stopPropagation(); openDetail(s); }}>Ochish ›</button>
@@ -799,8 +800,8 @@ export default function SupplierDebts() {
                         <tr key={it.id}>
                           <td>{it.product_name || <span style={{ color: 'var(--text-dim)' }}>Eski qarz</span>}</td>
                           <td>{it.quantity != null ? Math.round(Number(it.quantity) * 1000) / 1000 : '-'}</td>
-                          <td>{it.product_id ? money(it.unit_cost || 0) : '-'}</td>
-                          <td>{money(it.amount)}</td>
+                          <td>{it.product_id ? som(it.unit_cost || 0) : '-'}</td>
+                          <td>{som(it.amount)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -816,7 +817,7 @@ export default function SupplierDebts() {
                 {detail.payments.map((p) => (
                   <tr key={p.id} style={p.cancelled ? { opacity: 0.5, textDecoration: 'line-through' } : undefined}>
                     <td>{new Date(p.created_at).toLocaleDateString('uz-UZ')}</td>
-                    <td>{money(p.amount)}</td>
+                    <td>{som(p.amount)}</td>
                     <td>{p.payment_method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
                     <td>{p.cancelled ? 'Bekor qilingan' : 'Faol'}</td>
                     <td>
@@ -852,21 +853,15 @@ export default function SupplierDebts() {
           <form className="modal modal--wide kirim-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleAddKirim}>
             <h3 style={{ marginTop: 0 }}>{detail.supplier_name} — yangi kirim hujjati</h3>
             {draftRestored && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
-            {pendingKirim && (
-              <div style={{ background: '#eff6ff', border: '2px solid #2563eb', borderRadius: 12, padding: '10px 14px', marginBottom: 12, fontSize: 16, fontWeight: 700 }}>
-                📥 Kutilayotgan kirim #{pendingKirim.id} — {pendingKirim.source}{pendingKirim.created_by ? ` (${pendingKirim.created_by})` : ''} orqali telefondan yuborilgan.
-                <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>Hammasini tekshiring, xato bo'lsa tuzating. <b>Saqlash</b> bosilgandagina kirim bo'ladi (to'lov odatdagidek: naqd/karta — kassadan, nasiya — ta'minotchiga qarz).</div>
-              </div>
-            )}
+            <div className="kf-top">
             {locations.length > 1 && <LocationPicker locations={locations} value={docLocationId} onChange={setDocLocationId} label="Yuk qayerga tushadi? *" />}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 8 }}>
               <div className="form-row">
-                <label>Yetkazib berish sanasi</label>
+                <label>Sana</label>
                 <input type="date" value={docDate} disabled={!canBackdate} onChange={(e) => setDocDate(e.target.value)} />
               </div>
               <div className="form-row">
-                <label>Hujjat izohi (ixtiyoriy)</label>
+                <label>Izoh (ixtiyoriy)</label>
                 <input value={docNote} onChange={(e) => setDocNote(e.target.value)} placeholder="masalan: bozordan olingan yuk" />
               </div>
             </div>
@@ -933,9 +928,9 @@ export default function SupplierDebts() {
                         <MoneyInput required placeholder={line.new_product_dual_mode ? `1 ${line.new_product_unit} narxi` : 'Sotish narxi'} value={line.new_product_sale_price} onFocus={(e) => e.target.select()} onChange={(val) => updateKirimLine(line.key, { new_product_sale_price: val })} />
                         <MarkupHint cfg={markup} cost={line.unit_cost} value={line.new_product_sale_price} onUse={(val) => updateKirimLine(line.key, { new_product_sale_price: val })} />
                       </>
-                    ) : <span className="kl-dim">{prod ? money(prod.sale_price) : ''}</span>}
+                    ) : <span className="kl-dim">{prod ? som(prod.sale_price) : ''}</span>}
                   </div>
-                  <div className="kl-sum">{Number(line.quantity) > 0 && Number(line.unit_cost) > 0 ? money(Number(line.quantity) * Number(line.unit_cost)) : '—'}</div>
+                  <div className="kl-sum">{Number(line.quantity) > 0 && Number(line.unit_cost) > 0 ? som(Number(line.quantity) * Number(line.unit_cost)) : '—'}</div>
                   <div className="kl-del">
                     {kirimLines.length > 1 && (
                       <button type="button" className="btn danger" title="Qatorni o'chirish" onClick={() => removeKirimLine(line.key)}>✕</button>
@@ -947,7 +942,7 @@ export default function SupplierDebts() {
                 <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} supplier={detail?.supplier_name} onPatch={(patch) => updateKirimLine(line.key, patch)} />
                 <AiCandidatesHint line={line} onPatch={(patch) => updateKirimLine(line.key, patch)} />
                 {prod && (
-                  <KirimCostHint product={prod} unitCost={line.unit_cost} onUseOld={(patch) => updateKirimLine(line.key, patch)} />
+                  <KirimCostHint compact product={prod} unitCost={line.unit_cost} onUseOld={(patch) => updateKirimLine(line.key, patch)} />
                 )}
                 <AiSalePriceRow line={line} note="saqlagach narx-etiketka oynasida qo'yiladi" onPatch={(patch) => updateKirimLine(line.key, patch)} />
 
@@ -1036,7 +1031,7 @@ export default function SupplierDebts() {
                 ularning aralashmasi butun hujjat uchun bir marta tanlanadi. */}
             <div className="form-row">
               <label>To'lov turi *</label>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div className="kf-pay">
                 <button
                   type="button"
                   className={`btn ${docPaymentMode === 'naqd' && !docMixedOpen ? '' : 'secondary'}`}
@@ -1055,11 +1050,9 @@ export default function SupplierDebts() {
                   style={{ flex: 1 }}
                   onClick={() => { setDocPaymentMode('nasiya'); setDocMixedOpen(false); }}
                 >📒 Nasiya</button>
-              </div>
               <button
                 type="button"
-                className={`btn secondary`}
-                style={{ width: '100%', marginTop: 8, ...(docMixedOpen ? { background: 'var(--accent)', color: '#fff' } : {}) }}
+                className={`btn ${docMixedOpen ? '' : 'secondary'}`}
                 onClick={() => {
                   if (!docMixedOpen) {
                     const total = kirimDocTotal();
@@ -1070,7 +1063,8 @@ export default function SupplierDebts() {
                   setDocMixedOpen((v) => !v);
                   setDocPaymentMode('aralash');
                 }}
-              >🔀 Aralash to'lov (naqd + karta + nasiya)</button>
+              >🔀 Aralash</button>
+              </div>
 
               {docMixedOpen && (
                 <div className="card" style={{ marginTop: 8, background: 'var(--panel-light)' }}>
@@ -1147,8 +1141,8 @@ export default function SupplierDebts() {
                   <tr key={d.id}>
                     <td>{d.product_name || <span style={{ color: 'var(--text-dim)' }}>Eski qarz</span>}</td>
                     <td>{d.quantity ?? '-'}</td>
-                    <td>{money(d.unit_cost || 0)}</td>
-                    <td>{money(d.amount)}</td>
+                    <td>{som(d.unit_cost || 0)}</td>
+                    <td>{som(d.amount)}</td>
                     <td>{paymentBadge(d.payment_type)}</td>
                     <td style={{ display: 'flex', gap: 4 }}>
                       {canKirimEdit && <button className="btn secondary" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => { setDocView(null); openEditEntry(d); }}>Tahrirlash</button>}
@@ -1224,7 +1218,7 @@ export default function SupplierDebts() {
             <h3 style={{ marginTop: 0 }}>{newSupplier.exists ? "📞 Ta'minotchi telefoni" : "+ Yangi ta'minotchi"}</h3>
             {newSupplier.pending && (
               <div style={{ fontSize: 15, marginBottom: 10, fontWeight: 600 }}>
-                📥 Kutilayotgan kirim #{newSupplier.pending.id}: {newSupplier.exists ? "bu ta'minotchining telefoni yozilmagan" : "bu ta'minotchi Posway'da hali yo'q"} — kirim qilish uchun telefon raqami kerak.
+                {newSupplier.exists ? "Telefoni yozilmagan" : "Yangi ta'minotchi"} — kirim uchun telefon raqami kerak.
               </div>
             )}
             <div className="form-row">

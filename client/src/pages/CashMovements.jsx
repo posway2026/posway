@@ -7,6 +7,7 @@ import MoneyInput from '../components/MoneyInput.jsx';
 import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
 import PeriodPicker, { makePeriod, inPeriod, periodText } from '../components/PeriodPicker.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // KASSA HARAKATI — kassadan chiqqan pul.
@@ -76,7 +77,7 @@ function Rows({ list, title, actions }) {
               <td className="xl-grow"><b>{title(m)}</b></td>
               <td>{payLabel(m)}</td>
               <td>{m.recorded_by || '—'}</td>
-              <td className="xl-r" style={{ color: 'var(--red)', fontWeight: 800 }}>{money(m.amount)}</td>
+              <td className="xl-r" style={{ color: 'var(--red)', fontWeight: 800 }}>{som(m.amount)}</td>
               {actions && <td><div className="cash-row-act">{actions(m)}</div></td>}
             </tr>
           ))}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { stockAt } from './Locations.jsx';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-10) QOLDIQNI TUZATISH va YO'QOLGANLAR.
@@ -171,7 +172,7 @@ export function LossesModal({ locations, canAdjust, onClose, onChanged }) {
                     <td style={{ fontWeight: 700 }}>{r.product_name}{locations.length > 1 && r.location_id != null ? <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>📍 {locName(r.location_id)}</div> : null}</td>
                     <td>{r.reason === 'yaroqsiz' ? <span className="badge red">🗑️ Yaroqsiz</span> : <span className="badge orange">🔍 Yo'qolgan</span>}</td>
                     <td>{q(r.quantity)} {r.unit || 'dona'}</td>
-                    <td>{money(r.total_cost)}</td>
+                    <td>{som(r.total_cost)}</td>
                     <td>
                       {r.reason === 'yaroqsiz' ? '—' : r.remaining_quantity > 0
                         ? <span style={{ color: 'var(--red)', fontWeight: 700 }}>Topilmagan: {q(r.remaining_quantity)}{r.found_quantity > 0 ? ` (topildi ${q(r.found_quantity)})` : ''}</span>

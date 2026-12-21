@@ -28,7 +28,7 @@ const PAYS = [
   ['nasiya', '📒 Nasiya'],
   ['aralash', '🔀 Aralash'],
 ];
-const EXAMPLE = "Moy filtri Nexia 10 dona 25 ming 35 ming\nHavo filtri Cobalt 8 ta 40 ming 55 ming\nAkkumulyator 60Ah 2 dona 700 ming 900 ming kafolat 6 oy";
+const EXAMPLE = "Moy filtri Nexia 10 dona kelish narxi 25 ming sotish narxi 35 ming kafolat 30 kun keyingi Havo filtri Cobalt 8 dona kelish narxi 40 ming sotish narxi 55 ming";
 
 // ---------- Excel ustunlari ----------
 const HEADERS = {
@@ -120,7 +120,7 @@ function downloadTemplate() {
 let KEY = 0;
 const EDIT_FIELDS = ['nomi', 'mashina', 'turi', 'soni', 'birlik', 'tan_narx', 'sotish_narxi', 'kafolat_kun', 'kam_qolganda', 'brend'];
 function toEdit(r) {
-  const e = { _key: (KEY += 1), _src: r._src || '', _errors: r._errors || [] };
+  const e = { _key: (KEY += 1), _src: r._src || '', _errors: r._errors || [], _warns: r._warns || [] };
   for (const f of EDIT_FIELDS) e[f] = r[f] === undefined || r[f] === null || (typeof r[f] === 'number' && r[f] === 0 && f !== 'kafolat_kun') ? '' : String(r[f]);
   if (!e.birlik) e.birlik = 'dona';
   return e;
@@ -229,7 +229,7 @@ export default function KirimImport({ mode, onClose, onDone }) {
   }
 
   function setCell(key, field, value) {
-    setRows((rs) => rs.map((r) => (r._key === key ? { ...r, [field]: value, _errors: [] } : r)));
+    setRows((rs) => rs.map((r) => (r._key === key ? { ...r, [field]: value, _errors: [], ...(field === 'soni' ? { _warns: [] } : {}) } : r)));
   }
   function delRow(key) { setRows((rs) => rs.filter((r) => r._key !== key)); }
   function addRow() { setRows((rs) => [...(rs || []), emptyRow()]); }
@@ -240,7 +240,10 @@ export default function KirimImport({ mode, onClose, onDone }) {
     setErr('');
     try {
       const r = await api.importKirim({ ...head(), manba: mode === 'gap' ? '🎤 Gapirib kirim' : `📊 Excel${fileName ? ` (${fileName})` : ''}`, mahsulotlar: liveRows.map(apiRow) });
+      setText('');
       if (mode === 'gap') { try { localStorage.removeItem(TEXT_KEY); } catch { /* */ } }
+      // Shu qurilmaning o'zi yubordi — «yangi kirim» xabari formani to'sib chiqmasin.
+      window.__poswayOwnKirims = [...(window.__poswayOwnKirims || []), ...(r.ids || []).map(Number)];
       window.dispatchEvent(new Event('posway-pendingkirims-changed'));
       onDone?.(r);
     } catch (e) {
@@ -279,7 +282,7 @@ export default function KirimImport({ mode, onClose, onDone }) {
         </div>
         {pay !== 'boshlangich' && (
           <div className="kimp-sup">
-            <input list="kimp-suppliers" value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Ta'minotchi — kimdan keldi (masalan: Aziz aka)" />
+            <input list="kimp-suppliers" value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Ta'minotchi (kimdan)" />
             <datalist id="kimp-suppliers">{suppliers.map((x) => <option key={x} value={x} />)}</datalist>
             <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Telefoni (yangi bo'lsa)" />
           </div>
@@ -295,9 +298,13 @@ export default function KirimImport({ mode, onClose, onDone }) {
 
         {mode === 'gap' ? (
           <>
-            <div className="kimp-hint">
-              🎤 bilan gapiring yoki yozing. Masalan: <b>«Aziz akadan naqdga: Moy filtri Nexia 10 dona kelish narxi 25 ming sotish narxi 35 ming, keyingi ...»</b>.
-              Kafolat (<b>«1 oy kafolat»</b>) va <b>«2 dona qolganda ogohlantir»</b> ham tushuniladi. Keyin pastdagi jadvalda istalgan katakni tuzatasiz.
+            {/* (2026-12-21) Aytish tartibi — har mahsulot bir xil ketma-ketlikda. */}
+            <div className="kimp-order">
+              <b>Shu tartibda ayting:</b>
+              <ol>
+                <li>Nomi, mashinasi</li><li>Soni</li><li>Kelish narxi</li><li>Sotish narxi</li><li>Kafolat</li><li>«Keyingi»</li>
+              </ol>
+              <div className="kimp-ex">«Moy filtri Nexia, 10 dona, kelish narxi 25 ming, sotish narxi 35 ming, kafolat 30 kun, keyingi...»</div>
             </div>
             <textarea className={`kimp-text ${rows ? 'is-small' : ''}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} rows={rows ? 3 : 7} />
             <div className="kimp-actions">
@@ -344,7 +351,7 @@ export default function KirimImport({ mode, onClose, onDone }) {
               {rows.map((r, idx) => {
                 const pv = pvByKey.get(r._key);
                 const errs = [...localErr(r), ...(pv?.errors || [])];
-                const warns = pv?.warnings || [];
+                const warns = [...(r._warns || []), ...(pv?.warnings || [])];
                 return (
                   <div key={r._key} className={`kimp-r ${errs.length ? 'is-bad' : (warns.length || pv?.status === 'aniqlash') ? 'is-warn' : ''}`}>
                     <span className="kimp-no">{idx + 1}</span>
@@ -387,7 +394,7 @@ export default function KirimImport({ mode, onClose, onDone }) {
           <button type="button" className="btn secondary" disabled={busy} onClick={onClose}>Yopish</button>
           {rows && (
             <button type="button" className="btn" disabled={busy || blocked} onClick={send}>
-              {busy ? '⏳ Yuborilmoqda...' : checking ? '⏳ Tekshirilmoqda...' : blocked ? "❌ Avval qizil joylarni to'g'rilang" : `📥 Kutilayotgan kirimga yuborish${preview.parts > 1 ? ` (${preview.parts} qism)` : ''}`}
+              {busy ? '⏳ Yuborilmoqda...' : checking ? '⏳ Tekshirilmoqda...' : blocked ? "❌ Avval qizil joylarni to'g'rilang" : `➡️ Kirim oynasiga o'tish${preview.parts > 1 ? ` (${preview.parts} qism)` : ''}`}
             </button>
           )}
         </div>

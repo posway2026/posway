@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import { som } from '../lib/som.js';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -246,8 +247,8 @@ export default function CashClose() {
                       <td>{formatDateTime(a.created_at)}</td>
                       <td>{a.kind === 'boshlangich' ? "🏁 Boshlang'ich" : '✏️ Tuzatish'}</td>
                       <td>{a.method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
-                      <td>{money(a.expected_before)} → {money(a.actual)}</td>
-                      <td className="xl-r" style={{ color: a.amount >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{a.amount > 0 ? '+' : ''}{money(a.amount)}</td>
+                      <td>{som(a.expected_before)} → {som(a.actual)}</td>
+                      <td className="xl-r" style={{ color: a.amount >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{a.amount > 0 ? '+' : ''}{som(a.amount)}</td>
                       <td className="xl-grow">{a.note || '-'}</td>
                       <td>{a.created_by}</td>
                     </tr>
@@ -278,9 +279,9 @@ export default function CashClose() {
             {history.map((h) => (
               <tr key={h.id}>
                 <td>{formatDateTime(h.created_at)}</td>
-                <td className="xl-r">{money(h.expected_naqd)}</td>
-                <td className="xl-r">{money(h.actual_naqd)}</td>
-                <td className="xl-r" style={{ color: h.difference === 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{money(h.difference)}</td>
+                <td className="xl-r">{som(h.expected_naqd)}</td>
+                <td className="xl-r">{som(h.actual_naqd)}</td>
+                <td className="xl-r" style={{ color: h.difference === 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{som(h.difference)}</td>
                 <td>
                   {h.difference === 0 ? (
                     <span style={{ color: 'var(--green)' }}>✅ Farqsiz</span>

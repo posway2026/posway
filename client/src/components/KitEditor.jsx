@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../api.js';
 import MoneyInput from './MoneyInput.jsx';
 import { stockAt, LocationPicker } from './Locations.jsx';
+import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
 // RAZBORKA — komplekt qismlari (Mahsulot formasi ichida) va qo'lda
@@ -159,7 +160,7 @@ export function RazborModal({ product, locations, defaultLocationId, showCost, o
               <tr key={p.product_id}>
                 <td>{p.name}</td>
                 <td>+{Math.round(p.qty_per * (n || 0) * 100) / 100}</td>
-                {showCost && <td>{money(p.allocated_unit_cost)}</td>}
+                {showCost && <td>{som(p.allocated_unit_cost)}</td>}
               </tr>
             ))}
           </tbody>
