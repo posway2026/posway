@@ -2305,3 +2305,7 @@ th { font-size: 17px; color: #334155; }
 .transfer-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 10px 0 14px; }
 .transfer-steps > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-light); }
 .transfer-sums { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 12px; font-size: 17px; }
+
+/* (2026-12-21) Posway printerni o'rnatish */
+.printer-setup { margin-bottom: 14px; padding: 14px; border: 2px solid var(--accent); border-radius: 12px; }
+.printer-setup .btn { margin-bottom: 10px; }

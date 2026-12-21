@@ -127,7 +127,7 @@ export default function Settings() {
       { key: 'qr', icon: '💳', title: "To'lov QR kodi", hint: 'Dastavkada mijozga yuboriladigan QR', admin: true },
     ] },
     { title: 'Chek va etiketka', items: [
-      { key: 'printer', icon: '🖨️', title: 'Posway printer', hint: 'Shu kompyuterdagi chek va etiketka printerlari' },
+      { key: 'printer', icon: '🖨️', title: 'Posway printer', hint: "Printerni shu kompyuterga o'rnatish va tanlash" },
       { key: 'receipt', icon: '🧾', title: 'Chek dizayni', hint: "Chekdagi nom, logo, telefonlar va yozuvlar", admin: true },
       { key: 'label', icon: '🏷️', title: 'Etiketka dizayni', hint: "Nom, narx, shtrix-kod — tartibi, kattaligi, joyi", admin: true },
       { key: 'promos', icon: '🎁', title: 'Aksiyalar', hint: "Chekka chiqadigan 10 tagacha aksiya", admin: true },

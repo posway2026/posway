@@ -36,12 +36,14 @@ export function getHelperConfig() {
         chekOffsetX: Number(c.chekOffsetX) || 0,
         // (2026-12-10) Bu qurilmada printer yo'q — kassa printeriga yuborish.
         remote: !!c.remote,
+        // (2026-12-21) Etiketka qog'ozi (40×30) o'lchamini Posway beradi — drayverda sozlanmagan bo'lsa.
+        labelPaper: !!c.labelPaper,
       };
     }
   } catch {
     // localStorage ishlamasa — yordamchisiz
   }
-  return { enabled: false, chekPrinter: '', labelPrinter: '', labelOffsetX: 0, labelOffsetY: 0, chekOffsetX: 0, remote: false };
+  return { enabled: false, chekPrinter: '', labelPrinter: '', labelOffsetX: 0, labelOffsetY: 0, chekOffsetX: 0, remote: false, labelPaper: false };
 }
 
 export function setHelperConfig(cfg) {
@@ -65,6 +67,32 @@ export async function helperStatus() {
   } catch {
     return null;
   }
+}
+
+// (2026-12-21) Printer nomidan qaysi biri chek, qaysi biri etiketka uchun
+// ekanini topadi. Ishonchi komil bo'lmasa — bo'sh qoldiradi (odam tanlaydi).
+const NOT_THERMAL = /pdf|xps|onenote|fax|laserjet|deskjet|officejet|inkjet|pixma|ecotank|canon|brother (hl|dcp|mfc)/i;
+const LABEL_NAME = /etiket|label|barcode|zebra|\bZD\d|\bTSC\b|\bTTP|\bTDP|\bXP-?[A-Z]{0,2}\d{3}B|\b(2[03]|3[1-9]|4[0-9])\dB|godex|argox/i;
+const CHEK_NAME = /chek|receipt|\bPOS|thermal|termo|\bTM-|rongta|\bRP-?\d|\bXP-?[A-Z]{0,2}\d{2,3}(?!\d*B)|\b(58|80)\s?(mm|c|series)?\b|gprinter|sunmi/i;
+export function guessPrinters(names) {
+  const list = (names || []).filter((n) => !NOT_THERMAL.test(n));
+  const labels = list.filter((n) => LABEL_NAME.test(n));
+  const cheks = list.filter((n) => !labels.includes(n) && CHEK_NAME.test(n));
+  return { chek: cheks.length === 1 ? cheks[0] : '', label: labels.length === 1 ? labels[0] : '', usable: list.length };
+}
+
+// O'rnatuvchi faylni yuklab beradi (hammasi bitta faylda).
+export async function downloadHelper() {
+  const r = await fetch('/Posway-printer-ornatish.bat', { cache: 'no-store' });
+  const text = r.ok ? await r.text() : '';
+  if (!text.startsWith('@echo off')) throw new Error("Faylni yuklab bo'lmadi. Internetni tekshirib, qaytadan bosing.");
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+  a.download = 'Posway-printer-ornatish.bat';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
 const H2C_URL = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
@@ -246,7 +274,7 @@ export async function printViaHelperOnce(html, { kind = 'chek', widthMm, copies 
       widthMm: isLabel ? widthMm : img.widthMm,
       // Etiketka — drayverdagi qog'oz (40×30); chek — mazmuniga qarab uzunlik.
       // +15 mm zaxira: printerning tepa/past chekka bo'shliqlari oxirgi qatorlarni yeb qo'ymasligi uchun.
-      heightMm: isLabel ? 0 : Math.max(widthMm + 10, Math.ceil(img.heightMm) + 15),
+      heightMm: isLabel ? (cfg.labelPaper ? 30 : 0) : Math.max(widthMm + 10, Math.ceil(img.heightMm) + 15),
       copies: Math.max(1, Math.min(200, Math.round(Number(copies) || 1))),
       offsetXMm: isLabel ? cfg.labelOffsetX : cfg.chekOffsetX,
       offsetYMm: isLabel ? cfg.labelOffsetY : 0,

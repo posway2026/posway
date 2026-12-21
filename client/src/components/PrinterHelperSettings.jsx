@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getHelperConfig, setHelperConfig, helperStatus } from '../lib/printHelper.js';
+import { getHelperConfig, setHelperConfig, helperStatus, guessPrinters, downloadHelper } from '../lib/printHelper.js';
 import { printReceipt, printBarcodeLabel } from '../lib/receipt.js';
 
 // ---------------------------------------------------------------------
@@ -37,6 +37,44 @@ export default function PrinterHelperSettings() {
   const [status, setStatus] = useState(undefined); // undefined — tekshirilmoqda, null — topilmadi
   const [msg, setMsg] = useState('');
 
+  // (2026-12-21) O'rnatish: fayl yuklangach dastur ishga tushishini sahifaning
+  // o'zi kutadi, printerlarni topib tanlaydi va yoqadi.
+  const [waiting, setWaiting] = useState(false);
+  const isWindows = /Windows/i.test(navigator.userAgent);
+
+  function autoPick(st, base = getHelperConfig()) {
+    const g = guessPrinters(st.printers);
+    const next = { ...base, chekPrinter: base.chekPrinter || g.chek, labelPrinter: base.labelPrinter || g.label };
+    if (next.chekPrinter || next.labelPrinter) next.enabled = true;
+    if (next.enabled) next.remote = false;
+    setCfg(next);
+    setHelperConfig(next);
+    if (g.usable === 0) setMsg("❌ Dastur ishlayapti, lekin kompyuterda chek yoki etiketka printeri topilmadi. Pastdagi «Printer ro'yxatda yo'q» ni o'qing.");
+    else if (next.chekPrinter && next.labelPrinter) setMsg("✅ Tayyor! Ikkala printer ham tanlandi. Endi «Sinov cheki» va «Sinov etiketkasi» ni bosib ko'ring.");
+    else setMsg(`⚠️ Dastur ishlayapti. ${[!next.chekPrinter && 'Chek', !next.labelPrinter && 'Etiketka'].filter(Boolean).join(' va ')} printerini pastdagi ro'yxatdan o'zingiz tanlang.`);
+  }
+  async function install() {
+    setMsg('');
+    try {
+      await downloadHelper();
+      setWaiting(true);
+    } catch (e) {
+      setMsg('❌ ' + e.message);
+    }
+  }
+  useEffect(() => {
+    if (!waiting) return undefined;
+    let stopped = false;
+    const t = setInterval(async () => {
+      const st = await helperStatus();
+      if (stopped || !st) return;
+      setStatus(st);
+      setWaiting(false);
+      autoPick(st);
+    }, 2500);
+    return () => { stopped = true; clearInterval(t); };
+  }, [waiting]);
+
   async function check() {
     setStatus(undefined);
     setStatus(await helperStatus());
@@ -58,8 +96,7 @@ export default function PrinterHelperSettings() {
       <h3 style={{ marginTop: 0 }}>🖨️ Posway printer — shu kompyuter uchun</h3>
       <div style={{ fontSize: 14, marginBottom: 12 }}>
         Chek <b>chek printeriga</b>, etiketka <b>etiketka printeriga</b> o'zi ketadi — printer tanlash oynasi chiqmaydi.
-        Buning uchun shu kompyuterga bir marta <b>"Posway printer"</b> dasturi o'rnatiladi
-        ("Posway printer ornatish.bat" faylini ikki marta bosing). Dastur ishlamasa, Posway avvalgidek oddiy chop etish oynasini ochadi.
+        Dastur ishlamasa, Posway avvalgidek oddiy chop etish oynasini ochadi.
       </div>
 
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
@@ -68,11 +105,22 @@ export default function PrinterHelperSettings() {
         </span>
         <button type="button" className="btn secondary" onClick={check}>🔄 Qayta tekshirish</button>
       </div>
-      {!ok && status !== undefined && (
-        <div style={{ fontSize: 13, marginBottom: 12 }}>
-          Dastur o'rnatilganmi? O'rnatilgan bo'lsa — kompyuterni qayta yoqing yoki "Posway printer ornatish.bat" ni yana bir marta bosing.
-          Chrome "mahalliy tarmoqqa kirish" haqida so'rasa — <b>Ruxsat berish</b> ni bosing.
+      {msg && <div role="status" style={{ marginBottom: 12, fontWeight: 800, fontSize: 17 }}>{msg}</div>}
+      {!ok && !isWindows && <div style={{ marginBottom: 12, fontWeight: 700 }}>Dastur faqat Windows kompyuterga o'rnatiladi. Shu sahifani kassa kompyuterida oching.</div>}
+      {!ok && isWindows && status !== undefined && (
+        <div className="printer-setup">
+          <button type="button" className="btn" onClick={install}>⬇️ {waiting ? 'Faylni qayta yuklash' : "Posway printerni o'rnatish"}</button>
+          <ol className="bot-steps">
+            <li>Printerlarni kompyuterga ulab, yoqib qo'ying.</li>
+            <li>Yuqoridagi tugmani bosing. Brauzer faylni saqlash haqida ogohlantirsa, <b>Saqlash</b> (Сохранить) ni tanlang.</li>
+            <li>Yuklangan <b>Posway-printer-ornatish.bat</b> faylini oching. Windows so'rasa: <b>Подробнее</b> → <b>Выполнить в любом случае</b> (yoki <b>Запустить</b>).</li>
+            <li>Shu sahifaga qayting. Chrome qurilmalarga ulanish haqida so'rasa, <b>Ruxsat berish</b> (Разрешить) ni bosing. Printerlar o'zi tanlanadi.</li>
+          </ol>
+          {waiting && <div style={{ fontWeight: 800 }}>⏳ Dastur ishga tushishi kutilmoqda, bu sahifani yopmang...</div>}
         </div>
+      )}
+      {ok && (!cfg.chekPrinter || !cfg.labelPrinter) && (
+        <button type="button" className="btn" style={{ marginBottom: 12 }} onClick={async () => { const st = await helperStatus(); if (st) { setStatus(st); autoPick(st); } }}>🔎 Printerlarni o'zi topsin</button>
       )}
 
       <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 800, margin: '6px 0 12px', cursor: 'pointer' }}>
@@ -113,6 +161,20 @@ export default function PrinterHelperSettings() {
         </select>
       </div>
 
+      <details style={{ marginBottom: 14 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 800 }}>Printer ro'yxatda yo'q</summary>
+        <ol className="bot-steps" style={{ marginTop: 8 }}>
+          <li>Printer yoqilgan va kabeli ulanganini tekshiring.</li>
+          <li>Printer drayverini o'rnating: qutidagi diskdan yoki ishlab chiqaruvchi saytidan (Xprinter uchun <a href="https://www.xprintertech.com/drivers-2" target="_blank" rel="noreferrer">xprintertech.com</a>). Chek va etiketka printerining drayveri alohida.</li>
+          <li>«🔄 Qayta tekshirish» ni bosing.</li>
+        </ol>
+      </details>
+
+      <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 700, marginBottom: 14, cursor: 'pointer' }}>
+        <input type="checkbox" checked={!!cfg.labelPaper} onChange={(e) => update({ labelPaper: e.target.checked })} style={{ width: 24, height: 24 }} />
+        <span>Etiketka o'lchamini Posway bersin (40×30)<span className="dim-line" style={{ display: 'block' }}>Etiketka kesilib yoki bir nechta qog'ozga bo'linib chiqsagina belgilang. To'g'ri chiqayotgan bo'lsa, tegmang.</span></span>
+      </label>
+
       <div className="form-row">
         <label>🧾 Chek joyini to'g'rilash (agar chapga yoki o'ngga surilib chiqsa) — mm</label>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -132,7 +194,6 @@ export default function PrinterHelperSettings() {
         <button type="button" className="btn secondary" onClick={() => printReceipt(TEST_CHEK)}>🧾 Sinov cheki</button>
         <button type="button" className="btn secondary" onClick={() => printBarcodeLabel(TEST_LABEL, 1)}>🏷️ Sinov etiketkasi</button>
       </div>
-      {msg && <div style={{ marginTop: 10, fontWeight: 700 }}>{msg}</div>}
     </div>
   );
 }
