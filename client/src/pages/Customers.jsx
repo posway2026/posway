@@ -454,7 +454,7 @@ export default function Customers() {
                 <td data-label="Telefon">{c.phone}</td>
                 <td data-label="Qarzi">
                   <span className={`badge ${c.current_debt > 0 ? 'red' : 'green'}`}>{som(c.current_debt)}</span>
-                  {c.overdue_debt && <span className="badge red" style={{ marginLeft: 4 }}>⛔ Qora ro'yxat — muddati o'tgan</span>}
+                  {c.overdue_debt && <span className="badge red" style={{ marginLeft: 4 }} title="Qarz muddati o'tgan">⛔ Qora ro'yxat</span>}
                   {sortBy === 'oldest_debt' && c.oldest_debt_at && (
                     <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>qarz {shortDate(c.oldest_debt_at)} dan beri</div>
                   )}

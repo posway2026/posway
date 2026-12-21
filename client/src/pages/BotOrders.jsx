@@ -492,7 +492,7 @@ export default function BotOrders() {
           {o.cancel_reason && <div style={{ marginTop: 4, color: 'var(--red)' }}>Bekor qilish sababi: {o.cancel_reason}</div>}
 
           {o.items.length > 0 ? (
-            <div style={{ overflowX: 'auto', marginTop: 10 }}>
+            <div className="x-scroll" style={{ marginTop: 10 }}>
               <table className="stack-table xl-table">
                 <thead>
                   <tr><th>Mahsulot</th><th>Soni</th><th>Narxi</th><th>Summa</th><th>Do'konda</th></tr>

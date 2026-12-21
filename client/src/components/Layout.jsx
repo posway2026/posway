@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
 import { MiniClock, CompactClock } from './Clock.jsx';
@@ -112,7 +112,7 @@ export default function Layout() {
   // savatga to'liq joy berish uchun. Tanlov saqlanib qoladi (localStorage),
   // shunda har safar sahifa yangilanganda qayta bosish shart bo'lmaydi.
   // Mobil ekrandagi "☰ Menyu" (off-canvas) tugmasidan mustaqil ishlaydi.
-  const [collapsed, setCollapsed] = useState(() => {
+  const readCollapsedPref = () => {
     // (2026-12-20) Planshet / yotqizilgan telefon (tor yoki past ekran) —
     // menyu har doim ixcham (faqat belgilar) bilan ochiladi; joy ro'yxatga.
     try {
@@ -123,10 +123,52 @@ export default function Layout() {
     } catch {
       return false;
     }
-  });
+  };
   const navigate = useNavigate();
   const location = useLocation();
   const onKassa = location.pathname === '/sotuv';
+  // (2026-12-21) Kassaga kirganda (F2, «Kassa» tugmasi yoki menyudan) chap menyu
+  // o'zi yig'iladi — kassa to'liq ochiladi. Kassadan chiqqanda boshqa
+  // bo'limlardagi oxirgi tanlov qaytadi. Kassadagi holat eslab qolinmaydi.
+  const [collapsed, setCollapsed] = useState(() => onKassa || readCollapsedPref());
+  const wasKassa = useRef(onKassa);
+  useLayoutEffect(() => {
+    if (wasKassa.current === onKassa) return;
+    wasKassa.current = onKassa;
+    setCollapsed(onKassa || readCollapsedPref());
+  }, [onKassa]); // eslint-disable-line react-hooks/exhaustive-deps
+  function chooseCollapsed(v) {
+    setCollapsed(v);
+    if (onKassa) return;
+    try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, v ? '1' : '0'); } catch { /* e'tiborsiz */ }
+  }
+  // Qotib turadigan tepa qismning pastki chegarasi — jadval ustun nomlari
+  // (Mahsulot, Qoldiq, Narx...) hamma sahifada aynan shuning tagida to'xtaydi.
+  useEffect(() => {
+    const main = document.querySelector('.main-content');
+    if (!main) return undefined;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      let h = 0;
+      for (const el of main.querySelectorAll(':scope > .mobile-toggle, .topbar')) {
+        if (el.closest('.modal')) continue;
+        const cs = getComputedStyle(el);
+        if (cs.position !== 'sticky' || cs.display === 'none') continue;
+        h = Math.max(h, (parseFloat(cs.top) || 0) + el.offsetHeight);
+      }
+      const v = `${Math.max(0, Math.round(h) - 1)}px`;
+      const root = document.documentElement.style;
+      if (root.getPropertyValue('--stick-top') !== v) root.setProperty('--stick-top', v);
+    };
+    const plan = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    plan();
+    const mo = new MutationObserver(plan);
+    mo.observe(main, { childList: true, subtree: true });
+    const ro = new ResizeObserver(plan);
+    ro.observe(main);
+    return () => { cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect(); };
+  }, [location.pathname, collapsed]);
   // (2026-12-20) Telefonda menyu yonida ko'rsatiladigan bo'lim nomi — sahifa
   // sarlavhasidan (h2) o'qiladi.
   const [mobileTitle, setMobileTitle] = useState('');
@@ -167,6 +209,7 @@ export default function Layout() {
 
   async function goKassa() {
     if (!(await confirmLeave())) return;
+    setCollapsed(true);
     if (location.pathname !== '/sotuv') navigate('/sotuv');
     // (2026-12-09) Kassa doim ENG TEPADAN ochiladi (qidiruv, savat ko'rinib
     // turadi) — avval oldingi sahifaning pastki holati qolib ketardi.
@@ -184,11 +227,18 @@ export default function Layout() {
   useEffect(() => { ensurePrintDesign(); }, []);
   const goKassaRef = useRef(goKassa);
   goKassaRef.current = goKassa;
+  // F4 — menyuni yig'ish / ochish (hamma bo'limda, kompyuterda).
+  const toggleMenuRef = useRef(null);
+  toggleMenuRef.current = () => chooseCollapsed(!collapsed);
   useEffect(() => {
     function onKey(e) {
       if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
         goKassaRef.current();
+      }
+      if (e.key === 'F4' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        if (!e.repeat) toggleMenuRef.current();
       }
     }
     window.addEventListener('keydown', onKey);
@@ -222,7 +272,7 @@ export default function Layout() {
     if (e.target.closest?.('.nav-link')) return;
     e.preventDefault();
     e.stopPropagation();
-    setCollapsed(false);
+    chooseCollapsed(false);
   }
   const sidebarRef = useRef(null);
   const toggleRef = useRef(null);
@@ -250,14 +300,6 @@ export default function Layout() {
       // brauzer qo'llamasa — jim o'tamiz
     }
   }
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
-    } catch {
-      // e'tiborsiz qoldiramiz
-    }
-  }, [collapsed]);
 
   // (15) Mobilda sidebar ochiq bo'lganda tashqariga bosilsa yopilishi.
   // Toggle tugmasi alohida tekshiriladi — aks holda tugma bosilganda
@@ -312,7 +354,7 @@ export default function Layout() {
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        <button type="button" className="sidebar-rail-open" title="Menyuni ochish" aria-label="Menyuni ochish">☰</button>
+        <button type="button" className="sidebar-rail-open" title="Menyuni ochish (F4)" aria-label="Menyuni ochish">☰</button>
         <div className="sidebar-brand">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <img src={(shop.name && shop.logo) || '/icon-192.png'} alt="" width="42" height="42" className="sidebar-logo" />
@@ -323,8 +365,8 @@ export default function Layout() {
           </div>
         </div>
         <MiniClock />
-        <button type="button" className="sidebar-collapse-btn" title="Menyuni yig'ish" onClick={() => setCollapsed(true)}>
-          « Yig'ish
+        <button type="button" className="sidebar-collapse-btn" title="Menyuni yig'ish (F4)" onClick={() => chooseCollapsed(true)}>
+          « Yig'ish <span className="key-hint">F4</span>
         </button>
         <nav className="sidebar-nav">
           {sections.map((sec) => {
@@ -347,6 +389,7 @@ export default function Layout() {
                       className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
                       onClick={async (e) => {
                         setOpen(false);
+                        if (l.to === '/sotuv' && onKassa) setCollapsed(true);
                         if (!hasUnsaved()) return;
                         e.preventDefault();
                         if (await confirmLeave()) navigate(l.to);

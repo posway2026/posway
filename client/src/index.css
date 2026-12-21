@@ -1280,7 +1280,7 @@ th { font-size: 17px; color: #334155; }
 .eye-btn.is-on { border-color: var(--border); color: var(--text); }
 
 /* (2026-12-16) Kassa harakati: yopilib-ochiladigan bo'limlar. */
-.fold { background: var(--panel); border: 1px solid #dde5f0; border-radius: 16px; margin-bottom: 12px; overflow: hidden; box-shadow: var(--shadow-soft); }
+.fold { background: var(--panel); border: 1px solid #dde5f0; border-radius: 16px; margin-bottom: 12px; overflow: clip; box-shadow: var(--shadow-soft); }
 .fold-head { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 12px 18px; border: none; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .fold-head:hover { background: rgba(0, 51, 160, 0.05); }
 .fold-icon { font-size: 30px; flex: 0 0 auto; }
@@ -1492,7 +1492,7 @@ th { font-size: 17px; color: #334155; }
   .xl-table td.xl-num, .xl-table td .badge { white-space: nowrap; }
   .xl-table th.xl-grow, .xl-table td.xl-grow, .xl-table td.stack-title { width: auto; }
   .xl-table th {
-    position: sticky; top: var(--xl-head-h, 56px); z-index: 5;
+    position: sticky; top: var(--stick-top, var(--xl-head-h, 56px)); z-index: 5;
     background: #e3e9f4; color: #1e2b45; font-size: 16px; font-weight: 800;
     padding: 8px 10px; border: 0; border-right: 1px solid #c9d3e4; border-bottom: 2px solid #b9c5da;
   }
@@ -1534,7 +1534,6 @@ th { font-size: 17px; color: #334155; }
   .xl-page .stat-card .value { font-size: 24px; }
   .xl-page .xl-head .xl-filters label { font-size: 16px !important; }
   .xl-page .xl-head .xl-filters input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; }
-  .modal .xl-table th { position: static; }
   .xl-page .card:has(.xl-table) { overflow: visible; }
 }
 /* Mahsulotlar tarixi: katak ichidagi qo'shimcha ma'lumotlar bitta qatorga. */
@@ -1565,7 +1564,6 @@ th { font-size: 17px; color: #334155; }
 /* (2026-12-19) Kassa harakati va boshqa ichki jadvallar: ustun nomlari qotmaydi
    (bo'lim ichida), qolgani Excel ko'rinishida. */
 @media (min-width: 769px) {
-  .xl-table.xl-flat th { position: static; }
   .xl-page .fold-body .xl-table, .xl-page .card .xl-flat { margin-top: 6px; }
   .cash-table td .cash-row-act { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; }
   .cash-table td:nth-child(2), .cash-table td:nth-child(4), .cash-table td:nth-child(5), .cash-table td:last-child { white-space: nowrap; }
@@ -1601,8 +1599,6 @@ th { font-size: 17px; color: #334155; }
 /* (2026-12-19) Ustun enini qo'lda o'zgartirish (xlColumns.js). */
 @media (min-width: 769px) {
   .xl-table th { position: sticky; }
-  /* Bo'lim ichidagi jadval: ustun nomlari o'z joyida (surilmaydi). */
-  .xl-table.xl-flat th { position: relative; top: 0 !important; }
   .xl-col-grip {
     position: absolute; top: 0; right: 0; width: 12px; height: 100%;
     cursor: col-resize; z-index: 7; touch-action: none;
@@ -2201,7 +2197,7 @@ th { font-size: 17px; color: #334155; }
 /* (2026-12-21) Login: chapda Posway kartasi, telefon va QR kodlar */
 .login-panel { gap: 24px; padding: 32px 36px; min-width: 0; box-sizing: border-box; }
 .login-panel__card {
-  flex: 1 1 auto; min-height: 220px; max-height: 460px; border-radius: 20px; background: #dff1fc;
+  flex: 1 1 auto; min-height: 220px; max-height: 460px; border-radius: 20px; background: #fff;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px;
 }
 .login-panel__card img { height: min(24vh, 210px); width: auto; }
@@ -2246,3 +2242,25 @@ th { font-size: 17px; color: #334155; }
   .modal.hist-modal .hist-table { margin-top: 0; border-collapse: separate; border-spacing: 0; overflow: visible; }
   .modal.hist-modal .hist-table thead th { position: sticky !important; top: 0; z-index: 3; }
 }
+
+/* (2026-12-21) HAMMA UZUN RO'YXAT: ustun nomlari pastga surganda ham tepada.
+   Sahifada — qotib turgan sarlavha tagida (--stick-top, Layout.jsx o'lchaydi),
+   oynada — oynaning eng tepasida. */
+.x-scroll { overflow-x: auto; }
+@media (min-width: 769px) {
+  .x-scroll, .table-wrap, .cp-stack, .main-content .card:has(table) { overflow: visible; }
+  .xl-table.xl-flat th { top: var(--stick-top, 0px); }
+  /* Oynaning ichki chekkasi (padding 18px) hisobga olinadi — nomlar eng tepaga yopishadi. */
+  .modal .xl-table th { position: sticky; top: -18px !important; z-index: 3; }
+  .modal.hist-modal .xl-table th, .modal [style*="overflow: auto"] .xl-table th { top: 0 !important; }
+}
+.key-hint { margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.16); font-size: 13px; font-weight: 800; }
+/* (2026-12-21) Noutbuk va o'rta ekran: jadval o'ngga chiqib ketmasin, tugmalar kesilmasin. */
+@media (min-width: 769px) and (max-width: 1700px) {
+  .xl-page .stack-table.xl-table td:not(.stack-title):not(.actions-cell):not(.xl-grow):not(.xl-num) { white-space: normal; }
+  .xl-page .xl-table td.actions-cell { min-width: 300px; }
+  .xl-page .xl-table td.stack-title { min-width: 170px; }
+  .xl-page .moves-table th, .xl-page .moves-table td { padding-left: 7px; padding-right: 7px; font-size: 15px; }
+  .xl-page .moves-table td { overflow-wrap: anywhere; }
+}
+@media (min-width: 1400px) and (max-width: 1700px) { .xl-page .xl-table td.actions-cell { min-width: 385px; } }

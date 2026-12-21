@@ -204,7 +204,7 @@ function CustomerDetail({ id, call, onBack }) {
               {d.cheks.map((c) => {
                 const isOpen = open.has(c.id);
                 return (
-                  <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 12, marginBottom: 8, overflow: 'hidden' }}>
+                  <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 12, marginBottom: 8, overflow: 'clip' }}>
                     <button
                       type="button"
                       onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })}
@@ -326,8 +326,8 @@ export default function CustomerProfit() {
   });
 
   return (
-    <div>
-      <div className="topbar" style={{ flexWrap: 'wrap', gap: 10 }}>
+    <div className="xl-page">
+      <div className="topbar xl-head" style={{ flexWrap: 'wrap', gap: 10 }}>
         <h2 style={{ margin: 0 }}>💎 Mijozlar foydasi</h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <ListExportButtons getData={exportData} />

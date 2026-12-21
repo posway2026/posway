@@ -247,8 +247,8 @@ export default function DashboardDetail() {
   }, [kind]);
 
   return (
-    <div>
-      <div className="topbar" style={{ gap: 12, justifyContent: 'flex-start' }}>
+    <div className="xl-page">
+      <div className="topbar xl-head" style={{ gap: 12, justifyContent: 'flex-start' }}>
         <Link to="/" className="back-btn">← Orqaga</Link>
         <h2 style={{ margin: 0 }}>{data?.title || ''}</h2>
       </div>

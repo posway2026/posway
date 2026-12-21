@@ -114,7 +114,7 @@ export default function Login() {
         </div>
         <div className="login-panel__tagline">
           <h2>Biznesingizni bir joydan boshqaring</h2>
-          <p>Sotuvlar, mahsulotlar, mijozlar va hisobotlar — barchasi bitta tizimda.</p>
+          <p>Sotuv, ombor, mijozlar, qarzlar va hisobotlar bitta tizimda. Telegram bot orqali do'koningizni istalgan joydan kuzating: savdo, qarz va qoldiq doim qo'lingizda.</p>
         </div>
         <div className="login-panel__contact">
           <a className="login-panel__phone" href={`tel:${POSWAY_PHONE.replace(/\s/g, '')}`}>
