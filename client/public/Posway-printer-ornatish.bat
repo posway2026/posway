@@ -26,7 +26,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.3.0'
+$Version = '1.3.1'
 Add-Type -AssemblyName System.Drawing
 
 $InstallDir = Join-Path $env:LOCALAPPDATA 'PoswayPrinter'
@@ -165,6 +165,20 @@ function Invoke-PrintImage([string]$printerName, [byte[]]$bytes, [double]$widthM
 # USB printer o'chirilsa, Windows ko'pincha baribir "tayyor" deydi va chekni
 # navbatda ushlab turadi. Shuning uchun USB portdagi qurilmaning o'zi hozir
 # bormi-yo'qmi ko'riladi (usbprint ro'yxati, Linked = 1 - ulangan va yoqiq).
+# Ro'yxat kalitidan (##?#USB#VID_..&PID_..#SERIAL#{guid}) qurilma ID'sini
+# olib, Windows uni hozir ulangan va ishlayotgan deb bilishini tekshiradi.
+function Test-PnpPresent([string]$keyName) {
+  try {
+    $id = $keyName -replace '^##\?#', '' -replace '#\{[^}]*\}$', ''
+    $id = $id.Replace('#', '\')
+    if ($id -eq '') { return $false }
+    $q = "PNPDeviceID='" + $id.Replace('\', '\\').Replace("'", "\'") + "'"
+    $d = @(Get-WmiObject -Class Win32_PnPEntity -Filter $q -ErrorAction Stop)
+    foreach ($x in $d) { if ([string]$x.Status -eq 'OK') { return $true } }
+  } catch { Write-Log ('PnP holatini bilib bolmadi: ' + $_.Exception.Message) }
+  return $false
+}
+
 function Test-UsbOff([string]$port) {
   if ($port -notmatch '^USB[0-9]+$') { return $false }
   $known = $false
@@ -183,6 +197,9 @@ function Test-UsbOff([string]$port) {
       if ($ctl -ne $null) {
         if ([int]$ctl.GetValue('Linked', 0) -eq 1) { return $false }
       }
+      # (1.3.1) Linked ba'zan yoqiq printerda ham 0 bo'lib qoladi. Windows
+      # qurilmani hozir ko'rib tursa (Status OK) - printer yoqiq deb olinadi.
+      if (Test-PnpPresent $n) { return $false }
     }
   } catch {
     Write-Log ('USB holatini bilib bolmadi: ' + $_.Exception.Message)

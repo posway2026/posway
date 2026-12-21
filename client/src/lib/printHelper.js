@@ -17,7 +17,7 @@ import { libText } from './localLib.js';
 import { holdPrint } from './printHold.js';
 
 // (2026-12-22) Printer o'chiqligini aniqlaydigan versiya.
-export const HELPER_VERSION = '1.3.0';
+export const HELPER_VERSION = '1.3.1';
 export const helperOutdated = (v) => { const n = (x) => String(x || '0').split('.').reduce((a, b) => a * 1000 + Number(b), 0); return n(v) < n(HELPER_VERSION); };
 // Printer holati (PoswayPrinter.ps1 beradi) — odamga tushunarli qilib.
 const STATE_TEXT = { offline: "Printer o'chiq yoki ulanmagan", paper: "Printerda qog'oz tugagan", door: 'Printer qopqog\'i ochiq', paused: "Printer to'xtatib qo'yilgan (Windows)", stuck: 'Printer javob bermadi' };
