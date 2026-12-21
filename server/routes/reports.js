@@ -30,7 +30,7 @@ router.get('/full-pdf', authRequired, permRequired('hisobot'), async (req, res) 
   try {
     const { buffer } = await renderFullReportPdf(readData());
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${fullReportFileName()}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${fullReportFileName().replace(/[^\x20-\x7e]/g, '')}"`);
     res.send(buffer);
   } catch (err) {
     console.log(`❌ Umumiy hisobot PDF xatosi: ${err.message}`);

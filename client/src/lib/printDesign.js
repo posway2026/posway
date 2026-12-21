@@ -6,6 +6,7 @@
 // Etiketka O'LCHAMI o'zgarmaydi (40×30) — faqat ichidagi narsalarning
 // tartibi (tepadan pastga), kattaligi va yashirin kod joyi.
 // ---------------------------------------------------------------------
+import { branchKey } from './branch.js';
 import { api } from '../api.js';
 
 export const LABEL_ELEMENTS = [
@@ -223,7 +224,7 @@ function merge(raw) {
 export function getPrintDesign() {
   if (cache) return cache;
   try {
-    const saved = JSON.parse(localStorage.getItem('posway_print_design') || 'null');
+    const saved = JSON.parse(localStorage.getItem(branchKey('posway_print_design')) || 'null');
     if (saved) return merge(saved);
   } catch {
     // localStorage ishlamasa — standart dizayn
@@ -234,7 +235,7 @@ export function getPrintDesign() {
 export function setPrintDesignCache(raw) {
   cache = merge(raw);
   try {
-    localStorage.setItem('posway_print_design', JSON.stringify(cache));
+    localStorage.setItem(branchKey('posway_print_design'), JSON.stringify(cache));
   } catch {
     // joy yetmasa ham chop etish ishlayveradi
   }

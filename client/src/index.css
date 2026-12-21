@@ -2264,3 +2264,27 @@ th { font-size: 17px; color: #334155; }
   .xl-page .moves-table td { overflow-wrap: anywhere; }
 }
 @media (min-width: 1400px) and (max-width: 1700px) { .xl-page .xl-table td.actions-cell { min-width: 385px; } }
+
+/* (2026-12-21) Filiallar */
+.sidebar-branch { padding: 0 0 12px; }
+.sidebar-branch select, .sidebar-branch-name { width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 12px; background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; font-size: 17px; font-weight: 800; }
+.sidebar-branch select option { color: #0f172a; background: #fff; }
+@media (min-width: 769px) { .sidebar-collapsed .sidebar-branch { display: none; } }
+.branch-checks { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 8px; }
+.branch-checks label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 700; cursor: pointer; }
+.branch-checks input { width: 22px; height: 22px; }
+.branch-totals .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.branch-totals .total { font-weight: 800; background: rgba(37, 99, 235, 0.08); }
+.branch-totals .is-strong td { font-weight: 800; }
+.branch-totals .branch-group td { font-weight: 800; background: var(--panel-light); }
+.branch-enter { margin-left: 8px; min-height: 0 !important; padding: 4px 10px !important; font-size: 14px !important; }
+.dim-line { font-size: 14px; color: var(--text-dim); }
+.transfer-incoming { border: 2px solid var(--accent); }
+.transfer-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--border); }
+.transfer-error { margin-bottom: 12px; padding: 10px; border-radius: 8px; background: rgba(239, 68, 68, 0.15); color: var(--red); font-weight: 700; }
+.transfer-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 16px; }
+.transfer-found { display: flex; flex-direction: column; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px; overflow: auto; max-height: 260px; }
+.transfer-found button { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: #fff; color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.transfer-found button:hover { background: var(--panel-light); }
+.receive-table th:last-child, .receive-table td:last-child { width: 42%; }
+.receive-table select { width: 100%; }

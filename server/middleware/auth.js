@@ -1,8 +1,30 @@
 import jwt from 'jsonwebtoken';
-import { readData } from '../db/store.js';
+import { readData, runInBranch, MAIN_BRANCH } from '../db/store.js';
+import { resolveBranch, userBranchIds } from '../lib/branches.js';
 import { userPermissions, hasPerm, isOtherDay, NO_PERM_ERROR } from '../lib/permissions.js';
 
 const SECRET = process.env.JWT_SECRET || 'posway-maxfiy-kalit-buni-ozgartiring';
+
+// (2026-12-21) Har so'rov o'z filiali ichida ishlaydi. Filial `X-Filial`
+// sarlavhasida keladi; u xodimga ruxsat etilganmi — SHU YERDA tekshiriladi.
+// Sarlavha bo'lmasa — xodimning birinchi filiali. Kirmagan odam (login
+// sahifasi) va xizmat so'rovlari — asosiy filial.
+export function branchContext(req, res, next) {
+  let id = MAIN_BRANCH;
+  const token = String(req.headers.authorization || '').split(' ')[1];
+  if (token) {
+    let payload = null;
+    try { payload = jwt.verify(token, SECRET); } catch { /* authRequired javob beradi */ }
+    const u = payload && (readData().users || []).find((x) => x.id == payload.id);
+    if (u) {
+      const own = resolveBranch(u, req.headers['x-filial']);
+      const fallback = own ?? userBranchIds(u)[0] ?? null;
+      req.branchDenied = fallback === null ? 'none' : own === null ? 'other' : null;
+      id = fallback ?? MAIN_BRANCH;
+    }
+  }
+  return runInBranch(id, () => next());
+}
 
 // (2026-12-07) Token ichidagi ma'lumotga emas, BAZADAGI hozirgi xodim
 // yozuviga tayanamiz: admin xodimni bloklasa, rolini yoki ruxsatlarini
@@ -31,12 +53,21 @@ export function authRequired(req, res, next) {
   if (u.must_change_password && !String(req.originalUrl || '').startsWith('/api/auth/me')) {
     return res.status(403).json({ error: 'Avval yangi parol o\'ylab toping', must_change_password: true });
   }
+  // Ruxsati olingan filialda turgan xodim: ma'lumot berilmaydi (o'zi haqidagi
+  // /auth/me ochiq — sahifa shundan yangi filialini biladi).
+  if (req.branchDenied && !String(req.originalUrl || '').startsWith('/api/auth/me')) {
+    return res.status(403).json({
+      error: req.branchDenied === 'none' ? "Sizga filial biriktirilmagan. Do'kon egasiga ayting." : "Bu filialga kirishga ruxsatingiz yo'q",
+      filial_denied: true,
+    });
+  }
   req.user = {
     id: u.id,
     username: u.username,
     role: u.role,
     full_name: u.full_name,
     permissions: userPermissions(u),
+    branches: userBranchIds(u),
   };
   next();
 }

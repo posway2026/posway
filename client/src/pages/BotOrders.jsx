@@ -1,3 +1,4 @@
+import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
@@ -20,7 +21,7 @@ import { som } from '../lib/som.js';
 // Mol bron qilinmaydi: qoldiq faqat kassada sotilganda kamayadi.
 // ---------------------------------------------------------------------
 
-const CARTS_STORAGE_KEY = 'gm0064_pos_carts_v2';
+const CARTS_STORAGE_KEY = branchKey('gm0064_pos_carts_v2');
 const MAX_CARTS = 5;
 
 function money(n) {

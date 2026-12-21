@@ -16,6 +16,7 @@
 // ---------------------------------------------------------------------
 
 import crypto from 'crypto';
+import { allBranches, activeBranches, isMultiBranch, branchData, branchName, explicitBranchId, MAIN_BRANCH } from '../db/store.js';
 
 // (test uchun) TELEGRAM_API_BASE orqali almashtirish mumkin — odatiy holatda
 // Telegram'ning haqiqiy manzili ishlatiladi.
@@ -51,6 +52,37 @@ export function isOwner(telegramUserId) {
   return getOwnerIds().includes(String(telegramUserId));
 }
 
+// ---------- (2026-12-21) FILIALLAR: bot bitta, daftar har filialda alohida ----------
+// Mijoz (Telegram chat) qaysi filiallarda yozilgan.
+export function linkedBranchIds(chatId) {
+  return activeBranches().map((b) => b.id).filter((id) => (branchData(id).customers || [])
+    .some((c) => !c.is_deleted && c.telegram_chat_id != null && String(c.telegram_chat_id) === String(chatId)));
+}
+
+// Egasiga, guruhga va bir nechta filialda yozilgan mijozga boradigan xabar
+// boshida filial nomi turadi — raqamlar qaysi filialniki ekani bilinsin.
+function withBranchName(chatId, text) {
+  const id = explicitBranchId();
+  if (id === null || !isMultiBranch() || !text) return text;
+  if (!isOwner(chatId) && !(Number(chatId) < 0) && linkedBranchIds(chatId).length < 2) return text;
+  const head = `🏢 ${branchName(id)}`;
+  return String(text).startsWith(head) ? text : `${head}\n${text}`;
+}
+
+// Xabar ostidagi tugma qaysi filialdan chiqqanini o'zida olib yuradi
+// ("zakaz:5~2") — keyin bosilganda ham o'sha filialda bajariladi.
+function tagButtons(extra) {
+  const id = explicitBranchId();
+  const rows = extra?.reply_markup?.inline_keyboard;
+  if (id === null || !Array.isArray(rows) || allBranches().length < 2) return extra;
+  const tag = (b) => {
+    if (b.callback_data && id !== MAIN_BRANCH && !/~\d+$/.test(b.callback_data)) return { ...b, callback_data: `${b.callback_data}~${id}` };
+    if (b.web_app?.url && !/[?&]filial=/.test(b.web_app.url)) return { ...b, web_app: { url: `${b.web_app.url}${b.web_app.url.includes('?') ? '&' : '?'}filial=${id}` } };
+    return b;
+  };
+  return { ...extra, reply_markup: { ...extra.reply_markup, inline_keyboard: rows.map((r) => r.map(tag)) } };
+}
+
 async function callApi(method, body) {
   const token = getToken();
   if (!token) throw new Error('Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN yo\'q)');
@@ -82,7 +114,7 @@ async function callApi(method, body) {
 }
 
 export async function sendMessage(chatId, text, extra = {}) {
-  return callApi('sendMessage', { chat_id: chatId, text, ...extra });
+  return callApi('sendMessage', { chat_id: chatId, text: withBranchName(chatId, text), ...tagButtons(extra) });
 }
 
 // Uzun matnni (4096 belgi chegarasi) bir nechta xabarga bo'lib yuboradi —
@@ -108,7 +140,7 @@ export async function sendLongMessage(chatId, text, extra = {}, max = 3900) {
 }
 
 export async function editMessageText(chatId, messageId, text, extra = {}) {
-  return callApi('editMessageText', { chat_id: chatId, message_id: messageId, text, ...extra });
+  return callApi('editMessageText', { chat_id: chatId, message_id: messageId, text: withBranchName(chatId, text), ...tagButtons(extra) });
 }
 
 export async function answerCallbackQuery(callbackQueryId, text = '', showAlert = false) {
@@ -118,7 +150,7 @@ export async function answerCallbackQuery(callbackQueryId, text = '', showAlert 
 // Egasi yozgan istalgan xabarni (matn, rasm, video, ovozli, fayl...) "kimdan
 // kelgani" ko'rsatilmasdan, xuddi bot o'zi yozgandek nusxalab yuboradi.
 export async function copyMessage(chatId, fromChatId, messageId, extra = {}) {
-  return callApi('copyMessage', { chat_id: chatId, from_chat_id: fromChatId, message_id: messageId, ...extra });
+  return callApi('copyMessage', { chat_id: chatId, from_chat_id: fromChatId, message_id: messageId, ...tagButtons(extra) });
 }
 
 // Server ishga tushganda: webhook manzilini Telegram'ga o'zimiz
@@ -132,7 +164,7 @@ export async function sendDocument(chatId, buffer, fileName, caption = '', mime 
   if (!token) throw new Error('Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN yo\'q)');
   const form = new FormData();
   form.append('chat_id', String(chatId));
-  if (caption) form.append('caption', caption);
+  if (caption) form.append('caption', withBranchName(chatId, caption));
   form.append('document', new Blob([buffer], { type: mime }), fileName);
 
   let response;
@@ -149,12 +181,14 @@ export async function sendDocument(chatId, buffer, fileName, caption = '', mime 
 }
 
 export async function editMessageReplyMarkup(chatId, messageId, replyMarkup = { inline_keyboard: [] }) {
-  return callApi('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: replyMarkup });
+  return callApi('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, ...tagButtons({ reply_markup: replyMarkup }) });
 }
 
 // (2026-12-08) Rasm yuborish — `photo` Telegram file_id (matn) yoki rasm
 // baytlari (Buffer). Buffer bo'lsa multipart so'rov ketadi.
 export async function sendPhoto(chatId, photo, caption = '', extra = {}) {
+  caption = withBranchName(chatId, caption);
+  extra = tagButtons(extra);
   if (typeof photo === 'string') {
     return callApi('sendPhoto', { chat_id: chatId, photo, caption, ...extra });
   }
@@ -240,6 +274,7 @@ export async function setupBot() {
             { command: 'xabar', description: 'Bitta mijozga xabar yuborish' },
             { command: 'parol', description: 'Parolni tiklash (ega yoki xodim)' },
             { command: 'id', description: 'Mening Telegram ID raqamim' },
+            ...(isMultiBranch() ? [{ command: 'filial', description: 'Filialni almashtirish' }, { command: 'umumiy', description: 'Hamma filial birga' }] : []),
           ],
           scope: { type: 'chat', chat_id: Number(ownerId) },
         });

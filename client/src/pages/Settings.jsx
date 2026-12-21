@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import TelegramLinkCard from '../components/TelegramLinkCard.jsx';
 import { api } from '../api.js';
 import { setPartTypesCache } from '../lib/partTypes.jsx';
+import BranchSettings from '../components/BranchSettings.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import ChangePasswordModal from '../components/ChangePasswordModal.jsx';
 import PrintDesignSettings from '../components/PrintDesignSettings.jsx';
@@ -118,6 +119,7 @@ export default function Settings() {
   const GROUPS = [
     { title: "Do'konim", items: [
       { key: 'shop', icon: '🏪', title: "Do'kon nomi", hint: "Nomi, logotipi, telefoni — hamma joyda shu chiqadi", admin: true },
+      { key: 'branches', icon: '🏢', title: 'Filiallar', hint: "Yangi filial ochish, nomini o'zgartirish, yopish", admin: true },
       { key: 'markup', icon: '💰', title: 'Foyda foizi', hint: "Sotish narxi jadvali va «narx past» ogohlantirishi", admin: true },
       { key: 'kurs', icon: '💵', title: 'Dollar kursi', hint: "1 dollar necha so'm — tannarxi dollarda yozilgan mahsulotlar uchun", show: canRate },
       { key: 'types', icon: '🗂️', title: 'Mahsulot turlari', hint: 'GM / OEM XITOY / B/U va boshqalar', admin: true },
@@ -196,6 +198,7 @@ export default function Settings() {
       ))}
 
       {isAdmin && section === 'shop' && <ShopInfoSettings />}
+      {isAdmin && section === 'branches' && <BranchSettings />}
       {isAdmin && section === 'markup' && <MarkupSettings />}
       {section === 'kurs' && <RateSettings />}
       {isAdmin && section === 'users' && <Users />}

@@ -21,7 +21,7 @@
 // Bot xabari yetib bormasa ham Posway'dagi yozuv buzilmaydi.
 // ---------------------------------------------------------------------
 
-import { readData, writeData, nextId } from '../db/store.js';
+import { readData, writeData, nextId, forEachBranch } from '../db/store.js';
 import { sendMessage, editMessageText, editMessageReplyMarkup, answerCallbackQuery, isOwner } from './telegram.js';
 import {
   getBotSettings, customersForChat, customerMenu, askPhoneKeyboard, notifyOwners, money, fmtDateTime,
@@ -1091,7 +1091,7 @@ let pickupTimer = null;
 export function startPickupWatch() {
   if (pickupTimer) return;
   pickupTimer = setInterval(() => {
-    runPickupWatch().catch((err) => console.log(`⚠️ Olib ketish nazorati xatosi: ${err.message}`));
+    forEachBranch(() => runPickupWatch()).catch((err) => console.log(`⚠️ Olib ketish nazorati xatosi: ${err.message}`));
   }, 5 * 60 * 1000);
   if (pickupTimer.unref) pickupTimer.unref();
 }

@@ -10,8 +10,9 @@
 // ---------------------------------------------------------------------
 
 import { useEffect } from 'react';
+import { branchKey } from './branch.js';
 
-const PREFIX = 'posway_draft:';
+const PREFIX = branchKey('posway_draft:');
 const MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 
 export function saveDraft(key, value) {

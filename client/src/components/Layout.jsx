@@ -13,6 +13,7 @@ import OfflineBar from './OfflineBar.jsx';
 import UpdateBar from './UpdateBar.jsx';
 import ServerPaymentAlert from './ServerPaymentAlert.jsx';
 import { api } from '../api.js';
+import { branchId, switchBranch } from '../lib/branch.js';
 import { useOnline, isOnline, checkNow } from '../lib/net.js';
 import { listQueue } from '../lib/offlineSales.js';
 import { canLoginOffline } from '../lib/offlineLogin.js';
@@ -45,6 +46,15 @@ const sections = [
       { to: '/kutilayotgan-kirimlar', icon: '📥', label: 'Kutilayotgan kirimlar', perm: 'kirim' },
       { to: '/harakatlar-tarixi', icon: '🕘', label: 'Mahsulotlar tarixi' },
       { to: '/oxshash-mahsulotlar', icon: '🔍', label: "O'xshash mahsulotlar" },
+    ],
+  },
+  {
+    // (2026-12-21) Faqat filial bittadan ko'p bo'lsa chiqadi.
+    title: 'Filiallar',
+    multi: true,
+    links: [
+      { to: '/filiallar', icon: '🏢', label: 'Hamma filial birga', adminOnly: true },
+      { to: '/filialga-jonatish', icon: '🚚', label: "Filialga jo'natish", perm: ['kochirish', 'kirim'] },
     ],
   },
   {
@@ -93,6 +103,7 @@ function labelModalTables() {
 export default function Layout() {
   const { user, logout, can } = useAuth();
   const shop = useShopInfo();
+  const shopTitle = [shop.name, user?.multi_branch && user?.filial?.name].filter(Boolean).join(' · ');
   useEffect(() => {
     let t = null;
     const obs = new MutationObserver(() => {
@@ -106,6 +117,21 @@ export default function Layout() {
   // (2026-12-13) Bot buyurtmalari: kutayotganlar soni (menyuda qizil raqam).
   const [botOrderCount, setBotOrderCount] = useState(0);
   const [pendingKirimCount, setPendingKirimCount] = useState(0);
+  // (2026-12-21) Qabul qilinishi kutilayotgan jo'natmalar (menyuda qizil raqam).
+  const [transferCount, setTransferCount] = useState(0);
+  const watchTransfers = !!user?.multi_branch && !user?.must_change_password && (can('kochirish') || can('kirim'));
+  useEffect(() => {
+    if (!watchTransfers) return undefined;
+    const check = () => { if (isOnline()) api.branchTransfersWaiting().then((r) => setTransferCount(r.count)).catch(() => {}); };
+    check();
+    const t = setInterval(check, 60000);
+    window.addEventListener('posway:branch-transfers', check);
+    return () => { clearInterval(t); window.removeEventListener('posway:branch-transfers', check); };
+  }, [watchTransfers]);
+  async function chooseBranch(id) {
+    if (Number(id) === branchId() || !(await confirmLeave())) return;
+    switchBranch(id);
+  }
   const [pwOpen, setPwOpen] = useState(false);
   // (2026-09-18) Kompyuter/kassa ekranida chap menyuni yig'ib qo'yish
   // imkoniyati — ayniqsa Sotuv (kassa) sahifasida mahsulot ro'yxati va
@@ -364,6 +390,15 @@ export default function Layout() {
             </div>
           </div>
         </div>
+        {user?.multi_branch && user?.filial && (
+          <div className="sidebar-branch">
+            {user.filiallar?.length > 1 ? (
+              <select aria-label="Filial" value={user.filial.id} onChange={(e) => chooseBranch(e.target.value)}>
+                {user.filiallar.map((b) => <option key={b.id} value={b.id}>🏢 {b.name}</option>)}
+              </select>
+            ) : <div className="sidebar-branch-name">🏢 {user.filial.name}</div>}
+          </div>
+        )}
         <MiniClock />
         <button type="button" className="sidebar-collapse-btn" title="Menyuni yig'ish (F4)" onClick={() => chooseCollapsed(true)}>
           « Yig'ish <span className="key-hint">F4</span>
@@ -371,6 +406,7 @@ export default function Layout() {
         <nav className="sidebar-nav">
           {sections.map((sec) => {
             if (sec.adminOnly && user?.role !== 'admin') return null;
+            if (sec.multi && (!user?.multi_branch || !sec.links.some((l) => (l.adminOnly ? user?.role === 'admin' : [].concat(l.perm).some((k) => can(k)))))) return null;
             // (2026-12-10) Telegram Mini App — faqat telefon uchun bo'limlar.
             if (isMiniApp() && !sec.links.some((l) => MINI_APP_PATHS.includes(l.to))) return null;
             return (
@@ -398,6 +434,7 @@ export default function Layout() {
                       <span className="nav-icon">{l.icon}</span>
                       <span>{l.label}</span>
                       {l.to === '/bot-buyurtmalar' && botOrderCount > 0 && <span className="nav-badge">{botOrderCount}</span>}
+                      {l.to === '/filialga-jonatish' && transferCount > 0 && <span className="nav-badge">{transferCount}</span>}
                       {l.to === '/kutilayotgan-kirimlar' && pendingKirimCount > 0 && <span className="nav-badge">{pendingKirimCount}</span>}
                     </NavLink>
                   );
@@ -425,7 +462,7 @@ export default function Layout() {
         <div className="mobile-toggle" style={{ marginBottom: 16 }} ref={toggleRef}>
           <button className="btn secondary" onClick={() => setOpen(!open)}>☰ Menyu</button>
           {/* (2026-12-20) Telefonda: bo'lim nomi menyu yonida kichik — sahifaning katta sarlavhasi yashiriladi. */}
-          <span className="mobile-page-title">{onKassa ? <><span className="mpt-kassa">Sotuv (kassa){shop.name ? ' · ' : ''}</span>{shop.name || <span className="mpt-kassa-only">Kassa</span>}</> : mobileTitle}</span>
+          <span className="mobile-page-title">{onKassa ? <><span className="mpt-kassa">Sotuv (kassa){shopTitle ? ' · ' : ''}</span>{shopTitle || <span className="mpt-kassa-only">Kassa</span>}</> : mobileTitle}</span>
           {/* (2026-12-20) Kichik ekranli kompyuterda (noutbuk) — soat shu qatorda, ixcham. */}
           {onKassa && <span className="kassa-bar-clock"><CompactClock /></span>}
         </div>

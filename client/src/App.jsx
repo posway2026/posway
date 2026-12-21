@@ -21,6 +21,8 @@ import Settings from './pages/Settings.jsx';
 import CustomerProfit from './pages/CustomerProfit.jsx';
 import BotOrders from './pages/BotOrders.jsx';
 import PendingKirims from './pages/PendingKirims.jsx';
+import BranchTotals from './pages/BranchTotals.jsx';
+import BranchTransfers from './pages/BranchTransfers.jsx';
 
 // (2026-12-15) Posway internetsiz ochilsa — to'g'ri kassadan boshlanadi
 // (Bosh sahifadagi raqamlar serversiz chiqmaydi).
@@ -131,6 +133,8 @@ export default function App() {
           <Route path="mijozlar" element={<Customers />} />
           <Route path="taminotchilar" element={<SupplierDebts />} />
           <Route path="kutilayotgan-kirimlar" element={<PermRoute perm="kirim"><PendingKirims /></PermRoute>} />
+          <Route path="filiallar" element={<AdminRoute><BranchTotals /></AdminRoute>} />
+          <Route path="filialga-jonatish" element={<PermRoute perm={['kochirish', 'kirim']}><BranchTransfers /></PermRoute>} />
           <Route path="harakatlar-tarixi" element={<StockMovements />} />
           <Route path="oxshash-mahsulotlar" element={<SimilarProducts />} />
           <Route path="kassa-yopish" element={<PermRoute perm="kassa_yopish"><CashClose /></PermRoute>} />

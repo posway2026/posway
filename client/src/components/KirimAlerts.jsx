@@ -1,3 +1,4 @@
+import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
@@ -13,7 +14,7 @@ import { isAlertSoundOn, playAlertSound } from './BotOrderAlerts.jsx';
 // Ovoz bot buyurtmalari bilan bir xil sozlama (shu kompyuterda o'chirsa bo'ladi).
 // ---------------------------------------------------------------------
 
-const SEEN_KEY = 'posway_pendingkirim_seen';
+const SEEN_KEY = branchKey('posway_pendingkirim_seen');
 const POLL_MS = 20000;
 const TOAST_MS = 120000;
 

@@ -66,4 +66,4 @@ export function getInitData() {
 }
 
 // Mini App'da ko'rinadigan bo'limlar.
-export const MINI_APP_PATHS = ['/sotuv', '/bot-buyurtmalar', '/mahsulotlar', '/taminotchilar', '/kutilayotgan-kirimlar', '/mijozlar'];
+export const MINI_APP_PATHS = ['/sotuv', '/bot-buyurtmalar', '/mahsulotlar', '/taminotchilar', '/kutilayotgan-kirimlar', '/mijozlar', '/filialga-jonatish', '/filiallar'];

@@ -19,17 +19,20 @@
 
 import crypto from 'crypto';
 import { Router } from 'express';
-import { readData, writeData } from '../db/store.js';
+import {
+  readData, writeData, runInBranch, outsideBranch, activeBranches, isMultiBranch, branchData, branchName, findBranch, sharedData, writeShared, MAIN_BRANCH,
+} from '../db/store.js';
+import { branchesSummary } from '../lib/branches.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import {
   getWebhookSecret, isConfigured, isOwner, getOwnerIds, sendMessage, sendLongMessage, sendDocument,
-  editMessageText, answerCallbackQuery,
+  editMessageText, answerCallbackQuery, linkedBranchIds,
 } from '../lib/telegram.js';
 import { renderFullReportPdf, fullReportFileName } from '../lib/fullReportPdf.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { markPaid, niceDay } from '../lib/serverPayment.js';
 import {
-  getBotSettings, saveBotSettings, fillTemplate, linkByPhone, unlinkChat, customersForChat,
+  getBotSettings, saveBotSettings, phoneKey, fillTemplate, linkByPhone, unlinkChat, customersForChat,
   customerMenu, menuFor, fullMenuFor, sendOwnerCopies, sendOwnerMessage, overdueDebtTemplate, isLinked, askPhoneKeyboard, buildDebtText, buildPurchasesText, buildContactText,
   customerDebtTotal, broadcast, broadcastCopy, runDaily, linkedCustomers, tashkentToday, money as moneyText,
   MENU_DEBT, MENU_PURCHASES, MENU_CONTACT, NEWS_TEMPLATES, nextNewsTemplate,
@@ -37,7 +40,7 @@ import {
 import {
   ownerMenu, buildDebtorsList, buildDebtorDetail,
   OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD,
-  OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS, OWNER_MSG, searchKeyboard,
+  OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS, OWNER_MSG, OWNER_BRANCH, OWNER_ALL, OWNER_BUTTONS, searchKeyboard,
   findMessageCustomers, messageCustomersKeyboard,
 } from '../lib/ownerBot.js';
 import { checkLowStockNow, markOrdered, buildLowListText, getZakazGroup, lowProducts } from '../lib/lowStock.js';
@@ -51,7 +54,7 @@ import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 import { isVendor, makeUnlockCode, normalizeId, formatCode } from '../lib/license.js';
 import {
   MENU_ORDER, CANCEL_TEXT as SHOP_CANCEL, startOrder, handleCustomerMessage as handleShopMessage,
-  handleCallback as handleShopCallback, ownerTypedTotal, clearCustomerState, sendOwnerOrders,
+  handleCallback as handleShopCallback, ownerTypedTotal, clearCustomerState, sendOwnerOrders, hasCustomerState,
 } from '../lib/shopBot.js';
 
 const router = Router();
@@ -591,7 +594,7 @@ async function handleMessage(message) {
 
   // ---- EGA ----
   if (owner) {
-    const isMenuButton = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD, OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS, OWNER_MSG].includes(text);
+    const isMenuButton = OWNER_BUTTONS.includes(text);
     // Ega "o'zim yozaman" ni tanlagan bo'lsa — keyingi (buyruq/tugma bo'lmagan)
     // xabari yangilik sifatida olinadi.
     if (!command && !isMenuButton) {
@@ -914,6 +917,173 @@ async function handleMessage(message) {
   }
 }
 
+// ---------------------------------------------------------------------
+// (2026-12-21) FILIALLAR: kelgan xabar QAYSI filialda ishlanadi.
+//   Tugma  — qaysi filial xabarining tagida bo'lsa, o'shaniki ("...~2").
+//   Egasi  — «🏢 Filial tanlash» da tanlangani; chala qolgan savolga javob
+//            (summa, mijoz ismi...) esa savol bergan filialga boradi.
+//   Mijoz  — yozilgan filiali; bir nechtasida bo'lsa qarz va xaridlar
+//            har biridan alohida keladi.
+//   Guruh  — /guruh yozilganda egasi tanlagan filialga ulanadi.
+// ---------------------------------------------------------------------
+const pendingContacts = new Map(); // chat → { message, at } — yangi mijoz filial tanlaguncha
+
+function ownerBranch(chatId) {
+  const id = sharedData().bot[String(chatId)];
+  return activeBranches().some((b) => b.id === id) ? id : MAIN_BRANCH;
+}
+
+function branchButtons(action, ids) {
+  return { reply_markup: { inline_keyboard: ids.map((id) => [{ text: `🏢 ${branchName(id)}`, callback_data: `fil:${action}:${id}` }]) } };
+}
+
+function summaryText() {
+  const { branches, total, in_transit: way } = branchesSummary();
+  const block = (r) => [
+    `Bugun: ${money(r.today_total)} (${r.today_count} ta sotuv)`,
+    `Shu oy: ${money(r.month_total)}`,
+    `Kassa: naqd ${money(r.cash)}, karta ${money(r.card)}`,
+    `Mijozlar qarzi: ${money(r.customer_debt)}`,
+    `Mol (tannarxda): ${money(r.stock_value)}`,
+  ].map((x) => `  • ${x}`);
+  const lines = [`🧮 Hamma filial birga`, `🕒 ${tashkentNowText()} (Toshkent vaqti)`, '', 'JAMI', ...block(total)];
+  if (way.count > 0) lines.push(`  • Yo'ldagi mol: ${way.count} ta jo'natma, ${money(way.value)}`);
+  for (const b of branches) lines.push('', `🏢 ${b.name}${b.is_archived ? ' (yopilgan)' : ''}`, ...block(b));
+  return lines.join('\n');
+}
+
+async function dispatchCallback(cq) {
+  const m = /~(\d+)$/.exec(String(cq.data || ''));
+  const id = m ? Number(m[1]) : MAIN_BRANCH;
+  if (m) cq.data = cq.data.slice(0, m.index);
+  const chatId = cq.message?.chat?.id;
+  const [action, what, arg] = String(cq.data || '').split(':');
+  if (action === 'fil') {
+    const branch = findBranch(arg);
+    if (!branch || branch.is_archived) {
+      await answerCallbackQuery(cq.id, 'Bu filial topilmadi', true);
+      return;
+    }
+    await answerCallbackQuery(cq.id);
+    if (what === 'set' && isOwner(cq.from?.id)) {
+      sharedData().bot[String(chatId)] = branch.id;
+      writeShared();
+      await runInBranch(branch.id, () => sendMessage(chatId, '✅ Endi shu filialdasiz. Pastdagi tugmalar shu filial bo\'yicha ishlaydi.', ownerMenu(true)));
+    } else if (what === 'buy' && linkedBranchIds(chatId).includes(branch.id)) {
+      await runInBranch(branch.id, () => startOrder(chatId));
+    } else if (what === 'new') {
+      const p = pendingContacts.get(String(chatId));
+      pendingContacts.delete(String(chatId));
+      if (!p || Date.now() - p.at > 3600 * 1000) await sendMessage(chatId, "Raqamingizni qaytadan yuboring 👇", askPhoneKeyboard());
+      else await runInBranch(branch.id, () => handleMessage(p.message));
+    }
+    return;
+  }
+  if (!branchData(id)) {
+    await answerCallbackQuery(cq.id, 'Bu filial topilmadi', true);
+    return;
+  }
+  await runInBranch(id, () => handleCallback(cq));
+}
+
+// Mijoz xabari qaysi filial(lar)da ishlanishi. null — savol berildi, ish tugadi.
+async function customerBranches(message, text, command) {
+  const chatId = message.chat.id;
+  const linked = linkedBranchIds(chatId);
+  const c = message.contact;
+  if (c && c.user_id && String(c.user_id) === String(message.from?.id)) {
+    const key = phoneKey(c.phone_number);
+    const known = activeBranches().map((b) => b.id)
+      .filter((id) => linked.includes(id) || (key && (branchData(id).customers || []).some((x) => !x.is_deleted && phoneKey(x.phone) === key)));
+    if (known.length > 0) return known;
+    pendingContacts.set(String(chatId), { message, at: Date.now() });
+    await sendMessage(chatId, "Qaysi filialimizdan xarid qilasiz?", branchButtons('new', activeBranches().map((b) => b.id)));
+    return null;
+  }
+  if (linked.length < 2) return [linked[0] ?? MAIN_BRANCH];
+
+  if (text === MENU_ORDER || command === 'buyurtma') {
+    await sendMessage(chatId, 'Qaysi filialdan buyurtma berasiz?', branchButtons('buy', linked));
+    return null;
+  }
+  const isMenu = [MENU_DEBT, MENU_PURCHASES, MENU_CONTACT].includes(text);
+  if (isMenu || ['qarz', 'xaridlar', 'aloqa', 'stop'].includes(command)) return linked;
+  if (command === 'start') {
+    for (const id of linked) {
+      const data = branchData(id);
+      let changed = clearCustomerState(data, chatId);
+      for (const x of customersForChat(data, chatId)) if (x.telegram_blocked) { x.telegram_blocked = false; changed = true; }
+      if (changed) writeData(data);
+    }
+    return [linked[0]];
+  }
+  if (message.photo || message.document) {
+    // Karta to'lovi cheki — to'lovi kutilayotgan (eng oxirgi) filialniki.
+    const waiting = linked.map((id) => {
+      const data = branchData(id);
+      const ids = new Set(customersForChat(data, chatId).map((x) => Number(x.id)));
+      const at = Math.max(0, ...(data.sales || []).filter((s) => ids.has(Number(s.customer_id)) && s.payment_status === 'pending' && s.customer_payment?.method === 'karta')
+        .map((s) => Date.parse(s.customer_payment.at || 0) || 0));
+      return { id, at };
+    }).filter((x) => x.at > 0).sort((a, b) => b.at - a.at);
+    if (waiting.length > 0) return [waiting[0].id];
+  }
+  return [linked.find((id) => hasCustomerState(branchData(id), chatId)) ?? linked[0]];
+}
+
+async function dispatchMessage(message) {
+  if (!message || !message.chat) return;
+  if (!isMultiBranch()) {
+    await runInBranch(MAIN_BRANCH, () => handleMessage(message));
+    return;
+  }
+  const chatId = message.chat.id;
+  const text = typeof message.text === 'string' ? message.text.trim() : '';
+  const command = text.match(/^\/([A-Za-z_]+)(?:@\w+)?/)?.[1].toLowerCase() || null;
+  const inAll = async (ids) => { for (const id of ids) await runInBranch(id, () => handleMessage(message)); };
+
+  if (message.chat.type !== 'private') {
+    const own = activeBranches().map((b) => b.id).filter((id) => String(getZakazGroup(branchData(id))?.chat_id) === String(chatId));
+    if ((command === 'guruh_uzish' || message.migrate_to_chat_id) && own.length > 0) await inAll(own);
+    else await inAll([ownerBranch(message.from?.id)]);
+    return;
+  }
+
+  if (!isOwner(message.from?.id)) {
+    const ids = await customerBranches(message, text, command);
+    if (ids) await inAll(ids);
+    return;
+  }
+
+  const button = LEGACY_OWNER_BUTTONS[text] || text;
+  const states = activeBranches().map((b) => ({ id: b.id, st: getOwnerState(branchData(b.id), chatId) })).filter((x) => x.st)
+    .sort((a, b) => Date.parse(b.st.at) - Date.parse(a.st.at));
+  if (command || OWNER_BUTTONS.includes(button)) {
+    // Yangi ish boshlandi — hamma filialdagi chala savollar bekor.
+    for (const { id } of states) {
+      setOwnerState(branchData(id), chatId, null);
+      writeData(branchData(id));
+    }
+    if (command === 'filial' || button === OWNER_BRANCH) {
+      await sendMessage(chatId, `Hozir: 🏢 ${branchName(ownerBranch(chatId))}\n\nQaysi filialga o'tamiz?`, branchButtons('set', activeBranches().map((b) => b.id)));
+      return;
+    }
+    if (command === 'umumiy' || button === OWNER_ALL) {
+      await sendLongMessage(chatId, summaryText());
+      return;
+    }
+  } else if (states.length > 0) {
+    await inAll([states[0].id]);
+    return;
+  }
+  await inAll([ownerBranch(chatId)]);
+}
+
+async function dispatch(update) {
+  if (update.callback_query) await dispatchCallback(update.callback_query);
+  else await dispatchMessage(update.message);
+}
+
 // ---------- Webhook ----------
 function secretMatches(provided) {
   const expected = getWebhookSecret();
@@ -930,8 +1100,7 @@ router.post('/webhook', async (req, res) => {
   }
 
   try {
-    if (req.body && req.body.callback_query) await handleCallback(req.body.callback_query);
-    else await handleMessage(req.body && req.body.message);
+    await outsideBranch(() => dispatch(req.body || {}));
   } catch (err) {
     // Xatoga qaramay 200 qaytaramiz — aks holda Telegram bir xil xabarni
     // qayta-qayta yuboraveradi.
@@ -963,6 +1132,19 @@ function cronKeyMatches(provided) {
 
 let autoReportRunning = false;
 
+// Ketma-ket: bir filialdagi xato qolganining xabarini to'xtatmaydi.
+async function eachBranch(list, fn) {
+  const out = [];
+  for (const b of list) {
+    try {
+      out.push(await runInBranch(b.id, fn));
+    } catch (err) {
+      console.log(`❌ ${b.name}: ${err.message}`);
+    }
+  }
+  return out;
+}
+
 async function sendAutoReport() {
   const data = readData();
   const { buffer, report } = await renderFullReportPdf(data);
@@ -992,21 +1174,21 @@ router.get('/auto-report', (req, res) => {
   if (!cronKeyMatches(req.query.key)) return res.status(401).json({ error: "Ruxsat yo'q" });
 
   const every = Math.min(30, Math.max(1, Math.round(Number(req.query.every) || 1)));
-  const last = readData().meta?.lastAutoReportDay || null;
   const today = tashkentDay();
-  if (last) {
-    const daysSince = Math.round((Date.parse(today) - Date.parse(last)) / 86400000);
-    if (daysSince < every) {
-      return res.json({ ok: true, sent: false, reason: `Oxirgi marta ${last} da yuborilgan` });
-    }
-  }
+  // Har filialga alohida hisobot; bugun yuborilgani qayta yuborilmaydi.
+  const due = activeBranches().filter((b) => {
+    const last = branchData(b.id).meta?.lastAutoReportDay || null;
+    return !last || Math.round((Date.parse(today) - Date.parse(last)) / 86400000) >= every;
+  });
+  if (due.length === 0) return res.json({ ok: true, sent: false, reason: 'Allaqachon yuborilgan' });
   if (autoReportRunning) return res.json({ ok: true, sent: false, reason: 'Hozir tayyorlanmoqda' });
 
   // Darhol javob qaytaramiz (cron xizmati uzoq kutib qolmasin), PDF esa
   // orqa fonda tayyorlanib yuboriladi.
   autoReportRunning = true;
   res.json({ ok: true, sent: 'started' });
-  sendAutoReport()
+  eachBranch(due, sendAutoReport)
+    .then((list) => list.reduce((x, n) => x + n, 0))
     .then((n) => console.log(`✅ Avto-hisobot yuborildi (${n} ta egaga)`))
     .catch((err) => console.log(`❌ Avto-hisobot xatosi: ${err.message}`))
     .finally(() => { autoReportRunning = false; });
@@ -1024,22 +1206,19 @@ router.get('/daily', (req, res) => {
   if (!cronKeyMatches(req.query.key)) return res.status(401).json({ error: "Ruxsat yo'q" });
 
   const today = tashkentToday();
-  const last = readData().meta?.lastDailyDay || null;
-  if (last === today && req.query.force !== '1') {
-    return res.json({ ok: true, sent: false, reason: `Bugun (${today}) allaqachon yuborilgan` });
-  }
+  const due = activeBranches().filter((b) => req.query.force === '1' || branchData(b.id).meta?.lastDailyDay !== today);
+  if (due.length === 0) return res.json({ ok: true, sent: false, reason: `Bugun (${today}) allaqachon yuborilgan` });
   if (dailyRunning) return res.json({ ok: true, sent: false, reason: 'Hozir yuborilmoqda' });
 
   dailyRunning = true;
   res.json({ ok: true, sent: 'started' });
-  runDaily()
-    .then(async (r) => {
-      // Kunda bir marta kam qolganlar ham tekshirib qo'yiladi (o'tkazib
-      // yuborilgan xabar bo'lsa).
-      await checkLowStockNow().catch(() => {});
-      return r;
-    })
-    .then((r) => console.log(`✅ Ertalabki xabarlar: salom ${r.greetings}, eslatma ${r.reminders}, xato ${r.failed}`))
+  eachBranch(due, async () => {
+    const r = await runDaily();
+    // Kunda bir marta kam qolganlar ham tekshirib qo'yiladi (o'tkazib
+    // yuborilgan xabar bo'lsa).
+    await checkLowStockNow().catch(() => {});
+    console.log(`✅ Ertalabki xabarlar: salom ${r.greetings}, eslatma ${r.reminders}, xato ${r.failed}`);
+  })
     .catch((err) => console.log(`❌ Ertalabki xabarlar xatosi: ${err.message}`))
     .finally(() => { dailyRunning = false; });
 });

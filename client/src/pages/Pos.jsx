@@ -1,3 +1,4 @@
+import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
@@ -64,8 +65,8 @@ function normalizeCarts(state) {
   return { ...state, carts: state.carts.map((c) => ({ ...c, cart: (c.cart || []).map(normalizeCartItem) })) };
 }
 
-const CARTS_STORAGE_KEY = 'gm0064_pos_carts_v2';
-const LEGACY_CART_STORAGE_KEY = 'gm0064_pos_cart_v1';
+const CARTS_STORAGE_KEY = branchKey('gm0064_pos_carts_v2');
+const LEGACY_CART_STORAGE_KEY = branchKey('gm0064_pos_cart_v1');
 // (36) Bir vaqtda ochiq bo'lishi mumkin bo'lgan savatlar soni chegarasi.
 const MAX_CARTS = 5;
 
@@ -141,6 +142,7 @@ export default function Pos() {
   const shop = useShopInfo(); // (2026-12-18) kassa tepasida do'kon nomi
   // (35) Xodim ruxsatlari: chegirma, nasiya, yangi mijoz, qaytarish.
   const { can, user } = useAuth();
+  const shopTitle = [shop.name, user?.multi_branch && user?.filial?.name].filter(Boolean).join(' · ');
   const canDiscount = can('chegirma');
   const canNasiya = can('nasiya');
   const canAddCustomer = can('mijoz_tahrir');
@@ -1032,7 +1034,7 @@ export default function Pos() {
         <h2 style={{ margin: 0 }}>Sotuv (kassa)</h2>
         {/* (2026-12-20) «Internet yo'q» belgisi shu yerga chiqadi (OfflineBar). */}
         <div id="pos-net-slot" className="pos-net-slot" />
-        {shop.name ? <div className="pos-shop-name" title={shop.name}>{shop.name}</div> : <div className="pos-shop-name-gap" />}
+        {shopTitle ? <div className="pos-shop-name" title={shopTitle}>{shopTitle}</div> : <div className="pos-shop-name-gap" />}
         <BigClock />
       </div>
 

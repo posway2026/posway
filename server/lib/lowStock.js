@@ -18,7 +18,7 @@
 // amal tugagandan keyin, alohida ishlaydi; xato bo'lsa faqat logga yoziladi.
 // ---------------------------------------------------------------------
 
-import { readData, writeData, nextId } from '../db/store.js';
+import { readData, writeData, nextId, currentBranchId, runInBranch } from '../db/store.js';
 import { isConfigured, getOwnerIds, sendMessage, editMessageText } from './telegram.js';
 import { locationName } from './locations.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
@@ -180,17 +180,18 @@ export async function refreshAlertMessages(data, alert) {
 }
 
 // ---------- Asosiy tekshiruv ----------
-let timer = null;
-let running = false;
-let again = false;
+const timers = new Map(); // filial → taymer
+const running = new Set(); // hozir tekshirilayotgan filiallar
+const again = new Set();
 
 export async function checkLowStockNow() {
   if (!isConfigured()) return { sent: 0, resolved: 0 };
-  if (running) {
-    again = true;
+  const branch = currentBranchId();
+  if (running.has(branch)) {
+    again.add(branch);
     return { sent: 0, resolved: 0, busy: true };
   }
-  running = true;
+  running.add(branch);
   const result = { sent: 0, resolved: 0 };
   try {
     const data = readData();
@@ -261,9 +262,8 @@ export async function checkLowStockNow() {
   } catch (err) {
     console.log(`⚠️ Kam qolgan tekshiruvi xatosi: ${err.message}`);
   } finally {
-    running = false;
-    if (again) {
-      again = false;
+    running.delete(branch);
+    if (again.delete(branch)) {
       scheduleLowStockCheck();
     }
   }
@@ -275,11 +275,12 @@ export async function checkLowStockNow() {
 // yozilgandan keyin) ishlaydi.
 export function scheduleLowStockCheck(delayMs = 2000) {
   if (!isConfigured()) return;
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(() => {
-    timer = null;
-    checkLowStockNow().catch((err) => console.log(`⚠️ Kam qolgan tekshiruvi xatosi: ${err.message}`));
-  }, delayMs);
+  const branch = currentBranchId();
+  clearTimeout(timers.get(branch));
+  timers.set(branch, setTimeout(() => {
+    timers.delete(branch);
+    runInBranch(branch, () => checkLowStockNow()).catch((err) => console.log(`⚠️ Kam qolgan tekshiruvi xatosi: ${err.message}`));
+  }, delayMs));
 }
 
 // ---------- «Zakaz qilindi» tugmasi ----------

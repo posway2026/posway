@@ -1,3 +1,4 @@
+import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 
@@ -10,7 +11,7 @@ import { api } from '../api.js';
 // "Ko'chirish" oynasi va "Joylar" boshqaruv oynasi.
 // ---------------------------------------------------------------------
 
-const KIRIM_LOCATION_KEY = 'posway_kirim_location';
+const KIRIM_LOCATION_KEY = branchKey('posway_kirim_location');
 
 export function useLocations() {
   const [locations, setLocations] = useState([]);

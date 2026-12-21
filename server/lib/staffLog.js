@@ -10,7 +10,8 @@
 // tovar skanerladi). Ekran shunchaki yoniq tursa — vaqt YURMAYDI.
 // ---------------------------------------------------------------------
 
-import { readData, writeData } from '../db/store.js';
+import { readData, writeData, currentBranchId, runInBranch } from '../db/store.js';
+import { userBranchIds } from './branches.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 import { readOffline } from './offlineSale.js';
 
@@ -23,14 +24,16 @@ export const dayOf = (ms) => new Date(ms + TASHKENT_OFFSET_MS).toISOString().sli
 const arr = (x) => (Array.isArray(x) ? x : []);
 const num = (v) => Math.round(Number(v) || 0);
 
-const lastSaved = new Map(); // userId → oxirgi marta bazaga yozilgan vaqt
+const lastSaved = new Map(); // filial:userId → oxirgi marta bazaga yozilgan vaqt
 
 // Har chekda bazaga ikki marta yozilmasin: jurnal 3 soniyada bir yo'la ketadi
 // (shu orada boshqa saqlash bo'lsa — o'sha bilan birga yoziladi).
-let saveTimer = null;
+const savedKey = (userId) => `${currentBranchId()}:${Number(userId)}`;
+const saveTimers = new Map(); // filial → taymer
 function saveSoon() {
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => { saveTimer = null; writeData(readData()); }, 3000);
+  const branch = currentBranchId();
+  if (saveTimers.has(branch)) return;
+  saveTimers.set(branch, setTimeout(() => { saveTimers.delete(branch); runInBranch(branch, () => writeData(readData())); }, 3000));
 }
 
 // Xodim shu vaqtda Posway'da edi. true — yangi kun boshlandi.
@@ -66,8 +69,8 @@ export function pingStaff(userId, { out = false } = {}) {
   const now = Date.now();
   const data = readData();
   const isNew = touchStaff(data, userId, now, { out });
-  if (isNew || out || now - (lastSaved.get(Number(userId)) || 0) > SAVE_EVERY_MS) {
-    lastSaved.set(Number(userId), now);
+  if (isNew || out || now - (lastSaved.get(savedKey(userId)) || 0) > SAVE_EVERY_MS) {
+    lastSaved.set(savedKey(userId), now);
     writeData(data);
   }
 }
@@ -133,6 +136,11 @@ const RULES = [
   ['POST', /^\/products\/(\d+)\/disassemble$/, 'qoldiq', (m, b, d) => ({ x: `Razbor: ${productName(d, m[1])}` })],
   ['POST', /^\/products\/merge$/, 'mahsulot', () => ({ x: "Ikki mahsulotni bittasiga qo'shdi" })],
   ['POST', /^\/locations\/transfer$/, 'kochirish', (m, b, d) => ({ x: itemsText(b.items || [b], (it) => productName(d, it.product_id)) })],
+  ['POST', /^\/branches\/transfers$/, 'filial', (m, b, d) => ({ x: itemsText(b.items || [], (it) => productName(d, it.product_id)) }),
+    (r, p) => ({ x: `Filialga jo'natdi #${r.id}: ${p.x}` })],
+  ['POST', /^\/branches\/transfers\/(\d+)\/receive$/, 'filial', (m) => ({ x: `Jo'natma #${m[1]}` }),
+    (r, p) => ({ x: `${p.x}: ${r.status === 'qaytdi' ? 'qaytarib yubordi' : 'qabul qildi'}` })],
+  ['POST', /^\/branches\/transfers\/(\d+)\/cancel$/, 'filial', (m) => ({ x: `Jo'natma #${m[1]}ni bekor qildi` })],
   ['POST', /^\/cash-movements$/, 'kassa', (m, b) => ({ x: [b.category, b.employee, b.description].filter(Boolean).join(' — '), a: num(b.amount) })],
   ['PUT', /^\/cash-movements\/(\d+)$/, 'kassa', (m, b) => ({ x: `Tuzatdi: ${[b.category, b.employee, b.description].filter(Boolean).join(' — ')}`, a: num(b.amount) })],
   ['DELETE', /^\/cash-movements\/(\d+)$/, 'ochirish', (m, b, d) => ({ x: `Kassa yozuvi: ${[find(d, 'cash_movements', m[1])?.category, find(d, 'cash_movements', m[1])?.description].filter(Boolean).join(' — ')}`, a: num(find(d, 'cash_movements', m[1])?.amount) })],
@@ -169,7 +177,9 @@ export function staffLogger(req, res, next) {
   let reply = null;
   const json = res.json.bind(res);
   res.json = (body) => { reply = body; return json(body); };
-  res.on('finish', () => {
+  // Javob tugagan payt qaysi filialda edik — aniq shu filialga yoziladi.
+  const branch = currentBranchId();
+  res.on('finish', () => runInBranch(branch, () => {
     if (res.statusCode >= 400 || !req.user) return;
     try {
       const data = readData();
@@ -186,12 +196,12 @@ export function staffLogger(req, res, next) {
       if (data.staff_log.length > MAX_LOG || data.staff_log[0].t < cut) {
         data.staff_log = data.staff_log.filter((e) => e.t >= cut).slice(-MAX_LOG);
       }
-      lastSaved.set(Number(req.user.id), Date.now());
+      lastSaved.set(savedKey(req.user.id), Date.now());
       saveSoon();
     } catch (err) {
       console.log(`⚠️ Xodim jurnali: ${err.message}`);
     }
-  });
+  }));
   return next();
 }
 
@@ -214,6 +224,7 @@ export function staffReport(data, from, to) {
       full_name: u.full_name,
       role: u.role,
       active: u.active !== false,
+      here_ok: userBranchIds(u).includes(currentBranchId()),
       days: days.filter((r) => Number(r.user_id) === Number(u.id))
         .sort((a, b) => (a.day < b.day ? 1 : -1))
         .map((r) => ({
@@ -222,7 +233,9 @@ export function staffReport(data, from, to) {
           counts: acts.get(`${Number(u.id)}|${r.day}`) || {},
         })),
     }))
-    .filter((u) => u.active || u.days.length > 0);
+    // Boshqa filial xodimi bu yerda faqat ishlagan kuni bo'lsa ko'rinadi.
+    .filter((u) => (u.active && u.here_ok) || u.days.length > 0)
+    .map(({ here_ok, ...u }) => u);
 }
 
 export function staffDayLog(data, userId, day) {

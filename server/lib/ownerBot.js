@@ -1,5 +1,6 @@
 import { webAppButton } from './tgLink.js';
 import { isVendor } from './license.js';
+import { isMultiBranch } from '../db/store.js';
 // ---------------------------------------------------------------------
 // Telegram bot — EGA tomoni: katta tugmalar, qarzdorlar (batafsil),
 // yangilik yuborish oqimi.
@@ -27,6 +28,10 @@ export const OWNER_BACK = '⬅️ Orqaga (menyu)';
 export const OWNER_KOD = '🔑 Kod berish';
 // (2026-12-13) Ochiq bot buyurtmalari (bekor qilish tugmasi bilan).
 export const OWNER_ORDERS = '🛍 Buyurtmalar';
+// (2026-12-21) Filiallar (bittadan ko'p bo'lsagina chiqadi).
+export const OWNER_BRANCH = '🏢 Filial tanlash';
+export const OWNER_ALL = '🧮 Umumiy jami';
+export const OWNER_BUTTONS = [OWNER_HOLAT, OWNER_DEBTORS, OWNER_LOW, OWNER_REPORT, OWNER_NEWS, OWNER_CANCEL, OWNER_PASSWORD, OWNER_SEARCH, OWNER_BACK, OWNER_KOD, OWNER_ORDERS, OWNER_MSG, OWNER_BRANCH, OWNER_ALL];
 
 // Qidiruv rejimidagi klaviatura: faqat "Orqaga".
 export function searchKeyboard(placeholder = 'Mahsulot nomi, masalan: balon') {
@@ -50,6 +55,7 @@ export function ownerMenu(full = false) {
   return {
     reply_markup: {
       keyboard: [
+        ...(isMultiBranch() ? [[{ text: OWNER_BRANCH }, { text: OWNER_ALL }]] : []),
         [{ text: OWNER_SEARCH }],
         [{ text: OWNER_HOLAT }, { text: OWNER_DEBTORS }],
         [{ text: OWNER_LOW }, { text: OWNER_REPORT }],

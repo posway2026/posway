@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { readData, listSnapshots, readSnapshot } from '../db/store.js';
+import { readData, listSnapshots, readSnapshot, currentBranchId } from '../db/store.js';
+import { openTransfersOf } from '../lib/branches.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { isConfigured } from '../lib/telegram.js';
 import { buildBackup, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup, startFromZero, removeBackup } from '../lib/backup.js';
@@ -77,16 +78,24 @@ router.post('/check', wrap(async (req, res) => {
 }));
 
 router.post('/restore', wrap(async (req, res) => {
-  if (!passwordOk(req, res)) return;
+  if (!passwordOk(req, res) || !transfersClosed(res)) return;
   const p = await pick(req, res);
   if (p) res.json({ success: true, ...(await restoreBackup(p, req.user.id)) });
 }));
 
 // (2026-12-15) Noldan boshlash: parol + "NOLDAN" so'zi.
+// Yo'lda mol turganda daftar orqaga qaytarilsa yoki tozalansa, o'sha mol ikki
+// marta sanalib ketadi — avval jo'natmalar yakunlansin.
+function transfersClosed(res) {
+  if (openTransfersOf(currentBranchId()).length === 0) return true;
+  res.status(400).json({ error: "Bu filialda yo'ldagi mol bor. Avval «Filialga jo'natish» bo'limida uni qabul qiling yoki bekor qiling." });
+  return false;
+}
+
 let resetting = false;
 router.post('/reset', wrap(async (req, res) => {
   if (String(req.body?.confirm || '').trim().toUpperCase() !== 'NOLDAN') return res.status(400).json({ error: 'Tasdiqlash uchun NOLDAN deb yozing' });
-  if (!passwordOk(req, res)) return;
+  if (!passwordOk(req, res) || !transfersClosed(res)) return;
   if (resetting) return res.status(409).json({ error: 'Hozir bajarilmoqda — kuting' });
   resetting = true;
   try {

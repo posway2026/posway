@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { readData, writeData, nextId } from '../db/store.js';
+import { readData, writeData, nextId, currentBranchId } from '../db/store.js';
+import { canEnter } from '../lib/branches.js';
 import { authRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { REFUND_CATEGORY, STAFF_CATEGORY } from '../lib/cashbook.js';
 
@@ -30,7 +31,7 @@ function peopleNames(data) {
     const key = name.toLowerCase();
     if (name && !byKey.has(key)) byKey.set(key, name);
   };
-  for (const u of data.users || []) if (u.active !== false) add(u.full_name);
+  for (const u of data.users || []) if (u.active !== false && canEnter(u, currentBranchId())) add(u.full_name);
   for (const m of data.cash_movements || []) add(m.employee);
   return [...byKey.values()];
 }

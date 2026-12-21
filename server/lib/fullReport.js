@@ -42,6 +42,8 @@ export const MOVEMENT_LABELS = {
   tuzatish: 'Tuzatish',
   kirim_bekor: 'Kirim bekor qilindi',
   kochirish: "Ko'chirish (joydan joyga)",
+  filialga: "Boshqa filialga jo'natildi",
+  filialdan: 'Boshqa filialdan keldi',
   birlashtirish: "Bittasiga qo'shildi (bir xil tovar)",
   razbor: 'Razbor (komplekt qismlarga ajratildi)',
   yaroqsiz: 'Yaroqsiz (sanashda chiqarildi)',

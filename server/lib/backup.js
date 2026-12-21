@@ -12,7 +12,7 @@
 
 import crypto from 'crypto';
 import zlib from 'zlib';
-import { readData, writeData, replaceData, saveSnapshot, whenSaved, dataVersion, listSnapshots, readSnapshot, deleteSnapshot, markSnapshotSent } from '../db/store.js';
+import { readData, writeData, replaceData, saveSnapshot, whenSaved, dataVersion, currentBranchId, branchName, isMultiBranch, allBranches, sharedData, writeShared, createBranchDoc, findBranch, runInBranch, MAIN_BRANCH, forEachBranch, listSnapshots, readSnapshot, deleteSnapshot, markSnapshotSent } from '../db/store.js';
 import { computeCashPosition } from './cashbook.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 import { isConfigured, getOwnerIds, sendDocument } from './telegram.js';
@@ -47,7 +47,9 @@ export function describeData(data) {
 }
 
 export function buildBackup(data, { forFile = false, created_at = new Date().toISOString() } = {}) {
-  let src = data;
+  // Xodimlar umumiy ro'yxati filial nusxasiga ham kiradi (tiklashda faqat
+  // asosiy filial nusxasidan olinadi).
+  let src = { ...data, users: data.users };
   if (forFile) {
     const meta = { ...(data.meta || {}) };
     for (const k of SECRET_META) delete meta[k];
@@ -55,13 +57,17 @@ export function buildBackup(data, { forFile = false, created_at = new Date().toI
   }
   const payload = JSON.stringify(src);
   const info = describeData(data);
-  const buffer = zlib.gzipSync(JSON.stringify({ format: FORMAT, version: VERSION, created_at, info, sha256: sha(payload), payload }));
+  const id = currentBranchId();
+  // Asosiy filial nusxasida filiallar ro'yxati va jo'natmalar ham bor.
+  const shared = id === MAIN_BRANCH && allBranches().length > 1 ? sharedData() : undefined;
+  const buffer = zlib.gzipSync(JSON.stringify({ format: FORMAT, version: VERSION, created_at, info, branch: { id, name: branchName(id) }, shared, sha256: sha(payload), payload }));
   return { buffer, info, created_at };
 }
 
 export function backupFileName(iso) {
   const d = new Date(Date.parse(iso) + TASHKENT_OFFSET_MS).toISOString();
-  return `Posway-zaxira-${d.slice(0, 10)}-${d.slice(11, 16).replace(':', '-')}.posway`;
+  const branch = isMultiBranch() ? `${branchName().replace(/[^\p{L}\p{N}]+/gu, '-')}-` : '';
+  return `Posway-zaxira-${branch}${d.slice(0, 10)}-${d.slice(11, 16).replace(':', '-')}.posway`;
 }
 
 // Faylni ochadi va butunligini tekshiradi. Xato bo'lsa { error }.
@@ -79,7 +85,10 @@ export function parseBackup(buffer) {
   for (const k of ['users', 'products', 'customers', 'sales', 'sale_items', 'cash_movements']) {
     if (!Array.isArray(data[k])) return { error: `Nusxa to'liq emas (${k} yo'q)` };
   }
-  return { data, created_at: box.created_at, info: describeData(data) };
+  // Bir filialning nusxasi boshqasining ustiga tiklanib ketmasin.
+  const from = box.branch || { id: MAIN_BRANCH, name: 'asosiy filial' };
+  if (Number(from.id) !== currentBranchId()) return { error: `Bu nusxa «${from.name}» filialiniki. Avval o'sha filialga o'tib, keyin tiklang` };
+  return { data, created_at: box.created_at, info: describeData(data), shared: box.shared };
 }
 
 // Hozirgi holatni bazaga nusxalaydi. Nusxa yozilayotganda sotuv bo'lib
@@ -103,6 +112,7 @@ export async function sendBackupToOwners(title, prepared = null) {
   const i = b.info;
   const caption = [
     `💾 ${title} — ${fmtDateTime(b.created_at)}`,
+    ...(isMultiBranch() ? [`🏢 ${branchName()}`] : []),
     `📦 ${i.products} mahsulot · 👥 ${i.customers} mijoz · 🧾 ${i.sales} chek`,
     "Posway'ni tiklash uchun kerak bo'ladi: o'chirmang va hech kimga yubormang.",
   ].join('\n');
@@ -173,6 +183,15 @@ export async function restoreBackup(parsed, adminId) {
     if (cur.meta?.[k] !== undefined) next.meta[k] = cur.meta[k];
   }
   replaceData(next);
+  // Butun server yangidan qurilganda: filiallar ro'yxati asosiy nusxadan
+  // tiklanadi, har filialning o'zi esa bo'sh ochiladi — keyin o'z nusxasidan.
+  if (parsed.shared && currentBranchId() === MAIN_BRANCH && allBranches().length === 1) {
+    for (const b of arr(parsed.shared.branches)) {
+      if (Number(b.id) > MAIN_BRANCH && !findBranch(b.id)) createBranchDoc(Number(b.id));
+    }
+    Object.assign(sharedData(), parsed.shared);
+    writeShared();
+  }
   const saved = await whenSaved(20000);
   return { saved, info: describeData(readData()), undo_id: before.id };
 }
@@ -291,7 +310,7 @@ export async function runNightlyBackup(nowMs = Date.now()) {
 }
 
 export function startBackupWatch() {
-  const tick = () => runNightlyBackup().catch((err) => console.log(`⚠️ Zaxira nusxa xatosi: ${err.message}`));
+  const tick = () => forEachBranch(() => runNightlyBackup()).catch((err) => console.log(`⚠️ Zaxira nusxa xatosi: ${err.message}`));
   const first = setTimeout(tick, 60 * 1000);
   const t = setInterval(tick, 10 * 60 * 1000);
   first.unref?.();

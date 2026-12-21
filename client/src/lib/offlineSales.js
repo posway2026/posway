@@ -1,5 +1,6 @@
 import { BASE, isOnline, checkNow, onNetChange } from './net.js';
 import { cacheGet } from './offlineCache.js';
+import { branchId } from './branch.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-15) INTERNETSIZ SOTUV — cheklar navbati.
@@ -40,6 +41,10 @@ function newCode() {
   return String(a[0] % 100000).padStart(5, '0') + String(a[1] % 100000).padStart(5, '0');
 }
 
+// Hamma filialning cheklari — yuborish va «yuborilmagan» soni uchun.
+// Qoldiq hisobi uchun faqat shu filialniki (ownOnly).
+const ownOnly = (list) => list.filter((e) => (e.branch || 1) === branchId());
+
 export function listQueue() {
   const out = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -78,7 +83,7 @@ export function parseOfflineBarcode(text) {
   return m ? m[1] : null;
 }
 export function findLocalOffline(code) {
-  return listQueue().find((e) => e.code === code) || listDone().find((e) => e.code === code) || null;
+  return ownOnly(listQueue()).find((e) => e.code === code) || ownOnly(listDone()).find((e) => e.code === code) || null;
 }
 
 // ---------- Hisob: serverdagi (routes/sales.js) bilan AYNAN bir xil ----------
@@ -139,8 +144,8 @@ export async function offlineProducts(search = '') {
   const rows = rec.value.map((p) => ({ ...p }));
   const byId = new Map(rows.map((p) => [Number(p.id), p]));
   // Hali yuborilmagan cheklar va nusxa olingandan keyin yuborilganlari.
-  for (const e of listQueue()) applySale(byId, e.payload.items, loc);
-  for (const d of listDone()) if (d.synced_at > rec.at && d.items) applySale(byId, d.items, loc);
+  for (const e of ownOnly(listQueue())) applySale(byId, e.payload.items, loc);
+  for (const d of ownOnly(listDone())) if (d.synced_at > rec.at && d.items) applySale(byId, d.items, loc);
   for (const p of rows) {
     if (p.kit_parent && p.kit_sellable_qty != null) {
       const kit = byId.get(Number(p.kit_parent.id));
@@ -186,6 +191,7 @@ export async function createOfflineSale({ uid, payload, displayItems, customerNa
   const at = new Date().toISOString();
   const entry = {
     uid, seq, ref, code, at, payload,
+    branch: branchId(), // qaysi filialda sotilgan — o'shaniki bo'lib yuboriladi
     status: 'pending', error: '',
     // Chek uni SOTGAN xodim nomidan yozilishi uchun.
     token: localStorage.getItem('posway_token'),
@@ -226,7 +232,7 @@ async function post(entry, token) {
     const r = await fetch(`${BASE}/sales`, {
       method: 'POST',
       signal: ctl.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Filial': String(entry.branch || 1) },
       body: JSON.stringify({
         ...entry.payload,
         client_uid: entry.uid,
@@ -245,7 +251,7 @@ function finish(entry, data) {
   const expected = entry.receipt.sale.total_amount;
   if (Number(data.total_amount) !== Number(expected)) warnings.push(`Chekda ${expected} so'm, Posway'da ${data.total_amount} so'm — solishtiring`);
   const rec = {
-    uid: entry.uid, seq: entry.seq, ref: entry.ref, code: entry.code, at: entry.at,
+    uid: entry.uid, branch: entry.branch || 1, seq: entry.seq, ref: entry.ref, code: entry.code, at: entry.at,
     id: data.id, synced_at: Date.now(), total: data.total_amount, warnings, items: entry.payload.items,
   };
   const done = [rec, ...listDone().filter((d) => d.uid !== entry.uid)].slice(0, MAX_DONE);

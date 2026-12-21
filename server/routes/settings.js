@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------
 
 import { Router } from 'express';
-import { readData, writeData } from '../db/store.js';
+import { readData, writeData, mainData } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { ensureLicense, licenseState, checkUnlockCode } from '../lib/license.js';
 import { getMarkup, cleanMarkup } from '../lib/markup.js';
@@ -150,14 +150,16 @@ function image(v, what) {
 }
 
 // (2026-12-12) Reklama qulfi holati (birinchi so'rovda litsenziya yozuvi yaratiladi).
-function withLicense(data) {
-  if (ensureLicense(data)) writeData(data);
-  return licenseState(data);
+// Litsenziya butun Posway'ga bitta — asosiy filial daftarida.
+function withLicense() {
+  const root = mainData();
+  if (ensureLicense(root)) writeData(root);
+  return licenseState(root);
 }
 
 router.get('/print-design', authRequired, (req, res) => {
   const data = readData();
-  const license = withLicense(data);
+  const license = withLicense();
   const meta = data.meta || {};
   const d = meta.print_design || null;
   // counts — har reklama/aksiya necha chekda chiqqani.
@@ -165,12 +167,12 @@ router.get('/print-design', authRequired, (req, res) => {
 });
 
 router.get('/license', authRequired, (req, res) => {
-  res.json(withLicense(readData()));
+  res.json(withLicense());
 });
 
 // Ochish kodini kiritish — to'g'ri bo'lsa qulf butunlay ochiladi.
 router.post('/license/unlock', authRequired, roleRequired('admin'), (req, res) => {
-  const data = readData();
+  const data = mainData();
   ensureLicense(data);
   const lic = data.meta.license;
   if (lic.unlocked_at) return res.json(licenseState(data));
@@ -331,9 +333,8 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
   const data = readData();
   if (!data.meta) data.meta = {};
   data.meta.print_design = design;
-  ensureLicense(data);
   writeData(data);
-  res.json({ ...design, counts: data.meta.ad_counts || {}, license: licenseState(data) });
+  res.json({ ...design, counts: data.meta.ad_counts || {}, license: withLicense() });
 });
 
 export default router;

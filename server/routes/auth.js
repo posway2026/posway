@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { readData, writeData, nextId } from '../db/store.js';
+import { readData, writeData, nextId, isMultiBranch, currentBranchId } from '../db/store.js';
+import { branchesFor, cleanBranchIds, resolveBranch, userBranchIds, listBranches } from '../lib/branches.js';
 import { signToken, authRequired, roleRequired } from '../middleware/auth.js';
 import { userPermissions, cleanPermissions, PERMISSION_GROUPS, ROLE_PRESETS } from '../lib/permissions.js';
 import { passwordProblem, MIN_PASSWORD_LENGTH, applyPassword, openPassword } from '../lib/passwords.js';
@@ -24,7 +25,16 @@ function publicUser(u) {
     // (2026-12-10) Telegram Mini App'ga bog'langanmi.
     telegram_linked: !!u.telegram_id,
     created_at: u.created_at,
+    // (2026-12-21) Kira oladigan filiallari.
+    branches: userBranchIds(u),
   };
+}
+
+// Kirgan odamning o'zi uchun: hozir qaysi filialda va qaysilariga o'ta oladi.
+function sessionUser(u, wanted) {
+  const list = branchesFor(u);
+  const id = resolveBranch(u, wanted) ?? list[0]?.id ?? null;
+  return { ...publicUser(u), filial: list.find((b) => b.id === id) || null, filiallar: list, multi_branch: isMultiBranch() };
 }
 
 function activeAdmins(data) {
@@ -43,7 +53,7 @@ router.post('/login', (req, res) => {
 
   const token = signToken(user);
   const is_default_password = user.username === 'admin' && String(password) === 'admin123';
-  res.json({ token, user: { ...publicUser(user), is_default_password } });
+  res.json({ token, user: { ...sessionUser(user, req.headers['x-filial']), is_default_password } });
 });
 
 // (2026-12-21) Parolni unutdingizmi: kod Telegram'ga boradi (lib/passwordReset.js).
@@ -83,7 +93,7 @@ router.post('/telegram', (req, res) => {
   const user = data.users.find((u) => String(u.telegram_id || '') === String(tg.id));
   if (!user) return res.status(403).json({ error: "Bu Telegram akkaunt Posway'ga ulanmagan", need_link: true });
   if (user.active === false) return res.status(403).json({ error: "Bu xodim bloklangan. Do'kon egasiga murojaat qiling." });
-  res.json({ token: signToken(user), user: publicUser(user) });
+  res.json({ token: signToken(user), user: sessionUser(user, req.headers['x-filial']) });
 });
 
 // Bog'lash kodi — kompyuterdagi Posway'da olinadi, botga yuboriladi.
@@ -106,7 +116,7 @@ router.delete('/me/telegram', authRequired, (req, res) => {
 router.get('/me', authRequired, (req, res) => {
   const data = readData();
   const u = data.users.find((x) => x.id == req.user.id);
-  res.json({ ...publicUser(u), is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
+  res.json({ ...sessionUser(u, req.headers['x-filial']), is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
 });
 
 // O'z parolini o'zgartirish (har qanday xodim).
@@ -127,11 +137,11 @@ router.post('/me/password', authRequired, (req, res) => {
   u.token_version = (u.token_version || 0) + 1;
   u.must_change_password = false;
   writeData(data);
-  res.json({ token: signToken(u), user: publicUser(u) });
+  res.json({ token: signToken(u), user: sessionUser(u, currentBranchId()) });
 });
 
 router.get('/permissions', authRequired, roleRequired('admin'), (req, res) => {
-  res.json({ groups: PERMISSION_GROUPS, presets: ROLE_PRESETS, min_password_length: MIN_PASSWORD_LENGTH });
+  res.json({ groups: PERMISSION_GROUPS, presets: ROLE_PRESETS, min_password_length: MIN_PASSWORD_LENGTH, branches: listBranches() });
 });
 
 router.post('/users', authRequired, roleRequired('admin'), (req, res) => {
@@ -143,6 +153,8 @@ router.post('/users', authRequired, roleRequired('admin'), (req, res) => {
   if (!ROLES.includes(role)) return res.status(400).json({ error: "Rol noto'g'ri" });
   const problem = passwordProblem(password, username);
   if (problem) return res.status(400).json({ error: problem });
+  const branches = role === 'admin' ? undefined : cleanBranchIds(req.body.branches ?? [currentBranchId()]);
+  if (branches && branches.length === 0) return res.status(400).json({ error: 'Kamida bitta filialni belgilang' });
   const data = readData();
   if (data.users.find((u) => u.username === username)) {
     return res.status(400).json({ error: 'Bu login band, boshqasini tanlang' });
@@ -154,6 +166,7 @@ router.post('/users', authRequired, roleRequired('admin'), (req, res) => {
     username,
     role,
     permissions: role === 'admin' ? undefined : cleanPermissions(Array.isArray(permissions) ? permissions : ROLE_PRESETS[role]),
+    branches,
     active: true,
     created_at: new Date().toISOString(),
     created_by: req.user.full_name,
@@ -213,6 +226,11 @@ router.put('/users/:id', authRequired, roleRequired('admin'), (req, res) => {
   if (full_name !== undefined && !String(full_name).trim()) {
     return res.status(400).json({ error: "Ism bo'sh bo'lmasin" });
   }
+  let nextBranches;
+  if (nextRole !== 'admin' && req.body.branches !== undefined) {
+    nextBranches = cleanBranchIds(req.body.branches);
+    if (nextBranches.length === 0) return res.status(400).json({ error: 'Kamida bitta filialni belgilang' });
+  }
   if (password) {
     const problem = passwordProblem(password, username !== undefined ? username : u.username);
     if (problem) return res.status(400).json({ error: problem });
@@ -223,6 +241,8 @@ router.put('/users/:id', authRequired, roleRequired('admin'), (req, res) => {
   u.role = nextRole;
   // Adminning paroli hech kimga ko'rsatilmaydi.
   if (nextRole === 'admin') delete u.password_vault;
+  if (nextRole === 'admin') delete u.branches;
+  else if (nextBranches) u.branches = nextBranches;
   if (nextRole === 'admin') delete u.permissions;
   else if (permissions !== undefined) u.permissions = cleanPermissions(permissions);
   else if (!Array.isArray(u.permissions)) u.permissions = [...(ROLE_PRESETS[nextRole] || [])];
@@ -241,7 +261,7 @@ router.put('/users/:id', authRequired, roleRequired('admin'), (req, res) => {
   u.updated_by = req.user.full_name;
   writeData(data);
   // O'z parolini shu yerdan almashtirgan admin chiqib ketmasligi uchun.
-  res.json({ ...publicUser(u), token: isSelf && bump ? signToken(u) : undefined });
+  res.json({ ...(isSelf ? sessionUser(u, currentBranchId()) : publicUser(u)), token: isSelf && bump ? signToken(u) : undefined });
 });
 
 export default router;

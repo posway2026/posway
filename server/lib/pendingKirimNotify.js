@@ -7,7 +7,7 @@
 //  - 1 kun tasdiqlanmay tursa — eslatma, keyin har kuni bir marta
 //    (kirim qilinmaguncha yoki bekor qilinmaguncha).
 // ---------------------------------------------------------------------
-import { readData, writeData } from '../db/store.js';
+import { readData, writeData, forEachBranch } from '../db/store.js';
 import { isConfigured } from './telegram.js';
 import { notifyOwners } from './customerBot.js';
 import { APP_URL } from './tgLink.js';
@@ -71,7 +71,7 @@ let timer = null;
 export function startPendingKirimWatch() {
   if (timer) return;
   timer = setInterval(() => {
-    runPendingKirimReminders().catch((err) => console.log(`⚠️ Kirim eslatmasi xatosi: ${err.message}`));
+    forEachBranch(() => runPendingKirimReminders()).catch((err) => console.log(`⚠️ Kirim eslatmasi xatosi: ${err.message}`));
   }, 15 * 60 * 1000);
   if (timer.unref) timer.unref();
 }

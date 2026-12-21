@@ -14,6 +14,8 @@
 // buyruqlar o'chiriladi.
 // ---------------------------------------------------------------------
 
+import { currentBranchId } from '../db/store.js';
+
 const jobs = []; // eng yangisi oxirida
 let seq = 0;
 const MAX_JOBS = 300;
@@ -60,6 +62,7 @@ export function addJob({ kind, html, widthMm, copies, title, createdBy, userId }
   if (!h || h.length > 3 * 1024 * 1024) return { error: "Chop etiladigan hujjat bo'sh yoki juda katta" };
   const job = {
     id: ++seq,
+    branch: currentBranchId(), // telefondan yuborilgan chek o'z filialining printeridan chiqadi
     kind,
     html: h,
     widthMm: Number(widthMm) || (kind === 'label' ? 40 : 72),
@@ -83,7 +86,7 @@ export function claimJobs(station, limit = 5) {
   const out = [];
   for (const j of jobs) {
     if (out.length >= limit) break;
-    if (j.status !== 'pending') continue;
+    if (j.status !== 'pending' || j.branch !== currentBranchId()) continue;
     j.status = 'printing';
     j.claimedMs = Date.now();
     j.station = String(station || 'kassa').slice(0, 60);
@@ -93,7 +96,7 @@ export function claimJobs(station, limit = 5) {
 }
 
 export function finishJob(id, ok, error) {
-  const j = jobs.find((x) => x.id === Number(id));
+  const j = jobs.find((x) => x.id === Number(id) && x.branch === currentBranchId());
   if (!j) return { error: 'Buyruq topilmadi' };
   if (ok) {
     j.status = 'done';
@@ -108,7 +111,7 @@ export function finishJob(id, ok, error) {
 }
 
 export function retryJob(id) {
-  const j = jobs.find((x) => x.id === Number(id));
+  const j = jobs.find((x) => x.id === Number(id) && x.branch === currentBranchId());
   if (!j) return { error: 'Buyruq topilmadi' };
   if (!j.html) return { error: "Bu buyruq allaqachon chiqqan" };
   j.status = 'pending';
@@ -119,16 +122,16 @@ export function retryJob(id) {
 
 export function getJob(id) {
   cleanup();
-  const j = jobs.find((x) => x.id === Number(id));
+  const j = jobs.find((x) => x.id === Number(id) && x.branch === currentBranchId());
   return j ? publicJob(j) : null;
 }
 
 export function listJobs() {
   cleanup();
-  return jobs.slice(-50).reverse().map((j) => publicJob(j));
+  return jobs.filter((j) => j.branch === currentBranchId()).slice(-50).reverse().map((j) => publicJob(j));
 }
 
 export function pendingCount() {
   cleanup();
-  return jobs.filter((j) => j.status === 'pending').length;
+  return jobs.filter((j) => j.status === 'pending' && j.branch === currentBranchId()).length;
 }

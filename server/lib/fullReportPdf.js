@@ -12,6 +12,7 @@
 import PDFDocument from 'pdfkit';
 import { buildFullReport, localDateTime } from './fullReport.js';
 import { shopName } from './shopInfo.js';
+import { isMultiBranch, branchName } from '../db/store.js';
 
 const FONT_BASE = 'https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/';
 let fontCache = null;
@@ -113,6 +114,7 @@ export async function renderFullReportPdf(data) {
 
   // ================= 1. SARLAVHA VA UMUMIY HOLAT =================
   doc.font('B').fontSize(18).text(`${shopName(data) || 'Posway'} — umumiy hisobot`, { width: W });
+  if (isMultiBranch()) para(`Filial: ${branchName()}`, { size: 13 });
   para(`Tuzilgan vaqt: ${localDateTime(report.generatedAt)} (Toshkent vaqti)`, { size: 10 });
   para(`Davr: ${report.periodStart ? localDateTime(report.periodStart) : '—'} dan shu kungacha (hamma yozuvlar)`, { size: 10 });
   if (!fonts) para("Diqqat: maxsus shrift yuklanmadi — ba'zi harflar noto'g'ri chiqishi mumkin.", { color: RED });
@@ -333,5 +335,6 @@ export async function renderFullReportPdf(data) {
 
 export function fullReportFileName() {
   const d = localDateTime(new Date().toISOString()).replace(/[.: ]/g, '-');
-  return `Posway-umumiy-hisobot-${d}.pdf`;
+  const branch = isMultiBranch() ? `${branchName().replace(/[^\p{L}\p{N}]+/gu, '-')}-` : '';
+  return `Posway-umumiy-hisobot-${branch}${d}.pdf`;
 }

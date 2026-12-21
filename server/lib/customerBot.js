@@ -18,8 +18,8 @@
 // yuboriladi.
 // ---------------------------------------------------------------------
 
-import { readData, writeData, nextId } from '../db/store.js';
-import { isConfigured, sendMessage, copyMessage, getOwnerIds } from './telegram.js';
+import { readData, writeData, nextId, currentBranchId } from '../db/store.js';
+import { isConfigured, sendMessage, copyMessage, getOwnerIds, linkedBranchIds } from './telegram.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 
 // ---------- Sozlamalar (ilovadagi "Telegram bot" oynasidan o'zgartiriladi) ----------
@@ -905,7 +905,8 @@ export async function runDaily() {
       ? `qarz eslatmasi — ${due.map((s) => `${s.is_manual_debt ? 'Eski qarz' : `Chek #${s.id}`}: ${money(saleDebt(s))}, muddat ${fmtDay(s.due_date)}`).join('; ')}`
       : '';
 
-    if (settings.greeting_enabled && settings.greeting_text) {
+    // Bir nechta filialda yozilgan mijozga salom bittasidan boradi (qarz eslatmasi — har biridan).
+    if (settings.greeting_enabled && settings.greeting_text && linkedBranchIds(c.telegram_chat_id)[0] === currentBranchId()) {
       const ok = await sendToCustomer(c, fillTemplate(settings.greeting_text, settings, c), menuFor(c), dueCtx);
       if (ok) result.greetings++;
       else {

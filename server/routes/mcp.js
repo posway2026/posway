@@ -15,7 +15,7 @@
 import express, { Router } from 'express';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import { readData, writeData } from '../db/store.js';
+import { readData, writeData, runInBranch, activeBranches, isMultiBranch, branchName, MAIN_BRANCH } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { TOOLS, runTool } from '../lib/mcpTools.js';
 
@@ -363,12 +363,25 @@ function findConn(req) {
 
 const INSTRUCTIONS = "Posway — avto ehtiyot qismlar do'konining boshqaruv tizimi. Buyruqlar do'kon ma'lumotlarini FAQAT O'QIYDI; yagona istisno — ovozli yuk kirim: foydalanuvchi ta'minotchidan kelgan yukni yoki do'konda oldindan bor yukni (qoldiqni, tolov: boshlangich — ta'minotchisiz, to'lovsiz) aytib yuborishni so'rasa, to'g'ridan-to'g'ri kirim_yuborish ni chaqiring (jadvalni chatda qayta yozmang — limit tejaladi); aniqlanmagan joy qaytsa, faqat o'shani qisqa so'rang. kirim_yuborish kirim qilmaydi — Posway'da «kutilayotgan kirim» qoldiradi, uni odam tekshirib saqlaydi. Pul so'mda. Sanalar Toshkent vaqti bo'yicha (YYYY-MM-DD). Foydalanuvchi bilan o'zbek tilida gaplashing. Raqamlarni o'zingizdan to'qimang — faqat foydalanuvchi aytgan va buyruqlar qaytargan ma'lumotdan foydalaning.";
 
+// (2026-12-21) Filial bittadan ko'p bo'lsa, har buyruqda qaysi filial ekani tanlanadi.
+function withBranch(schema) {
+  if (!isMultiBranch()) return schema;
+  const names = activeBranches().map((b) => b.name);
+  return { ...schema, properties: { filial: { type: 'string', enum: names, description: `Qaysi filial. Aytilmasa — ${names[0]}. Yuk kirimda filial aytilmagan bo'lsa, foydalanuvchidan so'rang.` }, ...schema.properties } };
+}
+function pickBranch(name) {
+  if (!name) return MAIN_BRANCH;
+  const b = activeBranches().find((x) => x.name.toLowerCase() === String(name).trim().toLowerCase());
+  if (!b) throw new Error(`«${name}» filiali yo'q. Bor filiallar: ${activeBranches().map((x) => x.name).join(', ')}`);
+  return b.id;
+}
+
 function toolList() {
   return TOOLS.map((t) => ({
     name: t.name,
     title: t.title,
     description: t.description,
-    inputSchema: t.inputSchema,
+    inputSchema: withBranch(t.inputSchema),
     annotations: { title: t.title, readOnlyHint: t.readOnly !== false, destructiveHint: false, idempotentHint: t.readOnly !== false, openWorldHint: false },
   }));
 }
@@ -398,7 +411,19 @@ function handleRpc(msg, ctx) {
     let text;
     let isError = false;
     try {
-      text = runTool(name, ctx.data, args, ctx);
+      const { filial, ...rest } = args;
+      if (!filial && isMultiBranch() && name === 'kirim_yuborish') throw new Error(`Qaysi filialga kirim? Foydalanuvchidan so'rang: ${activeBranches().map((b) => b.name).join(', ')}`);
+      const id = pickBranch(filial);
+      text = runInBranch(id, () => {
+        const data = readData();
+        const after = [];
+        const out = runTool(name, data, rest, { ...ctx, data, after });
+        // Filial daftari shu yerda saqlanadi, xabarlar ham shu filialdan ketadi.
+        if (id !== MAIN_BRANCH) writeData(data);
+        ctx.after.push(...after.map((fn) => () => runInBranch(id, fn)));
+        return out;
+      });
+      if (isMultiBranch()) text = `Filial: ${branchName(id)}\n${text}`;
     } catch (e) {
       text = `Xato: ${e.message || e}`;
       isError = true;

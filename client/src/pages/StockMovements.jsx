@@ -21,6 +21,8 @@ const MOVEMENT_LABELS = {
   tuzatish: { label: '✏️ Tuzatish', color: 'orange' },
   kirim_bekor: { label: '❌ Kirim bekor qilindi', color: 'red' },
   kochirish: { label: "⇄ Ko'chirish", color: 'blue' },
+  filialga: { label: "🚚 Filialga jo'natildi", color: 'blue' },
+  filialdan: { label: '📦 Filialdan keldi', color: 'blue' },
   birlashtirish: { label: "🔗 Bittasiga qo'shildi", color: 'blue' },
   razbor: { label: '🔧 Razbor', color: 'blue' },
   yaroqsiz: { label: '🗑️ Yaroqsiz (sanashda)', color: 'red' },
@@ -118,6 +120,8 @@ export default function StockMovements() {
           <option value="tuzatish">✏️ Tuzatish</option>
           <option value="kirim_bekor">❌ Kirim bekor qilindi</option>
           <option value="kochirish">⇄ Ko'chirish</option>
+          <option value="filialga">🚚 Filialga jo'natildi</option>
+          <option value="filialdan">📦 Filialdan keldi</option>
           <option value="razbor">🔧 Razbor</option>
           <option value="birlashtirish">🔗 Bittasiga qo'shildi</option>
           <option value="yaroqsiz">🗑️ Yaroqsiz (sanashda)</option>

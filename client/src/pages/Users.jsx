@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { branchId } from '../lib/branch.js';
 import { useAuth } from '../AuthContext.jsx';
 import StaffActivity from '../components/StaffActivity.jsx';
 
@@ -10,7 +11,7 @@ import StaffActivity from '../components/StaffActivity.jsx';
 // olib tashlash mumkin. Admin (do'kon egasi) har doim hamma narsaga ega.
 
 const ROLE_LABEL = { admin: "Do'kon egasi (admin)", kassir: 'Kassir', omborchi: 'Omborchi' };
-const emptyForm = { id: null, full_name: '', username: '', password: '', role: 'kassir', permissions: [], active: true };
+const emptyForm = { id: null, full_name: '', username: '', password: '', role: 'kassir', permissions: [], active: true, branches: [] };
 
 // (2026-12-15) Endi Sozlamalar → 🧑‍💼 Xodimlar ichida ochiladi.
 export default function Users() {
@@ -46,11 +47,15 @@ export default function Users() {
     api.permissionsMeta().then(setMeta).catch(() => {});
   }, []);
 
+  // (2026-12-21) Filiallar — bittadan ko'p bo'lsagina ko'rinadi.
+  const branches = (meta.branches || []).filter((b) => !b.is_archived);
+  const multi = branches.length > 1;
+  const branchText = (u) => (u.role === 'admin' ? 'Hammasi' : branches.filter((b) => u.branches.includes(b.id)).map((b) => b.name).join(', ') || '—');
   const totalPerms = meta.groups.reduce((n, g) => n + g.items.length, 0);
 
   function openNew() {
     setError('');
-    setForm({ ...emptyForm, permissions: [...(meta.presets.kassir || [])] });
+    setForm({ ...emptyForm, permissions: [...(meta.presets.kassir || [])], branches: [branchId()] });
   }
   function openEdit(u) {
     setError('');
@@ -84,6 +89,7 @@ export default function Users() {
         username: form.username,
         role: form.role,
         permissions: form.role === 'admin' ? undefined : form.permissions,
+        branches: form.role === 'admin' ? undefined : form.branches,
       };
       if (form.id) {
         payload.active = form.active;
@@ -145,7 +151,7 @@ export default function Users() {
       <div className="card table-wrap">
         <table className="xl-table xl-flat">
           <thead>
-            <tr><th>Ism</th><th>Login</th><th>Parol</th><th>Rol</th><th>Ruxsatlar</th><th>Holat</th><th></th></tr>
+            <tr><th>Ism</th><th>Login</th><th>Parol</th><th>Rol</th>{multi && <th>Filiallar</th>}<th>Ruxsatlar</th><th>Holat</th><th></th></tr>
           </thead>
           <tbody>
             {users.map((u) => (
@@ -167,6 +173,7 @@ export default function Users() {
                   )}
                 </td>
                 <td><span className={`badge ${u.role === 'admin' ? 'blue' : 'orange'}`}>{ROLE_LABEL[u.role] || u.role}</span></td>
+                {multi && <td>{branchText(u)}</td>}
                 <td>{u.role === 'admin' ? 'Hammasi' : `${u.permissions.length} / ${totalPerms || '…'}`}</td>
                 <td>
                   {u.active ? <span className="badge green">Faol</span> : <span className="badge red">Bloklangan</span>}
@@ -223,6 +230,23 @@ export default function Users() {
               </div>
             ) : (
               <div>
+                {multi && (
+                  <div className="card" style={{ padding: 12, marginBottom: 10 }}>
+                    <strong>🏢 Qaysi filiallarga kira oladi? *</strong>
+                    <div className="branch-checks">
+                      {branches.map((b) => (
+                        <label key={b.id}>
+                          <input
+                            type="checkbox"
+                            checked={form.branches.includes(b.id)}
+                            onChange={() => setForm((f) => ({ ...f, branches: f.branches.includes(b.id) ? f.branches.filter((x) => x !== b.id) : [...f.branches, b.id] }))}
+                          />
+                          {b.name}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div style={{ fontWeight: 800, margin: '6px 0 4px' }}>
                   Nimalarni qila oladi? <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>({form.permissions.length} ta belgilandi)</span>
                 </div>

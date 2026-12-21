@@ -1,3 +1,4 @@
+import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
@@ -15,7 +16,7 @@ import { api } from '../api.js';
 // yangilansa, eski xabarlar qayta chiqmaydi.
 // ---------------------------------------------------------------------
 
-const SEEN_KEY = 'posway_botorder_seen';
+const SEEN_KEY = branchKey('posway_botorder_seen');
 const SOUND_KEY = 'posway_botorder_sound';
 const POLL_MS = 20000;
 const TOAST_MS = 90000;

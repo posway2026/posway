@@ -1,4 +1,5 @@
 import { BASE, isOnline, markOnline, checkNow, markOffline } from './lib/net.js';
+import { branchHeader, leaveBranch } from './lib/branch.js';
 import { cacheGet, cachePut } from './lib/offlineCache.js';
 import { offlineProducts, offlineByBarcode } from './lib/offlineSales.js';
 
@@ -54,6 +55,7 @@ async function send(path, token, strict, options) {
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...branchHeader(),
         ...(options.headers || {}),
       },
     });
@@ -76,6 +78,8 @@ async function send(path, token, strict, options) {
     return {};
   });
   if (res.status === 401) handleUnauthorized(data.error);
+  // Bu filialga ruxsat olib qo'yilgan — ruxsati bor filialga o'tamiz.
+  if (res.status === 403 && data.filial_denied && branchHeader()['X-Filial']) leaveBranch();
   if (!res.ok) {
     const err = new Error(data.error || "Xatolik yuz berdi");
     err.status = res.status;
@@ -295,7 +299,7 @@ export const api = {
     const token = getToken();
     let res;
     try {
-      res = await fetch(BASE + '/reports/full-pdf', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      res = await fetch(BASE + '/reports/full-pdf', { headers: { ...branchHeader(), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
     } catch {
       throw networkError();
     }
@@ -340,6 +344,17 @@ export const api = {
   updateLocation: (id, payload) => request(`/locations/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   transferStock: (payload) => request('/locations/transfer', { method: 'POST', body: JSON.stringify(payload) }),
   listTransfers: () => request('/locations/transfers'),
+
+  // (2026-12-21) Filiallar va filiallararo mol jo'natish.
+  listBranches: () => request('/branches'),
+  branchesSummary: () => request('/branches/summary'),
+  createBranch: (name) => request('/branches', { method: 'POST', body: JSON.stringify({ name }) }),
+  updateBranch: (id, payload) => request(`/branches/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  branchTransfers: () => request('/branches/transfers'),
+  branchTransfersWaiting: () => request('/branches/transfers/waiting'),
+  sendBranchTransfer: (payload) => request('/branches/transfers', { method: 'POST', body: JSON.stringify(payload) }),
+  receiveBranchTransfer: (id, payload) => request(`/branches/transfers/${id}/receive`, { method: 'POST', body: JSON.stringify(payload) }),
+  cancelBranchTransfer: (id) => request(`/branches/transfers/${id}/cancel`, { method: 'POST' }),
 };
 
 export { getToken };

@@ -16,7 +16,7 @@
 // Posway'da (har sahifada) ogohlantirish to'lov belgilanguncha turadi.
 // ---------------------------------------------------------------------
 
-import { readData, writeData } from '../db/store.js';
+import { readData, writeData, forEachBranch } from '../db/store.js';
 import { sendMessage, sendPhoto, copyMessage, answerCallbackQuery, editMessageReplyMarkup, getOwnerIds, isConfigured } from './telegram.js';
 import {
   getBotSettings, money, fmtDateTime, customersForChat, customerMenu, notifyOwners, notifyDelivery, isLinked,
@@ -336,7 +336,7 @@ let watchTimer = null;
 export function startPaymentWatch() {
   if (watchTimer) return;
   watchTimer = setInterval(() => {
-    runPaymentWatch().catch((err) => console.log(`⚠️ To'lov nazorati xatosi: ${err.message}`));
+    forEachBranch(() => runPaymentWatch()).catch((err) => console.log(`⚠️ To'lov nazorati xatosi: ${err.message}`));
   }, 5 * 60 * 1000);
   if (watchTimer.unref) watchTimer.unref();
 }

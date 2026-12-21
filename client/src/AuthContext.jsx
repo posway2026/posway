@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { followServer } from './lib/branch.js';
 import { rememberLogin, loginOffline } from './lib/offlineLogin.js';
 
 const AuthContext = createContext(null);
@@ -17,6 +18,7 @@ export function AuthProvider({ children }) {
   function saveSession(token, u) {
     if (token) localStorage.setItem('posway_token', token);
     localStorage.setItem('posway_user', JSON.stringify(u));
+    if (followServer(u.filial)) return;
     setUser(u);
   }
 
@@ -31,8 +33,9 @@ export function AuthProvider({ children }) {
       saveSession(data.token, data.user);
       return;
     }
-    saveSession(data.token, data.user);
+    // Avval eslab qolinadi: filial almashsa, saveSession sahifani qayta ochadi.
     await rememberLogin(username, password, { token: data.token, user: data.user });
+    saveSession(data.token, data.user);
   }
 
   function logout() {
@@ -48,6 +51,7 @@ export function AuthProvider({ children }) {
     try {
       const fresh = await api.me();
       localStorage.setItem('posway_user', JSON.stringify(fresh));
+      if (followServer(fresh.filial)) return;
       setUser(fresh);
     } catch {
       // 401 bo'lsa api.js o'zi login sahifasiga qaytaradi.

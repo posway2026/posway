@@ -23,6 +23,7 @@ const KINDS = {
   mahsulot: ['📦', 'Mahsulot'],
   qoldiq: ['⚖️', 'Qoldiqni tuzatdi'],
   kochirish: ['⇄', "Ko'chirdi"],
+  filial: ['🚚', 'Filiallararo mol'],
   mijoz: ['👥', 'Mijoz'],
   ochirish: ['🗑️', "O'chirdi"],
 };

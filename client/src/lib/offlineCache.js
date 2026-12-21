@@ -6,6 +6,8 @@
 // haqiqiy ma'lumot har doim serverda.
 // ---------------------------------------------------------------------
 
+import { branchKey } from './branch.js';
+
 const DB = 'posway-offline';
 const STORE = 'kv';
 const mem = new Map();
@@ -25,7 +27,8 @@ function openDb() {
 
 // { at, value } — `at`: so'rov YUBORILGAN vaqt (shundan keyingi sotuvlar
 // nusxaga kirmagan bo'lishi mumkin).
-export async function cacheGet(key) {
+export async function cacheGet(name) {
+  const key = branchKey(name);
   if (mem.has(key)) return mem.get(key);
   try {
     const db = await openDb();
@@ -41,7 +44,8 @@ export async function cacheGet(key) {
   }
 }
 
-export async function cachePut(key, value, at = Date.now()) {
+export async function cachePut(name, value, at = Date.now()) {
+  const key = branchKey(name);
   const cur = mem.get(key);
   if (cur && cur.at > at) return; // kechikib kelgan eski javob yangisini bosmasin
   const rec = { at, value };

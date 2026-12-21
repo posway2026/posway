@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { branchKey } from './branch.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-15) DO'KON NOMI VA LOGOTIPI (Sozlamalar → 🏪 Do'kon nomi).
@@ -7,7 +8,7 @@ import { api } from '../api.js';
 // tagida kichik "Posway". Nom yozilmagan bo'lsa — hammasi avvalgidek Posway.
 // Oxirgisi qurilmada saqlanadi: internetsiz ham ko'rinadi.
 // ---------------------------------------------------------------------
-const KEY = 'posway_shop_info';
+const KEY = branchKey('posway_shop_info');
 const EMPTY = { name: '', logo: null };
 let cache = null;
 let loaded = false;

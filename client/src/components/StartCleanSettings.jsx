@@ -1,3 +1,4 @@
+import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { listQueue } from '../lib/offlineSales.js';
@@ -46,7 +47,7 @@ export default function StartCleanSettings() {
     try {
       const r = await api.startFromZero({ confirm: word, password, keep_products: products, keep_customers: customers, keep_suppliers: suppliers });
       // Shu qurilmadagi ochiq savatlar ham sinovdan qolgan.
-      try { localStorage.removeItem('gm0064_pos_carts_v2'); } catch { /* e'tiborsiz */ }
+      try { localStorage.removeItem(branchKey('gm0064_pos_carts_v2')); } catch { /* e'tiborsiz */ }
       setDone(r);
       setOpen(false);
     } catch (e2) {
