@@ -80,7 +80,10 @@ export default function Profile({ home, go, likes }) {
         <button type="button" onClick={() => go({ name: 'likes' })}><span>Yoqtirganlarim</span>{likes.length > 0 && <span className="side">{likes.length}</span>}<Arrow /></button>
         {row('address', 'Yetkazib berish manzili', p.address || (p.lat != null ? 'Lokatsiya bor' : ''))}
       </div>
-      {contact && <div className="menu">{contact}</div>}
+      <div className="menu">
+        {p.linked && <label className="menu-a"><span>Posway va hamkorlar takliflari</span><input type="checkbox" checked={p.ads} onChange={(e) => { const ads = e.target.checked; setP({ ...p, ads }); call('/profile', { ads }).catch((er) => { setP({ ...p, ads: !ads }); setError(er.message); }); }} /></label>}
+        {contact}
+      </div>
       {error && <p className="err">{error}</p>}
     </main>
   );

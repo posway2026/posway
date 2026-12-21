@@ -102,7 +102,7 @@ export default function Login() {
   const button = { login: ['Kirish', 'Kirilmoqda...'], forgot: ['Kod yuborish', 'Yuborilmoqda...'], reset: ['Parolni almashtirish', 'Saqlanmoqda...'] }[mode];
 
   return (
-    <div className="login-split">
+    <div className="login-split no-theme">
       <div className="login-panel">
         <div className="login-panel__brand">
           <img src={loginIcon} width="36" height="36" decoding="sync" alt="" />

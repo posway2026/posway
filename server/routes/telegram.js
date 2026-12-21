@@ -23,11 +23,11 @@ import {
   readData, writeData, runInBranch, outsideBranch, activeBranches, isMultiBranch, branchData, branchName, findBranch, sharedData, writeShared, MAIN_BRANCH,
 } from '../db/store.js';
 import { branchesSummary } from '../lib/branches.js';
-import { muteReminders } from '../lib/webCustomers.js';
+import { muteReminders, askAdsConsent, setAdsConsent } from '../lib/webCustomers.js';
 import { savedCart, webShopOn } from '../lib/webShop.js';
 import { takeBotCode, addOwner } from '../lib/botSetup.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
-import {
+import { editMessageReplyMarkup,
   getWebhookSecret, isConfigured, isOwner, getOwnerIds, sendMessage, sendLongMessage, sendDocument,
   editMessageText, answerCallbackQuery, linkedBranchIds, runWithBot, currentBot, servedBranchIds, setOwnerCommands,
 } from '../lib/telegram.js';
@@ -405,6 +405,15 @@ async function handleCallback(cq) {
 
   // (2026-12-13) Bot-magazin: mijoz tanlovi va egasining narx tugmalari
   // (egalik shopBot ichida tekshiriladi).
+  // (2026-12-22) Posway va hamkorlar takliflariga rozilik.
+  if (action === 'rk') {
+    const ok = String(cq.data).startsWith('rk:1');
+    setAdsConsent(readData(), chatId, ok);
+    await answerCallbackQuery(cq.id, ok ? 'Rahmat!' : 'Tushunarli').catch(() => {});
+    await editMessageReplyMarkup(chatId, cq.message.message_id).catch(() => {});
+    await sendMessage(chatId, ok ? "Rahmat! Foydali taklif bo'lsa, yozamiz. O'chirish: magazin → Profil." : "Tushunarli, reklama yubormaymiz.");
+    return;
+  }
   // (2026-12-22) Magazin eslatmasi: «Eslatma kerak emas».
   if (action === 'ws') {
     muteReminders(readData(), chatId, true);
@@ -826,6 +835,7 @@ async function handleMessage(message) {
     await sendMessage(chatId, lines.join('\n'), fullMenuFor(result.customers));
     // (2026-12-08) Qarzi bo'lsa — to'liq ro'yxat (eski qarz + har bir chek).
     if (debt > 0) await sendLongMessage(chatId, buildDebtText(data, result.customers));
+    await askAdsConsent(readData(), chatId);
     return;
   }
 
@@ -853,6 +863,7 @@ async function handleMessage(message) {
       }
       if (changed) writeData(data);
       await sendMessage(chatId, `Assalomu alaykum, ${linked[0].full_name}! ${settings.shop_name} botiga xush kelibsiz.\nPastdagi tugmalardan foydalaning.`, fullMenuFor(linked));
+      await askAdsConsent(readData(), chatId);
       return;
     }
     await sendMessage(
@@ -1296,6 +1307,7 @@ router.get('/settings', authRequired, (req, res) => {
     stats: {
       linked: customers.filter((c) => c.telegram_chat_id != null && !c.telegram_blocked).length,
       blocked: customers.filter((c) => c.telegram_chat_id != null && c.telegram_blocked).length,
+      adsOk: customers.filter((c) => c.telegram_chat_id != null && !c.telegram_blocked && c.ads?.ok).length,
       fromBot: customers.filter((c) => c.source === 'telegram').length,
     },
     lastDaily: data.meta?.lastDailyAt ? { at: data.meta.lastDailyAt, result: data.meta.lastDailyResult || null } : null,

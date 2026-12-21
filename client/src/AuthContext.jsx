@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { applyTheme } from './lib/theme.js';
 import { followServer } from './lib/branch.js';
 import { rememberLogin, loginOffline } from './lib/offlineLogin.js';
 
@@ -65,6 +66,14 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('focus', onFocus);
   }, [refreshUser]);
 
+  // (2026-12-22) Mavzu — kirgan xodimniki; chiqilganda odatdagisi.
+  useEffect(() => { applyTheme(user?.ui); }, [user]);
+  const setUi = useCallback((ui) => setUser((u) => {
+    const next = { ...u, ui };
+    localStorage.setItem('posway_user', JSON.stringify(next));
+    return next;
+  }), []);
+
   // can('nasiya') — shu xodim bu amalni bajara oladimi. Admin hammasiga.
   const can = useCallback(
     (key) => !!user && (user.role === 'admin' || (Array.isArray(user.permissions) && user.permissions.includes(key))),
@@ -72,7 +81,7 @@ export function AuthProvider({ children }) {
   );
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, can, refreshUser, saveSession }}>
+    <AuthContext.Provider value={{ setUi, user, login, logout, can, refreshUser, saveSession }}>
       {children}
     </AuthContext.Provider>
   );

@@ -141,6 +141,7 @@ export default function Shop() {
     return () => b.offClick(back);
   });
 
+  if (home) document.documentElement.dataset.theme = home.theme || 'klassika';
   if (fatal && !home) return <main className="note"><h1>Magazin ochilmadi</h1><p>{fatal}</p><button type="button" className="b" onClick={() => loadHome(true)}>Qaytadan urinish</button></main>;
   if (!home) return <main className="note"><p>Magazin ochilmoqda…</p></main>;
 

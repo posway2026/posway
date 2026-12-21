@@ -1,3 +1,4 @@
+import { uiZoom } from './theme.js';
 // ---------------------------------------------------------------------
 // (2026-12-19) EXCEL'DEK USTUN KENGLIGI — Posway'dagi barcha .xl-table
 // jadvallar uchun (sahifalarga alohida kod qo'shish shart emas).
@@ -61,7 +62,7 @@ function apply(table, pcts) {
   ths.forEach((th, i) => { th.style.width = `${(pcts[i] / total) * 100}%`; });
 }
 
-function currentPx(table) { return heads(table).map((th) => th.getBoundingClientRect().width); }
+function currentPx(table) { return heads(table).map((th) => th.getBoundingClientRect().width / uiZoom()); }
 
 function savePx(table, px) {
   const W = containerWidth(table);
@@ -227,7 +228,7 @@ function startDrag(table, i, startX) {
   if (g < i) donors.push(g);
   for (let k = i - 1; k >= 0; k -= 1) if (k !== g) donors.push(k);
   const move = (x) => {
-    let dx = x - startX;
+    let dx = (x - startX) / uiZoom();
     const px = px0.slice();
     if (dx < 0) {
       // Torayadi — faqat shu ustun; o'ngdagilar chapga suriladi.

@@ -72,6 +72,7 @@ export function saveProfile(data, user, body) {
     w.lng = ok ? Number(body.lng) : null;
   }
   if (body.remind !== undefined) w.muted = !body.remind;
+  if (body.ads !== undefined) setAdsConsent(data, user.id, body.ads);
   writeData(data);
 }
 export function muteReminders(data, chatId, on) {
@@ -108,7 +109,7 @@ export function profile(data, me) {
     items: arr(r.items).map((i) => ({ name: i.product_name, qty: i.display_quantity ?? i.quantity, unit: i.display_unit || 'dona' })),
   }))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 50);
   return {
-    linked: ids.size > 0,
+    linked: ids.size > 0, ads: !!adsConsent(me.customers)?.ok,
     name: me.customers[0]?.full_name || w.tg_name || '', phone: me.customers[0]?.phone || '',
     address: w.address || '', lat: w.lat ?? null, lng: w.lng ?? null, remind: !w.muted,
     debt: debts.reduce((x, s) => x + debtOf(s), 0),
@@ -118,6 +119,27 @@ export function profile(data, me) {
     purchases: recent.map((s) => ({ id: s.id, at: s.created_at, total: Number(s.total_amount) || 0, items: lines.get(Number(s.id)) || [] })),
     returns,
   };
+}
+
+// ---------- (2026-12-22) Reklamaga rozilik ----------
+// Posway va hamkorlar takliflari FAQAT «Ha» degan mijozga boradi. Javob
+// mijoz yozuvida turadi: ads: { ok, at }. Bir marta so'raladi, istalgan
+// payt (magazin → Profil yoki «Kerak emas» tugmasi) qaytarib olinadi.
+export const adsConsent = (customers) => customers.find((c) => c.ads)?.ads || null;
+export function setAdsConsent(data, chatId, ok) {
+  const list = customersForChat(data, chatId);
+  for (const c of list) c.ads = { ok: !!ok, at: new Date().toISOString() };
+  if (list.length) writeData(data);
+  return list.length > 0;
+}
+export async function askAdsConsent(data, chatId) {
+  const list = customersForChat(data, chatId);
+  if (!list.length || list.some((c) => c.ads || c.ads_asked_at)) return;
+  for (const c of list) c.ads_asked_at = new Date().toISOString();
+  writeData(data);
+  await sendMessage(chatId, "🎁 Posway va hamkorlaridan foydali takliflar (reklama) yuborib tursak bo'ladimi?\n\nOyiga ko'pi bilan 2 ta. Raqamingiz hech kimga berilmaydi. Fikringiz o'zgarsa, istalgan payt o'chirasiz.", {
+    reply_markup: { inline_keyboard: [[{ text: "✅ Ha, bo'ladi", callback_data: 'rk:1' }, { text: "❌ Yo'q", callback_data: 'rk:0' }]] },
+  }).catch((err) => console.log(`⚠️ Reklama roziligi so'ralmadi: ${err.message}`));
 }
 
 // ---------- Do'kon tomoni ----------

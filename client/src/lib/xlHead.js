@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { uiZoom } from './theme.js';
 
 // (2026-12-18) Excel ko'rinishi: tepada qotib turadigan qatorning haqiqiy
 // balandligini o'lchab, jadval ustun nomlarini aynan uning ostiga qo'yadi
@@ -8,7 +9,7 @@ export function useXlHead() {
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const set = () => document.documentElement.style.setProperty('--xl-head-h', `${Math.round(el.getBoundingClientRect().height)}px`);
+    const set = () => document.documentElement.style.setProperty('--xl-head-h', `${Math.round(el.getBoundingClientRect().height / uiZoom())}px`);
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);

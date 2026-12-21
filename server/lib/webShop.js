@@ -23,6 +23,7 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 export const MAX_PHOTOS = 5;
 export const MAX_CART = 50;
 
+const SHOP_THEMES = ['klassika', 'premium', 'diamond', 'atirgul', 'tungi'];
 export function getWebShop(data) {
   const s = data.meta?.web_shop || {};
   const h = Math.round(Number(s.remind_hours));
@@ -30,6 +31,7 @@ export function getWebShop(data) {
     enabled: s.enabled === true, show_out: s.show_out === true,
     remind: s.remind !== false, remind_hours: h >= 1 && h <= 720 ? h : 24,
     banners: arr(s.banners),
+    theme: SHOP_THEMES.includes(s.theme) ? s.theme : 'klassika',
   };
 }
 export function saveWebShop(data, patch) {
@@ -37,6 +39,7 @@ export function saveWebShop(data, patch) {
   if (patch.enabled !== undefined) s.enabled = !!patch.enabled;
   if (patch.remind !== undefined) s.remind = !!patch.remind;
   if (patch.remind_hours !== undefined) s.remind_hours = Math.min(720, Math.max(1, Math.round(Number(patch.remind_hours)) || 24));
+  if (patch.theme !== undefined && SHOP_THEMES.includes(patch.theme)) s.theme = patch.theme;
   if (patch.banners !== undefined) s.banners = patch.banners;
   if (patch.show_out !== undefined) s.show_out = !!patch.show_out;
   if (!data.meta) data.meta = {};
@@ -105,6 +108,7 @@ export function shopHome(data) {
   return {
     name: shopName(data) || b.shop_name || "Do'kon", logo: data.meta?.shop?.logo || null,
     phone: b.contact_phone || '', telegram: b.contact_telegram || '',
+    theme: s.theme,
     min_items: getShopSettings(data).min_items,
     types: count(list.map((p) => typeLabel(data, p.part_type)).filter(Boolean)),
     cars: count(list.flatMap(cars).filter((x) => !ANY_CAR.test(x)).map(nice)).slice(0, 60),

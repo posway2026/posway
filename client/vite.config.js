@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import themePlugin from './themePlugin.mjs';
 
 export default defineConfig({
   // (2026-12-22) Har yig'ilgan versiyaning belgisi — «Posway yangilandi» xabari uchun.
@@ -8,12 +9,14 @@ export default defineConfig({
   // (2026-12-22) Ikkita sahifa: Posway (index) va mijozlar uchun magazin.
   build: { rollupOptions: { input: { main: 'index.html', magazin: 'magazin.html' } } },
   plugins: [
+    themePlugin(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',
       // (2026-12-15) Internetsiz ham ochilishi uchun qurilmada saqlanadi.
       includeAssets: ['icon-192.png', 'logo-wordmark.png', 'apple-touch-icon.png', 'lib/*.js'],
       workbox: {
+        globPatterns: ['**/*.{js,css,html,webp,woff2}'],
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

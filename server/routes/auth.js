@@ -25,6 +25,7 @@ function publicUser(u) {
     // (2026-12-10) Telegram Mini App'ga bog'langanmi.
     telegram_linked: !!u.telegram_id,
     created_at: u.created_at,
+    ui: u.ui || null,
     // (2026-12-21) Kira oladigan filiallari.
     branches: userBranchIds(u),
   };
@@ -117,6 +118,17 @@ router.get('/me', authRequired, (req, res) => {
   const data = readData();
   const u = data.users.find((x) => x.id == req.user.id);
   res.json({ ...sessionUser(u, req.headers['x-filial']), is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
+});
+
+// (2026-12-22) Xodimning o'z mavzusi: rang, shrift, yozuv kattaligi.
+const UI = { theme: ['klassika', 'premium', 'diamond', 'atirgul', 'tungi'], font: ['oddiy', 'yumaloq', 'qalin', 'ixcham', 'kitobiy'], size: ['oddiy', 'katta', 'juda'] };
+router.put('/me/ui', authRequired, (req, res) => {
+  const data = readData();
+  const u = data.users.find((x) => x.id == req.user.id);
+  if (!u) return res.status(404).json({ error: 'Foydalanuvchi topilmadi' });
+  u.ui = Object.fromEntries(Object.entries(UI).map(([k, list]) => [k, list.includes(req.body?.[k]) ? req.body[k] : list[0]]));
+  writeData(data);
+  return res.json(u.ui);
 });
 
 // O'z parolini o'zgartirish (har qanday xodim).

@@ -86,6 +86,7 @@ export default function BotSettingsPanel() {
                 <div className="label">Ulangan mijozlar</div>
                 <div className="value" style={{ fontSize: 22 }}>{info.stats.linked} ta</div>
                 <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Shundan bot orqali yangi qo'shilgan: {info.stats.fromBot}</div>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Posway takliflariga rozi: {info.stats.adsOk}</div>
               </div>
               <div className="stat-card">
                 <div className="label">Botni bloklaganlar</div>

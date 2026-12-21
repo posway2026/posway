@@ -123,7 +123,7 @@ export default function ProductStats({ product, rows }) {
   const s = computeProductStats(product, rows);
   const unit = product.unit || 'dona';
   const { can } = useAuth();
-  const color = { green: 'var(--green)', red: 'var(--red)', orange: '#c2410c', dim: 'var(--text-dim)' }[s.verdict.tone];
+  const color = { green: 'var(--green-fg)', red: 'var(--red-fg)', orange: 'var(--orange-fg)', dim: 'var(--text-dim)' }[s.verdict.tone];
   const cell = (label, w) => (
     <div style={{ background: 'var(--bg, #f6f8fb)', borderRadius: 8, padding: '8px 10px', minWidth: 110 }}>
       <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{label}</div>

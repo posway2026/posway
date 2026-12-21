@@ -363,6 +363,7 @@ export const api = {
   botCode: (kind) => request('/settings/bot/code', { method: 'POST', body: JSON.stringify({ kind }) }),
   removeBotOwner: (id) => request(`/settings/bot/owners/${id}`, { method: 'DELETE' }),
   unlinkBotGroup: () => request('/settings/bot/group', { method: 'DELETE' }),
+  saveUi: (ui) => request('/auth/me/ui', { method: 'PUT', body: JSON.stringify(ui) }),
   // (2026-12-22) Onlayn magazin va mahsulot rasmlari.
   webShop: () => request('/web-shop'),
   saveWebShop: (patch) => request('/web-shop/settings', { method: 'PUT', body: JSON.stringify(patch) }),
