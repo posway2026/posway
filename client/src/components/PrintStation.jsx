@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
-import { getHelperConfig, printViaHelperDetail, printToast, printerStates } from '../lib/printHelper.js';
+import { helperOutdated, helperStatus, getHelperConfig, printViaHelperDetail, printToast, printerStates } from '../lib/printHelper.js';
 import { flushLocalPrints, queueChanged } from '../lib/printHold.js';
 import { isAlertSoundOn, playAlertSound } from './BotOrderAlerts.jsx';
 
@@ -25,6 +25,7 @@ export default function PrintStation({ onCount }) {
   const [printing, setPrinting] = useState(0);
   const [ask, setAsk] = useState(null); // so'ralayotgan ro'yxat
   const [down, setDown] = useState(false); // chek qolib ketgan va printer hali tayyor emas
+  const [old, setOld] = useState(false); // Posway printer dasturi eski
   const [working, setWorking] = useState(false);
   const busy = useRef(false);
   const asked = useRef(new Set());
@@ -58,6 +59,8 @@ export default function PrintStation({ onCount }) {
       if (busy.current) return;
       busy.current = true;
       try {
+        if (on && !stopped && tick.n % 100 === 0) helperStatus().then((st) => { if (st && !stopped) setOld(helperOutdated(st.version)); });
+        tick.n += 1;
         await flushLocalPrints();
         if (!on) {
           // Printeri yo'q qurilmada faqat menyudagi son yangilanadi.
@@ -82,6 +85,7 @@ export default function PrintStation({ onCount }) {
         busy.current = false;
       }
     };
+    tick.n = 0;
     tick();
     const t = setInterval(tick, POLL_MS);
     const now = () => { n = 0; tick(); };
@@ -116,6 +120,9 @@ export default function PrintStation({ onCount }) {
             <button type="button" className="btn secondary" disabled={working} onClick={() => act(api.dismissPrintJobs)}>Kerak emas</button>
           </div>
         </div>
+      )}
+      {active && old && !ask && (
+        <button type="button" className="print-old" onClick={() => navigate('/sozlamalar?bolim=printer')}>⬇️ Posway printerni yangilang: eskisi printer o'chiqligini bilmaydi</button>
       )}
       {active && (
         <div title="Telefon va boshqa qurilmalardan kelgan chek/etiketkalar shu kompyuter printeridan chiqadi"

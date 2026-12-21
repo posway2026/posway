@@ -26,7 +26,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.2.0'
+$Version = '1.3.0'
 Add-Type -AssemblyName System.Drawing
 
 $InstallDir = Join-Path $env:LOCALAPPDATA 'PoswayPrinter'
@@ -159,10 +159,40 @@ function Invoke-PrintImage([string]$printerName, [byte[]]$bytes, [double]$widthM
   }
 }
 
-# ---------------- Printer holati (1.2.0) ----------------
+# ---------------- Printer holati (1.3.0) ----------------
 # '' - tayyor yoki aniqlab bo'lmadi (unda odatdagidek chop etiladi);
 # offline / paper / door / paused - chop etib bo'lmaydi.
+# USB printer o'chirilsa, Windows ko'pincha baribir "tayyor" deydi va chekni
+# navbatda ushlab turadi. Shuning uchun USB portdagi qurilmaning o'zi hozir
+# bormi-yo'qmi ko'riladi (usbprint ro'yxati, Linked = 1 - ulangan va yoqiq).
+function Test-UsbOff([string]$port) {
+  if ($port -notmatch '^USB[0-9]+$') { return $false }
+  $known = $false
+  try {
+    $root = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\DeviceClasses\{28d78fad-5a12-11d1-ae5b-0000f803a8c2}')
+    if ($root -eq $null) { return $false }
+    foreach ($n in $root.GetSubKeyNames()) {
+      $par = $root.OpenSubKey($n + '\#\Device Parameters')
+      if ($par -eq $null) { continue }
+      $num = $par.GetValue('Port Number')
+      if ($num -eq $null) { continue }
+      $base = [string]$par.GetValue('Base Name', 'USB')
+      if (($base + ([int]$num).ToString('000')) -ne $port) { continue }
+      $known = $true
+      $ctl = $root.OpenSubKey($n + '\#\Control')
+      if ($ctl -ne $null) {
+        if ([int]$ctl.GetValue('Linked', 0) -eq 1) { return $false }
+      }
+    }
+  } catch {
+    Write-Log ('USB holatini bilib bolmadi: ' + $_.Exception.Message)
+    return $false
+  }
+  return $known
+}
+
 function Get-StateOf($p) {
+  if (Test-UsbOff ([string]$p.PortName)) { return 'offline' }
   $err = 0; $ext = 0; $attr = 0
   if ($p.DetectedErrorState -ne $null) { $err = [int]$p.DetectedErrorState }
   if ($p.ExtendedPrinterStatus -ne $null) { $ext = [int]$p.ExtendedPrinterStatus }
@@ -187,6 +217,17 @@ function Get-States([string]$only) {
   return $out
 }
 
+# Sozlamalarda ko'rinadigan qisqa ma'lumot (muammo bo'lsa rasmga olish uchun).
+function Get-Info {
+  $out = @{}
+  try {
+    foreach ($p in @(Get-WmiObject -Class Win32_Printer -ErrorAction Stop)) {
+      $out[[string]$p.Name] = ('{0} / {1} / {2} / {3} / {4} / {5}' -f $p.PortName, $p.WorkOffline, $p.PrinterStatus, $p.ExtendedPrinterStatus, $p.DetectedErrorState, (Test-UsbOff ([string]$p.PortName)))
+    }
+  } catch { }
+  return $out
+}
+
 function Get-OurJobs([string]$printerName) {
   # Win32_PrintJob nomi: "Printer nomi, 12"
   return @(Get-WmiObject -Class Win32_PrintJob -ErrorAction Stop | Where-Object {
@@ -197,11 +238,13 @@ function Get-OurJobs([string]$printerName) {
 # Buyruq Windows navbatida qotib qolsa - bekor qiladi, aks holda printer
 # yoqilganda eski chek o'zi chiqib ketadi. Faqat hali bir bet ham chiqmagan
 # va xato/offline belgisi bor buyruqqa tegadi.
-function Test-Stuck([string]$printerName, $oldIds) {
+# $short - bitta kichik hujjat: 12 soniyada bir bet ham chiqmasa, printer ishlamayapti.
+function Test-Stuck([string]$printerName, $oldIds, [bool]$short) {
   try {
-    $until = (Get-Date).AddSeconds(8)
+    $begin = Get-Date
+    $until = $begin.AddSeconds(8)
     while ($true) {
-      $jobs = @(Get-OurJobs $printerName | Where-Object { $oldIds -notcontains $_.JobId })
+      $jobs = @(Get-OurJobs $printerName | Where-Object { ($oldIds -notcontains $_.JobId) -and -not ([int64]$_.StatusMask -band 0x80) }) # 0x80 - chiqib bo'lgan
       if ($jobs.Count -eq 0) { return '' }
       $bad = @($jobs | Where-Object {
         $m = 0
@@ -211,7 +254,14 @@ function Test-Stuck([string]$printerName, $oldIds) {
       })
       if ($bad.Count -eq 0) {
         # Navbatda, lekin xatosi yo'q: bosilyapti. Ortiqcha kutmaymiz.
-        if ((Get-Date) -gt $until.AddSeconds(-4)) { return '' }
+        $went = ((Get-Date) - $begin).TotalSeconds
+        $none = (@($jobs | Where-Object { [int]$_.PagesPrinted -gt 0 }).Count -eq 0)
+        if ($short -and $none) {
+          if ($went -gt 12) {
+            foreach ($j in $jobs) { $j.Delete() }
+            return 'stuck'
+          }
+        } elseif ($went -gt 4) { return '' }
       } elseif ((Get-Date) -gt $until) {
         $state = 'stuck'
         $m = [int64]$bad[0].StatusMask
@@ -271,7 +321,7 @@ while ($running -and $listener.IsListening) {
     } elseif ($path -eq '/status' -and $req.HttpMethod -eq 'GET') {
       Send-Json $res 200 @{ ok = $true; app = 'posway-printer'; version = $Version; printers = @(Get-Printers); default = (Get-DefaultPrinter) }
     } elseif ($path -eq '/state' -and $req.HttpMethod -eq 'GET') {
-      Send-Json $res 200 @{ ok = $true; states = (Get-States) }
+      Send-Json $res 200 @{ ok = $true; states = (Get-States); info = (Get-Info) }
     } elseif ($path -eq '/print' -and $req.HttpMethod -eq 'POST') {
       $reader = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
       $body = $reader.ReadToEnd()
@@ -290,7 +340,7 @@ while ($running -and $listener.IsListening) {
         $oldIds = @()
         try { $oldIds = @(Get-OurJobs $name | ForEach-Object { $_.JobId }) } catch { }
         Invoke-PrintImage $name $bytes ([double]$job.widthMm) ([double]$job.heightMm) ([int]$job.copies) $ox $oy
-        $state = [string](Test-Stuck $name $oldIds)
+        $state = [string](Test-Stuck $name $oldIds ([int]$job.copies -le 1))
       }
       if ($state -eq '') {
         Write-Log ("Chop etildi: " + $job.kind + " -> " + $name + " x" + $job.copies)

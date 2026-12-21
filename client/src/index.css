@@ -2410,3 +2410,6 @@ th { font-size: 17px; color: #334155; }
 .pq-t span { font-size: 15px; color: var(--text-dim); }
 .pq-t em { font-style: normal; font-size: 15px; color: #c2410c; }
 @media (max-width: 700px) { .pq-b { grid-column: 1 / -1; } .pq-b .btn { flex: 1; } .print-ask { right: 12px; bottom: 80px; } }
+
+.print-old { position: fixed; right: 20px; bottom: 96px; z-index: 60; max-width: min(360px, calc(100vw - 24px)); padding: 10px 14px; border: 2px solid #f59e0b; border-radius: 12px; background: #fffbeb; color: #92400e; font-weight: 800; font-size: 15px; text-align: left; }
+@media (max-width: 700px) { .print-old { display: none; } }

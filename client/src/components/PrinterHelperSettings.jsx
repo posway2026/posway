@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { helperOutdated, getHelperConfig, setHelperConfig, helperStatus, guessPrinters, downloadHelper } from '../lib/printHelper.js';
+import { helperOutdated, printerStates, printerStateText, getHelperConfig, setHelperConfig, helperStatus, guessPrinters, downloadHelper } from '../lib/printHelper.js';
 import { printReceipt, printBarcodeLabel } from '../lib/receipt.js';
 
 // ---------------------------------------------------------------------
@@ -28,6 +28,31 @@ function Nudge({ label, value, onChange }) {
       <button type="button" className="btn secondary" style={{ minWidth: 48 }} onClick={() => set(v - 0.5)}>−</button>
       <b style={{ minWidth: 56, textAlign: 'center' }}>{v > 0 ? '+' : ''}{v} mm</b>
       <button type="button" className="btn secondary" style={{ minWidth: 48 }} onClick={() => set(v + 0.5)}>+</button>
+    </div>
+  );
+}
+
+// Printerlarning hozirgi holati — yoqib-o'chirib tekshirish uchun.
+function PrinterLive({ names }) {
+  const [r, setR] = useState(null);
+  useEffect(() => {
+    let dead = false;
+    const load = () => printerStates(true).then((x) => { if (!dead) setR(x); });
+    load();
+    const t = setInterval(load, 3000);
+    return () => { dead = true; clearInterval(t); };
+  }, []);
+  const list = [...new Set(names.filter(Boolean))];
+  if (!r?.states || !list.length) return null;
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <b>Hozirgi holati</b> (printerni o'chirib ko'ring, 5 soniyada o'zgarishi kerak):
+      {list.map((n) => (
+        <div key={n} style={{ marginTop: 6 }}>
+          <span style={{ fontWeight: 800, color: r.states[n] ? 'var(--red)' : 'var(--green)' }}>{r.states[n] ? `🔴 ${n}: ${printerStateText(r.states[n])}` : `🟢 ${n}: tayyor`}</span>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{r.info?.[n]}</div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -151,6 +176,7 @@ export default function PrinterHelperSettings() {
         )}
       </div>
 
+      {ok && !helperOutdated(status.version) && <PrinterLive names={[cfg.chekPrinter, cfg.labelPrinter]} />}
       <div className="form-row">
         <label>🧾 Chek printeri</label>
         <select value={cfg.chekPrinter} onChange={(e) => update({ chekPrinter: e.target.value })} disabled={!ok}>

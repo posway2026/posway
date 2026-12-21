@@ -100,10 +100,16 @@ export default function AiConnectSettings() {
         <div className="card">
           <h3 style={{ marginTop: 0 }}>💬 ChatGPT'da ulash</h3>
           <ol style={{ paddingLeft: 20, margin: 0 }}>
-            <li style={step}>chatgpt.com → <b>Settings → Apps → Advanced settings → Developer mode</b> ni yoqing</li>
-            <li style={step}><b>Create</b> (Add custom MCP server) → nomi: Posway, URL — yuqoridagi manzil, Authentication: <b>OAuth</b></li>
-            <li style={step}>«I understand» belgisini qo'yib <b>Create</b> → Posway oynasida login va parol → <b>Ruxsat berish</b></li>
+            <li style={step}>Kompyuterda <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer"><b>chatgpt.com/plugins</b></a> ni oching (telefon ilovasida ulab bo'lmaydi)</li>
+            <li style={step}><b>+</b> (yoki <b>Add</b>) → <b>Add custom MCP server</b></li>
+            <li style={step}>Name: <b>Posway</b>. Connection → <b>Server URL</b> ga yuqoridagi manzilni qo'ying. Authentication: <b>OAuth</b>, qolgan joylarini bo'sh qoldiring</li>
+            <li style={step}><b>I understand and want to continue</b> ni belgilang → <b>Create as a plugin</b></li>
+            <li style={step}>Posway oynasi ochiladi: do'kon egasining login va paroli → <b>Ruxsat berish</b></li>
+            <li style={step}>Plaginlar ro'yxatida Posway'ni <b>Install</b> qiling. Keyin suhbatda <b>@</b> yozib, <b>Posway</b> ni tanlab so'rang</li>
           </ol>
+          <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 8 }}>
+            «Add custom MCP server» ko'rinmasa: <b>Settings → Security and login → Developer mode</b> ni yoqing. U ham bo'lmasa, akkauntingizda bu imkon yo'q: bepul tarifda odatda berilmaydi, Plus yoki undan yuqorisi kerak. ChatGPT tugma nomlarini tez-tez o'zgartiradi (2026-yil dekabr holati).
+          </div>
         </div>
       </div>
 
