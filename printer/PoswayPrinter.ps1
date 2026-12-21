@@ -15,7 +15,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.1.0'
+$Version = '1.2.0'
 Add-Type -AssemblyName System.Drawing
 
 $InstallDir = Join-Path $env:LOCALAPPDATA 'PoswayPrinter'
@@ -148,6 +148,74 @@ function Invoke-PrintImage([string]$printerName, [byte[]]$bytes, [double]$widthM
   }
 }
 
+# ---------------- Printer holati (1.2.0) ----------------
+# '' - tayyor yoki aniqlab bo'lmadi (unda odatdagidek chop etiladi);
+# offline / paper / door / paused - chop etib bo'lmaydi.
+function Get-StateOf($p) {
+  $err = 0; $ext = 0; $attr = 0
+  if ($p.DetectedErrorState -ne $null) { $err = [int]$p.DetectedErrorState }
+  if ($p.ExtendedPrinterStatus -ne $null) { $ext = [int]$p.ExtendedPrinterStatus }
+  if ($p.Attributes -ne $null) { $attr = [int]$p.Attributes }
+  if ($p.WorkOffline -or ($attr -band 0x400) -or ($err -eq 9) -or ($ext -eq 7)) { return 'offline' }
+  if ($err -eq 4) { return 'paper' }
+  if ($err -eq 7) { return 'door' }
+  if ($ext -eq 8) { return 'paused' }
+  return ''
+}
+
+function Get-States([string]$only) {
+  $out = @{}
+  try {
+    $ask = @{ Class = 'Win32_Printer'; ErrorAction = 'Stop' }
+    if ($only) { $ask.Filter = "Name='" + $only.Replace('\', '\\').Replace("'", "\'") + "'" }
+    foreach ($p in @(Get-WmiObject @ask)) {
+      $s = Get-StateOf $p
+      if ($s -ne '') { $out[[string]$p.Name] = $s }
+    }
+  } catch { Write-Log ('Holatni bilib bolmadi: ' + $_.Exception.Message) }
+  return $out
+}
+
+function Get-OurJobs([string]$printerName) {
+  # Win32_PrintJob nomi: "Printer nomi, 12"
+  return @(Get-WmiObject -Class Win32_PrintJob -ErrorAction Stop | Where-Object {
+    $_.Document -eq 'Posway' -and ([string]$_.Name).StartsWith($printerName + ',')
+  })
+}
+
+# Buyruq Windows navbatida qotib qolsa - bekor qiladi, aks holda printer
+# yoqilganda eski chek o'zi chiqib ketadi. Faqat hali bir bet ham chiqmagan
+# va xato/offline belgisi bor buyruqqa tegadi.
+function Test-Stuck([string]$printerName, $oldIds) {
+  try {
+    $until = (Get-Date).AddSeconds(8)
+    while ($true) {
+      $jobs = @(Get-OurJobs $printerName | Where-Object { $oldIds -notcontains $_.JobId })
+      if ($jobs.Count -eq 0) { return '' }
+      $bad = @($jobs | Where-Object {
+        $m = 0
+        if ($_.StatusMask -ne $null) { $m = [int64]$_.StatusMask }
+        # 0x2 xato, 0x20 offline, 0x40 qog'oz yo'q, 0x200 to'silgan
+        ($m -band 0x262) -and ([int]$_.PagesPrinted -eq 0)
+      })
+      if ($bad.Count -eq 0) {
+        # Navbatda, lekin xatosi yo'q: bosilyapti. Ortiqcha kutmaymiz.
+        if ((Get-Date) -gt $until.AddSeconds(-4)) { return '' }
+      } elseif ((Get-Date) -gt $until) {
+        $state = 'stuck'
+        $m = [int64]$bad[0].StatusMask
+        if ($m -band 0x40) { $state = 'paper' } elseif ($m -band 0x20) { $state = 'offline' }
+        foreach ($j in $bad) { $j.Delete() }
+        return $state
+      }
+      Start-Sleep -Milliseconds 400
+    }
+  } catch {
+    Write-Log ('Navbatni tekshirib bolmadi: ' + $_.Exception.Message)
+    return ''
+  }
+}
+
 # ---------------- HTTP (faqat localhost) ----------------
 function Send-Json($res, [int]$code, $obj) {
   $json = $obj | ConvertTo-Json -Depth 5 -Compress
@@ -191,6 +259,8 @@ while ($running -and $listener.IsListening) {
       $res.OutputStream.Close()
     } elseif ($path -eq '/status' -and $req.HttpMethod -eq 'GET') {
       Send-Json $res 200 @{ ok = $true; app = 'posway-printer'; version = $Version; printers = @(Get-Printers); default = (Get-DefaultPrinter) }
+    } elseif ($path -eq '/state' -and $req.HttpMethod -eq 'GET') {
+      Send-Json $res 200 @{ ok = $true; states = (Get-States) }
     } elseif ($path -eq '/print' -and $req.HttpMethod -eq 'POST') {
       $reader = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
       $body = $reader.ReadToEnd()
@@ -202,9 +272,22 @@ while ($running -and $listener.IsListening) {
       $ox = 0.0; $oy = 0.0
       if ($job.offsetXMm -ne $null) { $ox = [double]$job.offsetXMm }
       if ($job.offsetYMm -ne $null) { $oy = [double]$job.offsetYMm }
-      Invoke-PrintImage ([string]$job.printer) $bytes ([double]$job.widthMm) ([double]$job.heightMm) ([int]$job.copies) $ox $oy
-      Write-Log ("Chop etildi: " + $job.kind + " -> " + $job.printer + " x" + $job.copies)
-      Send-Json $res 200 @{ ok = $true }
+      $name = [string]$job.printer
+      $states = Get-States $name
+      $state = [string]$states[$name]
+      if ($state -eq '') {
+        $oldIds = @()
+        try { $oldIds = @(Get-OurJobs $name | ForEach-Object { $_.JobId }) } catch { }
+        Invoke-PrintImage $name $bytes ([double]$job.widthMm) ([double]$job.heightMm) ([int]$job.copies) $ox $oy
+        $state = [string](Test-Stuck $name $oldIds)
+      }
+      if ($state -eq '') {
+        Write-Log ("Chop etildi: " + $job.kind + " -> " + $name + " x" + $job.copies)
+        Send-Json $res 200 @{ ok = $true }
+      } else {
+        Write-Log ("Chiqmadi (" + $state + "): " + $job.kind + " -> " + $name)
+        Send-Json $res 200 @{ ok = $false; state = $state }
+      }
     } elseif ($path -eq '/stop' -and $req.HttpMethod -eq 'POST') {
       Send-Json $res 200 @{ ok = $true }
       $running = $false

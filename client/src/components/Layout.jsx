@@ -34,6 +34,7 @@ const sections = [
       { to: '/sotuv', icon: '🛒', label: 'Sotuv (kassa)' },
       // (2026-12-13) Bot-magazin: Telegram bot orqali kelgan buyurtmalar.
       { to: '/bot-buyurtmalar', icon: '🛍', label: 'Bot buyurtmalari', perm: 'sotuv' },
+      { to: '/navbatdagi-cheklar', icon: '🖨️', label: 'Navbatdagi cheklar' },
       { to: '/onlayn-magazin', icon: '🌐', label: 'Onlayn magazin', perm: 'mahsulot_tahrir' },
       { to: '/mijozlar', icon: '👥', label: 'Mijozlar / Qarz' },
     ],
@@ -117,6 +118,7 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
   // (2026-12-13) Bot buyurtmalari: kutayotganlar soni (menyuda qizil raqam).
   const [botOrderCount, setBotOrderCount] = useState(0);
+  const [printCount, setPrintCount] = useState(0);
   const [pendingKirimCount, setPendingKirimCount] = useState(0);
   // (2026-12-21) Qabul qilinishi kutilayotgan jo'natmalar (menyuda qizil raqam).
   const [transferInfo, setTransferInfo] = useState({ count: 0 });
@@ -437,6 +439,7 @@ export default function Layout() {
                       <span>{l.label}</span>
                       {l.to === '/bot-buyurtmalar' && botOrderCount > 0 && <span className="nav-badge">{botOrderCount}</span>}
                       {l.to === '/filialga-jonatish' && transferCount > 0 && <span className="nav-badge">{transferCount}</span>}
+                      {l.to === '/navbatdagi-cheklar' && printCount > 0 && <span className="nav-badge">{printCount}</span>}
                       {l.to === '/kutilayotgan-kirimlar' && pendingKirimCount > 0 && <span className="nav-badge">{pendingKirimCount}</span>}
                     </NavLink>
                   );
@@ -502,7 +505,7 @@ export default function Layout() {
         </button>
       )}
       {/* (2026-12-10) Kassa kompyuteri: telefondan kelgan chek/etiketkalarni chiqaradi. */}
-      {!user?.must_change_password && !isMiniApp() && <PrintStation />}
+      {!user?.must_change_password && <PrintStation onCount={setPrintCount} />}
       {/* (2026-12-13) Botdan buyurtma kelsa — xabar + ovoz, qaysi sahifada bo'lmasin. */}
       {!user?.must_change_password && can('sotuv') && <BotOrderAlerts enabled onCount={setBotOrderCount} />}
       {/* (2026-12-14) Telefondan (AI orqali) kirim kelsa — xabar + ovoz. */}

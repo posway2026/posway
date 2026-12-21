@@ -126,14 +126,14 @@ export function printHtmlSilently(html, opts = {}) {
   // (2026-12-10) Printeri yo'q qurilma (telefon / Mini App) — kassa printeriga.
   if ((kind === 'chek' || kind === 'label') && shouldSendRemote()) {
     const widthMm = kind === 'label' ? LABEL_SIZE_MM.width : Number(opts.thermalWidthMm) || RECEIPT_PAPER_WIDTH_MM;
-    sendToKassaPrinter(html, { kind, widthMm, copies: opts.copies || 1, title: kind === 'label' ? 'Etiketka' : 'Chek' }).then((ok) => {
+    sendToKassaPrinter(html, { kind, widthMm, copies: opts.copies || 1, title: opts.title || (kind === 'label' ? 'Etiketka' : 'Chek') }).then((ok) => {
       if (!ok) printViaIframe(html, opts);
     });
     return;
   }
   if ((kind === 'chek' || kind === 'label') && cfg.enabled && (kind === 'label' ? cfg.labelPrinter : cfg.chekPrinter)) {
     const widthMm = kind === 'label' ? LABEL_SIZE_MM.width : Number(opts.thermalWidthMm) || RECEIPT_PAPER_WIDTH_MM;
-    printViaHelper(html, { kind, widthMm, copies: opts.copies || 1 }).then((ok) => {
+    printViaHelper(html, { kind, widthMm, copies: opts.copies || 1, title: opts.title || (kind === 'label' ? 'Etiketka' : 'Chek') }).then((ok) => {
       if (!ok) printViaIframe(html, opts);
     });
     return;
@@ -382,7 +382,8 @@ export async function printReceipt(data, picks) {
   const chosen = picks || (data.kind === 'sale' ? { ad: pickAd(design.ads), promo: pickAd(design.promos) } : { ad: null, promo: null });
   const html = buildReceiptHtml(data, barcodeSvg, design, chosen);
   if (data.kind === 'sale' && !data.isSample) reportAdShown(isAdLocked(getPrintDesign().license) ? null : chosen.ad?.id, chosen.promo?.id);
-  printHtmlSilently(html, { thermalWidthMm: RECEIPT_PAPER_WIDTH_MM, kind: 'chek' });
+  const sum = (data.totals || []).find((t) => t.bold)?.value;
+  printHtmlSilently(html, { thermalWidthMm: RECEIPT_PAPER_WIDTH_MM, kind: 'chek', title: [data.title || 'Chek', sum].filter(Boolean).join(' — ') });
 }
 
 export async function downloadReceiptPdf(data, filename) {
@@ -1080,7 +1081,7 @@ export async function printBarcodeLabel(data, copies = 1) {
     return;
   }
   const html = buildLabelHtml(data, svgString, design, copies);
-  printHtmlSilently(html, { kind: 'label', copies });
+  printHtmlSilently(html, { kind: 'label', copies, title: `Etiketka: ${data.name || ''}` });
 }
 
 // (2026-12-10) Bir nechta mahsulot etiketkasini BIR YO'LA chiqarish (kirimdan
@@ -1108,7 +1109,7 @@ export async function printLabelsBatch(jobs) {
   } else if (cfg.enabled && cfg.labelPrinter) {
     rest = [];
     for (let i = 0; i < parts.length; i++) {
-      const ok = await printViaHelper(parts[i].html, { kind: 'label', widthMm: LABEL_SIZE_MM.width, copies: parts[i].copies });
+      const ok = await printViaHelper(parts[i].html, { kind: 'label', widthMm: LABEL_SIZE_MM.width, copies: parts[i].copies, title: `Etiketka: ${list[i].data.name || ''}` });
       if (!ok) { rest = parts.slice(i); break; }
     }
   }

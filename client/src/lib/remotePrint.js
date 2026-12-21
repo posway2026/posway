@@ -9,6 +9,7 @@
 // ---------------------------------------------------------------------
 
 import { api } from '../api.js';
+import { queueChanged } from './printHold.js';
 import { getHelperConfig, printToast } from './printHelper.js';
 import { isMiniApp } from './telegramApp.js';
 
@@ -36,13 +37,14 @@ async function watch(job) {
       printToast(`✅ ${j.title} kassa printeridan chiqdi`, 'ok', 3000);
       return;
     }
-    if (j.status === 'failed') {
-      printToast(`⚠️ Printer xatosi: ${j.error || ''}`, 'warn', 6000);
+    if (j.status === 'waiting') {
+      printToast(`⏳ ${j.title} chiqmadi: ${j.error}. «Navbatdagi cheklar»da turibdi`, 'warn', 8000);
+      queueChanged();
       return;
     }
     if (!warned && Date.now() - started > 15000) {
       warned = true;
-      printToast("⏳ Navbatda — kassa kompyuteri yoqilganda (Posway ochiq bo'lsa) chiqadi", 'warn', 6000);
+      printToast('⏳ Kassa printeridan javob kutilmoqda...', 'warn', 0);
     }
   }
 }

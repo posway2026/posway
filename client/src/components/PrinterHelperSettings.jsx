@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getHelperConfig, setHelperConfig, helperStatus, guessPrinters, downloadHelper } from '../lib/printHelper.js';
+import { helperOutdated, getHelperConfig, setHelperConfig, helperStatus, guessPrinters, downloadHelper } from '../lib/printHelper.js';
 import { printReceipt, printBarcodeLabel } from '../lib/receipt.js';
 
 // ---------------------------------------------------------------------
@@ -67,7 +67,7 @@ export default function PrinterHelperSettings() {
     let stopped = false;
     const t = setInterval(async () => {
       const st = await helperStatus();
-      if (stopped || !st) return;
+      if (stopped || !st || helperOutdated(st.version)) return;
       setStatus(st);
       setWaiting(false);
       autoPick(st);
@@ -107,6 +107,13 @@ export default function PrinterHelperSettings() {
       </div>
       {msg && <div role="status" style={{ marginBottom: 12, fontWeight: 800, fontSize: 17 }}>{msg}</div>}
       {!ok && !isWindows && <div style={{ marginBottom: 12, fontWeight: 700 }}>Dastur faqat Windows kompyuterga o'rnatiladi. Shu sahifani kassa kompyuterida oching.</div>}
+      {ok && isWindows && helperOutdated(status.version) && (
+        <div className="printer-setup" style={{ marginBottom: 12 }}>
+          <div style={{ fontWeight: 800, marginBottom: 8 }}>🆕 Posway printerning yangi versiyasi bor. U printer o'chiqligini biladi va chekni «Navbatdagi cheklar»ga qo'yadi.</div>
+          <button type="button" className="btn" onClick={install}>⬇️ Yangilash</button>
+          <div style={{ marginTop: 8 }}>Yuklangan faylni oching, qora oynada «TAYYOR» chiqqach yoping va «Qayta tekshirish»ni bosing. Tanlangan printerlar o'zgarmaydi.</div>
+        </div>
+      )}
       {!ok && isWindows && status !== undefined && (
         <div className="printer-setup">
           <button type="button" className="btn" onClick={install}>⬇️ {waiting ? 'Faylni qayta yuklash' : "Posway printerni o'rnatish"}</button>

@@ -14,6 +14,13 @@
 // ---------------------------------------------------------------------
 
 import { libText } from './localLib.js';
+import { holdPrint } from './printHold.js';
+
+// (2026-12-22) Printer o'chiqligini aniqlaydigan versiya.
+export const HELPER_VERSION = '1.2.0';
+export const helperOutdated = (v) => { const n = (x) => String(x || '0').split('.').reduce((a, b) => a * 1000 + Number(b), 0); return n(v) < n(HELPER_VERSION); };
+// Printer holati (PoswayPrinter.ps1 beradi) — odamga tushunarli qilib.
+const STATE_TEXT = { offline: "Printer o'chiq yoki ulanmagan", paper: "Printerda qog'oz tugagan", door: 'Printer qopqog\'i ochiq', paused: "Printer to'xtatib qo'yilgan (Windows)", stuck: 'Printer javob bermadi' };
 
 export const HELPER_URL = 'http://localhost:17890';
 const CFG_KEY = 'posway_printer_helper';
@@ -64,6 +71,18 @@ export async function helperStatus() {
     if (!r.ok) return null;
     const j = await r.json();
     return j && j.ok ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+// Tayyor bo'lmagan printerlar: { nomi: 'offline' | 'paper' ... }. null — bilib
+// bo'lmadi (eski yordamchi): tayyor deb hisoblanadi.
+export async function printerStates() {
+  try {
+    const r = await withTimeout(fetch(`${HELPER_URL}/state`, { cache: 'no-store' }), 6000);
+    if (!r.ok) return null;
+    return (await r.json()).states || null;
   } catch {
     return null;
   }
@@ -248,9 +267,14 @@ export async function printViaHelper(html, opts = {}) {
     return inFlight.get(key);
   }
   printToast(kind === 'label' ? '🖨️ Etiketka printerga yuborilmoqda...' : '🖨️ Printerga yuborilmoqda...', 'info', 0);
-  const p = printViaHelperOnce(html, { ...opts, jobId: newJobId() }).then((ok) => {
+  const p = printViaHelperDetail(html, { ...opts, jobId: newJobId() }).then(async (r) => {
+    let ok = r.ok;
     if (ok) printToast('✅ Printerga yuborildi', 'ok');
-    else printToast("Posway printer javob bermadi — oddiy oyna ochiladi", 'warn', 3500);
+    // (2026-12-22) Printer o'chiq: oyna ochilmaydi, chek ro'yxatda kutadi.
+    else if (r.state && await holdPrint(html, { ...opts, kind, copies }, r.error)) {
+      ok = true;
+      printToast(`⏳ ${r.error}. ${kind === 'label' ? 'Etiketka' : 'Chek'} «Navbatdagi cheklar»da turibdi`, 'warn', 7000);
+    } else printToast("Posway printer javob bermadi — oddiy oyna ochiladi", 'warn', 3500);
     setTimeout(() => inFlight.delete(key), GRACE_MS);
     return ok;
   });
@@ -258,11 +282,12 @@ export async function printViaHelper(html, opts = {}) {
   return p;
 }
 
-export async function printViaHelperOnce(html, { kind = 'chek', widthMm, copies = 1, jobId } = {}) {
+// { ok } yoki { ok: false, state, error } — state bo'lsa printerning o'zi tayyor emas.
+export async function printViaHelperDetail(html, { kind = 'chek', widthMm, copies = 1, jobId } = {}) {
   const cfg = getHelperConfig();
-  if (!cfg.enabled) return false;
+  if (!cfg.enabled) return { ok: false };
   const printer = kind === 'label' ? cfg.labelPrinter : cfg.chekPrinter;
-  if (!printer) return false;
+  if (!printer) return { ok: false, error: `Bu kompyuterda ${kind === 'label' ? 'etiketka' : 'chek'} printeri tanlanmagan` };
   try {
     const isLabel = kind === 'label';
     const img = await renderHtmlToPng(html, { widthMm, selector: isLabel ? '.label' : null, mono: !isLabel });
@@ -283,14 +308,15 @@ export async function printViaHelperOnce(html, { kind = 'chek', widthMm, copies 
     };
     const r = await withTimeout(
       fetch(`${HELPER_URL}/print`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(job) }),
-      20000
+      30000
     );
     const j = await r.json().catch(() => null);
-    if (r.ok && j && j.ok) return true;
+    if (r.ok && j && j.ok) return { ok: true };
+    if (j && STATE_TEXT[j.state]) return { ok: false, state: j.state, error: STATE_TEXT[j.state] };
     console.warn('Posway printer xatosi:', j && j.error);
-    return false;
+    return { ok: false, error: `Printer xatosi: ${(j && j.error) || ''}`.trim() };
   } catch (e) {
     console.warn('Posway printer bilan bog\'lanib bo\'lmadi:', e && e.message);
-    return false;
+    return { ok: false, error: 'Posway printer javob bermadi' };
   }
 }

@@ -87,7 +87,7 @@ ${rowsHtml}
 ${totalsHtml}
 <div class="foot">${esc(getShopInfo().name ? `${getShopInfo().name} · Posway` : 'Posway')}</div>
 </body></html>`;
-  printHtmlSilently(html, { kind: 'chek', thermalWidthMm: RECEIPT_PAPER_WIDTH_MM });
+  printHtmlSilently(html, { kind: 'chek', thermalWidthMm: RECEIPT_PAPER_WIDTH_MM, title: data.title });
 }
 
 export async function downloadListPdf(data) {

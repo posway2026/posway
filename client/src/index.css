@@ -2392,3 +2392,21 @@ th { font-size: 17px; color: #334155; }
 .th-pic > span:last-child { display: flex; flex-direction: column; gap: 7px; margin: 12px; padding: 10px; border-radius: 6px; }
 .th-pic i { width: 80%; height: 6px; border-radius: 3px; }
 .th-pic b { width: 55%; height: 16px; margin-top: auto; border-radius: 5px; }
+
+/* (2026-12-22) Navbatdagi cheklar */
+.print-ask { position: fixed; right: 20px; bottom: 96px; z-index: 130; width: min(440px, calc(100vw - 24px)); padding: 16px 18px; background: var(--panel); border: 3px solid var(--accent); border-radius: 16px; box-shadow: 0 12px 34px rgba(15, 35, 80, 0.3); animation: botToastIn 0.35s ease-out; }
+.print-ask-h { font-size: 20px; font-weight: 800; }
+.print-ask-b { margin: 8px 0; color: var(--text-dim); font-size: 16px; overflow-wrap: anywhere; }
+.print-ask-t { font-size: 18px; margin-bottom: 10px; }
+.print-ask-f { display: flex; flex-wrap: wrap; gap: 8px; }
+.print-ask-f .btn:first-child { flex: 1 1 100%; }
+.print-ask-f .btn { flex: 1; }
+.pq-bar, .pq-b { display: flex; flex-wrap: wrap; gap: 8px; }
+.pq-bar { margin-bottom: 10px; }
+.pq section { margin-bottom: 26px; }
+.pq-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 14px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+.pq-row > input { width: 26px; height: 26px; min-height: 26px; }
+.pq-t > * { display: block; overflow-wrap: anywhere; }
+.pq-t span { font-size: 15px; color: var(--text-dim); }
+.pq-t em { font-style: normal; font-size: 15px; color: #c2410c; }
+@media (max-width: 700px) { .pq-b { grid-column: 1 / -1; } .pq-b .btn { flex: 1; } .print-ask { right: 12px; bottom: 80px; } }

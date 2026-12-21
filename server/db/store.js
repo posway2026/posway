@@ -341,6 +341,8 @@ async function initPostgres() {
   `);
   // (2026-12-22) Mahsulot rasmlari — asosiy daftardan ALOHIDA: kassa har
   // saqlaganda rasmlar qayta yozilmaydi, dastur sekinlashmaydi.
+  // (2026-12-22) Chiqmay qolgan chek va etiketkalar (lib/printQueue.js).
+  await pool.query('CREATE TABLE IF NOT EXISTS print_jobs (id BIGINT PRIMARY KEY, body JSONB NOT NULL)');
   await pool.query('CREATE TABLE IF NOT EXISTS product_photos (key TEXT PRIMARY KEY, full_img BYTEA NOT NULL, small_img BYTEA NOT NULL, created_at TIMESTAMPTZ DEFAULT now())');
   await pool.query('ALTER TABLE shop_backups ADD COLUMN IF NOT EXISTS branch_id INTEGER NOT NULL DEFAULT 1');
 
@@ -502,6 +504,33 @@ export function writeData(data) {
 
 export function writeShared() {
   save(SHARED);
+}
+
+// ---------- Chop etish navbati ----------
+const PRINT_DIR = () => path.join(DATA_DIR, 'print-jobs');
+export async function loadPrintJobs() {
+  if (DATABASE_URL) return (await pool.query('SELECT body FROM print_jobs ORDER BY id')).rows.map((r) => r.body);
+  if (!fs.existsSync(PRINT_DIR())) return [];
+  return fs.readdirSync(PRINT_DIR()).filter((f) => /^\d+\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(path.join(PRINT_DIR(), f), 'utf8'))).sort((a, b) => a.id - b.id);
+}
+// Bir buyruqning yozuvlari ketma-ket bajariladi: «o'chir» «saqla»dan oldin yetib bormasin.
+let printChain = Promise.resolve();
+const inOrder = (fn) => { const p = printChain.then(fn); printChain = p.catch(() => {}); return p; };
+export function savePrintJob(job) {
+  const body = JSON.stringify(job);
+  return inOrder(async () => {
+    if (DATABASE_URL) await pool.query('INSERT INTO print_jobs (id, body) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET body = EXCLUDED.body', [job.id, body]);
+    else {
+      fs.mkdirSync(PRINT_DIR(), { recursive: true });
+      fs.writeFileSync(path.join(PRINT_DIR(), `${job.id}.json`), body);
+    }
+  });
+}
+export function deletePrintJobs(ids) {
+  return inOrder(async () => {
+    if (DATABASE_URL) await pool.query('DELETE FROM print_jobs WHERE id = ANY($1::bigint[])', [ids]);
+    else for (const id of ids) fs.rmSync(path.join(PRINT_DIR(), `${id}.json`), { force: true });
+  });
 }
 
 // ---------- Mahsulot rasmlari ----------
