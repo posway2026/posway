@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { playUpdateSound } from './BotOrderAlerts.jsx';
 import { confirmLeave } from '../lib/unsavedGuard.js';
 
 // ---------------------------------------------------------------------
@@ -8,11 +9,21 @@ import { confirmLeave } from '../lib/unsavedGuard.js';
 //  - Posway endigina ochilgan va hali hech narsa bosilmagan bo'lsa —
 //    o'zi yangilanadi;
 //  - ish ketayotgan bo'lsa — sahifaga tegilmaydi, pastda tugma chiqadi.
-// Kassa kun bo'yi ochiq turadi, shuning uchun har 30 daqiqada tekshiriladi.
+// Kassa kun bo'yi ochiq turadi, shuning uchun har 5 daqiqada tekshiriladi.
+//  - o'zi yangilangan bo'lsa ham (2026-12-22) qisqa «yangilandi» xabari chiqadi.
 // ---------------------------------------------------------------------
 
 const FRESH_MS = 15 * 1000;
-const CHECK_MS = 30 * 60 * 1000;
+const CHECK_MS = 5 * 60 * 1000;
+
+// Oldingi ochilishdagi versiya bilan solishtiriladi.
+const BUILD_KEY = 'posway_build';
+let updated = false;
+try {
+  const old = localStorage.getItem(BUILD_KEY);
+  updated = !!old && old !== __BUILD__;
+  localStorage.setItem(BUILD_KEY, __BUILD__);
+} catch { /* e'tiborsiz */ }
 
 let touched = false;
 for (const ev of ['pointerdown', 'keydown']) {
@@ -43,12 +54,21 @@ if (sw) {
 
 export default function UpdateBar() {
   const [show, setShow] = useState(ready);
+  const [fresh, setFresh] = useState(updated);
+  useEffect(() => { if (show || fresh) playUpdateSound(); }, [show, fresh]);
+  useEffect(() => {
+    if (!fresh) return undefined;
+    updated = false;
+    const t = setTimeout(() => setFresh(false), 8000);
+    return () => clearTimeout(t);
+  }, [fresh]);
   useEffect(() => {
     notify = () => setShow(true);
     if (ready) setShow(true);
     return () => { notify = null; };
   }, []);
 
+  if (!show && fresh) return <div className="update-bar" role="status">✅ Posway yangilandi</div>;
   if (!show) return null;
   return (
     <div className="update-bar" role="status">

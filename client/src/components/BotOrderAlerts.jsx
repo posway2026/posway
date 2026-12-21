@@ -78,6 +78,25 @@ export function playAlertSound() {
   }
 }
 
+// (2026-12-22) Posway yangilandi — bitta yumshoq, qisqa ovoz (buyurtma va xato
+// ovozlaridan farq qiladi). Brauzer hali ruxsat bermagan bo'lsa — jim turadi.
+export function playUpdateSound() {
+  const ctx = getCtx();
+  if (!ctx || ctx.state !== 'running') return;
+  const now = ctx.currentTime + 0.03;
+  for (const [freq, t] of [[523, 0], [784, 0.14]]) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, now + t);
+    gain.gain.exponentialRampToValueAtTime(0.22, now + t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.5);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now + t);
+    osc.stop(now + t + 0.55);
+  }
+}
+
 // (2026-12-18) Kassada skanerlangan mol sotilmaydi (qolmagan / topilmadi) —
 // yo'g'on, qattiq "bip-bip": bot buyurtmasi "ding-dong"idan aniq farq qiladi.
 export function playErrorSound() {

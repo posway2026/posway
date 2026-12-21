@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  // (2026-12-22) Har yig'ilgan versiyaning belgisi — «Posway yangilandi» xabari uchun.
+  define: { __BUILD__: JSON.stringify(String(Date.now())) },
   // (2026-12-22) Ikkita sahifa: Posway (index) va mijozlar uchun magazin.
   build: { rollupOptions: { input: { main: 'index.html', magazin: 'magazin.html' } } },
   plugins: [

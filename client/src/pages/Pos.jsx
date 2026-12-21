@@ -1319,33 +1319,27 @@ export default function Pos() {
 
           <hr style={{ borderColor: 'var(--border)' }} />
 
-          {/* (2026-12-20) Umumiy chegirma — bitta ochiq qator: summa yoziladi
-              (100 000 dan 10 000 yozsa — shuncha), «%» bosilsa foiz kiritiladi.
-              Bo'sh yoki 0 bo'lsa — chegirma yo'q. */}
+          {/* (2026-12-22) Umumiy chegirma — belgi bosish shart emas:
+              1–2 xonali son — foiz (4 → 4%), 3 va undan ko'p xonali — summa
+              (5 000 → 5 000 so'm). Bo'sh yoki 0 — chegirma yo'q. */}
           {canDiscount && (() => {
-            const mode = activeCart.discountMode || (activeCart.discountType === 'percent' ? 'percent' : 'fixed');
-            const setValue = (v, m = mode) => updateActiveCart({ discountValue: v, discountMode: m, discountType: Number(v) > 0 ? m : 'none' });
+            const n = Number(activeCart.discountValue) || 0;
+            const setValue = (v) => {
+              const x = Number(v) || 0;
+              updateActiveCart({ discountValue: v, discountType: x <= 0 ? 'none' : x < 100 ? 'percent' : 'fixed' });
+            };
             return (
               <div className="pos-discount-row">
                 <span className="pos-discount-label">Chegirma</span>
                 <MoneyInput
                   style={{ flex: 1, minWidth: 0 }}
-                  placeholder={mode === 'percent' ? 'Foiz, masalan: 10' : "Summa, masalan: 10 000"}
+                  placeholder="10 — foiz, 10 000 — so'm"
                   value={activeCart.discountValue}
                   onFocus={(e) => e.target.select()}
-                  onChange={(v) => setValue(v)}
+                  onChange={setValue}
                 />
-                <button
-                  type="button"
-                  className={`btn ${mode === 'percent' ? '' : 'secondary'} pos-discount-pct`}
-                  title={mode === 'percent' ? "Summaga o'tish" : 'Foizda kiritish'}
-                  onClick={() => setValue(activeCart.discountValue, mode === 'percent' ? 'fixed' : 'percent')}
-                >
-                  %
-                </button>
-                {Number(activeCart.discountValue) > 0 && (
-                  <button type="button" className="btn secondary pos-discount-pct" title="Chegirmani olib tashlash" onClick={() => setValue('', mode)}>✕</button>
-                )}
+                {n > 0 && <span className="pos-discount-kind">{activeCart.discountType === 'percent' ? '%' : "so'm"}</span>}
+                {n > 0 && <button type="button" className="btn secondary pos-discount-pct" title="Chegirmani olib tashlash" onClick={() => setValue('')}>✕</button>}
               </div>
             );
           })()}
@@ -1356,7 +1350,7 @@ export default function Pos() {
                 <span>Mahsulotlar jami:</span><span>{som(subtotal)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: 'var(--red)' }}>
-                <span>Chegirma:</span><span>-{som(discountAmount)}</span>
+                <span>Chegirma{activeCart.discountType === 'percent' ? ` (${Number(activeCart.discountValue)}%)` : ''}:</span><span>-{som(discountAmount)}</span>
               </div>
             </>
           )}
