@@ -216,6 +216,8 @@ export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
       part_type: partTypeKey(data, r.turi),
       car_models: String(r.mashina || '').trim(),
       unit: m.product ? (m.product.unit || 'dona') : unit,
+      // (2026-12-21) "ikki dona qolganda ogohlantir" — kam qolgan chegarasi (yangi mahsulotda).
+      min_quantity: Number.isFinite(num(r.kam_qolganda)) && num(r.kam_qolganda) >= 0 ? num(r.kam_qolganda) : null,
     };
     // (2026-12-15) Yangi mahsulotning sotish narxi aytilmagan, lekin foiz
     // jadvali yoqilgan bo'lsa — jadvaldan hisoblanadi.
@@ -427,6 +429,7 @@ export function createPendingKirim(data, draft, { source = '', by = '' } = {}) {
       part_type: it.part_type,
       car_models: it.car_models,
       unit: it.unit,
+      min_quantity: it.min_quantity ?? null,
       // (2026-12-20) «aniqlash kerak» qatorda — kirim formasida o'xshashlardan tanlash uchun.
       ...(it.status === 'aniqlash' ? { note: it.note || '', candidates: (it.candidates || []).map((c) => ({ id: c.id, name: c.name, brand: c.brand || '' })) } : {}),
     })),

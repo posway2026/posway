@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { parseGapKirim } from '../lib/gapKirim.js';
+import { parseGapKirimFull } from '../lib/gapKirim.js';
 import { readTable, makeXlsx } from '../lib/xlsxLite.js';
 
 // ---------------------------------------------------------------------
@@ -26,6 +26,7 @@ const PAYS = [
   ['naqd', '💵 Naqd'],
   ['karta', '💳 Karta'],
   ['nasiya', '📒 Nasiya'],
+  ['aralash', '🔀 Aralash'],
 ];
 const EXAMPLE = "Moy filtri Nexia 10 dona 25 ming 35 ming\nHavo filtri Cobalt 8 ta 40 ming 55 ming\nAkkumulyator 60Ah 2 dona 700 ming 900 ming kafolat 6 oy";
 
@@ -40,9 +41,10 @@ const HEADERS = {
   sotish_narxi: ['sotishnarxi', 'sotish', 'sotuvnarxi', 'narx', 'narxi', 'цена', 'price'],
   kafolat_kun: ['kafolat', 'kafolatkun', 'гарантия'],
   brend: ['brend', 'brand', 'firma', 'бренд', 'фирма'],
+  kam_qolganda: ['kamqolganda', 'kamqolgan', 'minimal', 'minimum', 'min', 'минимум'],
 };
-const TEMPLATE_HEAD = ['Nomi', 'Mashina', 'Turi (GM/OEM/B/U)', 'Soni', 'Birlik (dona/litr/kg/metr)', 'Tan narx', 'Sotish narxi', 'Kafolat (kun)', 'Brend'];
-const TEMPLATE_KEYS = ['nomi', 'mashina', 'turi', 'soni', 'birlik', 'tan_narx', 'sotish_narxi', 'kafolat_kun', 'brend'];
+const TEMPLATE_HEAD = ['Nomi', 'Mashina', 'Turi (GM/OEM/B/U)', 'Soni', 'Birlik (dona/litr/kg/metr)', 'Tan narx', 'Sotish narxi', 'Kafolat (kun)', 'Brend', 'Kam qolganda'];
+const TEMPLATE_KEYS = ['nomi', 'mashina', 'turi', 'soni', 'birlik', 'tan_narx', 'sotish_narxi', 'kafolat_kun', 'brend', 'kam_qolganda'];
 
 function hkey(s) {
   return String(s || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, '').replace(/\(.*?\)/g, '').replace(/[^a-zа-яё0-9-]/gi, '');
@@ -93,6 +95,8 @@ function rowsFromTable(table) {
     if (get('brend')) it.brend = get('brend');
     const kaf = parseNum(get('kafolat_kun'));
     if (Number.isFinite(kaf) && get('kafolat_kun') !== '') it.kafolat_kun = Math.round(kaf);
+    const minq = parseNum(get('kam_qolganda'));
+    if (Number.isFinite(minq) && get('kam_qolganda') !== '') it.kam_qolganda = minq;
     out.push(it);
   }
   return { rows: out, headerFound: hi >= 0 };
@@ -101,9 +105,9 @@ function rowsFromTable(table) {
 function downloadTemplate() {
   const blob = makeXlsx([
     TEMPLATE_HEAD,
-    ['Moy filtri Nexia', 'Nexia', 'GM', 10, 'dona', 25000, 35000, 30, ''],
-    ['Antifriz qizil', '', 'OEM', 5, 'litr', 20000, '', '', ''],
-  ], [34, 14, 14, 8, 12, 12, 13, 12, 12]);
+    ['Moy filtri Nexia', 'Nexia', 'GM', 10, 'dona', 25000, 35000, 30, '', 2],
+    ['Antifriz qizil', '', 'OEM XITOY', 5, 'litr', 20000, '', '', '', 1],
+  ], [34, 14, 14, 8, 12, 12, 13, 12, 12, 13]);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'Posway kirim shabloni.xlsx';
@@ -112,23 +116,49 @@ function downloadTemplate() {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
-function apiRow(r) {
-  const { _n, _src, _errors, ...rest } = r;
-  return rest;
+// (2026-12-21) Jadvalda tahrirlanadigan qator — hamma maydon matn ko'rinishida.
+let KEY = 0;
+const EDIT_FIELDS = ['nomi', 'mashina', 'turi', 'soni', 'birlik', 'tan_narx', 'sotish_narxi', 'kafolat_kun', 'kam_qolganda', 'brend'];
+function toEdit(r) {
+  const e = { _key: (KEY += 1), _src: r._src || '', _errors: r._errors || [] };
+  for (const f of EDIT_FIELDS) e[f] = r[f] === undefined || r[f] === null || (typeof r[f] === 'number' && r[f] === 0 && f !== 'kafolat_kun') ? '' : String(r[f]);
+  if (!e.birlik) e.birlik = 'dona';
+  return e;
 }
+function emptyRow() { return toEdit({ birlik: 'dona' }); }
+
+function apiRow(r) {
+  const out = { nomi: r.nomi.trim(), soni: parseNum(r.soni) || 0, tan_narx: parseNum(r.tan_narx) || 0, birlik: r.birlik || 'dona' };
+  const sale = parseNum(r.sotish_narxi);
+  if (sale > 0) out.sotish_narxi = sale;
+  if (r.mashina.trim()) out.mashina = r.mashina.trim();
+  if (r.turi.trim()) out.turi = r.turi.trim();
+  if (r.brend.trim()) out.brend = r.brend.trim();
+  const kaf = parseNum(r.kafolat_kun);
+  if (r.kafolat_kun !== '' && Number.isFinite(kaf)) out.kafolat_kun = Math.round(kaf);
+  const min = parseNum(r.kam_qolganda);
+  if (r.kam_qolganda !== '' && Number.isFinite(min)) out.kam_qolganda = min;
+  return out;
+}
+const isBlank = (r) => !r.nomi.trim() && !r.soni && !r.tan_narx;
+
 
 export default function KirimImport({ mode, onClose, onDone }) {
   const [pay, setPay] = useState('boshlangich');
   const [supplier, setSupplier] = useState('');
   const [phone, setPhone] = useState('');
+  const [mix, setMix] = useState({ naqd: '', karta: '', nasiya: '' });
   const [suppliers, setSuppliers] = useState([]);
   const [text, setText] = useState(() => { try { return localStorage.getItem(TEXT_KEY) || ''; } catch { return ''; } });
-  const [rows, setRows] = useState(null); // parse natijasi
+  const [rows, setRows] = useState(null); // tahrirlanadigan jadval
   const [fileName, setFileName] = useState('');
   const [preview, setPreview] = useState(null);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
   const fileRef = useRef(null);
+  const seq = useRef(0);
 
   useEffect(() => {
     api.listSupplierDebts().then((d) => {
@@ -137,29 +167,48 @@ export default function KirimImport({ mode, onClose, onDone }) {
     }).catch(() => {});
   }, []);
   useEffect(() => { if (mode === 'gap') { try { localStorage.setItem(TEXT_KEY, text); } catch { /* */ } } }, [text, mode]);
-  // Sozlama o'zgarsa — eski ko'rinish eskiradi.
-  useEffect(() => { setPreview(null); }, [pay, supplier, phone, text]);
 
-  const head = () => ({ tolov: pay, taminotchi: pay === 'boshlangich' ? '' : supplier.trim(), taminotchi_telefon: pay === 'boshlangich' ? '' : phone.trim() });
+  const head = () => ({
+    tolov: pay,
+    taminotchi: pay === 'boshlangich' ? '' : supplier.trim(),
+    taminotchi_telefon: pay === 'boshlangich' ? '' : phone.trim(),
+    ...(pay === 'aralash' ? { naqd_summa: mix.naqd, karta_summa: mix.karta, nasiya_summa: mix.nasiya } : {}),
+  });
+  const liveRows = (rows || []).filter((r) => !isBlank(r));
 
-  async function runPreview(list) {
-    setErr('');
-    if (!list.length) { setErr("Ro'yxat bo'sh — hech narsa topilmadi"); return; }
-    if (pay !== 'boshlangich' && !supplier.trim()) { setErr("Ta'minotchini yozing (kimdan keldi)"); return; }
-    setBusy(true);
-    try {
-      setPreview(await api.previewImportKirim({ ...head(), mahsulotlar: list.map(apiRow) }));
-    } catch (e) {
-      setErr(e.message || 'Xatolik');
-    } finally {
-      setBusy(false);
-    }
+  // Jadval yoki sozlama o'zgarsa — Posway bilan qayta solishtiriladi (biroz kutib).
+  useEffect(() => {
+    if (!rows) { setPreview(null); return undefined; }
+    const list = liveRows;
+    if (!list.length) { setPreview(null); return undefined; }
+    const my = (seq.current += 1);
+    setChecking(true);
+    const t = setTimeout(async () => {
+      try {
+        const pv = await api.previewImportKirim({ ...head(), mahsulotlar: list.map(apiRow) });
+        if (my === seq.current) { setPreview(pv); setErr(''); }
+      } catch (e) {
+        if (my === seq.current) setErr(e.message || 'Xatolik');
+      } finally {
+        if (my === seq.current) setChecking(false);
+      }
+    }, 450);
+    return () => clearTimeout(t);
+  }, [rows, pay, supplier, phone, mix]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function applyHead(h) {
+    const bits = [];
+    if (h.tolov) { setPay(h.tolov); bits.push(PAYS.find((p) => p[0] === h.tolov)?.[1] || h.tolov); }
+    if (h.taminotchi) { setSupplier(h.taminotchi); bits.push(`ta'minotchi: ${h.taminotchi}`); }
+    setNote(bits.length ? `Gapingizdan olindi: ${bits.join(', ')} — kerak bo'lsa tepada o'zgartiring.` : '');
   }
 
   function showFromText() {
-    const list = parseGapKirim(text);
-    setRows(list);
-    runPreview(list);
+    const { head: h, rows: list } = parseGapKirimFull(text);
+    applyHead(h);
+    if (!list.length) { setErr("Matndan mahsulot topilmadi"); setRows(null); return; }
+    setErr('');
+    setRows(list.map(toEdit));
   }
 
   async function onFile(e) {
@@ -171,21 +220,26 @@ export default function KirimImport({ mode, onClose, onDone }) {
     try {
       const table = await readTable(await f.arrayBuffer(), f.name);
       const { rows: list, headerFound } = rowsFromTable(table);
-      setRows(list);
-      if (!headerFound) setErr("Sarlavha qatori topilmadi — ustunlar shablon tartibida deb olindi (Nomi, Mashina, Turi, Soni, Birlik, Tan narx, Sotish narxi...)");
-      runPreview(list);
+      setRows(list.map(toEdit));
+      setNote(headerFound ? '' : "Sarlavha qatori topilmadi — ustunlar shablon tartibida deb olindi (Nomi, Mashina, Turi, Soni, Birlik, Tan narx, Sotish narxi...)");
     } catch (ex) {
       setRows(null);
       setErr(ex.message || "Faylni o'qib bo'lmadi");
     }
   }
 
+  function setCell(key, field, value) {
+    setRows((rs) => rs.map((r) => (r._key === key ? { ...r, [field]: value, _errors: [] } : r)));
+  }
+  function delRow(key) { setRows((rs) => rs.filter((r) => r._key !== key)); }
+  function addRow() { setRows((rs) => [...(rs || []), emptyRow()]); }
+
   async function send() {
-    if (!rows || !preview) return;
+    if (!liveRows.length || !preview) return;
     setBusy(true);
     setErr('');
     try {
-      const r = await api.importKirim({ ...head(), manba: mode === 'gap' ? '🎤 Gapirib kirim' : `📊 Excel${fileName ? ` (${fileName})` : ''}`, mahsulotlar: rows.map(apiRow) });
+      const r = await api.importKirim({ ...head(), manba: mode === 'gap' ? '🎤 Gapirib kirim' : `📊 Excel${fileName ? ` (${fileName})` : ''}`, mahsulotlar: liveRows.map(apiRow) });
       if (mode === 'gap') { try { localStorage.removeItem(TEXT_KEY); } catch { /* */ } }
       window.dispatchEvent(new Event('posway-pendingkirims-changed'));
       onDone?.(r);
@@ -197,9 +251,21 @@ export default function KirimImport({ mode, onClose, onDone }) {
     }
   }
 
-  const srcByN = useMemo(() => new Map((rows || []).map((r) => [r._n, r])), [rows]);
-  const blocked = !preview || preview.general.length > 0 || preview.error_count > 0;
+  // Ko'rinish: preview qatorlari liveRows bilan bir xil tartibda.
+  const pvByKey = useMemo(() => {
+    const m = new Map();
+    if (preview) liveRows.forEach((r, i) => { if (preview.items[i]) m.set(r._key, preview.items[i]); });
+    return m;
+  }, [preview, rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const localErr = (r) => r._errors || [];
+  const badCount = preview ? liveRows.filter((r) => localErr(r).length || (pvByKey.get(r._key)?.errors || []).length).length : 0;
+  const blocked = !preview || checking || preview.general.length > 0 || badCount > 0;
   const sup = preview?.supplier;
+  const mixTotal = preview ? preview.total : 0;
+
+  const numCell = (r, f, ph) => (
+    <input className="kimp-in num" inputMode="decimal" value={r[f]} placeholder={ph} onFocus={(e) => e.target.select()} onChange={(e) => setCell(r._key, f, e.target.value)} />
+  );
 
   return (
     <div className="modal-overlay" onClick={() => !busy && onClose()}>
@@ -214,29 +280,36 @@ export default function KirimImport({ mode, onClose, onDone }) {
         {pay !== 'boshlangich' && (
           <div className="kimp-sup">
             <input list="kimp-suppliers" value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Ta'minotchi — kimdan keldi (masalan: Aziz aka)" />
-            <datalist id="kimp-suppliers">{suppliers.map((s) => <option key={s} value={s} />)}</datalist>
+            <datalist id="kimp-suppliers">{suppliers.map((x) => <option key={x} value={x} />)}</datalist>
             <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Telefoni (yangi bo'lsa)" />
+          </div>
+        )}
+        {pay === 'aralash' && (
+          <div className="kimp-mix">
+            {[['naqd', '💵 Naqd'], ['karta', '💳 Karta'], ['nasiya', '📒 Nasiya']].map(([k, l]) => (
+              <label key={k}>{l}<input inputMode="decimal" value={mix[k]} onChange={(e) => setMix((m) => ({ ...m, [k]: e.target.value }))} placeholder="0" /></label>
+            ))}
+            <div className="kimp-dim">Jami: <b>{money(mixTotal)}</b>. Bittasini bo'sh qoldirsangiz — qolgani o'zi hisoblanadi.{preview?.payment ? ` Hozir: naqd ${money(preview.payment.naqd)}, karta ${money(preview.payment.karta)}, nasiya ${money(preview.payment.nasiya)}.` : ''}</div>
           </div>
         )}
 
         {mode === 'gap' ? (
           <>
             <div className="kimp-hint">
-              Klaviaturadagi <b>🎤</b> ni bosib gapiring. Har bir mahsulot: <b>nomi (mashina) → soni dona → tan narx → sotish narxi</b>.
-              Mahsulotlar orasida <b>«keyingi»</b> deng yoki yangi qatorga o'ting. Sotish narxi aytilmasa — foiz jadvalidan hisoblanadi.
-              Ixtiyoriy: <b>GM / OEM / xitoy / ishlatilgan</b>, <b>kafolat 3 oy</b>.
+              🎤 bilan gapiring yoki yozing. Masalan: <b>«Aziz akadan naqdga: Moy filtri Nexia 10 dona kelish narxi 25 ming sotish narxi 35 ming, keyingi ...»</b>.
+              Kafolat (<b>«1 oy kafolat»</b>) va <b>«2 dona qolganda ogohlantir»</b> ham tushuniladi. Keyin pastdagi jadvalda istalgan katakni tuzatasiz.
             </div>
-            <textarea className={`kimp-text ${preview ? 'is-small' : ''}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} rows={8} />
+            <textarea className={`kimp-text ${rows ? 'is-small' : ''}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} rows={rows ? 3 : 7} />
             <div className="kimp-actions">
-              <button type="button" className="btn" disabled={busy || !text.trim()} onClick={showFromText}>{busy ? '⏳...' : "🔍 Ro'yxatni ko'rish"}</button>
-              {text && <button type="button" className="btn secondary" onClick={() => { if (window.confirm('Yozilgan matn o\'chirilsinmi?')) { setText(''); setRows(null); } }}>🗑 Tozalash</button>}
+              <button type="button" className="btn" disabled={busy || !text.trim()} onClick={() => { if (!rows || window.confirm("Jadvaldagi tuzatishlar o'chib, matndan qaytadan tuzilsinmi?")) showFromText(); }}>{rows ? "🔁 Matndan qayta tuzish" : "🔍 Jadvalga o'tkazish"}</button>
+              {text && <button type="button" className="btn secondary" onClick={() => { if (window.confirm('Yozilgan matn o\'chirilsinmi?')) { setText(''); setRows(null); setNote(''); } }}>🗑 Tozalash</button>}
             </div>
           </>
         ) : (
           <>
             <div className="kimp-hint">
               Do'koningizdagi Excel faylini (.xlsx yoki .csv) yuklang — <b>Nomi, Soni, Tan narx</b> ustunlari bo'lsa yetadi
-              (Mashina, Turi, Birlik, Sotish narxi, Kafolat, Brend — ixtiyoriy). Fayl yo'q bo'lsa — shablonni yuklab, to'ldiring.
+              (Mashina, Turi, Birlik, Sotish narxi, Kafolat, Brend — ixtiyoriy). Fayl yo'q bo'lsa — shablonni yuklab, to'ldiring. Keyin jadvalda tuzatish mumkin.
             </div>
             <div className="kimp-actions">
               <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>📂 Faylni tanlash</button>
@@ -247,61 +320,74 @@ export default function KirimImport({ mode, onClose, onDone }) {
           </>
         )}
 
+        {note && <div className="kimp-note-box">ℹ️ {note}</div>}
         {err && <div className="kimp-err">⚠️ {err}</div>}
 
-        {preview && (
+        {rows && (
           <>
             <div className="kimp-sum">
-              <b>{preview.items.length}</b> xil · jami <b>{money(preview.total)}</b>
-              {preview.parts > 1 && <> · <b>{preview.parts}</b> ta kutilayotgan kirimga bo'linadi (100 tadan)</>}
-              {pay !== 'boshlangich' && sup && (
+              <b>{liveRows.length}</b> xil{preview ? <> · jami <b>{money(preview.total)}</b></> : null}
+              {checking && <span className="kimp-dim"> · ⏳ tekshirilmoqda...</span>}
+              {preview && preview.parts > 1 && <> · <b>{preview.parts}</b> ta kutilayotgan kirimga bo'linadi (100 tadan)</>}
+              {pay !== 'boshlangich' && sup && sup.name && (
                 <> · ta'minotchi: {sup.status === 'bor' ? `✅ ${sup.name}` : sup.status === 'yangi' ? `🆕 ${sup.name} (yangi)` : sup.status === 'aniqlash' ? `❓ ${sup.name} — o'xshashi: ${sup.candidates.map((c) => c.name).join(', ')}` : '—'}</>
               )}
-              {preview.error_count > 0 && <span className="kimp-bad"> · ❌ {preview.error_count} ta qatorda xato</span>}
-              {preview.unresolved_count > 0 && <span className="kimp-warn"> · ❓ {preview.unresolved_count} tasi o'xshash mahsulot (kirim formasida tanlanadi)</span>}
-              {preview.warning_count > 0 && <span className="kimp-warn"> · ⚠️ {preview.warning_count} tasini tekshiring</span>}
+              {badCount > 0 && <span className="kimp-bad"> · ❌ {badCount} ta qatorda xato (qizil)</span>}
+              {preview && preview.unresolved_count > 0 && <span className="kimp-warn"> · ❓ {preview.unresolved_count} tasi o'xshash mahsulot (kirim formasida tanlanadi)</span>}
             </div>
-            {preview.general.map((g) => <div key={g} className="kimp-err">⚠️ {g}</div>)}
-            <div className="kimp-table-wrap">
-              <table className="xl-table kimp-table">
-                <thead>
-                  <tr><th>#</th><th>Mahsulot</th><th>Posway'da</th><th>Soni</th><th>Tan narx</th><th>Sotish</th><th>Izoh</th></tr>
-                </thead>
-                <tbody>
-                  {preview.items.map((it) => {
-                    const src = srcByN.get(it.n);
-                    const errs = [...(src?._errors || []), ...it.errors];
-                    return (
-                      <tr key={it.n} className={errs.length ? 'is-bad' : (it.warnings.length || it.status === 'aniqlash') ? 'is-warn' : ''}>
-                        <td data-label="#">{it.n}</td>
-                        <td data-label="Mahsulot">
-                          <b>{it.said_name || '—'}</b>
-                          {it.car_models && !String(it.said_name).toLowerCase().includes(String(it.car_models).toLowerCase()) ? <span className="kimp-dim"> · {it.car_models}</span> : null}
-                          {mode === 'gap' && src?._src ? <span className="kimp-dim kimp-src" title={src._src}>«{src._src}»</span> : null}
-                        </td>
-                        <td data-label="Posway'da">
-                          {it.status === 'bor' ? <span className="pk-tag bor">bor: {it.product_name}</span>
-                            : it.status === 'yangi' ? <span className="pk-tag yangi">yangi</span>
-                              : <span className="pk-tag aniqlash" title={it.candidates.join(', ')}>o'xshashi bor: {it.candidates.slice(0, 2).join(', ')}{it.candidates.length > 2 ? '…' : ''}</span>}
-                        </td>
-                        <td data-label="Soni">{it.quantity || '—'} {it.unit}</td>
-                        <td data-label="Tan narx">{it.unit_cost ? money(it.unit_cost) : '—'}</td>
-                        <td data-label="Sotish">{it.sale_price ? money(it.sale_price) : '—'}{it.sale_price_auto != null ? <span className="kimp-dim"> (+{it.sale_price_auto}%)</span> : null}</td>
-                        <td data-label="Izoh" className="kimp-note">{[...errs.map((x) => `❌ ${x}`), ...it.warnings.map((x) => `⚠️ ${x}`)].join(' · ')}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            {preview && preview.general.map((g) => <div key={g} className="kimp-err">⚠️ {g}</div>)}
+
+            <div className="kimp-grid">
+              <div className="kimp-r kimp-head">
+                <span>#</span><span>Nomi</span><span>Mashina</span><span>Turi</span><span>Soni</span><span>Birlik</span><span>Tan narx</span><span>Sotish narxi</span><span>Kafolat, kun</span><span>Kam qolganda</span><span />
+              </div>
+              {rows.map((r, idx) => {
+                const pv = pvByKey.get(r._key);
+                const errs = [...localErr(r), ...(pv?.errors || [])];
+                const warns = pv?.warnings || [];
+                return (
+                  <div key={r._key} className={`kimp-r ${errs.length ? 'is-bad' : (warns.length || pv?.status === 'aniqlash') ? 'is-warn' : ''}`}>
+                    <span className="kimp-no">{idx + 1}</span>
+                    <label className="kimp-c kimp-name"><i>Nomi</i><input className="kimp-in" value={r.nomi} placeholder="Mahsulot nomi" onChange={(e) => setCell(r._key, 'nomi', e.target.value)} /></label>
+                    <label className="kimp-c"><i>Mashina</i><input className="kimp-in" value={r.mashina} placeholder="—" onChange={(e) => setCell(r._key, 'mashina', e.target.value)} /></label>
+                    <label className="kimp-c"><i>Turi</i>
+                      <select className="kimp-in" value={r.turi} onChange={(e) => setCell(r._key, 'turi', e.target.value)}>
+                        <option value="">—</option><option value="GM">GM</option><option value="OEM XITOY">OEM XITOY</option><option value="B/U">B/U</option>
+                        {r.turi && !['GM', 'OEM XITOY', 'B/U'].includes(r.turi) && <option value={r.turi}>{r.turi}</option>}
+                      </select>
+                    </label>
+                    <label className="kimp-c"><i>Soni</i>{numCell(r, 'soni', '0')}</label>
+                    <label className="kimp-c"><i>Birlik</i>
+                      <select className="kimp-in" value={r.birlik} onChange={(e) => setCell(r._key, 'birlik', e.target.value)}>
+                        {['dona', 'litr', 'kg', 'gramm', 'metr'].map((u) => <option key={u} value={u}>{u}</option>)}
+                      </select>
+                    </label>
+                    <label className="kimp-c"><i>Tan narx</i>{numCell(r, 'tan_narx', '0')}</label>
+                    <label className="kimp-c"><i>Sotish narxi</i>{numCell(r, 'sotish_narxi', pv?.sale_price_auto != null ? `${Math.round(pv.sale_price).toLocaleString('uz-UZ')} (+${pv.sale_price_auto}%)` : 'jadvaldan')}</label>
+                    <label className="kimp-c"><i>Kafolat, kun</i>{numCell(r, 'kafolat_kun', '1')}</label>
+                    <label className="kimp-c"><i>Kam qolganda</i>{numCell(r, 'kam_qolganda', '2')}</label>
+                    <button type="button" className="kimp-del" title="Qatorni o'chirish" onClick={() => delRow(r._key)}>✕</button>
+                    <div className="kimp-info">
+                      {pv ? (pv.status === 'bor' ? <span className="pk-tag bor">Posway'da bor: {pv.product_name}</span>
+                        : pv.status === 'yangi' ? <span className="pk-tag yangi">yangi mahsulot</span>
+                          : <span className="pk-tag aniqlash">o'xshashi bor: {pv.candidates.slice(0, 3).join(', ')}</span>) : null}
+                      {errs.map((x) => <span key={x} className="kimp-bad"> ❌ {x}</span>)}
+                      {warns.map((x) => <span key={x} className="kimp-warn"> ⚠️ {x}</span>)}
+                      {mode === 'gap' && r._src ? <span className="kimp-dim kimp-src"> «{r._src}»</span> : null}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+            <div className="kimp-actions"><button type="button" className="btn secondary" onClick={addRow}>➕ Qator qo'shish</button></div>
           </>
         )}
 
         <div className="modal-actions kimp-footer">
           <button type="button" className="btn secondary" disabled={busy} onClick={onClose}>Yopish</button>
-          {preview && (
+          {rows && (
             <button type="button" className="btn" disabled={busy || blocked} onClick={send}>
-              {busy ? '⏳ Yuborilmoqda...' : blocked ? (mode === 'gap' ? "❌ Avval xatolarni to'g'rilang (matnda)" : "❌ Avval xatolarni to'g'rilang (Excel'da)") : `📥 Kutilayotgan kirimga yuborish${preview.parts > 1 ? ` (${preview.parts} qism)` : ''}`}
+              {busy ? '⏳ Yuborilmoqda...' : checking ? '⏳ Tekshirilmoqda...' : blocked ? "❌ Avval qizil joylarni to'g'rilang" : `📥 Kutilayotgan kirimga yuborish${preview.parts > 1 ? ` (${preview.parts} qism)` : ''}`}
             </button>
           )}
         </div>

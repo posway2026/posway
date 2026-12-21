@@ -44,16 +44,37 @@ function buildImport(data, body) {
   const src = body && typeof body === 'object' ? body : {};
   const rows = Array.isArray(src.mahsulotlar) ? src.mahsulotlar.slice(0, MAX_IMPORT_ROWS) : [];
   const head = {
-    tolov: src.tolov,
+    tolov: String(src.tolov) === 'aralash' ? 'naqd' : src.tolov, // aralash pastda alohida
     taminotchi: src.taminotchi,
     taminotchi_telefon: src.taminotchi_telefon,
     yangi_taminotchi: !!src.yangi_taminotchi,
     sana: src.sana,
     izoh: src.izoh,
   };
-  const chunks = [];
-  for (let i = 0; i < Math.max(1, rows.length); i += MAX_KIRIM_ITEMS) {
-    chunks.push(buildKirimDraft(data, { ...head, mahsulotlar: rows.slice(i, i + MAX_KIRIM_ITEMS) }));
+  const slices = [];
+  for (let i = 0; i < Math.max(1, rows.length); i += MAX_KIRIM_ITEMS) slices.push(rows.slice(i, i + MAX_KIRIM_ITEMS));
+  let chunks = slices.map((sl) => buildKirimDraft(data, { ...head, mahsulotlar: sl }));
+  // (2026-12-21) ARALASH to'lov — kassadagidek: naqd + karta + nasiya. Summalar
+  // butun ro'yxat uchun aytiladi; bir nechta qismga bo'linsa, navbat bilan
+  // taqsimlanadi (avval naqd, keyin karta, keyin nasiya) — har qism o'z jamisiga teng.
+  const general0 = [];
+  if (String(src.tolov) === 'aralash') {
+    const grand = chunks.reduce((s, d) => s + d.total, 0);
+    const n = (v) => { const x = Number(String(v ?? '').replace(/[\s,]/g, '')); return Number.isFinite(x) && String(v ?? '').trim() !== '' ? Math.max(0, x) : null; };
+    const want = { naqd: n(src.naqd_summa), karta: n(src.karta_summa), nasiya: n(src.nasiya_summa) };
+    const empty = Object.keys(want).filter((k) => want[k] === null);
+    if (empty.length === 1) want[empty[0]] = Math.max(0, grand - Object.keys(want).filter((k) => k !== empty[0]).reduce((s, k) => s + want[k], 0));
+    for (const k of Object.keys(want)) if (want[k] === null) want[k] = 0;
+    const sum = want.naqd + want.karta + want.nasiya;
+    if (Math.abs(sum - grand) > 1) general0.push(`Aralash to'lov: naqd + karta + nasiya (${Math.round(sum).toLocaleString('ru-RU')}) jami summaga (${Math.round(grand).toLocaleString('ru-RU')} so'm) teng emas`);
+    const rem = { ...want };
+    chunks = slices.map((sl, ci) => {
+      let t = chunks[ci].total;
+      const part = {};
+      for (const k of ['naqd', 'karta', 'nasiya']) { const take = Math.min(rem[k], t); part[k] = take; rem[k] -= take; t -= take; }
+      if (t > 0) part.nasiya += t; // yaxlitlash qoldig'i
+      return buildKirimDraft(data, { ...head, tolov: 'aralash', naqd_summa: part.naqd, karta_summa: part.karta, nasiya_summa: part.nasiya, mahsulotlar: sl });
+    });
   }
   const items = [];
   chunks.forEach((d, ci) => {
@@ -73,23 +94,24 @@ function buildImport(data, body) {
         car_models: it.car_models,
         part_type: it.part_type,
         warranty_days: it.warranty_days,
+        min_quantity: it.min_quantity,
         errors: it.errors,
         warnings: it.warnings,
       });
     }
   });
   const first = chunks[0];
-  const general = [];
+  const general = [...general0];
   if (rows.length === 0) general.push("Ro'yxat bo'sh");
   if (Array.isArray(src.mahsulotlar) && src.mahsulotlar.length > MAX_IMPORT_ROWS) general.push(`Bir martada ko'pi bilan ${MAX_IMPORT_ROWS} qator`);
   if (!first.payment.mode) general.push("To'lov turini tanlang");
   if (first.supplier.status === 'yoq') general.push("Ta'minotchini yozing");
-  if (first.payment.mode === 'aralash') general.push("Bu yerda aralash to'lov yo'q — naqd, karta, nasiya yoki «do'konda bor yuk»ni tanlang");
   return {
     chunks,
     preview: {
       supplier: first.supplier,
       payment_mode: first.payment.mode,
+      payment: chunks.reduce((a, d) => ({ naqd: a.naqd + d.payment.naqd, karta: a.karta + d.payment.karta, nasiya: a.nasiya + d.payment.nasiya }), { naqd: 0, karta: 0, nasiya: 0 }),
       items,
       total: chunks.reduce((s, d) => s + d.total, 0),
       parts: rows.length ? chunks.length : 0,

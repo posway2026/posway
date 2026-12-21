@@ -7,6 +7,7 @@ import SaleDeliveryInfo, { ReturnedRows } from '../components/SaleDeliveryInfo.j
 import { useAuth } from '../AuthContext.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 import { useXlHead } from '../lib/xlHead.js';
+import BotMessageModal from '../components/BotMessageModal.jsx';
 
 function shortDate(iso) {
   const d = new Date(iso);
@@ -72,6 +73,7 @@ const RESOLUTION_LABELS = {
 };
 
 export default function Customers() {
+  const [botMsgFor, setBotMsgFor] = useState(null); // (2026-12-21) ✉️ Botga xabar
   const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   // (35) Har bir tugma o'z ruxsati bilan.
   const { user, can } = useAuth();
@@ -451,7 +453,7 @@ export default function Customers() {
                 <td data-label="Telefon">{c.phone}</td>
                 <td data-label="Qarzi">
                   <span className={`badge ${c.current_debt > 0 ? 'red' : 'green'}`}>{money(c.current_debt)}</span>
-                  {c.overdue_debt && <span className="badge red" style={{ marginLeft: 4 }}>Muddati o'tgan!</span>}
+                  {c.overdue_debt && <span className="badge red" style={{ marginLeft: 4 }}>⛔ Qora ro'yxat — muddati o'tgan</span>}
                   {sortBy === 'oldest_debt' && c.oldest_debt_at && (
                     <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>qarz {shortDate(c.oldest_debt_at)} dan beri</div>
                   )}
@@ -465,6 +467,7 @@ export default function Customers() {
                 <td className="actions-cell"><div className="actions-wrap">
                   <button className="btn secondary" onClick={() => openDetail(c)}>Tarix</button>
                   {!c.is_deleted && canEditCustomer && <button className="btn secondary" onClick={() => openEdit(c)}>Tahrirlash</button>}
+                  {!c.is_deleted && canEditCustomer && c.telegram_linked && <button className="btn secondary" onClick={() => setBotMsgFor(c)} title="Mijozga bot orqali xabar, rasm yoki video">✉️ Botga xabar</button>}
                   {c.is_deleted ? (
                     canCloseDebt && <button className="btn secondary" onClick={() => handleRestore(c)}>Tiklash</button>
                   ) : (
@@ -497,6 +500,7 @@ export default function Customers() {
           </tbody>
         </table>
       </div>
+      {botMsgFor && <BotMessageModal customer={botMsgFor} onClose={() => setBotMsgFor(null)} />}
 
       {modalOpen && (
         <div className="modal-overlay">

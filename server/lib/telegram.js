@@ -252,3 +252,26 @@ export async function setupBot() {
     console.log(`❌ Telegram botni ulashda xato: ${err.message}`);
   }
 }
+
+// (2026-12-21) Mijozga rasm yoki video (Posway'dan yuklangan fayl) — multipart.
+export async function sendMediaFile(chatId, kind, file, caption = '') {
+  const method = kind === 'video' ? 'sendVideo' : 'sendPhoto';
+  const field = kind === 'video' ? 'video' : 'photo';
+  const token = getToken();
+  if (!token) throw new Error('Telegram bot sozlanmagan (TELEGRAM_BOT_TOKEN yo\'q)');
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  if (caption) form.append('caption', caption.slice(0, 1024));
+  form.append(field, new Blob([file.buffer], { type: file.mime || (kind === 'video' ? 'video/mp4' : 'image/jpeg') }), file.fileName || (kind === 'video' ? 'video.mp4' : 'rasm.jpg'));
+  let response;
+  try {
+    response = await fetch(`${API}/bot${token}/${method}`, { method: 'POST', body: form });
+  } catch {
+    throw new Error(`Telegram bilan bog'lanib bo'lmadi (${method})`);
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || data.ok !== true) {
+    throw new Error(`Telegram xatosi (${method}): ${data && data.description ? data.description : `HTTP ${response.status}`}`);
+  }
+  return data.result;
+}

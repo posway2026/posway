@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
-import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
+import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode, buildCostCode } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import { useLocations, stockAt } from '../components/Locations.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
@@ -176,6 +176,19 @@ export default function Pos() {
 
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState([]);
+  // (2026-12-21) Savatdagi har qator yonida tan narx yashirin kodda (etiketkadagidek,
+  // masalan 00130JAD). Kod bir marta yasalib eslab qolinadi — har chizilishda harflar
+  // o'zgarib turmasin.
+  const costCodeCache = useRef(new Map());
+  function cartCostCode(productId) {
+    const key = String(productId);
+    if (costCodeCache.current.has(key)) return costCodeCache.current.get(key);
+    const p = products.find((x) => String(x.id) === key);
+    if (!p) return '';
+    const code = buildCostCode(p);
+    costCodeCache.current.set(key, code);
+    return code;
+  }
   // Turi bo'yicha filtr (GM / OEM XITOY / B/U).
   const partTypes = usePartTypes();
   const [typeFilter, setTypeFilter] = useState('');
@@ -814,8 +827,24 @@ export default function Pos() {
   }
 
   // (34) `mode` — 'naqd' | 'karta' | 'aralash' | 'qarz'.
+  function blacklistInfo(customerId) {
+    const c = customerId ? customers.find((x) => x.id == customerId) : null; // eslint-disable-line eqeqeq
+    if (!c || !c.overdue_debt) return null;
+    return {
+      name: c.full_name,
+      debt: Math.round(Number(c.current_debt || 0)).toLocaleString('uz-UZ') + " so'm",
+      due: c.nearest_due_date ? String(c.nearest_due_date).slice(0, 10).split('-').reverse().join('.') : '—',
+    };
+  }
+
   async function handleCheckout(mode) {
     if (cart.length === 0 || savingRef.current) return;
+    // (2026-12-21) QORA RO'YXAT: qarzining to'lov muddati o'tgan mijozga qarzga
+    // sotishdan oldin ogohlantiramiz (qarzini to'lagach — o'zi ro'yxatdan chiqadi).
+    if (mode === 'qarz') {
+      const bc = blacklistInfo(activeCart.customerId);
+      if (bc && !window.confirm(`⛔ ${bc.name} — QORA RO'YXATDA!\n\nQarzining to'lov muddati o'tgan: ${bc.debt} (muddat: ${bc.due}).\n\nBaribir qarzga sotilsinmi?`)) return;
+    }
     setMessage('');
     savingRef.current = true;
     setSaving(true);
@@ -1149,6 +1178,7 @@ export default function Pos() {
                         mumkin bo'lgani uchun, qaysi birlik/rejimda
                         qo'shilganini har doim ko'rsatamiz. */}
                     {(it.mode || (it.unit && it.unit !== 'dona')) && <span style={{ fontWeight: 500, color: 'var(--text-dim)' }}> ({it.unit})</span>}
+                    {cartCostCode(it.product_id) && <span className="pos-cost-code" title="Tan narx kodi">{cartCostCode(it.product_id)}</span>}
                     {hasWarranty && !isEditingWarranty && (
                       <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 500 }}>🛡️ {it.warranty_days} kun</div>
                     )}
@@ -1378,7 +1408,7 @@ export default function Pos() {
                     onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--border)')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
-                    <span>{c.full_name}{c.telegram_blocked ? ' 📵' : c.telegram_linked ? ' 📱' : ''}</span>
+                    <span>{c.full_name}{c.telegram_blocked ? ' 📵' : c.telegram_linked ? ' 📱' : ''}{c.overdue_debt ? <b style={{ color: 'var(--red)' }}> ⛔ qora ro'yxat</b> : null}</span>
                     <span style={{ color: 'var(--text-dim)', fontSize: 12 }}>{c.phone}</span>
                   </div>
                 ))}
@@ -1391,6 +1421,9 @@ export default function Pos() {
             {(() => {
               const sc = activeCart.customerId ? customers.find((c) => c.id == activeCart.customerId) : null;
               if (!sc) return null;
+              const bl = blacklistInfo(sc.id);
+              const blBox = bl ? <div className="blacklist-warn">⛔ <b>Qora ro'yxatda</b> — qarz muddati o'tgan: {bl.debt} (muddat: {bl.due}). Qarzga sotishdan oldin o'ylab ko'ring.</div> : null;
+              if (blBox) return <>{blBox}{sc.telegram_blocked ? <div className="bot-warn">📵 Mijoz botni o'chirgan — xabar bormaydi</div> : !sc.telegram_linked ? <div className="bot-warn">📵 Botga ulanmagan — xabar bormaydi</div> : null}</>;
               if (sc.telegram_blocked) return <div className="bot-warn">📵 Mijoz botni o'chirgan — xabar bormaydi</div>;
               if (!sc.telegram_linked) return <div className="bot-warn">📵 Botga ulanmagan — xabar bormaydi</div>;
               return <div style={{ fontSize: 13, color: 'var(--green)', fontWeight: 700, marginTop: 4 }}>📱 Botga ulangan — chek xabari boradi</div>;

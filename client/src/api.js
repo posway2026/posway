@@ -263,6 +263,9 @@ export const api = {
   getPendingKirim: (id) => request(`/pending-kirims/${id}`),
   cancelPendingKirim: (id, reason) => request(`/pending-kirims/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   // (2026-12-20) 🎤 Gapirib kirim / 📊 Excel'dan kirim — Posway ichida, AI'siz.
+  // (2026-12-21) Mijozga bot orqali xabar
+  customerBotTemplate: (id) => request(`/customers/${id}/telegram-message`),
+  sendCustomerBotMessage: (id, payload) => request(`/customers/${id}/telegram-message`, { method: 'POST', body: JSON.stringify(payload) }),
   previewImportKirim: (payload) => request('/pending-kirims/preview', { method: 'POST', body: JSON.stringify(payload) }),
   importKirim: (payload) => request('/pending-kirims/import', { method: 'POST', body: JSON.stringify(payload) }),
   saveBotShopSettings: (payload) => request('/bot-orders/settings', { method: 'PUT', body: JSON.stringify(payload) }),

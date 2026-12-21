@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
-import { notifyLater, notifyPayment, notifyOldDebt, notifyOldDebtDeleted, unlinkCustomer, phoneKey } from '../lib/customerBot.js';
+import { notifyLater, notifyPayment, notifyOldDebt, notifyOldDebtDeleted, unlinkCustomer, phoneKey, overdueDebtTemplate, sendOwnerMessage, isLinked } from '../lib/customerBot.js';
 import { allocateFifo } from '../lib/profit.js';
 
 const router = Router();
@@ -222,6 +222,44 @@ router.post('/:id/pay', authRequired, permRequired('qarz_tolov'), (req, res) => 
 });
 
 // Mijozni Telegram botdan uzish (masalan, raqam boshqa odamga o'tgan bo'lsa).
+// (2026-12-21) Mijozga bot orqali xabar: tayyor matn (qarz muddati o'tgan) yoki
+// o'z matningiz, rasm yoki video bilan. Fayl data URL (base64) bo'lib keladi.
+router.get('/:id/telegram-message', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
+  const data = readData();
+  const c = (data.customers || []).find((x) => x.id === Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'Mijoz topilmadi' });
+  res.json({ linked: isLinked(c), blocked: !!c.telegram_blocked, ...overdueDebtTemplate(data, c) });
+});
+
+router.post('/:id/telegram-message', authRequired, permRequired('mijoz_tahrir'), async (req, res) => {
+  const data = readData();
+  const c = (data.customers || []).find((x) => x.id === Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'Mijoz topilmadi' });
+  const text = String(req.body?.text || '').trim().slice(0, 4000);
+  let media = null;
+  const m = req.body?.media;
+  if (m && m.data_url) {
+    const match = String(m.data_url).match(/^data:([\w/+.-]+);base64,(.+)$/);
+    if (!match) return res.status(400).json({ error: "Fayl noto'g'ri" });
+    const mime = match[1];
+    const kind = mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'photo' : null;
+    if (!kind) return res.status(400).json({ error: 'Faqat rasm yoki video yuborish mumkin' });
+    media = { kind, mime, buffer: Buffer.from(match[2], 'base64'), fileName: String(m.file_name || '').slice(0, 80) || undefined };
+  }
+  if (!text && !media) return res.status(400).json({ error: 'Matn yoki fayl kerak' });
+  try {
+    await sendOwnerMessage(c, { text, media });
+    if (!Array.isArray(c.bot_messages)) c.bot_messages = [];
+    c.bot_messages.push({ at: new Date().toISOString(), by: req.user?.full_name || '', text: text.slice(0, 300), media: media ? media.kind : null });
+    if (c.bot_messages.length > 50) c.bot_messages = c.bot_messages.slice(-50);
+    writeData(data);
+    res.json({ success: true });
+  } catch (err) {
+    writeData(data); // bloklangan bo'lsa belgisi saqlansin
+    res.status(400).json({ error: err.message || 'Xabar yuborilmadi' });
+  }
+});
+
 router.post('/:id/telegram-unlink', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   const data = readData();
   const customer = data.customers.find((c) => c.id == req.params.id);

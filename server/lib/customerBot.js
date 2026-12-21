@@ -899,3 +899,53 @@ export async function runDaily() {
   writeData(data);
   return result;
 }
+
+// (2026-12-21) EGASI MIJOZGA BOT ORQALI XABAR — Posway → Mijozlar → «✉️ Botga xabar».
+// Tayyor matn: qarz muddati o'tgan mijozga eslatma (o'zgartirish mumkin).
+export function overdueDebtTemplate(data, customer) {
+  const settings = getBotSettings(data);
+  const ids = new Set([Number(customer.id)]);
+  const today = tashkentToday();
+  const debtSales = (data.sales || []).filter((s) => ids.has(Number(s.customer_id)) && saleDebt(s) > 0);
+  const total = debtSales.reduce((sum, s) => sum + saleDebt(s), 0);
+  const overdue = debtSales.filter((s) => s.due_date && s.due_date < today);
+  const overdueSum = overdue.reduce((sum, s) => sum + saleDebt(s), 0);
+  const oldest = overdue.map((s) => s.due_date).sort()[0];
+  const firstName = String(customer.full_name || '').trim().split(/\s+/)[0] || 'hurmatli mijoz';
+  const lines = [`Assalomu alaykum, ${firstName}!`, ''];
+  if (overdueSum > 0) {
+    lines.push(`${settings.shop_name}dan eslatma: ${money(overdueSum)} qarzingizning to'lov muddati ${fmtDay(oldest)} da o'tib ketdi.`);
+    if (total > overdueSum) lines.push(`Jami qarzingiz: ${money(total)}.`);
+    lines.push('', "Iltimos, qarzni imkon qadar tezroq to'lab bering. Qachon to'lay olishingizni javob qilib yozsangiz, xursand bo'lamiz.");
+  } else if (total > 0) {
+    lines.push(`${settings.shop_name}dan eslatma: jami qarzingiz ${money(total)}.`, '', "Iltimos, to'lov muddatini unutmang.");
+  } else {
+    lines.push(`${settings.shop_name}dan xabar.`);
+  }
+  const contact = [settings.contact_phone, settings.contact_telegram].filter(Boolean).join(' yoki ');
+  if (contact) lines.push('', `Savollar bo'lsa: ${contact}`);
+  lines.push('', 'Hurmat bilan, ' + settings.shop_name);
+  return { text: lines.join('\n'), total, overdue: overdueSum, oldest_due: oldest || null };
+}
+
+export async function sendOwnerMessage(customer, { text = '', media = null }) {
+  if (!isLinked(customer)) throw new Error(customer.telegram_blocked ? "Mijoz botni o'chirgan — xabar bormaydi" : 'Mijoz botga ulanmagan — xabar bormaydi');
+  const { sendMediaFile } = await import('./telegram.js');
+  try {
+    if (media) {
+      const caption = text.length <= 1000 ? text : '';
+      await sendMediaFile(customer.telegram_chat_id, media.kind, media, caption);
+      if (text && !caption) await sendMessage(customer.telegram_chat_id, text);
+    } else {
+      await sendMessage(customer.telegram_chat_id, text);
+    }
+    return true;
+  } catch (err) {
+    if (isBlockedError(err)) {
+      customer.telegram_blocked = true;
+      customer.telegram_blocked_at = new Date().toISOString();
+      throw new Error("Mijoz botni o'chirgan yoki bloklagan — xabar bormadi");
+    }
+    throw err;
+  }
+}

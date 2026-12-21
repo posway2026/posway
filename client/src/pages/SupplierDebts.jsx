@@ -12,6 +12,7 @@ import { usePartTypes, defaultPartTypeKey } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
+import ExistingChoice from '../components/KirimExistingChoice.jsx';
 import { KitPartsEditor, emptyKitRow } from '../components/KitEditor.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
@@ -942,12 +943,8 @@ export default function SupplierDebts() {
                   </div>
                 </div>
 
-                {dup && (
-                  <div className="kl-note" style={{ color: 'var(--orange, #b8860b)' }}>
-                    ⚠️ Bu nomdagi mahsulot ro'yxatda allaqachon bor.
-                    <button type="button" className="btn secondary" onClick={() => updateKirimLine(line.key, { isNew: false, product_id: String(dup.id) })}>Shu mahsulotni tanlash</button>
-                  </div>
-                )}
+                {/* (2026-12-21) Do'konda bor mahsulot — «Boriga qo'shish» yoki «Alohida ochish». */}
+                <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} supplier={detail?.supplier_name} onPatch={(patch) => updateKirimLine(line.key, patch)} />
                 <AiCandidatesHint line={line} onPatch={(patch) => updateKirimLine(line.key, patch)} />
                 {prod && (
                   <KirimCostHint product={prod} unitCost={line.unit_cost} onUseOld={(patch) => updateKirimLine(line.key, patch)} />

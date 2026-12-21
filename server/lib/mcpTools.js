@@ -324,6 +324,7 @@ const KIRIM_ITEM_SCHEMA = {
     tan_narx: { type: 'number', description: "1 donasining tan (kelish) narxi, so'mda" },
     sotish_narxi: { type: 'number', description: "1 donasining sotish narxi, so'mda (yangi mahsulotda kerak — aytilmasa bo'sh qoldiring: do'konda foyda foizi jadvali yoqilgan bo'lsa Posway o'zi hisoblaydi, bo'lmasa so'raydi; mavjud mahsulotda aytilsa o'zgaradi)" },
     kafolat_kun: { type: 'integer', description: "Kafolat, kun (0 — kafolatsiz). Aytilmasa qo'ymang." },
+    kam_qolganda: { type: 'number', description: "«N dona qolganda ogohlantir» — kam qolgan chegarasi. Aytilmasa qo'ymang." },
     brend: { type: 'string' },
     turi: { type: 'string', description: 'GM / OEM XITOY / B/U — aytilsa' },
     mashina: { type: 'string', description: 'Mos mashinalar, masalan: Damas, Nexia' },

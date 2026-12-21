@@ -22,6 +22,8 @@ export function lineFromAi(it, base) {
     quantity: Number(it.quantity) > 0 ? String(it.quantity) : '',
     unit_cost: Number(it.unit_cost) > 0 ? String(it.unit_cost) : '',
     warranty_days: s(it.warranty_days),
+    // (2026-12-21) "N dona qolganda ogohlantir" — yangi mahsulotning kam qolgan chegarasi.
+    ...(it.min_quantity != null && !existing ? { new_product_min_quantity: String(it.min_quantity) } : {}),
     // Mavjud mahsulotning yangi sotish narxi (aytilgan bo'lsa).
     ai_sale_price: existing ? s(it.sale_price) : '',
     ai_candidates: it.status === 'aniqlash' ? (it.candidates || []).map((c) => ({ id: c.id, name: c.name, brand: c.brand || '' })) : [],
