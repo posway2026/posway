@@ -2298,3 +2298,10 @@ th { font-size: 17px; color: #334155; }
 .bot-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; padding: 12px; border-radius: 10px; background: var(--panel-light); }
 .bot-link .dim-line { flex-basis: 100%; }
 .bot-owner { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
+
+/* (2026-12-21) Jo'natma tafsiloti */
+.row-open { cursor: pointer; }
+.row-open:hover td { background: #fff6dc; }
+.transfer-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.transfer-steps > div { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-light); }
+.transfer-sums { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 12px; font-size: 17px; }

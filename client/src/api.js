@@ -355,7 +355,7 @@ export const api = {
   sendBranchTransfer: (payload) => request('/branches/transfers', { method: 'POST', body: JSON.stringify(payload) }),
   receiveBranchTransfer: (id, payload) => request(`/branches/transfers/${id}/receive`, { method: 'POST', body: JSON.stringify(payload) }),
   closeBranchShortage: (id, lines) => request(`/branches/transfers/${id}/shortage`, { method: 'POST', body: JSON.stringify({ lines }) }),
-  branchReceived: () => request('/branches/received'),
+  branchReceived: () => request('/branches/transfers/received'),
   // (2026-12-21) Shu filialning boti, egalari, zakas guruhi.
   botStatus: () => request('/settings/bot'),
   saveBotToken: (token, force = false) => request('/settings/bot', { method: 'POST', body: JSON.stringify({ token, force }) }),

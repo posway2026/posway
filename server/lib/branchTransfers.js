@@ -243,6 +243,7 @@ export function closeShortage(t, { lines, by }) {
     it.found = roundQty((it.found || 0) + found);
     it.lost = roundQty((it.lost || 0) + lost);
   }
+  t.shortage_log = [...arr(t.shortage_log), { at: now, by: by || "Noma'lum", items: plan.map(({ it, found, lost }) => ({ name: it.product_name, found, lost })) }];
   if (t.items.every((it) => !(it.short_open > 0))) {
     t.shortage = 'yopildi';
     t.shortage_closed_by = by || "Noma'lum";
@@ -254,20 +255,18 @@ export function closeShortage(t, { lines, by }) {
 }
 
 // Shu filialga boshqa filiallardan kelgan mollar tarixi (Ta'minotchilar sahifasi).
-export function receivedItems(branchId, { cost = false } = {}) {
-  return sharedData().transfers.filter((t) => t.to_branch_id === branchId && t.status === 'qabul').sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at))
-    .flatMap((t) => t.items.filter((it) => it.received > 0).map((it) => ({
-      transfer_id: t.id, at: t.received_at, from: branchName(t.from_branch_id), name: it.product_name, unit: it.unit,
-      quantity: it.received, sent: it.quantity, received_by: t.received_by, note: t.note,
-      ...(cost ? { unit_cost: it.unit_cost, total: Math.round(it.received * it.unit_cost) } : {}),
-    })));
+export function receivedTransfers(branchId, opt) {
+  return sharedData().transfers.filter((t) => t.to_branch_id === branchId && t.status === 'qabul')
+    .sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at)).map((t) => viewTransfer(t, branchId, opt));
 }
 
 // Sahifa uchun: tannarx faqat ruxsati borlarga.
 export function viewTransfer(t, branchId, { cost = false, match = false } = {}) {
   const incoming = t.to_branch_id === branchId;
   return {
-    id: t.id, status: t.status, incoming, shortage: t.shortage || null, shortage_closed_by: t.shortage_closed_by || '', note: t.note,
+    id: t.id, status: t.status, incoming, shortage: t.shortage || null, 
+    // Jurnal yozilmagan birinchi yozuvlar uchun — yopilgan vaqtidan.
+    shortage_log: t.shortage_log || (t.shortage_closed_at ? [{ at: t.shortage_closed_at, by: t.shortage_closed_by, items: t.items.filter((it) => it.found > 0 || it.lost > 0).map((it) => ({ name: it.product_name, found: it.found || 0, lost: it.lost || 0 })) }] : []), note: t.note,
     from: branchName(t.from_branch_id), to: branchName(t.to_branch_id),
     sent_by: t.sent_by, sent_at: t.sent_at, received_by: t.received_by || '', received_at: t.received_at || null,
     cancelled_by: t.cancelled_by || '', cancelled_at: t.cancelled_at || null,

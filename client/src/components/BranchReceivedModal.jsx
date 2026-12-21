@@ -2,13 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { som } from '../lib/som.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
+import BranchTransferDetail, { when, shortOf } from './BranchTransferDetail.jsx';
 
-// (2026-12-21) Ta'minotchilar → «📦 Filialdan kelganlar»: boshqa filialdan
-// kelgan mollar tarixi. Bu qarz emas — ta'minotchi hisobiga qo'shilmaydi.
+// (2026-12-21) Ta'minotchilar → «📦 Filialdan kelganlar»: har jo'natma bitta
+// qator, bosilsa to'liq ochiladi. Bu qarz emas — ta'minotchi hisobiga qo'shilmaydi.
 const day = (iso) => new Date(new Date(iso).getTime() + 5 * 3600e3).toISOString().slice(0, 10);
+const brief = (t) => {
+  const got = t.items.filter((it) => it.received > 0).map((it) => it.name);
+  return got.slice(0, 3).join(', ') + (got.length > 3 ? ` va yana ${got.length - 3} xil` : '');
+};
+const shortCount = (t) => t.items.filter((it) => shortOf(it) > 0).length;
 
 export default function BranchReceivedModal({ onClose }) {
   const [rows, setRows] = useState(null);
+  const [open, setOpen] = useState(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
@@ -16,22 +23,22 @@ export default function BranchReceivedModal({ onClose }) {
   useEffect(() => { api.branchReceived().then(setRows).catch((e) => setError(e.message)); }, []);
 
   const s = q.trim().toLowerCase();
-  const list = (rows || []).filter((r) => (!s || r.name.toLowerCase().includes(s) || r.from.toLowerCase().includes(s))
-    && (!from || day(r.at) >= from) && (!to || day(r.at) <= to));
-  const withCost = list.some((r) => r.total != null);
-  const total = list.reduce((x, r) => x + (r.total || 0), 0);
-  const columns = [{ label: 'Sana' }, { label: 'Qaysi filialdan' }, { label: 'Mahsulot' }, { label: 'Nechta', align: 'right' },
-    ...(withCost ? [{ label: 'Tannarxi', align: 'right' }, { label: 'Jami', align: 'right' }] : []), { label: 'Qabul qildi' }];
+  const list = (rows || []).filter((t) => (!s || t.from.toLowerCase().includes(s) || `#${t.id}` === s || t.items.some((it) => it.name.toLowerCase().includes(s)))
+    && (!from || day(t.received_at) >= from) && (!to || day(t.received_at) <= to));
+  const withCost = list.some((t) => t.received_cost != null);
+  const total = list.reduce((x, t) => x + (t.received_cost || 0), 0);
+  const columns = ['№', 'Kelgan vaqti', 'Qaysi filialdan', 'Mahsulotlar', 'Kam', ...(withCost ? ['Jami (tannarxda)'] : []), 'Qabul qildi'];
+  const cells = (t) => [`#${t.id}`, when(t.received_at), t.from, `${t.items.filter((it) => it.received > 0).length} xil: ${brief(t)}`, shortCount(t) ? `${shortCount(t)} xil` : '', ...(withCost ? [som(t.received_cost)] : []), t.received_by];
 
+  if (open) return <BranchTransferDetail transfer={open} onClose={() => setOpen(null)} />;
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal--wide" style={{ maxWidth: 1000, overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal--wide" style={{ maxWidth: 1060, overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <div className="transfer-row" style={{ borderTop: 0, paddingTop: 0 }}>
           <h3 style={{ margin: 0 }}>📦 Filialdan kelganlar</h3>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <ListExportButtons getData={() => ({
-              title: 'Filialdan kelganlar', columns,
-              rows: list.map((r) => [new Date(r.at).toLocaleString('uz-UZ'), `${r.from} (#${r.transfer_id})`, r.name, `${r.quantity} ${r.unit}`, ...(withCost ? [som(r.unit_cost), som(r.total)] : []), r.received_by]),
+              title: 'Filialdan kelganlar', columns: columns.map((label) => ({ label })), rows: list.map(cells),
               ...(withCost ? { totals: ['Jami', '', '', '', '', som(total), ''] } : {}),
             })} />
             <button type="button" className="btn secondary" onClick={onClose}>Yopish</button>
@@ -44,23 +51,18 @@ export default function BranchReceivedModal({ onClose }) {
         </div>
         {error && <div className="transfer-error">{error}</div>}
         <table className="stack-table xl-table xl-flat">
-          <thead><tr>{columns.map((c) => <th key={c.label}>{c.label}</th>)}</tr></thead>
+          <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}<th></th></tr></thead>
           <tbody>
-            {list.map((r, i) => (
-              <tr key={i}>
-                <td data-label="Sana">{new Date(r.at).toLocaleString('uz-UZ')}</td>
-                <td data-label="Qaysi filialdan">{r.from} (#{r.transfer_id})</td>
-                <td data-label="Mahsulot">{r.name}</td>
-                <td data-label="Nechta">{r.quantity} {r.unit}</td>
-                {withCost && <td data-label="Tannarxi">{som(r.unit_cost)}</td>}
-                {withCost && <td data-label="Jami">{som(r.total)}</td>}
-                <td data-label="Qabul qildi">{r.received_by}</td>
+            {list.map((t) => (
+              <tr key={t.id} className="row-open" onClick={() => setOpen(t)}>
+                {cells(t).map((v, j) => <td key={j} data-label={columns[j]} style={columns[j] === 'Kam' && v ? { color: 'var(--red)', fontWeight: 800 } : undefined}>{v || '—'}</td>)}
+                <td><button type="button" className="btn secondary" onClick={(e) => { e.stopPropagation(); setOpen(t); }}>Ko'rish</button></td>
               </tr>
             ))}
-            {rows && list.length === 0 && <tr><td colSpan={columns.length} style={{ color: 'var(--text-dim)' }}>Filialdan kelgan mol yo'q</td></tr>}
+            {rows && list.length === 0 && <tr><td colSpan={columns.length + 1} style={{ color: 'var(--text-dim)' }}>Filialdan kelgan mol yo'q</td></tr>}
           </tbody>
-          {withCost && list.length > 0 && <tfoot><tr><td colSpan={5}><b>Jami (tannarxda)</b></td><td><b>{som(total)}</b></td><td></td></tr></tfoot>}
         </table>
+        {withCost && <div className="transfer-sums"><span>Jami (tannarxda): <b>{som(total)} so'm</b></span></div>}
       </div>
     </div>
   );

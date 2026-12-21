@@ -10,7 +10,7 @@
 
 import crypto from 'crypto';
 import {
-  sharedData, writeShared, readData, writeData, branchData, activeBranches, currentBranchId, branchName, isMultiBranch, MAIN_BRANCH,
+  sharedData, mainData, writeShared, readData, writeData, branchData, activeBranches, currentBranchId, branchName, isMultiBranch, MAIN_BRANCH,
 } from '../db/store.js';
 import {
   botOf, ownBot, botToken, botUsername, servedBranchIds, getOwnerIds, envOwnerIds, runWithBot, setupBot, webhookBase, askTelegram,
@@ -33,6 +33,25 @@ function forgetBotLinks(ids) {
   }
 }
 
+// Server sozlamasidagi ega faqat ID bilan yozilgan — ismini Telegram'dan olamiz.
+const names = new Map(); // ID → ism
+async function ownerName(id, token) {
+  if (names.has(id)) return names.get(id);
+  for (const tk of new Set([token, botToken(MAIN_BRANCH)])) {
+    if (!tk) continue;
+    try {
+      const c = await askTelegram(tk, 'getChat', { chat_id: id });
+      const name = [c.first_name, c.last_name].filter(Boolean).join(' ') || (c.username ? `@${c.username}` : '');
+      if (name) {
+        names.set(id, name);
+        return name;
+      }
+    } catch { /* bu botda hali /start bosmagan */ }
+  }
+  const u = (mainData().users || []).find((x) => String(x.telegram_id || '') === id);
+  return u ? u.telegram_name || u.full_name : '';
+}
+
 export async function botStatus() {
   const branch = currentBranchId();
   const bot = botOf(branch);
@@ -53,6 +72,7 @@ export async function botStatus() {
     group: g ? { title: g.title || 'Guruh', connected_at: g.connected_at } : null,
   };
   if (!token) return out;
+  for (const o of out.owners) if (!o.name) o.name = await ownerName(o.id, token);
   try {
     const me = await askTelegram(token, 'getMe');
     out.username = me.username || out.username;

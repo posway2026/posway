@@ -4,16 +4,10 @@ import { useAuth } from '../AuthContext.jsx';
 import { useXlHead } from '../lib/xlHead.js';
 import { useLocations, stockAt } from '../components/Locations.jsx';
 import { playErrorSound } from '../components/BotOrderAlerts.jsx';
+import BranchTransferDetail, { TRANSFER_STATUS as STATUS, when } from '../components/BranchTransferDetail.jsx';
 import { som } from '../lib/som.js';
 
 // (2026-12-21) Filiallar orasida mol jo'natish va «Qabul qildim».
-const STATUS = {
-  yolda: ["🚚 Yo'lda", 'orange'],
-  qabul: ['✅ Qabul qilindi', 'green'],
-  qaytdi: ['❌ Hech narsa kelmadi', 'red'],
-  bekor: ['❌ Bekor qilindi', 'red'],
-};
-const when = (iso) => (iso ? new Date(iso).toLocaleString('uz-UZ') : '');
 const parse = (v) => (String(v).trim() === '' ? NaN : Number(String(v).replace(',', '.')));
 
 export default function BranchTransfers() {
@@ -24,6 +18,7 @@ export default function BranchTransfers() {
   const [sending, setSending] = useState(false);
   const [receiving, setReceiving] = useState(null);
   const [closing, setClosing] = useState(null);
+  const [detail, setDetail] = useState(null);
 
   function load() {
     api.branchTransfers().then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message));
@@ -89,7 +84,7 @@ export default function BranchTransfers() {
           <thead><tr><th>№</th><th>Yo'nalish</th><th>Mahsulotlar</th><th>Holati</th><th>Kim</th><th></th></tr></thead>
           <tbody>
             {others.map((t) => (
-              <tr key={t.id}>
+              <tr key={t.id} className="row-open" onClick={() => setDetail(t)}>
                 <td data-label="№">#{t.id}</td>
                 <td data-label="Yo'nalish"><div>{t.from} → {t.to}{t.note && <div className="dim-line">{t.note}</div>}</div></td>
                 <td data-label="Mahsulotlar">
@@ -112,7 +107,12 @@ export default function BranchTransfers() {
                     {t.cancelled_by && <><div>Bekor qildi: {t.cancelled_by}</div><div className="dim-line">{when(t.cancelled_at)}</div></>}
                   </div>
                 </td>
-                <td>{t.status === 'yolda' && can('kochirish') && <button type="button" className="btn danger" onClick={() => cancel(t)}>Bekor qilish</button>}</td>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button type="button" className="btn secondary" onClick={() => setDetail(t)}>Ko'rish</button>
+                    {t.status === 'yolda' && can('kochirish') && <button type="button" className="btn danger" onClick={() => cancel(t)}>Bekor qilish</button>}
+                  </div>
+                </td>
               </tr>
             ))}
             {data && others.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Hali jo'natma yo'q</td></tr>}
@@ -121,6 +121,7 @@ export default function BranchTransfers() {
       </div>
 
       {sending && <SendModal targets={data.targets} onClose={() => setSending(false)} onDone={() => { setSending(false); load(); }} />}
+      {detail && <BranchTransferDetail transfer={detail} onClose={() => setDetail(null)} />}
       {closing && <ShortageModal transfer={closing} onClose={() => setClosing(null)} onDone={() => { setClosing(null); load(); }} />}
       {receiving && <ReceiveModal transfer={receiving} onClose={() => setReceiving(null)} onDone={() => { setReceiving(null); load(); }} />}
     </div>

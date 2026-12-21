@@ -4,7 +4,7 @@ import { authRequired, roleRequired, permRequired } from '../middleware/auth.js'
 import { hasPerm } from '../lib/permissions.js';
 import { currentBranchId, isMultiBranch, activeBranches, sharedData, runInBranch } from '../db/store.js';
 import { listBranches, openBranch, editBranch, branchesSummary } from '../lib/branches.js';
-import { sendTransfer, findTransfer, receiveTransfer, cancelTransfer, closeShortage, receivedItems, viewTransfer } from '../lib/branchTransfers.js';
+import { sendTransfer, findTransfer, receiveTransfer, cancelTransfer, closeShortage, receivedTransfers, viewTransfer } from '../lib/branchTransfers.js';
 import { notifyLater, notifyOwners } from '../lib/customerBot.js';
 import { botOf } from '../lib/telegram.js';
 import { APP_URL } from '../lib/tgLink.js';
@@ -96,7 +96,7 @@ router.post('/transfers/:id(\\d+)/receive', authRequired, canUse, (req, res) => 
   res.json({ id: t.id, status: t.status });
 });
 
-router.get('/received', authRequired, canUse, (req, res) => res.json(receivedItems(currentBranchId(), { cost: showCost(req.user) })));
+router.get('/transfers/received', authRequired, canUse, (req, res) => res.json(receivedTransfers(currentBranchId(), { cost: showCost(req.user) })));
 
 // Kam kelgan mol: topildi / yo'qolgan — faqat jo'natgan filialda.
 router.post('/transfers/:id(\\d+)/shortage', authRequired, permRequired('kochirish'), (req, res) => {

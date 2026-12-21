@@ -108,7 +108,7 @@ export default function BotConnect() {
           {s.owners.length === 0 && <div style={{ color: 'var(--red)', fontWeight: 700 }}>Hali ega ulanmagan</div>}
           {s.owners.map((o) => (
             <div key={o.id} className="bot-owner">
-              <span>{o.name || 'Ega'} <span className="dim-line">ID {o.id}{o.fixed ? ' · server sozlamasida' : ''}</span></span>
+              <span>{o.name || 'Ega'} <span className="dim-line">ID {o.id}{o.fixed ? ' · birinchi ega (server sozlamasida)' : ''}</span></span>
               {!o.fixed && <button type="button" className="btn danger" disabled={busy} onClick={() => window.confirm(`${o.name || o.id} endi bot egasi bo'lmasinmi?`) && run(() => api.removeBotOwner(o.id), '✅ Olib tashlandi')}>✕</button>}
             </div>
           ))}
