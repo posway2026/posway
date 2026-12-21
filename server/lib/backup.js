@@ -17,6 +17,7 @@ import { computeCashPosition } from './cashbook.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 import { isConfigured, getOwnerIds, sendDocument } from './telegram.js';
 import { fmtDateTime } from './customerBot.js';
+import { sendPhotosToOwners, PHOTO_FORMAT } from './photoBackup.js';
 
 const FORMAT = 'posway-zaxira';
 const VERSION = 1;
@@ -78,6 +79,7 @@ export function parseBackup(buffer) {
   } catch {
     return { error: "Bu Posway zaxira fayli emas yoki fayl buzilgan" };
   }
+  if (box?.format === PHOTO_FORMAT) return { error: 'Bu rasmlar fayli. Uni pastdagi «Rasmlarni tiklash» tugmasi bilan yuklang' };
   if (!box || box.format !== FORMAT || typeof box.payload !== 'string') return { error: 'Bu Posway zaxira fayli emas' };
   if (Number(box.version) > VERSION) return { error: "Bu nusxa yangiroq Posway'dan olingan — avval Posway'ni yangilang" };
   if (sha(box.payload) !== box.sha256) return { error: 'Fayl buzilgan (tekshiruv mos kelmadi) — boshqa nusxani tanlang' };
@@ -179,7 +181,7 @@ export async function restoreBackup(parsed, adminId) {
   next.seq = { ...(next.seq || {}) };
   for (const [k, v] of Object.entries(cur.seq || {})) next.seq[k] = Math.max(Number(next.seq[k]) || 0, Number(v) || 0);
   next.meta = { ...(next.meta || {}) };
-  for (const k of [...SECRET_META, 'license', 'backup', 'lastDailyDay', 'lastDailyAt', 'lastAutoReportDay', 'lastAutoReportAt']) {
+  for (const k of [...SECRET_META, 'license', 'backup', 'photos_sent', 'lastDailyDay', 'lastDailyAt', 'lastAutoReportDay', 'lastAutoReportAt']) {
     if (cur.meta?.[k] !== undefined) next.meta[k] = cur.meta[k];
   }
   replaceData(next);
@@ -295,6 +297,8 @@ export async function runNightlyBackup(nowMs = Date.now()) {
         if (snapId != null) await markSnapshotSent(snapId).catch(() => {});
         patch.bot_day = due;
         patch.bot_at = new Date().toISOString();
+        // Rasmlar alohida fayllarda: faqat hali botga bormagan yangilari.
+        await sendPhotosToOwners().catch((err) => console.log(`⚠️ Rasmlar zaxirasi: ${err.message}`));
       }
     }
   } finally {

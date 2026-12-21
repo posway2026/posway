@@ -189,6 +189,9 @@ export const api = {
   getLicense: () => request('/settings/license'),
   startFromZero: (payload) => request('/backup/reset', { method: 'POST', body: JSON.stringify(payload) }),
   // (2026-12-15) Zaxira nusxa (faqat admin).
+  photosSend: () => request('/backup/photos/send', { method: 'POST', body: '{}' }),
+  photosFile: (n) => request(`/backup/photos/file/${n}`),
+  photosRestore: (file) => request('/backup/photos/restore', { method: 'POST', body: JSON.stringify({ file }) }),
   backupList: () => request('/backup'),
   backupCreate: () => request('/backup', { method: 'POST', body: '{}' }),
   backupSend: () => request('/backup/send', { method: 'POST', body: '{}' }),

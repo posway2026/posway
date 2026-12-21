@@ -5,6 +5,7 @@ import { openTransfersOf } from '../lib/branches.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { isConfigured } from '../lib/telegram.js';
 import { buildBackup, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup, startFromZero, removeBackup } from '../lib/backup.js';
+import { photoState, photoPart, sendPhotosToOwners, restorePhotos } from '../lib/photoBackup.js';
 
 // (2026-12-15) Zaxira nusxa — faqat do'kon egasi (admin). Tiklash uchun
 // parol qayta so'raladi: ochiq qolgan kassadan hech kim bosib yubormasin.
@@ -48,6 +49,7 @@ router.get('/', wrap(async (req, res) => {
     bot: isConfigured(),
     started_clean_at: data.meta?.started_clean_at || null,
     items: await listSnapshots(),
+    photos: await photoState(data),
   });
 }));
 
@@ -60,6 +62,24 @@ router.post('/send', wrap(async (req, res) => {
   const sent = await sendBackupToOwners('Zaxira nusxa');
   if (sent === 0) return res.status(400).json({ error: "Botga yuborib bo'lmadi — Telegram bot sozlanganini tekshiring" });
   res.json({ success: true, sent });
+}));
+
+// ---------- Rasmlar (alohida fayllarda) ----------
+router.post('/photos/send', wrap(async (req, res) => {
+  const r = await sendPhotosToOwners({ all: true });
+  if (r.error) return res.status(r.status || 400).json({ error: r.error });
+  res.json(r);
+}));
+router.get('/photos/file/:n(\\d+)', wrap(async (req, res) => {
+  const p = await photoPart(Number(req.params.n));
+  if (!p) return res.status(404).json({ error: "Rasm yo'q" });
+  res.json({ name: p.name, parts: p.parts, file: p.buffer.toString('base64') });
+}));
+// Faqat yetishmayotgan rasmni qo'shadi, hech narsani o'chirmaydi.
+router.post('/photos/restore', wrap(async (req, res) => {
+  const r = await restorePhotos(Buffer.from(String(req.body?.file || ''), 'base64'));
+  if (r.error) return res.status(400).json(r);
+  res.json({ ...r, photos: await photoState(readData()) });
 }));
 
 router.delete('/:id', wrap(async (req, res) => {

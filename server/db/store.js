@@ -537,7 +537,7 @@ export function deletePrintJobs(ids) {
 const PHOTO_DIR = () => path.join(DATA_DIR, 'photos');
 export async function savePhoto(key, full, small) {
   if (DATABASE_URL) {
-    await pool.query('INSERT INTO product_photos (key, full_img, small_img) VALUES ($1, $2, $3)', [key, full, small]);
+    await pool.query('INSERT INTO product_photos (key, full_img, small_img) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING', [key, full, small]);
     return;
   }
   fs.mkdirSync(PHOTO_DIR(), { recursive: true });
@@ -551,6 +551,20 @@ export async function readPhoto(key, small) {
   }
   const f = path.join(PHOTO_DIR(), `${key}${small ? '-s' : ''}.jpg`);
   return fs.existsSync(f) ? fs.readFileSync(f) : null;
+}
+// Shu kalitlardan qaysi biri bazada bor va hajmi: Map(kalit → bayt).
+export async function photoSizes(keys) {
+  if (keys.length === 0) return new Map();
+  if (DATABASE_URL) {
+    const r = await pool.query('SELECT key, octet_length(full_img) + octet_length(small_img) AS n FROM product_photos WHERE key = ANY($1::text[])', [keys]);
+    return new Map(r.rows.map((x) => [x.key, Number(x.n)]));
+  }
+  const out = new Map();
+  for (const k of keys) {
+    const [f, s] = ['', '-s'].map((x) => path.join(PHOTO_DIR(), `${k}${x}.jpg`));
+    if (fs.existsSync(f) && fs.existsSync(s)) out.set(k, fs.statSync(f).size + fs.statSync(s).size);
+  }
+  return out;
 }
 export async function deletePhoto(key) {
   if (DATABASE_URL) {

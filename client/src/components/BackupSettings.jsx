@@ -70,7 +70,9 @@ export default function BackupSettings() {
   }
 
   async function download() {
-    const r = await api.backupFile();
+    saveFile(await api.backupFile());
+  }
+  function saveFile(r) {
     const bytes = Uint8Array.from(atob(r.file), (c) => c.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/gzip' }));
     const a = document.createElement('a');
@@ -102,6 +104,42 @@ export default function BackupSettings() {
       return;
     }
     check({ file });
+  }
+
+  // (2026-12-22) Rasmlar alohida fayllarda turadi, bir nechta bo'lishi mumkin.
+  async function photosSend() {
+    const r = await api.photosSend();
+    setMsg(`✅ ${r.photos} ta rasm ${r.files} ta fayl bo'lib botingizga yuborildi`);
+  }
+  async function photosDownload() {
+    for (let i = 0, parts = 1; i < parts; i++) {
+      const r = await api.photosFile(i);
+      parts = r.parts;
+      saveFile(r);
+    }
+  }
+  async function onPhotoFiles(e) {
+    const files = [...(e.target.files || [])];
+    e.target.value = '';
+    if (files.length === 0) return;
+    run('photos-in', async () => {
+      let added = 0;
+      let state = null;
+      const bad = [];
+      for (const [i, f] of files.entries()) {
+        setMsg(`⏳ ${i + 1}/${files.length} fayl yuklanmoqda...`);
+        try {
+          if (f.size > 14 * 1024 * 1024) throw new Error('fayl juda katta');
+          const r = await api.photosRestore(await toBase64(f));
+          added += r.added;
+          state = r.photos;
+        } catch (err) {
+          bad.push(`${f.name}: ${err.message}`);
+        }
+      }
+      if (bad.length) throw new Error(`${added} ta rasm qaytdi, lekin ba'zi fayl o'qilmadi. ${bad.join('; ')}`);
+      setMsg(`✅ ${added} ta rasm qaytdi${state?.missing ? `. Yana ${state.missing} ta rasm yetishmayapti — botdagi boshqa rasm fayllarini ham tanlang` : ". Hamma rasm joyida"}`);
+    });
   }
 
   // (2026-12-15) Nusxani ro'yxatdan butunlay o'chirish.
@@ -146,6 +184,7 @@ export default function BackupSettings() {
   }
 
   const n = data?.nightly || {};
+  const ph = data?.photos;
   const items = data?.items || [];
   const lastNightlyId = items.find((b) => b.reason === 'kunlik')?.id;
   const visible = showAll ? items : items.slice(0, 3);
@@ -192,6 +231,32 @@ export default function BackupSettings() {
           📂 Botdan kelgan fayldan tiklash
           <input type="file" accept=".posway,application/gzip" style={{ display: 'none' }} disabled={!!busy} onChange={onFile} />
         </label>
+      </div>
+
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3 style={{ marginTop: 0 }}>🖼 Rasmlar</h3>
+        <div style={{ fontSize: 16, marginBottom: 12 }}>
+          Mahsulot va banner rasmlari alohida fayllarda saqlanadi. Har kecha botingizga faqat yangi qo'shilgan rasmlar keladi. Botdagi hamma rasm faylini saqlang, birortasini o'chirmang.
+        </div>
+        {ph && (
+          <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.8, marginBottom: 12 }}>
+            {ph.total === 0 ? <div>Hali rasm qo'yilmagan</div> : (
+              <>
+                <div>🖼 Jami {ph.total} ta rasm ({ph.mb} MB)</div>
+                {data.bot && <div>{ph.unsent ? `⏳ ${ph.unsent} ta rasm hali botga bormagan, kechasi o'zi boradi` : '✅ Hammasi botingizda bor'}</div>}
+                {ph.missing > 0 && <div style={{ color: 'var(--red)' }}>⚠️ {ph.missing} ta rasm yo'qolgan. «Rasmlarni tiklash» orqali qaytaring</div>}
+              </>
+            )}
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button type="button" className="btn" disabled={!!busy || !data?.bot || !ph?.have} onClick={() => run('photos-send', photosSend)}>{busy === 'photos-send' ? '⏳ Yuborilmoqda...' : '📨 Hamma rasmni botga yuborish'}</button>
+          <button type="button" className="btn secondary" disabled={!!busy || !ph?.have} onClick={() => run('photos-file', photosDownload)}>{busy === 'photos-file' ? '⏳ Tayyorlanmoqda...' : '⬇️ Kompyuterga yuklash'}</button>
+          <label className="btn secondary" style={{ cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
+            {busy === 'photos-in' ? '⏳ Yuklanmoqda...' : '♻️ Rasmlarni tiklash'}
+            <input type="file" multiple accept=".posway,application/gzip" style={{ display: 'none' }} disabled={!!busy} onChange={onPhotoFiles} />
+          </label>
+        </div>
       </div>
 
       {plan && (
