@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
-import ProductPhotos, { photoUrl, shrink } from '../components/ProductPhotos.jsx';
+import ProductPhotos, { photoUrl, draw } from '../components/ProductPhotos.jsx';
+import BannerCrop, { NO_CROP, minZoom } from '../components/BannerCrop.jsx';
+import { NO_PHOTO, POSWAY_BANNER } from '../lib/brand.js';
 import { useScanSearch } from '../lib/scanSearch.js';
 import { som } from '../lib/som.js';
 
@@ -116,7 +118,7 @@ function Goods({ d, setD, run }) {
       {list.length === 0 && <p>Mahsulot topilmadi.</p>}
       {list.slice(0, limit).map((p) => (
         <div className={`ws-row${p.visible ? '' : ' ws-row--off'}`} key={p.id}>
-          <button type="button" className="ws-pic" onClick={() => setPhotoId(p.id)} title="Rasmlar">{p.photos.length ? <img src={photoUrl(p.photos[0], true)} alt="" loading="lazy" /> : '📷 +'}</button>
+          <button type="button" className="ws-pic" onClick={() => setPhotoId(p.id)} title="Rasmlar"><img src={p.photos.length ? photoUrl(p.photos[0], true) : NO_PHOTO} alt="" loading="lazy" />{!p.photos.length && <i>📷 +</i>}</button>
           <div className="ws-name"><b>{p.name}</b><span>{[p.brand, som(p.sale_price), `${p.qty} ${p.unit}`].filter(Boolean).join(' · ')}{p.why && <em> — {p.why}</em>}</span></div>
           <label className="ws-check"><input type="checkbox" checked={!p.hidden} onChange={(e) => change([p.id], { hidden: !e.target.checked })} /> Magazinda</label>
           <label className="ws-check"><input type="checkbox" checked={p.price_shown} onChange={(e) => change([p.id], { show_price: e.target.checked })} /> Narxi</label>
@@ -179,27 +181,38 @@ function Banners({ d, run }) {
   const EMPTY = { title: '', text: '', kind: 'sale', value: '' };
   const [f, setF] = useState(EMPTY);
   const [edit, setEdit] = useState(null); // tahrirlanayotgan banner
-  const [noPhoto, setNoPhoto] = useState(false);
-  const oldPhoto = edit && !noPhoto ? edit.photo : null;
-  const [pic, setPic] = useState(null);
+  const [pic, setPic] = useState(null); // { img, fresh } — joylashtirilayotgan rasm
+  const [crop, setCrop] = useState(NO_CROP);
+  const [touched, setTouched] = useState(false); // rasm yoki joylashuvi o'zgardi
+  const canvas = useRef(null);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState('');
   const save = (next) => run(api.saveBanners(next.map((b) => ({ id: b.id, active: b.active !== false }))));
   const move = (i, by) => { const n = [...list]; [n[i], n[i + by]] = [n[i + by], n[i]]; save(n); };
   const found = f.kind === 'product' && f.q ? d.products.filter((p) => p.name.toLowerCase().includes(f.q.toLowerCase()) || p.barcode === f.q).slice(0, 6) : [];
-  function reset() { setF(EMPTY); setPic(null); setEdit(null); setNoPhoto(false); setBad(''); }
+  function reset() { setF(EMPTY); setPic(null); setCrop(NO_CROP); setTouched(false); setEdit(null); setBad(''); }
+  async function openImage(blob, start, fresh) {
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      setCrop(start || NO_CROP);
+      setPic({ img, fresh });
+      setTouched(fresh);
+    } catch { setBad('Bu rasm ochilmadi. JPG yoki PNG rasm tanlang.'); }
+  }
   function startEdit(b) {
+    reset();
     setEdit(b);
-    setPic(null);
-    setNoPhoto(false);
-    setBad('');
+    if (b.photo) fetch(photoUrl(b.orig || b.photo)).then((x) => (x.ok ? x.blob() : Promise.reject(new Error()))).then((x) => openImage(x, b.orig ? b.crop : null, false)).catch(() => setBad('Rasm yuklanmadi. Internetni tekshiring.'));
     setF({ title: b.title || '', text: b.text || '', kind: b.kind, value: b.value, q: b.kind === 'product' ? d.products.find((p) => String(p.id) === String(b.value))?.name || '' : '' });
     document.querySelector('.ws-banner-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
   async function add(e) {
     e.preventDefault();
     setBusy(true);
-    const body = { title: f.title, text: f.text, kind: f.kind, value: f.value, ...(pic || {}), no_photo: noPhoto };
+    const body = { title: f.title, text: f.text, kind: f.kind, value: f.value, ...(pic && touched ? { ...canvas.current.get(), crop, ...(pic.fresh || !edit?.orig ? { source: draw(pic.img, 1600, 0.82) } : {}) } : {}), no_photo: !pic && touched };
     if (await run(edit ? api.editBanner(edit.id, body) : api.addBanner(body))) reset();
     setBusy(false);
   }
@@ -209,11 +222,27 @@ function Banners({ d, run }) {
         <h3 style={{ marginTop: 0 }}>{edit ? '✏️ Bannerni tahrirlash' : 'Yangi banner'}</h3>
         <div className="ws-banner-form">
           <div>
-            <label className="ws-banner-pic">{pic ? <img src={pic.image} alt="" /> : oldPhoto ? <img src={photoUrl(oldPhoto)} alt="" /> : '🖼 Rasm tanlash'}
-              <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; setBad(''); try { setPic(await shrink(file)); setNoPhoto(false); } catch (err) { setBad(err.message); } }} />
-            </label>
-            <div style={{ fontSize: 14, color: bad ? 'var(--red)' : 'var(--text-dim)', marginTop: 6 }}>{bad || "Rasmni bosib almashtirasiz. Eni bo'yidan 2 barobar katta bo'lsa chiroyli chiqadi."}</div>
-            {(pic || oldPhoto) && <button type="button" className="btn secondary" style={{ marginTop: 6 }} onClick={() => { setPic(null); setNoPhoto(true); }}>Rasmni olib tashlash</button>}
+            <div className={`ban-view${pic ? '' : ' ban-view--text'}`}>
+              {pic && <BannerCrop ref={canvas} img={pic.img} crop={crop} onChange={(c) => { setCrop(c); setTouched(true); }} />}
+              {(f.title || f.text) && <span className={pic ? 'ban-cap' : 'ban-cap ban-cap--big'}>{f.title && <b>{f.title}</b>}{f.text && <span>{f.text}</span>}</span>}
+              {!pic && !f.title && !f.text && <span className="ban-empty">Banner shu yerda ko'rinadi</span>}
+            </div>
+            <div className="ban-hint">{bad ? <span style={{ color: 'var(--red)' }}>{bad}</span> : pic ? "Mijozda aynan shunday chiqadi. Rasmni ushlab suring, chizg'ich bilan kattalashtiring." : "Mijozda aynan shunday chiqadi. Rasmsiz ham bo'ladi."}</div>
+            {pic && (
+              <>
+                <label className="ban-zoom">−<input type="range" aria-label="Rasm kattaligi" min={minZoom(pic.img)} max="3" step="any" value={crop.z} onChange={(e) => { setCrop((c) => ({ ...c, z: Number(e.target.value) })); setTouched(true); }} />+</label>
+                <div className="ban-btns">
+                  <button type="button" className="btn secondary" onClick={() => { setCrop({ z: minZoom(pic.img), x: 0, y: 0 }); setTouched(true); }}>Rasm to'liq</button>
+                  <button type="button" className="btn secondary" onClick={() => { setCrop(NO_CROP); setTouched(true); }}>Ramkani to'ldirish</button>
+                </div>
+              </>
+            )}
+            <div className="ban-btns">
+              <label className="btn secondary">🖼 {pic ? 'Boshqa rasm' : 'Rasm tanlash'}
+                <input type="file" accept="image/*" hidden onChange={(e) => { const file = e.target.files[0]; e.target.value = ''; setBad(''); if (file) openImage(file, null, true); }} />
+              </label>
+              {pic && <button type="button" className="btn secondary" onClick={() => { setPic(null); setTouched(true); }}>Rasmni olib tashlash</button>}
+            </div>
           </div>
           <div>
             <div className="form-row"><label>Sarlavha</label><input maxLength={80} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Yangi yil chegirmalari" /></div>
@@ -225,11 +254,16 @@ function Banners({ d, run }) {
             )}
             {['car', 'brand', 'search', 'url'].includes(f.kind) && <div className="form-row"><label>{{ car: 'Model nomi', brand: 'Brend nomi', search: "Qidiruv so'zi", url: 'Havola' }[f.kind]}</label><input required value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} placeholder={{ car: 'Nexia', brand: 'Bosch', search: 'balon', url: 'https://t.me/...' }[f.kind]} /></div>}
             {edit && <button type="button" className="btn secondary" style={{ marginRight: 8 }} onClick={reset}>Bekor qilish</button>}
-            <button className="btn" disabled={busy || (!pic && !oldPhoto && !f.title.trim()) || (f.kind === 'product' && !f.value)}>{busy ? 'Saqlanmoqda...' : edit ? 'Saqlash' : "Banner qo'shish"}</button>
+            <button className="btn" disabled={busy || (!pic && !f.title.trim()) || (f.kind === 'product' && !f.value)}>{busy ? 'Saqlanmoqda...' : edit ? 'Saqlash' : "Banner qo'shish"}</button>
           </div>
         </div>
       </form>
-      {list.length === 0 && <p>Hali banner yo'q. Birinchisini qo'shsangiz, magazinning bosh sahifasi tepasida chiqadi.</p>}
+      {POSWAY_BANNER && (
+        <div className="ws-row ws-row--banner">
+          <div className="ws-pic"><img src={POSWAY_BANNER.src} alt="" /></div>
+          <div className="ws-name"><b>Posway</b><span>Doim birinchi turadi</span></div>
+        </div>
+      )}
       {list.map((b, i) => (
         <div className="ws-row ws-row--banner" key={b.id}>
           <div className="ws-pic">{b.photo ? <img src={photoUrl(b.photo, true)} alt="" /> : '🖼'}</div>

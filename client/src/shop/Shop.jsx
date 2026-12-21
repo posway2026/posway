@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { call, initTelegram, tg, signed, photoUrl, som, loadCart, storeCart, loadLikes, storeLikes, cachedHome, cacheHome, isSynced, markSynced, setFilial, startCart, startAt } from './shopApi.js';
-import { HomeIcon, GridIcon, CartIcon, UserIcon, HeartIcon, SearchIcon, Arrow, PartIcon } from './icons.jsx';
+import { HomeIcon, GridIcon, CartIcon, UserIcon, HeartIcon, SearchIcon, Arrow } from './icons.jsx';
+import { NO_PHOTO, POSWAY_BANNER } from '../lib/brand.js';
 import Cart from './Cart.jsx';
 import Profile from './Profile.jsx';
 
@@ -9,7 +10,8 @@ const TABS = [['home', 'Asosiy', HomeIcon], ['catalog', 'Katalog', GridIcon], ['
 
 export function Photo({ keys, small, alt }) {
   const [bad, setBad] = useState(false);
-  if (!keys?.length || bad) return <div className="ph ph--none" role="img" aria-label="Rasm yo'q"><PartIcon /></div>;
+  // Rasmi yo'q (yoki yuklanmagan) mahsulotda — Posway belgisi.
+  if (!keys?.length || bad) return <div className="ph ph--none"><img src={NO_PHOTO} alt="Rasm hali qo'yilmagan" /></div>;
   return <div className="ph"><img src={photoUrl(keys[0], small)} alt={alt} loading="lazy" onError={() => setBad(true)} /></div>;
 }
 
@@ -259,7 +261,7 @@ function Banners({ list, onOpen }) {
   const slide = (b, copy) => {
     const inside = (
       <>
-        {b.photo && <img src={photoUrl(b.photo)} alt={b.title || 'Reklama'} draggable="false" />}
+        {(b.src || b.photo) && <img src={b.src || photoUrl(b.photo)} alt={b.alt || b.title || 'Reklama'} draggable="false" />}
         {(b.title || b.text) && <span className={`ban-t${b.photo ? ' ban-t--pic' : ''}`}>{b.title && <b>{b.title}</b>}{b.text && <span>{b.text}</span>}</span>}
       </>
     );
@@ -284,6 +286,7 @@ function Home(ctx) {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState('');
   const parts = groups(home);
+  const banners = POSWAY_BANNER ? [POSWAY_BANNER, ...home.banners] : home.banners;
   const shown = parts.find((g) => g[0] === open);
   useEffect(() => { setMore({ items: [], page: 0, more: null }); }, [home.products]);
   async function next() {
@@ -309,7 +312,7 @@ function Home(ctx) {
           <button type="button" className="round" aria-label={`Yoqtirganlar: ${likes.length}`} onClick={() => go({ name: 'likes' })}><HeartIcon on={likes.length > 0} />{likes.length > 0 && <b>{likes.length}</b>}</button>
         </div>
       </header>
-      {home.banners.length > 0 && <Banners list={home.banners} onOpen={openBanner} />}
+      {banners.length > 0 && <Banners list={banners} onOpen={openBanner} />}
       {parts.length > 0 && (
         <section>
           <div className="segs">{parts.map(([k, t]) => <button key={k} type="button" className={open === k ? 'on' : ''} aria-expanded={open === k} onClick={() => setOpen(open === k ? '' : k)}>{t}</button>)}</div>

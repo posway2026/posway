@@ -7,7 +7,7 @@ import { BASE } from '../lib/net.js';
 // kichraytiriladi: kattasi ~100 KB, ro'yxat uchun kichigi ~15 KB.
 export const photoUrl = (key, small) => `${BASE}/shop/photo/${key}${small ? '?s=1' : ''}`;
 
-function draw(img, max, quality) {
+export function draw(img, max, quality) {
   const w = img.naturalWidth || img.videoWidth;
   const h = img.naturalHeight || img.videoHeight;
   const k = Math.min(1, max / Math.max(w, h));

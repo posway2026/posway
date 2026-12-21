@@ -38,13 +38,24 @@ function cleanBanner(b, data) {
   return { title, text, kind, value: ['none', 'sale'].includes(kind) ? '' : value };
 }
 async function bannerPhoto(body) {
-  if (!body.image) return { photo: null };
+  if (!body.image) return { photo: null, orig: null };
   const full = jpeg(body.image, 1500 * 1024);
   const small = jpeg(body.thumb, 200 * 1024);
   if (!full || !small) return { error: "Rasm o'qilmadi. Boshqa rasm tanlang" };
   const photo = crypto.randomBytes(10).toString('hex');
-  try { await savePhoto(photo, full, small); } catch { return { error: "Rasm saqlanmadi, qaytadan urinib ko'ring" }; }
-  return { photo };
+  // Asl rasm ham turadi: keyin qayta joylashtirilganda sifati buzilmaydi.
+  let orig = null;
+  try {
+    await savePhoto(photo, full, small);
+    const source = body.source ? jpeg(body.source, 3 * 1024 * 1024) : null;
+    if (source) {
+      orig = crypto.randomBytes(10).toString('hex');
+      await savePhoto(orig, source, small);
+    }
+  } catch { return { error: "Rasm saqlanmadi, qaytadan urinib ko'ring" }; }
+  const c = body.crop || {};
+  const n = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  return { photo, orig, crop: { z: n(c.z, 1), x: n(c.x, 0), y: n(c.y, 0) } };
 }
 // (2026-12-22) Bannerni tahrirlash. Yangi rasm yuborilmasa, eskisi qoladi.
 router.put('/banners/:id([0-9a-f]{8})', canEdit, async (req, res) => {
@@ -57,10 +68,13 @@ router.put('/banners/:id([0-9a-f]{8})', canEdit, async (req, res) => {
   const pic = await bannerPhoto(req.body);
   if (pic.error) return res.status(400).json(pic);
   const photo = pic.photo || (drop ? null : old.photo);
+  const orig = pic.orig || (drop ? null : old.orig || null);
+  const crop = pic.crop || old.crop || null;
   const data = readData();
-  saveWebShop(data, { banners: getWebShop(data).banners.map((x) => (x.id === old.id ? { ...x, ...b, photo } : x)) });
+  saveWebShop(data, { banners: getWebShop(data).banners.map((x) => (x.id === old.id ? { ...x, ...b, photo, orig, crop } : x)) });
   writeData(data);
   if (old.photo && old.photo !== photo) await deletePhoto(old.photo).catch(() => {});
+  if (old.orig && old.orig !== orig) await deletePhoto(old.orig).catch(() => {});
   return res.json(state(data));
 });
 router.post('/banners', canEdit, async (req, res) => {
@@ -72,7 +86,7 @@ router.post('/banners', canEdit, async (req, res) => {
   if (pic.error) return res.status(400).json(pic);
   const data = readData();
   const list = getWebShop(data).banners;
-  saveWebShop(data, { banners: [...list, { ...b, photo: pic.photo, id: crypto.randomBytes(4).toString('hex'), active: true }] });
+  saveWebShop(data, { banners: [...list, { ...b, photo: pic.photo, orig: pic.orig, crop: pic.crop || null, id: crypto.randomBytes(4).toString('hex'), active: true }] });
   writeData(data);
   return res.json(state(data));
 });
@@ -86,7 +100,7 @@ router.put('/banners', canEdit, async (req, res) => {
   }).filter(Boolean);
   saveWebShop(data, { banners: next });
   writeData(data);
-  for (const b of old) if (b.photo && !next.some((x) => x.id === b.id)) await deletePhoto(b.photo).catch(() => {});
+  for (const b of old) if (!next.some((x) => x.id === b.id)) for (const k of [b.photo, b.orig]) if (k) await deletePhoto(k).catch(() => {});
   return res.json(state(data));
 });
 
