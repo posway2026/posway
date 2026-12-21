@@ -12,16 +12,19 @@
 export const ROUND_OPTIONS = [0, 100, 500, 1000, 5000];
 const MAX_ROWS = 30;
 
+// (2026-12-21) «⚠️ narx past» chegarasi: savatdagi mahsulotning ustamasi shu
+// foizdan kam bo'lsa — kassada ogohlantirish (sotish to'xtamaydi).
+export const LOW_DEFAULT = { on: true, rows: [{ from: 0, to: 100000, percent: 20 }, { from: 100000, to: null, percent: 10 }] };
+
 export function getMarkup(data) {
   const m = data?.meta?.markup;
-  if (!m) return { mode: 'manual', rows: [], round: 1000 };
-  return { mode: m.mode === 'table' ? 'table' : 'manual', rows: Array.isArray(m.rows) ? m.rows : [], round: ROUND_OPTIONS.includes(m.round) ? m.round : 1000 };
+  const low = m?.low && Array.isArray(m.low.rows) ? { on: m.low.on !== false, rows: m.low.rows } : LOW_DEFAULT;
+  if (!m) return { mode: 'manual', rows: [], round: 1000, low };
+  return { low, mode: m.mode === 'table' ? 'table' : 'manual', rows: Array.isArray(m.rows) ? m.rows : [], round: ROUND_OPTIONS.includes(m.round) ? m.round : 1000 };
 }
 
-export function cleanMarkup(body) {
-  const mode = body?.mode === 'table' ? 'table' : 'manual';
-  const round = ROUND_OPTIONS.includes(Number(body?.round)) ? Number(body.round) : 1000;
-  const list = Array.isArray(body?.rows) ? body.rows : [];
+function cleanRows(input) {
+  const list = Array.isArray(input) ? input : [];
   if (list.length > MAX_ROWS) return { error: `Ko'pi bilan ${MAX_ROWS} ta qator bo'lishi mumkin` };
   const rows = [];
   for (const [i, r] of list.entries()) {
@@ -37,8 +40,24 @@ export function cleanMarkup(body) {
     const prev = rows[i - 1];
     if (prev.to === null || prev.to > rows[i].from) return { error: `Oraliqlar ustma-ust tushib qoldi: ${rows[i].from} so'mdan boshlanadigan qatorni tekshiring` };
   }
-  if (mode === 'table' && rows.length === 0) return { error: 'Jadvalga kamida bitta qator yozing' };
-  return { value: { mode, rows, round } };
+  return { rows };
+}
+
+export function cleanMarkup(body, current = null) {
+  const mode = body?.mode === 'table' ? 'table' : 'manual';
+  const round = ROUND_OPTIONS.includes(Number(body?.round)) ? Number(body.round) : 1000;
+  const main = cleanRows(body?.rows);
+  if (main.error) return { error: main.error };
+  if (mode === 'table' && main.rows.length === 0) return { error: 'Jadvalga kamida bitta qator yozing' };
+  // Eski ochiq sahifa (low'siz) saqlasa — hozirgi chegara o'chib ketmasin.
+  let low = current?.low || LOW_DEFAULT;
+  if (body?.low) {
+    const l = cleanRows(body.low.rows);
+    if (l.error) return { error: `«Narx past» jadvali. ${l.error}` };
+    if (body.low.on !== false && l.rows.length === 0) return { error: "«Narx past» jadvaliga kamida bitta qator yozing yoki uni o'chirib qo'ying" };
+    low = { on: body.low.on !== false, rows: l.rows };
+  }
+  return { value: { mode, rows: main.rows, round, low } };
 }
 
 // { price, percent } yoki null (qo'lda rejim, narx yo'q yoki oraliq topilmadi).

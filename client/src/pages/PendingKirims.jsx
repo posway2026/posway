@@ -79,7 +79,7 @@ export default function PendingKirims() {
       </div>
       <div className="card" style={{ marginBottom: 16, fontSize: 15, color: 'var(--text-dim)' }}>
         Telefondan yuborilgan, hali saqlanmagan yuklar. «Tekshirish va kirim qilish» ni bosing, xatosini tuzating va <b>Saqlash</b> ni bosing — shunda qoldiqqa qo'shiladi.
-        Gapirib va Excel'dan kirim endi <b>Mahsulotlar</b> bo'limida.
+        Excel'dan kirim — <b>Mahsulotlar</b> bo'limida.
       </div>
       {err && <div className="card" style={{ color: 'var(--red)', fontWeight: 700 }}>{err}</div>}
       {!data && !err && <div className="card">Yuklanmoqda...</div>}

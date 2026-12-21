@@ -16,6 +16,7 @@ import { isOnline, onNetChange } from '../lib/net.js';
 import { createOfflineSale, newUid, parseOfflineBarcode, findLocalOffline } from '../lib/offlineSales.js';
 import { useOfflineQueue } from '../components/OfflineBar.jsx';
 import { som } from '../lib/som.js';
+import { useMarkup, minMarkupPercent } from '../lib/markup.js';
 
 // Qurilmaning o'z (Toshkent) vaqti bo'yicha YYYY-MM-DD.
 function localDayStr(d = new Date()) {
@@ -27,8 +28,6 @@ const PAYMENT_LABELS = { naqd: '💵 Naqd', karta: '💳 Karta', aralash: '🔀 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
-
-const MIN_MARKUP = 0.2; // 20% ustama
 
 // (1) Qo'lda sana kiritish (kalendar) noqulay/xatoga moyil bo'lgani uchun
 // eng ko'p ishlatiladigan muddatlarni bitta bosish bilan tanlash imkonini
@@ -192,16 +191,19 @@ export default function Pos() {
     costCodeCache.current.set(key, code);
     return code;
   }
-  // (2026-12-21) Arzonga sotilayotgan qator: ustama (tan narx ustiga) 20% dan
-  // past bo'lsa — faqat ogohlantirish, sotish to'xtamaydi. Umumiy chegirma ham
+  // (2026-12-21) Arzonga sotilayotgan qator: ustama (tan narx ustiga) Sozlamalar →
+  // Foyda foizi'dagi «narx past» chegarasidan kam bo'lsa — faqat ogohlantirish, sotish to'xtamaydi. Umumiy chegirma ham
   // hisobga olinadi. Foizi yozilmaydi — ekranni mijoz ham ko'rishi mumkin.
+  const markupCfg = useMarkup();
   function isLowPrice(it) {
     const p = products.find((x) => String(x.id) === String(it.product_id));
     const base = Math.round(Number(p?.costPrice ?? p?.purchase_price ?? 0) || 0);
     if (!(base > 0)) return false;
+    const min = minMarkupPercent(markupCfg, base); // oraliq 1 birlik tan narxi bo'yicha
+    if (min === null) return false;
     const cost = base * (it.mode === 'whole' ? Number(it.whole_size) || 1 : 1);
     const net = Number(it.unit_price) * (subtotal > 0 ? 1 - discountAmount / subtotal : 1);
-    return net < cost * (1 + MIN_MARKUP) - 0.5;
+    return net < cost * (1 + min / 100) - 0.5;
   }
   // Turi bo'yicha filtr (GM / OEM XITOY / B/U).
   const partTypes = usePartTypes();
@@ -1193,7 +1195,7 @@ export default function Pos() {
                         qo'shilganini har doim ko'rsatamiz. */}
                     {(it.mode || (it.unit && it.unit !== 'dona')) && <span style={{ fontWeight: 500, color: 'var(--text-dim)' }}> ({it.unit})</span>}
                     {cartCostCode(it.product_id) && <span className="pos-cost-code" title="Tan narx kodi">{cartCostCode(it.product_id)}</span>}
-                    {isLowPrice(it) && <span className="pos-low-price" title="Ustamasi 20% dan past — sotish mumkin">⚠️ narx past</span>}
+                    {isLowPrice(it) && <span className="pos-low-price" title="Foydasi belgilangan foizdan kam — sotish mumkin">⚠️ narx past</span>}
                     {hasWarranty && !isEditingWarranty && (
                       <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 500 }}>🛡️ {it.warranty_days} kun</div>
                     )}

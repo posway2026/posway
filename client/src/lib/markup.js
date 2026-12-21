@@ -8,7 +8,17 @@ import { cacheGet, cachePut } from './offlineCache.js';
 // rejimida tan narx yozilganda sotish narxi o'zi qo'yiladi; qo'lda yozilgan
 // narx hech qachon ustidan yozilmaydi. Hisob — server/lib/markup.js bilan bir xil.
 // ---------------------------------------------------------------------
-export const MANUAL = { mode: 'manual', rows: [], round: 1000 };
+// «⚠️ narx past» chegarasi — server/lib/markup.js'dagi LOW_DEFAULT bilan bir xil.
+export const LOW_DEFAULT = { on: true, rows: [{ from: 0, to: 100000, percent: 20 }, { from: 100000, to: null, percent: 10 }] };
+export const MANUAL = { mode: 'manual', rows: [], round: 1000, low: LOW_DEFAULT };
+
+// Shu tan narx uchun eng kam ustama foizi (null — ogohlantirish yo'q).
+export function minMarkupPercent(cfg, cost) {
+  const low = cfg?.low || LOW_DEFAULT;
+  const c = Number(cost) || 0;
+  if (!low.on || !(c > 0)) return null;
+  return low.rows.find((r) => c >= r.from && (r.to === null || c < r.to))?.percent ?? null;
+}
 let cache = null;
 let loading = null;
 const listeners = new Set();

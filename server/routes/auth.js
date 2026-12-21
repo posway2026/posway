@@ -5,6 +5,7 @@ import { signToken, authRequired, roleRequired } from '../middleware/auth.js';
 import { userPermissions, cleanPermissions, PERMISSION_GROUPS, ROLE_PRESETS } from '../lib/permissions.js';
 import { passwordProblem, MIN_PASSWORD_LENGTH, applyPassword, openPassword } from '../lib/passwords.js';
 import { createLinkCode, verifyInitData } from '../lib/tgLink.js';
+import { requestReset, checkReset, consumeReset, notifyResetDone } from '../lib/passwordReset.js';
 
 const router = Router();
 const ROLES = ['admin', 'kassir', 'omborchi'];
@@ -43,6 +44,35 @@ router.post('/login', (req, res) => {
   const token = signToken(user);
   const is_default_password = user.username === 'admin' && String(password) === 'admin123';
   res.json({ token, user: { ...publicUser(user), is_default_password } });
+});
+
+// (2026-12-21) Parolni unutdingizmi: kod Telegram'ga boradi (lib/passwordReset.js).
+router.post('/forgot', (req, res) => {
+  const username = String(req.body?.username || '').trim();
+  if (!username) return res.status(400).json({ error: 'Loginingizni yozing' });
+  requestReset(readData().users.find((u) => u.username === username));
+  res.json({ message: "Bu login Telegram'ga ulangan bo'lsa, kod botga yuborildi. Kod kelmasa: do'kon egasi botda /parol deb yozsin, xodim esa egasidan so'rasin." });
+});
+
+router.post('/reset', (req, res) => {
+  const { username, code, new_password } = req.body || {};
+  const data = readData();
+  const u = data.users.find((x) => x.username === String(username || '').trim());
+  // Avval parol tekshiriladi — oddiy parol yozilgani uchun kod urinishi kuymasin.
+  const problem = passwordProblem(new_password, username);
+  if (problem) return res.status(400).json({ error: problem });
+  if (!u || u.active === false || !checkReset(u, code)) {
+    return res.status(400).json({ error: "Kod noto'g'ri yoki eskirgan. Tekshirib yozing yoki yangi kod so'rang." });
+  }
+  consumeReset(u);
+  applyPassword(u, new_password, bcrypt);
+  u.token_version = (u.token_version || 0) + 1;
+  u.must_change_password = false;
+  u.password_reset_at = new Date().toISOString();
+  u.password_reset_by = 'Login sahifasi (Telegram kodi)';
+  writeData(data);
+  notifyResetDone(u);
+  res.json({ success: true });
 });
 
 // (2026-12-10) Telegram Mini App'dan parolsiz kirish (lib/tgLink.js).

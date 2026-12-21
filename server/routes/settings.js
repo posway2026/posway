@@ -200,9 +200,9 @@ router.post('/print-design/shown', authRequired, (req, res) => {
 router.get('/markup', authRequired, (req, res) => res.json(getMarkup(readData())));
 
 router.put('/markup', authRequired, roleRequired('admin'), (req, res) => {
-  const r = cleanMarkup(req.body);
-  if (r.error) return res.status(400).json({ error: r.error });
   const data = readData();
+  const r = cleanMarkup(req.body, getMarkup(data));
+  if (r.error) return res.status(400).json({ error: r.error });
   if (!data.meta) data.meta = {};
   data.meta.markup = r.value;
   writeData(data);

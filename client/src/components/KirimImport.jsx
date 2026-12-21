@@ -1,26 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { parseGapKirimFull } from '../lib/gapKirim.js';
 import { readTable, makeXlsx } from '../lib/xlsxLite.js';
 
 // ---------------------------------------------------------------------
-// (2026-12-20) 🎤 GAPIRIB KIRIM va 📊 EXCEL'DAN KIRIM — Posway ichida,
-// Claude/ChatGPT'siz (limit ketmaydi, bepul).
-//
-//  - Gapirib: telefon klaviaturasidagi 🎤 bilan butun ro'yxat bir yo'la
-//    aytiladi, Posway o'zi qatorlarga bo'ladi (lib/gapKirim.js).
-//  - Excel: shablon yuklab olinadi yoki do'konning o'z Excel fayli
-//    (.xlsx / .csv) yuklanadi — ustunlar sarlavhasidan taniladi.
-// Ikkalasida ham avval ro'yxat ko'rsatiladi; «Yuborish» — kutilayotgan
-// kirim(lar) bo'lib tushadi (100 tadan bo'linadi). Bu hali kirim EMAS:
-// har biri odatdagidek «Tekshirish va kirim qilish» → «Saqlash».
+// (2026-12-20) 📊 EXCEL'DAN KIRIM — Posway ichida, Claude/ChatGPT'siz
+// (limit yo'q, bepul). Shablon yuklab olinadi yoki do'konning o'z Excel fayli
+// (.xlsx / .csv) yuklanadi — ustunlar sarlavhasidan taniladi. Avval jadval
+// ko'rsatiladi (tuzatish mumkin), keyin kirim oynasi ochiladi; 100 tadan
+// ko'p bo'lsa bir nechta kutilayotgan kirimga bo'linadi.
+// (2026-12-21) «Gapirib kirim» olib tashlandi: telefon klaviaturasi o'zbekcha
+// raqamlarni noto'g'ri yozib, xato narx kirib ketishi mumkin edi.
 // ---------------------------------------------------------------------
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
 }
 
-const TEXT_KEY = 'posway_gapkirim_text';
 const PAYS = [
   ['boshlangich', "📦 Do'konda bor yuk"],
   ['naqd', '💵 Naqd'],
@@ -28,7 +23,6 @@ const PAYS = [
   ['nasiya', '📒 Nasiya'],
   ['aralash', '🔀 Aralash'],
 ];
-const EXAMPLE = "Moy filtri Nexia 10 dona kelish narxi 25 ming sotish narxi 35 ming kafolat 30 kun keyingi Havo filtri Cobalt 8 dona kelish narxi 40 ming sotish narxi 55 ming";
 
 // ---------- Excel ustunlari ----------
 const HEADERS = {
@@ -143,13 +137,12 @@ function apiRow(r) {
 const isBlank = (r) => !r.nomi.trim() && !r.soni && !r.tan_narx;
 
 
-export default function KirimImport({ mode, onClose, onDone }) {
+export default function KirimImport({ onClose, onDone }) {
   const [pay, setPay] = useState('boshlangich');
   const [supplier, setSupplier] = useState('');
   const [phone, setPhone] = useState('');
   const [mix, setMix] = useState({ naqd: '', karta: '', nasiya: '' });
   const [suppliers, setSuppliers] = useState([]);
-  const [text, setText] = useState(() => { try { return localStorage.getItem(TEXT_KEY) || ''; } catch { return ''; } });
   const [rows, setRows] = useState(null); // tahrirlanadigan jadval
   const [fileName, setFileName] = useState('');
   const [preview, setPreview] = useState(null);
@@ -166,7 +159,6 @@ export default function KirimImport({ mode, onClose, onDone }) {
       setSuppliers(list.map((x) => x.supplier_name).filter(Boolean));
     }).catch(() => {});
   }, []);
-  useEffect(() => { if (mode === 'gap') { try { localStorage.setItem(TEXT_KEY, text); } catch { /* */ } } }, [text, mode]);
 
   const head = () => ({
     tolov: pay,
@@ -196,21 +188,6 @@ export default function KirimImport({ mode, onClose, onDone }) {
     return () => clearTimeout(t);
   }, [rows, pay, supplier, phone, mix]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function applyHead(h) {
-    const bits = [];
-    if (h.tolov) { setPay(h.tolov); bits.push(PAYS.find((p) => p[0] === h.tolov)?.[1] || h.tolov); }
-    if (h.taminotchi) { setSupplier(h.taminotchi); bits.push(`ta'minotchi: ${h.taminotchi}`); }
-    setNote(bits.length ? `Gapingizdan olindi: ${bits.join(', ')} — kerak bo'lsa tepada o'zgartiring.` : '');
-  }
-
-  function showFromText() {
-    const { head: h, rows: list } = parseGapKirimFull(text);
-    applyHead(h);
-    if (!list.length) { setErr("Matndan mahsulot topilmadi"); setRows(null); return; }
-    setErr('');
-    setRows(list.map(toEdit));
-  }
-
   async function onFile(e) {
     const f = e.target.files?.[0];
     e.target.value = '';
@@ -239,9 +216,7 @@ export default function KirimImport({ mode, onClose, onDone }) {
     setBusy(true);
     setErr('');
     try {
-      const r = await api.importKirim({ ...head(), manba: mode === 'gap' ? '🎤 Gapirib kirim' : `📊 Excel${fileName ? ` (${fileName})` : ''}`, mahsulotlar: liveRows.map(apiRow) });
-      setText('');
-      if (mode === 'gap') { try { localStorage.removeItem(TEXT_KEY); } catch { /* */ } }
+      const r = await api.importKirim({ ...head(), manba: `📊 Excel${fileName ? ` (${fileName})` : ''}`, mahsulotlar: liveRows.map(apiRow) });
       // Shu qurilmaning o'zi yubordi — «yangi kirim» xabari formani to'sib chiqmasin.
       window.__poswayOwnKirims = [...(window.__poswayOwnKirims || []), ...(r.ids || []).map(Number)];
       window.dispatchEvent(new Event('posway-pendingkirims-changed'));
@@ -273,7 +248,7 @@ export default function KirimImport({ mode, onClose, onDone }) {
   return (
     <div className="modal-overlay" onClick={() => !busy && onClose()}>
       <div className="modal modal--wide kimp-modal" onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>{mode === 'gap' ? '🎤 Gapirib kirim' : "📊 Excel'dan kirim"}</h3>
+        <h3 style={{ marginTop: 0 }}>📊 Excel'dan kirim</h3>
 
         <div className="kimp-pay">
           {PAYS.map(([k, label]) => (
@@ -296,24 +271,6 @@ export default function KirimImport({ mode, onClose, onDone }) {
           </div>
         )}
 
-        {mode === 'gap' ? (
-          <>
-            {/* (2026-12-21) Aytish tartibi — har mahsulot bir xil ketma-ketlikda. */}
-            <div className="kimp-order">
-              <b>Shu tartibda ayting:</b>
-              <ol>
-                <li>Nomi, mashinasi</li><li>Soni</li><li>Kelish narxi</li><li>Sotish narxi</li><li>Kafolat</li><li>«Keyingi»</li>
-              </ol>
-              <div className="kimp-ex">«Moy filtri Nexia, 10 dona, kelish narxi 25 ming, sotish narxi 35 ming, kafolat 30 kun, keyingi...»</div>
-            </div>
-            <textarea className={`kimp-text ${rows ? 'is-small' : ''}`} value={text} onChange={(e) => setText(e.target.value)} placeholder={EXAMPLE} rows={rows ? 3 : 7} />
-            <div className="kimp-actions">
-              <button type="button" className="btn" disabled={busy || !text.trim()} onClick={() => { if (!rows || window.confirm("Jadvaldagi tuzatishlar o'chib, matndan qaytadan tuzilsinmi?")) showFromText(); }}>{rows ? "🔁 Matndan qayta tuzish" : "🔍 Jadvalga o'tkazish"}</button>
-              {text && <button type="button" className="btn secondary" onClick={() => { if (window.confirm('Yozilgan matn o\'chirilsinmi?')) { setText(''); setRows(null); setNote(''); } }}>🗑 Tozalash</button>}
-            </div>
-          </>
-        ) : (
-          <>
             <div className="kimp-hint">
               Do'koningizdagi Excel faylini (.xlsx yoki .csv) yuklang — <b>Nomi, Soni, Tan narx</b> ustunlari bo'lsa yetadi
               (Mashina, Turi, Birlik, Sotish narxi, Kafolat, Brend — ixtiyoriy). Fayl yo'q bo'lsa — shablonni yuklab, to'ldiring. Keyin jadvalda tuzatish mumkin.
@@ -324,8 +281,6 @@ export default function KirimImport({ mode, onClose, onDone }) {
               {fileName && <span style={{ alignSelf: 'center', fontWeight: 700 }}>📄 {fileName}</span>}
               <input ref={fileRef} type="file" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style={{ display: 'none' }} onChange={onFile} />
             </div>
-          </>
-        )}
 
         {note && <div className="kimp-note-box">ℹ️ {note}</div>}
         {err && <div className="kimp-err">⚠️ {err}</div>}
@@ -380,7 +335,6 @@ export default function KirimImport({ mode, onClose, onDone }) {
                           : <span className="pk-tag aniqlash">o'xshashi bor: {pv.candidates.slice(0, 3).join(', ')}</span>) : null}
                       {errs.map((x) => <span key={x} className="kimp-bad"> ❌ {x}</span>)}
                       {warns.map((x) => <span key={x} className="kimp-warn"> ⚠️ {x}</span>)}
-                      {mode === 'gap' && r._src ? <span className="kimp-dim kimp-src"> «{r._src}»</span> : null}
                     </div>
                   </div>
                 );

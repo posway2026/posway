@@ -118,7 +118,7 @@ export default function Settings() {
   const GROUPS = [
     { title: "Do'konim", items: [
       { key: 'shop', icon: '🏪', title: "Do'kon nomi", hint: "Nomi, logotipi, telefoni — hamma joyda shu chiqadi", admin: true },
-      { key: 'markup', icon: '💰', title: 'Foyda foizi', hint: "Sotish narxini o'zingiz belgilaysiz yoki jadval hisoblaydi", admin: true },
+      { key: 'markup', icon: '💰', title: 'Foyda foizi', hint: "Sotish narxi jadvali va «narx past» ogohlantirishi", admin: true },
       { key: 'kurs', icon: '💵', title: 'Dollar kursi', hint: "1 dollar necha so'm — tannarxi dollarda yozilgan mahsulotlar uchun", show: canRate },
       { key: 'types', icon: '🗂️', title: 'Mahsulot turlari', hint: 'GM / OEM XITOY / B/U va boshqalar', admin: true },
       { key: 'qr', icon: '💳', title: "To'lov QR kodi", hint: 'Dastavkada mijozga yuboriladigan QR', admin: true },

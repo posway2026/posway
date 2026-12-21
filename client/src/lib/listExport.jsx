@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getShopInfo } from './shopInfo.js';
 import { loadJsPdf, registerPdfFonts, printHtmlSilently, RECEIPT_PAPER_WIDTH_MM } from './receipt.js';
 
@@ -209,8 +210,23 @@ export async function downloadListPdf(data) {
 
 // Sahifa tepasiga qo'yiladigan ikki tugma. getData — bosilgan paytdagi
 // (filtrlangan) ro'yxatni qaytaradigan funksiya.
+// (2026-12-21) Uzun ro'yxat adashib chek qog'oziga chiqib ketmasin: shu qatordan
+// ko'p bo'lsa avval so'raladi. Uzunlik — taxminiy (har ustun ~4 mm).
+const ASK_ROWS = 20;
+function paperMeters(data) {
+  const cols = Math.max(1, (data.columns || []).length);
+  const mm = 30 + (data.rows || []).length * (cols * 4 + 3);
+  return mm >= 1000 ? `${(mm / 1000).toFixed(1).replace('.', ',')} metr` : `${Math.ceil(mm / 100) * 10} sm`;
+}
+
 export function ListExportButtons({ getData, style }) {
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(null);
+  function onPrint() {
+    const data = getData();
+    if ((data.rows || []).length > ASK_ROWS) setAsk(data);
+    else printList(data);
+  }
   async function onPdf() {
     setBusy(true);
     try {
@@ -222,10 +238,26 @@ export function ListExportButtons({ getData, style }) {
   }
   return (
     <div style={{ display: 'inline-flex', gap: 8, ...style }}>
-      <button type="button" className="btn secondary" onClick={() => printList(getData())} title="Ekrandagi ro'yxatni chek printeriga (80 mm) chop etish">🖨️ Chop etish</button>
+      <button type="button" className="btn secondary" onClick={onPrint} title="Ekrandagi ro'yxatni chek printeriga (80 mm) chop etish">🖨️ Chop etish</button>
       <button type="button" className="btn secondary" disabled={busy} onClick={onPdf} title="Ekrandagi ro'yxatni katta varaq (A4) PDF qilib saqlash">
         {busy ? '⏳ PDF...' : '📄 PDF saqlash'}
       </button>
+      {ask && createPortal(
+        <div className="modal-overlay" onClick={() => setAsk(null)}>
+          <div className="modal" style={{ maxWidth: 520 }} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0 }}>🧾 Juda uzun chek chiqadi</h3>
+            <p style={{ fontSize: 18, lineHeight: 1.5, margin: '0 0 16px' }}>
+              «{ask.title}» ro'yxatida <b>{ask.rows.length} ta qator</b> bor. Chek qog'ozida taxminan <b>{paperMeters(ask)}</b> bo'ladi. Buning o'rniga PDF qilib saqlagan ma'qul.
+            </p>
+            <div style={{ display: 'grid', gap: 10 }}>
+              <button type="button" className="btn" autoFocus onClick={() => { setAsk(null); onPdf(); }}>📄 PDF saqlash</button>
+              <button type="button" className="btn secondary" onClick={() => { const d = ask; setAsk(null); printList(d); }}>🖨️ Baribir chop etish</button>
+              <button type="button" className="btn secondary" onClick={() => setAsk(null)}>Bekor qilish</button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

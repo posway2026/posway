@@ -597,8 +597,7 @@ export default function Customers() {
       {detail && (
         <div className="modal-overlay" onClick={() => setDetail(null)}>
           <div className="modal hist-modal" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0 }}>{detail.customer.full_name} — tarix</h3>
-            <h4>Xaridlar</h4>
+            <h3 style={{ marginTop: 0 }}>{detail.customer.full_name} — xaridlar tarixi</h3>
             <table className="xl-table xl-flat hist-table">
               <thead><tr><th>Sana</th><th>Jami</th><th>To'langan</th><th>Qarz qoldig'i</th><th>Muddat</th><th></th></tr></thead>
               <tbody>

@@ -103,6 +103,9 @@ async function withCopy(key, path, save, fallback) {
 const copyOf = (key) => async () => (await cacheGet(key))?.value ?? null;
 
 export const api = {
+  // (2026-12-21) Parolni Telegram kodi bilan tiklash.
+  forgotPassword: (username) => request('/auth/forgot', { method: 'POST', body: JSON.stringify({ username }) }),
+  resetPassword: (body) => request('/auth/reset', { method: 'POST', body: JSON.stringify(body) }),
   login: (username, password) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   me: () => request('/auth/me'),
@@ -262,7 +265,7 @@ export const api = {
   pendingKirimAlerts: () => request('/pending-kirims/alerts'),
   getPendingKirim: (id) => request(`/pending-kirims/${id}`),
   cancelPendingKirim: (id, reason) => request(`/pending-kirims/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
-  // (2026-12-20) 🎤 Gapirib kirim / 📊 Excel'dan kirim — Posway ichida, AI'siz.
+  // (2026-12-20) 📊 Excel'dan kirim — Posway ichida, AI'siz.
   // (2026-12-21) Mijozga bot orqali xabar
   customerBotTemplate: (id) => request(`/customers/${id}/telegram-message`),
   sendCustomerBotMessage: (id, payload) => request(`/customers/${id}/telegram-message`, { method: 'POST', body: JSON.stringify(payload) }),

@@ -384,11 +384,11 @@ export default function Products() {
     };
   }
 
-  // (2026-12-21) 🎤 Gapirib / 📊 Excel'dan kirim — shu sahifadan. Bitta kirim
+  // (2026-12-21) 📊 Excel'dan kirim — shu sahifadan. Bitta kirim
   // bo'lsa tayyor to'lgan kirim oynasi darhol ochiladi.
-  const [importMode, setImportMode] = useState(null); // 'gap' | 'excel'
+  const [importOpen, setImportOpen] = useState(false);
   function onImported(r) {
-    setImportMode(null);
+    setImportOpen(false);
     navigate(r.ids.length === 1 ? `/mahsulotlar?kutilayotgan=${r.ids[0]}` : '/kutilayotgan-kirimlar');
   }
 
@@ -884,8 +884,7 @@ export default function Products() {
           <button className="btn secondary" onClick={() => setLocationsModal(true)}>🏬 Joylar</button>
           <button className="btn secondary" onClick={() => setLossesOpen(true)}>📦 Yo'qolganlar{openLossCount > 0 ? ` (${openLossCount})` : ''}</button>
           {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>📥 Yuk kirim</button>}
-          {canKirim && <button className="btn secondary" onClick={() => setImportMode('gap')}>🎤 Gapirib kirim</button>}
-          {canKirim && <button className="btn secondary" onClick={() => setImportMode('excel')}>📊 Excel'dan kirim</button>}
+          {canKirim && <button className="btn secondary" onClick={() => setImportOpen(true)}>📊 Excel'dan kirim</button>}
           {canEdit && <button className="btn" onClick={openNew}>+ Yangi</button>}
         </div>
       {/* Qidiruv, turi, joy, saralash — bitta qatorda. */}
@@ -1300,7 +1299,7 @@ export default function Products() {
           Mahsulotlar sahifasidan ham ochiladi (ta'minotchi shu yerda
           tanlanadi). Tashqariga bosilganda yopilmaydi — ma'lumot yo'qolib
           qolmasligi uchun. */}
-      {importMode && <KirimImport mode={importMode} onClose={() => setImportMode(null)} onDone={onImported} />}
+      {importOpen && <KirimImport onClose={() => setImportOpen(false)} onDone={onImported} />}
       {bulkKirimModal && (
         <div className="modal-overlay">
           <form className="modal modal--wide kirim-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim}>
