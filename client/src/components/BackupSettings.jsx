@@ -209,31 +209,7 @@ export default function BackupSettings() {
         </div>
       </div>
 
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>♻️ Nusxadan tiklash</h3>
-        <div style={{ fontSize: 16, marginBottom: 12 }}>Faqat ma'lumot buzilsa yoki yo'qolsa kerak bo'ladi. Posway tanlangan kundagi holatiga qaytadi.</div>
-        {!data && <div>Yuklanmoqda...</div>}
-        {data?.items.length === 0 && <div style={{ color: 'var(--text-dim)', marginBottom: 10 }}>Hali nusxa yo'q</div>}
-        {visible.map((b) => (
-          <div key={b.id} className="offline-row">
-            <div>
-              <b>{when(b.created_at)}</b> · {REASONS[b.reason] || b.reason}
-              <div style={{ fontSize: 14, color: 'var(--text-dim)' }}>{short(b.info)}</div>
-            </div>
-            <div className="offline-row-right"><button type="button" className="btn secondary" disabled={!!busy} onClick={() => check({ id: b.id })}>Tiklash</button>
-              {b.id !== lastNightlyId && <button type="button" className="btn secondary" style={{ color: 'var(--red)' }} title="Nusxani o'chirish" disabled={!!busy} onClick={() => remove(b)}>🗑 O'chirish</button>}
-            </div>
-          </div>
-        ))}
-        {items.length > 3 && <button type="button" className="btn secondary" style={{ display: 'block', marginTop: 12 }} onClick={() => setShowAll(!showAll)}>{showAll ? 'Yashirish' : `Hammasini ko'rsatish (${items.length} ta)`}</button>}
-        {lastNightlyId && <div style={{ fontSize: 15, color: 'var(--text-dim)', marginTop: 10 }}>🔒 Oxirgi kechki nusxa o'chirilmaydi — Posway'ni shu qutqaradi.</div>}
-        <label className="btn secondary" style={{ display: 'inline-block', marginTop: 14, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
-          📂 Botdan kelgan fayldan tiklash
-          <input type="file" accept=".posway,application/gzip" style={{ display: 'none' }} disabled={!!busy} onChange={onFile} />
-        </label>
-      </div>
-
-      <div className="card" style={{ marginTop: 14 }}>
+      <div className="card" style={{ marginBottom: 14 }}>
         <h3 style={{ marginTop: 0 }}>🖼 Rasmlar</h3>
         <div style={{ fontSize: 16, marginBottom: 12 }}>
           Mahsulot va banner rasmlari alohida fayllarda saqlanadi. Har kecha botingizga faqat yangi qo'shilgan rasmlar keladi. Botdagi hamma rasm faylini saqlang, birortasini o'chirmang.
@@ -257,6 +233,30 @@ export default function BackupSettings() {
             <input type="file" multiple accept=".posway,application/gzip" style={{ display: 'none' }} disabled={!!busy} onChange={onPhotoFiles} />
           </label>
         </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>♻️ Nusxadan tiklash</h3>
+        <div style={{ fontSize: 16, marginBottom: 12 }}>Faqat ma'lumot buzilsa yoki yo'qolsa kerak bo'ladi. Posway tanlangan kundagi holatiga qaytadi.</div>
+        {!data && <div>Yuklanmoqda...</div>}
+        {data?.items.length === 0 && <div style={{ color: 'var(--text-dim)', marginBottom: 10 }}>Hali nusxa yo'q</div>}
+        {visible.map((b) => (
+          <div key={b.id} className="offline-row">
+            <div>
+              <b>{when(b.created_at)}</b> · {REASONS[b.reason] || b.reason}
+              <div style={{ fontSize: 14, color: 'var(--text-dim)' }}>{short(b.info)}</div>
+            </div>
+            <div className="offline-row-right"><button type="button" className="btn secondary" disabled={!!busy} onClick={() => check({ id: b.id })}>Tiklash</button>
+              {b.id !== lastNightlyId && <button type="button" className="btn secondary" style={{ color: 'var(--red)' }} title="Nusxani o'chirish" disabled={!!busy} onClick={() => remove(b)}>🗑 O'chirish</button>}
+            </div>
+          </div>
+        ))}
+        {items.length > 3 && <button type="button" className="btn secondary" style={{ display: 'block', marginTop: 12 }} onClick={() => setShowAll(!showAll)}>{showAll ? 'Yashirish' : `Hammasini ko'rsatish (${items.length} ta)`}</button>}
+        {lastNightlyId && <div style={{ fontSize: 15, color: 'var(--text-dim)', marginTop: 10 }}>🔒 Oxirgi kechki nusxa o'chirilmaydi — Posway'ni shu qutqaradi.</div>}
+        <label className="btn secondary" style={{ display: 'inline-block', marginTop: 14, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
+          📂 Botdan kelgan fayldan tiklash
+          <input type="file" accept=".posway,application/gzip" style={{ display: 'none' }} disabled={!!busy} onChange={onFile} />
+        </label>
       </div>
 
       {plan && (

@@ -281,18 +281,17 @@ function loadIntoKassa(order) {
 }
 
 function SettingsBox({ settings, onSaved }) {
-  const [enabled, setEnabled] = useState(settings.enabled);
   const [minItems, setMinItems] = useState(String(settings.min_items));
   const [grace, setGrace] = useState(String(settings.pickup_grace_minutes ?? 60));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const dirty = enabled !== settings.enabled || Number(minItems) !== Number(settings.min_items) || Number(grace) !== Number(settings.pickup_grace_minutes ?? 60);
+  const dirty = Number(minItems) !== Number(settings.min_items) || Number(grace) !== Number(settings.pickup_grace_minutes ?? 60);
 
   async function save() {
     setBusy(true);
     setMsg('');
     try {
-      const r = await api.saveBotShopSettings({ enabled, min_items: Number(minItems) || 1, pickup_grace_minutes: Number(grace) || 60 });
+      const r = await api.saveBotShopSettings({ min_items: Number(minItems) || 1, pickup_grace_minutes: Number(grace) || 60 });
       onSaved(r.settings);
       setMsg('✅ Saqlandi');
     } catch (e) {
@@ -304,13 +303,9 @@ function SettingsBox({ settings, onSaved }) {
 
   return (
     <div className="card" style={{ marginBottom: 14 }}>
-      <h3 style={{ marginTop: 0 }}>⚙️ Bot-magazin sozlamalari</h3>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 17, fontWeight: 700, marginBottom: 10 }}>
-        <input type="checkbox" style={{ width: 22, height: 22 }} checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        Botda «🛍 Buyurtma berish» ishlasin
-      </label>
+      <h3 style={{ marginTop: 0 }}>⚙️ Buyurtma sozlamalari</h3>
       <div className="form-row" style={{ maxWidth: 360 }}>
-        <label>Narxlatish uchun kamida nechta mahsulot</label>
+        <label>Narxi yashirin bo'lsa, kamida nechta mahsulot</label>
         <input type="number" min="1" max="100" value={minItems} onChange={(e) => setMinItems(e.target.value)} />
       </div>
       <div className="form-row" style={{ maxWidth: 360 }}>
@@ -421,7 +416,7 @@ export default function BotOrders() {
       </div>
 
       <p style={{ color: 'var(--text-dim)', marginTop: 0 }}>
-        Mijozlar Telegram botda «🛍 Buyurtma berish» orqali ro'yxat yuboradi. Narxni shu yerda yoki Telegram botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Dastavka — kassaga yuklab jo'natiladi. O'zi olib ketadigan buyurtma — «📦 Yig'ib qo'yish» (mol band bo'ladi), to'lov mijoz kelganda belgilanadi.
+        Mijozlar botdagi «🛍 Magazin»dan buyurtma beradi. Narxi yashirin bo'lsa, narxni shu yerda yoki Telegram botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Dastavka — kassaga yuklab jo'natiladi. O'zi olib ketadigan buyurtma — «📦 Yig'ib qo'yish» (mol band bo'ladi), to'lov mijoz kelganda belgilanadi.
       </p>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>

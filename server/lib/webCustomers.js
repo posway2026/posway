@@ -9,7 +9,7 @@
 
 import { readData, writeData, forEachBranch } from '../db/store.js';
 import { sendMessage } from './telegram.js';
-import { notifyOwners, customersForChat, tashkentToday, fmtDateTime } from './customerBot.js';
+import { notifyOwners, customersForChat, shopOpenFor, tashkentToday, fmtDateTime } from './customerBot.js';
 import { getWebShop, listed, saleOf, shopUrl, MAX_CART } from './webShop.js';
 import { getStock, saleLocationId, roundQty } from './locations.js';
 
@@ -196,6 +196,7 @@ async function writeToCustomer(data, w) {
 export async function remindNow(data, chatId) {
   const w = arr(data.web_customers).find((x) => String(x.chat_id) === String(chatId));
   if (!w) return { error: 'Topilmadi' };
+  if (!shopOpenFor(data, customersForChat(data, chatId))) return { error: 'Bu mijozga magazin yopiq. Ochish: Mijozlar bo\'limida' };
   if (w.muted) return { error: "Mijoz eslatmani o'chirib qo'ygan. Telefon qilsangiz bo'ladi." };
   if (w.customer_reminded_at && Date.now() - Date.parse(w.customer_reminded_at) < 12 * HOUR) return { error: 'Unga yaqinda eslatma yuborilgan (12 soat ichida)' };
   return writeToCustomer(data, w);
@@ -211,6 +212,7 @@ export async function runWebShopWatch(nowMs = Date.now()) {
   const old = (at) => at && nowMs - Date.parse(at) >= s.remind_hours * HOUR;
   const jobs = [];
   for (const w of arr(data.web_customers)) {
+    if (!shopOpenFor(data, customersForChat(data, w.chat_id))) continue; // magazin unga yopiq
     const cart = !w.cart_reminded_at && old(w.cart_at) && describe(data, w).items.length > 0;
     const likes = !w.likes_told_at && old(w.likes_at) && describe(data, w).likes.length > 0;
     // Yoqtirgan moliga yangi aksiya qo'yildi.

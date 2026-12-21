@@ -121,7 +121,7 @@ export async function handleCustomerPayCallback(cq) {
         "Do'kon tasdiqlashi bilan yakuniy hisob shu yerga keladi. 1 soat ichida xabar kelmasa, murojaat qiling:",
         ...contactLines(settings),
       ].join('\n'),
-      customerMenu()
+      customerMenu(chatId)
     );
     await notifyOwners(
       `📒 Chek #${sale.id} — ${who} NASIYA so'radi: ${money(amount)}, ${days} kunga (muddat ${fmtDay(due)}).\n\nPosway → Sotuv → «To'lovni belgilash»da tasdiqlang (muddat oldindan qo'yilgan).`
@@ -141,7 +141,7 @@ export async function handleCustomerPayCallback(cq) {
         "Pulni kuryerga berasiz. To'lov qabul qilinishi bilan xabar beramiz. Agar 1 soat ichida xabar kelmasa, murojaat qiling:",
         ...contactLines(settings),
       ].join('\n'),
-      customerMenu()
+      customerMenu(chatId)
     );
     await notifyOwners(`💵 Chek #${sale.id} — ${who} NAQD to'lashini tanladi: ${money(amount)}.\n\nPul kelganda Posway'da «To'lovni belgilash» qiling.`);
     return;
@@ -164,7 +164,7 @@ export async function handleCustomerPayCallback(cq) {
     let sentQr = false;
     if (qr) {
       try {
-        const msg = await sendPhoto(chatId, qr.tg_file_id || qrPhoto(qr), caption, customerMenu());
+        const msg = await sendPhoto(chatId, qr.tg_file_id || qrPhoto(qr), caption, customerMenu(chatId));
         sentQr = true;
         // Keyingi safar qayta yuklamaslik uchun Telegram file_id saqlanadi.
         const fileId = msg && Array.isArray(msg.photo) && msg.photo.length ? msg.photo[msg.photo.length - 1].file_id : null;
@@ -180,7 +180,7 @@ export async function handleCustomerPayCallback(cq) {
       }
     }
     if (!sentQr) {
-      await sendMessage(chatId, caption.replace("1) Shu QR kodni Click / Payme / Paynet yoki bank ilovasida skanerlang va summani to'lang.", "1) Karta raqami / QR uchun do'konga murojaat qiling (pastdagi aloqa)."), customerMenu());
+      await sendMessage(chatId, caption.replace("1) Shu QR kodni Click / Payme / Paynet yoki bank ilovasida skanerlang va summani to'lang.", "1) Karta raqami / QR uchun do'konga murojaat qiling (pastdagi aloqa)."), customerMenu(chatId));
     }
     await notifyOwners(`💳 Chek #${sale.id} — ${who} KARTA bilan to'lashini tanladi: ${money(amount)}. Chek rasmini yuborishi kutilmoqda.${qr ? '' : "\n\n⚠️ Posway Sozlamalarida to'lov QR kodi yuklanmagan — mijozga QR bormadi."}`);
     return;
@@ -236,7 +236,7 @@ export async function handleCustomerReceipt(message) {
     delivered > 0
       ? `✅ Chek rasmi qabul qilindi (Chek #${sale.id}). Pul tushgani tekshirilgach, yakuniy hisob shu yerga keladi.`
       : "⚠️ Chekni do'konga yetkaza olmadik. Iltimos, do'kon bilan bog'laning.",
-    customerMenu()
+    customerMenu(chatId)
   );
   return true;
 }
@@ -292,7 +292,7 @@ export async function handleOwnerPayCallback(cq) {
           "Iltimos, to'lovni tekshiring va to'g'ri chek rasmini qayta yuboring yoki do'kon bilan bog'laning:",
           ...contactLines(settings),
         ].join('\n'),
-        customerMenu()
+        customerMenu(customer.telegram_chat_id)
       ).catch(() => {});
     }
     return;
@@ -322,7 +322,7 @@ export async function runPaymentWatch(nowMs = Date.now()) {
       await sendMessage(
         customer.telegram_chat_id,
         [`⏳ Chek #${sale.id}: to'lov tasdiqlanishi kutilmoqda (${METHOD_TEXT[cp.method] || cp.method}, ${money(sale.pending_amount)}).`, '', "Tez orada xabar beramiz. Savol bo'lsa:", ...contactLines(settings)].join('\n'),
-        customerMenu()
+        customerMenu(customer.telegram_chat_id)
       ).catch(() => {});
     }
     await notifyOwners(

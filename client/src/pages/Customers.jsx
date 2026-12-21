@@ -250,6 +250,17 @@ export default function Customers() {
     }
   }
 
+  // (2026-12-22) Botdagi onlayn magazin har mijozga alohida ochiladi/yopiladi.
+  async function toggleShop(c) {
+    if (c.shop_open && !confirm(`${c.full_name}: magazin yopilsinmi? U botda mollarni ko'rmaydi va buyurtma bera olmaydi.`)) return;
+    try {
+      await api.setCustomerShop(c.id, !c.shop_open);
+      load();
+    } catch (e) {
+      alert(e.message || "Bo'lmadi, qaytadan urinib ko'ring");
+    }
+  }
+
   // (1) Tarix oynasidagi har bir qarz qatori uchun to'lov muddatini
   // belgilash/o'zgartirish — tanlangan sanadan so'ng darhol saqlanadi.
   async function handleSetDueDate(sale, value) {
@@ -469,6 +480,7 @@ export default function Customers() {
                   <button className="btn secondary" onClick={() => openDetail(c)}>Tarix</button>
                   {!c.is_deleted && canEditCustomer && <button className="btn secondary" onClick={() => openEdit(c)}>Tahrirlash</button>}
                   {!c.is_deleted && canEditCustomer && c.telegram_linked && <button className="btn secondary" onClick={() => setBotMsgFor(c)} title="Mijozga bot orqali xabar, rasm yoki video">✉️ Botga xabar</button>}
+                  {!c.is_deleted && canEditCustomer && c.telegram_linked && <button className="btn secondary" onClick={() => toggleShop(c)} title={c.shop_open ? 'Bosing: botdagi magazin shu mijozga yopiladi' : 'Bosing: botdagi magazin shu mijozga ochiladi'}>{c.shop_open ? '🛍 Magazin: ochiq' : '🔒 Magazin: yopiq'}</button>}
                   {c.is_deleted ? (
                     canCloseDebt && <button className="btn secondary" onClick={() => handleRestore(c)}>Tiklash</button>
                   ) : (

@@ -275,6 +275,8 @@ export const api = {
   cancelPendingKirim: (id, reason) => request(`/pending-kirims/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   // (2026-12-20) 📊 Excel'dan kirim — Posway ichida, AI'siz.
   // (2026-12-21) Mijozga bot orqali xabar
+  dueAlerts: () => request('/customers/due-alerts'),
+  setCustomerShop: (id, open) => request(`/customers/${id}/shop`, { method: 'PUT', body: JSON.stringify({ open }) }),
   customerBotTemplate: (id) => request(`/customers/${id}/telegram-message`),
   sendCustomerBotMessage: (id, payload) => request(`/customers/${id}/telegram-message`, { method: 'POST', body: JSON.stringify(payload) }),
   previewImportKirim: (payload) => request('/pending-kirims/preview', { method: 'POST', body: JSON.stringify(payload) }),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { call, signed, som } from './shopApi.js';
+import { call, som } from './shopApi.js';
 import { Arrow } from './icons.jsx';
 import Location from './Location.jsx';
 
@@ -12,20 +12,10 @@ export default function Profile({ home, go, likes }) {
   const [error, setError] = useState('');
   const [part, setPart] = useState('');
   const load = () => call('/profile').then(setP).catch((e) => setError(e.message));
-  useEffect(() => { if (signed()) load(); }, []);
+  useEffect(() => { load(); }, []);
 
   const phone = String(home.phone).replace(/[^\d+]/g, '');
   const contact = home.phone && <a className="menu-a" href={`tel:${phone}`}><span>Do'konga qo'ng'iroq</span><span className="sub">{home.phone}</span></a>;
-  if (!signed()) {
-    return (
-      <main className="narrow">
-        <h1>Profil</h1>
-        <p>Buyurtmalar, qarz va manzilingiz Telegram bot orqali ochiladi.</p>
-        {home.bot && <a className="b" href={`https://t.me/${home.bot}?start=magazin`}>Botda ochish</a>}
-        <div className="menu">{contact}</div>
-      </main>
-    );
-  }
   if (!p) return <main className="narrow"><h1>Profil</h1><p>{error || 'Yuklanmoqda…'}</p></main>;
   const back = <button type="button" className="link" onClick={() => { setPart(''); load(); window.scrollTo(0, 0); }}>← Profil</button>;
 

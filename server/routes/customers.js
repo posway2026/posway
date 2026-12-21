@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
-import { notifyLater, notifyPayment, notifyOldDebt, notifyOldDebtDeleted, unlinkCustomer, phoneKey, overdueDebtTemplate, sendOwnerMessage, isLinked } from '../lib/customerBot.js';
+import { notifyLater, notifyPayment, notifyOldDebt, notifyOldDebtDeleted, unlinkCustomer, phoneKey, overdueDebtTemplate, sendOwnerMessage, isLinked, ensureShopAccess, setShopAccess, unlinkedDueDebts } from '../lib/customerBot.js';
 import { allocateFifo } from '../lib/profit.js';
 
 const router = Router();
@@ -73,6 +73,7 @@ function withDebt(data, c) {
     current_debt: currentDebtFor(data, c.id),
     total_purchases: totalPurchasesFor(data, c.id),
     ...purchaseDates(data, c.id),
+    shop_open: c.shop_open === true,
     telegram_linked: c.telegram_chat_id != null && !c.telegram_blocked,
     ...debtDueSummary(data, c.id),
   };
@@ -80,6 +81,7 @@ function withDebt(data, c) {
 
 router.get('/', authRequired, (req, res) => {
   const data = readData();
+  ensureShopAccess(data);
   // (yangi) "O'chirilgan" (is_deleted) mijozlar ham ro'yxatda ko'rsatiladi
   // (frontend ularni xiraroq va "O'chirilgan" belgisi bilan chizadi) —
   // shunda ularning avvalgi mavjudligi va tarixi ko'zdan yo'qolmaydi,
@@ -92,6 +94,18 @@ router.get('/', authRequired, (req, res) => {
       return a.full_name.localeCompare(b.full_name);
     });
   res.json(rows);
+});
+
+// (2026-12-22) Botga ulanmagan, qarz muddati ertaga/bugun/o'tgan mijozlar.
+router.get('/due-alerts', authRequired, permRequired('qarz_tolov'), (req, res) => res.json({ rows: unlinkedDueDebts(readData()) }));
+
+// Onlayn magazin shu mijozga ochiq/yopiq.
+router.put('/:id/shop', authRequired, permRequired('mijoz_tahrir'), async (req, res) => {
+  const data = readData();
+  const c = data.customers.find((x) => Number(x.id) === Number(req.params.id) && !x.is_deleted);
+  if (!c) return res.status(404).json({ error: 'Mijoz topilmadi' });
+  const sent = await setShopAccess(data, c, req.body?.open === true);
+  return res.json({ success: true, open: c.shop_open, sent });
 });
 
 router.get('/:id', authRequired, (req, res) => {

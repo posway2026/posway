@@ -79,7 +79,7 @@ export function parseBackup(buffer) {
   } catch {
     return { error: "Bu Posway zaxira fayli emas yoki fayl buzilgan" };
   }
-  if (box?.format === PHOTO_FORMAT) return { error: 'Bu rasmlar fayli. Uni pastdagi «Rasmlarni tiklash» tugmasi bilan yuklang' };
+  if (box?.format === PHOTO_FORMAT) return { error: 'Bu rasmlar fayli. Uni «Rasmlarni tiklash» tugmasi bilan yuklang' };
   if (!box || box.format !== FORMAT || typeof box.payload !== 'string') return { error: 'Bu Posway zaxira fayli emas' };
   if (Number(box.version) > VERSION) return { error: "Bu nusxa yangiroq Posway'dan olingan — avval Posway'ni yangilang" };
   if (sha(box.payload) !== box.sha256) return { error: 'Fayl buzilgan (tekshiruv mos kelmadi) — boshqa nusxani tanlang' };

@@ -11,6 +11,7 @@ import BotOrderAlerts from './BotOrderAlerts.jsx';
 import KirimAlerts from './KirimAlerts.jsx';
 import OfflineBar from './OfflineBar.jsx';
 import UpdateBar from './UpdateBar.jsx';
+import DebtAlerts from './DebtAlerts.jsx';
 import ServerPaymentAlert from './ServerPaymentAlert.jsx';
 import { api } from '../api.js';
 import { branchId, switchBranch } from '../lib/branch.js';
@@ -482,6 +483,7 @@ export default function Layout() {
         {/* (2026-12-08) Mijoz botda dastavka to'lovini tanlagan — to'lov belgilanguncha turadi. */}
         {!user?.must_change_password && can('sotuv') && <PaymentAlerts />}
         {/* (2026-12-16) Server to'lovi yoki karta muddati yaqin — faqat egasiga. */}
+        {!user?.must_change_password && can('qarz_tolov') && <DebtAlerts />}
         {!user?.must_change_password && user?.role === 'admin' && <ServerPaymentAlert />}
         {!online && !user?.must_change_password && !OFFLINE_PAGES.includes(location.pathname) && (
           <div className="card offline-page-note">

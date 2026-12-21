@@ -4,7 +4,6 @@ import { BASE } from '../lib/net.js';
 
 const params = new URLSearchParams(window.location.search);
 let filial = params.get('filial') || '';
-export const startCart = params.get('savat') || '';
 export const startAt = params.get('ochish') || '';
 export const setFilial = (id) => { filial = String(id); };
 
@@ -12,17 +11,27 @@ export const setFilial = (id) => { filial = String(id); };
 // kalit. Telegram skripti kutilmaydi — magazin tez ochiladi, u orqada yuklanadi.
 const hash = new URLSearchParams(window.location.hash.slice(1));
 const initData = hash.get('tgWebAppData') || '';
-const shopKey = params.get('k') || '';
-export const insideTelegram = !!(initData || hash.get('tgWebAppPlatform') || window.Telegram?.WebApp?.initData);
+const insideTelegram = !!(initData || hash.get('tgWebAppPlatform') || hash.get('tgWebAppVersion'));
+// Kalit faqat Telegram ichida ishlatiladi: ko'chirilgan havola brauzerda ochilmaydi.
+const linkKey = params.get('k') || '';
+// Sahifa yangilansa ham kalit yo'qolmasin (faqat shu oyna yopilguncha turadi).
+const KEEP = 'posway_magazin_kalit';
+let shopKey = '';
+if (insideTelegram) {
+  try {
+    if (linkKey) sessionStorage.setItem(KEEP, linkKey);
+    shopKey = linkKey || sessionStorage.getItem(KEEP) || '';
+  } catch { shopKey = linkKey; }
+}
 export const signed = () => !!(initData || shopKey);
 // Kalit manzil qatorida turmasin (havola nusxalansa, birovga o'tib ketmasin).
-if (shopKey) {
+if (linkKey) {
   params.delete('k');
   window.history.replaceState(null, '', `${window.location.pathname}?${params}${window.location.hash}`);
 }
 let wa = null;
 export function initTelegram(done) {
-  if (!insideTelegram && !shopKey) return;
+  if (!insideTelegram) return;
   const ready = () => {
     wa = window.Telegram?.WebApp || null;
     try { wa?.ready(); wa?.expand(); } catch { /* eski versiya */ }
@@ -71,5 +80,6 @@ export const storeLikes = (id, v) => write(`posway_like_${id}`, v);
 const homeKey = () => `posway_magazin_${filial || 'asosiy'}`;
 export const cachedHome = () => read(homeKey(), null);
 export const cacheHome = (h) => write(homeKey(), { ...h, me: null, saved: null });
+export const dropHome = () => { try { localStorage.removeItem(homeKey()); } catch { /* e'tiborsiz */ } };
 export const isSynced = (id) => read(`posway_like_sync_${id}`, false);
 export const markSynced = (id) => write(`posway_like_sync_${id}`, true);

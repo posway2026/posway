@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { call, initTelegram, tg, signed, photoUrl, som, loadCart, storeCart, loadLikes, storeLikes, cachedHome, cacheHome, isSynced, markSynced, setFilial, startCart, startAt } from './shopApi.js';
+import { call, initTelegram, tg, signed, photoUrl, som, loadCart, storeCart, loadLikes, storeLikes, cachedHome, cacheHome, dropHome, isSynced, markSynced, setFilial, startAt } from './shopApi.js';
 import { HomeIcon, GridIcon, CartIcon, UserIcon, HeartIcon, SearchIcon, Arrow } from './icons.jsx';
 import { NO_PHOTO, POSWAY_BANNER } from '../lib/brand.js';
 import Cart from './Cart.jsx';
@@ -43,9 +43,10 @@ function openLink(url) {
 }
 
 export default function Shop() {
-  const [home, setHome] = useState(cachedHome);
+  const [home, setHome] = useState(() => (signed() ? cachedHome() : null));
   const [live, setLive] = useState(false);
   const [fatal, setFatal] = useState('');
+  const [denied, setDenied] = useState(null); // magazin bu odamga ochiq emas
   const [cart, setCart] = useState([]);
   const [likes, setLikes] = useState([]);
   const [nav, setNav] = useState([{ name: 'home' }]);
@@ -57,6 +58,7 @@ export default function Shop() {
 
   async function loadHome(first) {
     setFatal('');
+    setDenied(null);
     try {
       const h = await call('/home');
       setFilial(h.filial);
@@ -71,10 +73,7 @@ export default function Shop() {
           markSynced(h.filial);
         }
       }
-      if (first && startCart) {
-        const s = await call(`/cart/${startCart}`).catch(() => null);
-        if (s) { c = s.items; setNav([{ name: 'cart' }]); }
-      } else if (first && startAt === 'savat') setNav([{ name: 'cart' }]);
+      if (first && startAt === 'savat') setNav([{ name: 'cart' }]);
       else if (first && startAt === 'like') { window.history.pushState({ n: 1 }, ''); setNav([{ name: 'home' }, { name: 'likes' }]); }
       const keep = early.current;
       early.current = false;
@@ -85,7 +84,7 @@ export default function Shop() {
       ready.current = true;
       setLive(true);
     } catch (e) {
-      setFatal(e.message);
+      if (e.denied || e.closed) { ready.current = false; dropHome(); setHome(null); setDenied(e); } else setFatal(e.message);
     }
   }
   useEffect(() => { initTelegram(() => redraw((n) => n + 1)); loadHome(true); }, []);
@@ -142,6 +141,20 @@ export default function Shop() {
   });
 
   if (home) document.documentElement.dataset.theme = home.theme || 'klassika';
+  if (denied) {
+    const w = tg();
+    const phone = String(denied.phone || '').replace(/[^\d+]/g, '');
+    return (
+      <main className="note">
+        <h1>{denied.denied === 'bot' ? 'Magazin faqat botimizda' : 'Magazin yopiq'}</h1>
+        <p>{denied.message}</p>
+        {denied.bot && denied.denied !== 'shut' && (signed()
+          ? <button type="button" className="b" onClick={() => w?.close?.()}>Botga qaytish</button>
+          : <a className="b" href={`https://t.me/${denied.bot}?start=magazin`}>Botga o'tish</a>)}
+        {phone && denied.denied === 'shut' && <a className="b" href={`tel:${phone}`}>Qo'ng'iroq: {denied.phone}</a>}
+      </main>
+    );
+  }
   if (fatal && !home) return <main className="note"><h1>Magazin ochilmadi</h1><p>{fatal}</p><button type="button" className="b" onClick={() => loadHome(true)}>Qaytadan urinish</button></main>;
   if (!home) return <main className="note"><p>Magazin ochilmoqda…</p></main>;
 

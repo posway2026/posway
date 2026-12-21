@@ -44,20 +44,24 @@ export default function WebShop() {
 
 function ShopSettings({ d, admin, run }) {
   const s = d.settings;
+  const link = `https://t.me/${d.bot}?start=magazin`;
   const [copied, setCopied] = useState(false);
   const [hours, setHours] = useState(String(s.remind_hours));
   const set = (patch) => run(api.saveWebShop(patch));
   return (
     <div className="card">
       <label className="ws-check"><input type="checkbox" disabled={!admin} checked={s.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Magazin ochiq</label>
-      <p>{s.enabled ? "Mijoz botdagi «🛍 Magazin» tugmasi yoki shu havola orqali kiradi:" : "Hozir yopiq: mijozlar ko'rmaydi, botda eski «Buyurtma berish» ishlaydi."}</p>
-      {s.enabled && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
-          <a href={d.url} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>{d.url}</a>
-          <button type="button" className="btn secondary" onClick={() => { navigator.clipboard?.writeText(d.url).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Nusxalandi' : 'Nusxalash'}</button>
-        </div>
+      <p>{s.enabled ? "Magazin faqat bot orqali ochiladi: mijoz botdagi «🛍 Magazin» tugmasini bosadi. Har bir mijozga alohida ochish yoki yopish: Mijozlar bo'limida." : 'Hozir hammaga yopiq: botda «🛍 Magazin» tugmasi chiqmaydi.'}</p>
+      {s.enabled && d.bot && (
+        <>
+          <p style={{ marginBottom: 6 }}>Botga taklif havolasi (Instagram, kanal uchun). O'zingiz ham magazinni shundan ko'rasiz:</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
+            <a href={link} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>{link}</a>
+            <button type="button" className="btn secondary" onClick={() => { navigator.clipboard?.writeText(link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Nusxalandi' : 'Nusxalash'}</button>
+          </div>
+        </>
       )}
-      {s.enabled && !d.bot && <p style={{ color: 'var(--red)' }}>Bot ulanmagan: mijoz ko'ra oladi, lekin buyurtma bera olmaydi. Sozlamalar bo'limida botni ulang.</p>}
+      {s.enabled && !d.bot && <p style={{ color: 'var(--red)' }}>Bot ulanmagan, shuning uchun magazin ochilmaydi. Sozlamalar bo'limida botni ulang.</p>}
       <label className="ws-check"><input type="checkbox" disabled={!admin} checked={s.show_out} onChange={(e) => set({ show_out: e.target.checked })} /> Tugagan mahsulot ham ko'rinsin</label>
       <h3>Savatda qolgan mollar</h3>
       <div className="ws-opts">

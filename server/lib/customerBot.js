@@ -165,6 +165,34 @@ export function customersForChat(data, chatId) {
   return (data.customers || []).filter((c) => !c.is_deleted && c.telegram_chat_id != null && String(c.telegram_chat_id) === String(chatId));
 }
 
+// ---------- (2026-12-22) Onlayn magazin: har mijozga alohida ochiq/yopiq ----------
+// c.shop_open === true — ochiq; boshqasi — yopiq (yangi ulangan mijoz ham).
+// Shu qoida qo'shilguncha botga ulanganlar bir marta «ochiq» qilib belgilanadi.
+export function ensureShopAccess(data) {
+  if (!data.meta) data.meta = {};
+  if (data.meta.shop_access_v) return;
+  data.meta.shop_access_v = 1;
+  for (const c of data.customers || []) if (c.telegram_chat_id != null && c.shop_open === undefined) c.shop_open = true;
+}
+export function shopOpenFor(data, customers) {
+  ensureShopAccess(data);
+  return customers.some((c) => c.shop_open === true);
+}
+// Bitta Telegram'dagi hamma yozuvi birga o'zgaradi. Ochilganda mijozga
+// «🛍 Magazin» tugmasi bilan xabar boradi, yopilganda indamaymiz.
+export async function setShopAccess(data, customer, open) {
+  ensureShopAccess(data);
+  const list = customer.telegram_chat_id != null ? customersForChat(data, customer.telegram_chat_id) : [customer];
+  const was = list.some((c) => c.shop_open === true);
+  for (const c of list) c.shop_open = !!open;
+  let sent = false;
+  if (open && !was && webShopOn() && isLinked(customer)) {
+    sent = await sendToCustomer(customer, `🛍 Siz uchun ${getBotSettings(data).shop_name} onlayn magazini ochildi. Kirish: pastdagi «🛍 Magazin» tugmasi 👇`, fullMenuFor(list));
+  }
+  writeData(data);
+  return sent;
+}
+
 export function isLinked(customer) {
   return !!(customer && !customer.is_deleted && customer.telegram_chat_id != null && !customer.telegram_blocked);
 }
@@ -173,6 +201,7 @@ export function isLinked(customer) {
 export function linkByPhone(data, { chatId, userId, phone, firstName, lastName, username }) {
   const key = phoneKey(phone);
   if (!key) return { customers: [], created: false, error: "Telefon raqamni o'qib bo'lmadi" };
+  ensureShopAccess(data);
 
   const now = new Date().toISOString();
   let phoneChange = null;
@@ -251,17 +280,18 @@ export function unlinkCustomer(customer) {
 export const MENU_DEBT = '🧾 Qarzim';
 export const MENU_PURCHASES = '🛒 Xaridlarim';
 export const MENU_CONTACT = '📞 Aloqa';
-// shopBot.js'dagi MENU_ORDER bilan bir xil (aylanma import bo'lmasligi uchun shu yerda ham).
-const MENU_ORDER = '🛍 Buyurtma berish';
-
-// (2026-12-22) Onlayn magazin yoqilgan bo'lsa «Buyurtma berish» o'rnida turadi.
+// (2026-12-22) «🛍 Magazin» faqat magazin ochiq va shu mijozga ruxsat bo'lsa.
+// `who` — chat raqami yoki shu chatdagi mijozlar ro'yxati.
 const WEB_SHOP = '🛍 Magazin';
-export function customerMenu() {
-  const first = webShopOn() ? { text: WEB_SHOP, web_app: { url: shopUrl() } } : { text: MENU_ORDER };
+const shopFor = (who) => {
+  const data = readData();
+  return webShopOn() && shopOpenFor(data, Array.isArray(who) ? who : customersForChat(data, who));
+};
+export function customerMenu(who) {
+  const shop = shopFor(who) ? [[{ text: WEB_SHOP, web_app: { url: shopUrl() } }]] : [];
   return {
     reply_markup: {
-      // (2026-12-13) Bot-magazin: «🛍 Buyurtma berish» (lib/shopBot.js).
-      keyboard: [[first], [{ text: MENU_DEBT }, { text: MENU_PURCHASES }], [{ text: MENU_CONTACT }]],
+      keyboard: [...shop, [{ text: MENU_DEBT }, { text: MENU_PURCHASES }], [{ text: MENU_CONTACT }]],
       resize_keyboard: true,
       // (2026-12-21) Doim ochiq turmaydi: tugma bosilgach o'zi yig'iladi,
       // kerak bo'lganda yozish joyidagi ⌨️ (to'rt katak) belgisi bilan ochiladi.
@@ -275,16 +305,16 @@ export function customerMenu() {
 // (2026-12-21) Klaviatura har xabarda qayta yuborilmaydi — aks holda mijoz
 // yopib qo'ygan tugmalar har xabarda yana ochilib ketadi. Faqat yangi
 // (yopiladigan) klaviaturani hali olmagan mijozga BIR MARTA yuboriladi.
-const menuVersion = () => (webShopOn() ? 4 : 2);
+const menuVersion = (list) => (shopFor(list) ? 4 : 5);
 export function menuFor(customers) {
   const list = (Array.isArray(customers) ? customers : [customers]).filter(Boolean);
-  if (list.length > 0 && list.every((c) => c.telegram_menu_v === menuVersion())) return {};
+  if (list.length > 0 && list.every((c) => c.telegram_menu_v === menuVersion(list))) return {};
   return fullMenuFor(list);
 }
 // /start va ulanishda — klaviatura albatta yuboriladi (va belgilab qo'yiladi).
 export function fullMenuFor(customers) {
-  for (const c of customers) c.telegram_menu_v = menuVersion();
-  return customerMenu();
+  for (const c of customers) c.telegram_menu_v = menuVersion(customers);
+  return customerMenu(customers);
 }
 
 export function askPhoneKeyboard() {
@@ -876,6 +906,26 @@ export function buildReminderText(data, customer, debtSales, today) {
   if (settings.contact_phone) lines.push(settings.contact_phone);
   if (settings.contact_telegram) lines.push(settings.contact_telegram);
   return clip(lines.join('\n'));
+}
+
+// ---------- (2026-12-22) Botga ulanmagan qarzdorlar — Posway'dagi bildirishnoma ----------
+// Bot eslata olmaydigan mijozlar (ulanmagan yoki botni bloklagan): muddati
+// ertaga, bugun yoki o'tgan. Eng ko'p kechikkani tepada.
+export function unlinkedDueDebts(data) {
+  const today = tashkentToday();
+  const tomorrow = addDays(today, 1);
+  const byId = new Map((data.customers || []).filter((c) => !c.is_deleted && !isLinked(c)).map((c) => [Number(c.id), c]));
+  const rows = new Map();
+  for (const s of data.sales || []) {
+    const c = byId.get(Number(s.customer_id));
+    if (!c || !s.due_date || s.due_date > tomorrow || saleDebt(s) <= 0) continue;
+    const r = rows.get(c.id) || { customer_id: c.id, name: c.full_name, phone: c.phone || '', blocked: !!c.telegram_blocked, amount: 0, due: s.due_date };
+    r.amount += saleDebt(s);
+    if (s.due_date < r.due) r.due = s.due_date;
+    rows.set(c.id, r);
+  }
+  return [...rows.values()].map((r) => ({ ...r, late: Math.round((Date.parse(today) - Date.parse(r.due)) / 86400000) }))
+    .sort((a, b) => b.late - a.late || b.amount - a.amount);
 }
 
 export async function runDaily() {

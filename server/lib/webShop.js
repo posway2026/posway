@@ -10,7 +10,6 @@
 //   yashirin narx bor → "narx kutilmoqda", egasi summani yuboradi.
 // ---------------------------------------------------------------------
 
-import crypto from 'crypto';
 import { readData, currentBranchId, allBranches } from '../db/store.js';
 import { getStock, saleLocationId, roundQty } from './locations.js';
 import { searchProducts } from './productSearch.js';
@@ -175,19 +174,6 @@ export function checkCart(data, rawItems) {
     min_items: getShopSettings(data).min_items,
   };
 }
-
-// ---------- Saytdan botga o'tish: savat 24 soat eslab turiladi ----------
-const carts = new Map(); // kod → { branch, items, at }
-export function keepCart(rawItems) {
-  const items = arr(rawItems).slice(0, MAX_CART).map((x) => ({ id: Number(x?.id), qty: roundQty(x?.qty) })).filter((x) => x.id && x.qty > 0);
-  if (items.length === 0) return null;
-  const now = Date.now();
-  for (const [k, v] of carts) if (now - v.at > 86400000 || carts.size > 5000) carts.delete(k);
-  const code = crypto.randomBytes(8).toString('hex');
-  carts.set(code, { branch: currentBranchId(), items, at: now });
-  return code;
-}
-export const savedCart = (code) => carts.get(String(code)) || null;
 
 // Rasm boshqa filialdagi nusxada ham ishlatilayotgan bo'lsa, o'chirilmaydi.
 export function photoUsedIn(datas, key) {

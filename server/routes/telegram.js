@@ -24,7 +24,7 @@ import {
 } from '../db/store.js';
 import { branchesSummary } from '../lib/branches.js';
 import { muteReminders, askAdsConsent, setAdsConsent } from '../lib/webCustomers.js';
-import { savedCart, webShopOn } from '../lib/webShop.js';
+import { webShopOn } from '../lib/webShop.js';
 import { takeBotCode, addOwner } from '../lib/botSetup.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { editMessageReplyMarkup,
@@ -36,7 +36,7 @@ import { authRequired, roleRequired } from '../middleware/auth.js';
 import { markPaid, niceDay } from '../lib/serverPayment.js';
 import {
   getBotSettings, saveBotSettings, phoneKey, fillTemplate, linkByPhone, unlinkChat, customersForChat,
-  customerMenu, menuFor, fullMenuFor, sendOwnerCopies, sendOwnerMessage, overdueDebtTemplate, isLinked, askPhoneKeyboard, buildDebtText, buildPurchasesText, buildContactText,
+  customerMenu, shopOpenFor, setShopAccess, menuFor, fullMenuFor, sendOwnerCopies, sendOwnerMessage, overdueDebtTemplate, isLinked, askPhoneKeyboard, buildDebtText, buildPurchasesText, buildContactText,
   customerDebtTotal, broadcast, broadcastCopy, runDaily, linkedCustomers, tashkentToday, money as moneyText,
   MENU_DEBT, MENU_PURCHASES, MENU_CONTACT, NEWS_TEMPLATES, nextNewsTemplate,
 } from '../lib/customerBot.js';
@@ -56,7 +56,7 @@ import { consumeLinkCode, webAppButton } from '../lib/tgLink.js';
 import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 import { isVendor, makeUnlockCode, normalizeId, formatCode } from '../lib/license.js';
 import {
-  MENU_ORDER, sendShopLink, CANCEL_TEXT as SHOP_CANCEL, startOrder, handleCustomerMessage as handleShopMessage,
+  MENU_ORDER, CANCEL_TEXT as SHOP_CANCEL, startOrder, handleCustomerMessage as handleShopMessage,
   handleCallback as handleShopCallback, ownerTypedTotal, clearCustomerState, sendOwnerOrders, hasCustomerState,
 } from '../lib/shopBot.js';
 
@@ -419,6 +419,18 @@ async function handleCallback(cq) {
     muteReminders(readData(), chatId, true);
     await answerCallbackQuery(cq.id, 'Endi eslatma yubormaymiz').catch(() => {});
     await sendMessage(chatId, "Xo'p, savat haqida boshqa eslatmaymiz.");
+    return;
+  }
+  // (2026-12-22) Egasi yangi mijozga magazinni ochadi.
+  if (action === 'sh') {
+    if (!isOwner(cq.from?.id)) { await answerCallbackQuery(cq.id, "Bu tugma faqat do'kon egasi uchun.", true); return; }
+    const data = readData();
+    const c = data.customers.find((x) => Number(x.id) === Number(String(cq.data).split(':')[1]) && !x.is_deleted);
+    if (!c) { await answerCallbackQuery(cq.id, 'Mijoz topilmadi', true); return; }
+    await setShopAccess(data, c, true);
+    await answerCallbackQuery(cq.id, 'Magazin ochildi').catch(() => {});
+    await editMessageReplyMarkup(chatId, cq.message.message_id).catch(() => {});
+    await sendMessage(chatId, `✅ ${c.full_name}: magazin ochildi.`);
     return;
   }
   if (action === 'bm') {
@@ -804,6 +816,7 @@ async function handleMessage(message) {
       return;
     }
     const data = readData();
+    const before = customersForChat(data, chatId).length;
     const result = linkByPhone(data, {
       chatId,
       userId,
@@ -836,6 +849,11 @@ async function handleMessage(message) {
     // (2026-12-08) Qarzi bo'lsa — to'liq ro'yxat (eski qarz + har bir chek).
     if (debt > 0) await sendLongMessage(chatId, buildDebtText(data, result.customers));
     await askAdsConsent(readData(), chatId);
+    // Magazin yangi mijozga yopiq turadi — egasi bir bosishda ochadi.
+    if (!before && webShopOn() && !shopOpenFor(readData(), result.customers)) {
+      await notifyOwners(`🆕 ${name}${result.customers[0].phone ? ` (${result.customers[0].phone})` : ''} botga ulandi.\n\nOnlayn magazin u uchun yopiq. Keyin ham ochsa bo'ladi: Posway → Mijozlar.`,
+        { reply_markup: { inline_keyboard: [[{ text: '🛍 Magazinni ochish', callback_data: `sh:${result.customers[0].id}` }]] } });
+    }
     return;
   }
 
@@ -887,7 +905,7 @@ async function handleMessage(message) {
   }
   if (!command && (await handleShopMessage(message))) return;
   if (text === SHOP_CANCEL) {
-    await sendMessage(chatId, 'Menyu 👇', customersForChat(readData(), chatId).length > 0 ? customerMenu() : askPhoneKeyboard());
+    await sendMessage(chatId, 'Menyu 👇', customersForChat(readData(), chatId).length > 0 ? customerMenu(chatId) : askPhoneKeyboard());
     return;
   }
 
@@ -928,8 +946,8 @@ async function handleMessage(message) {
   if (command === 'help') {
     await sendMessage(
       chatId,
-      "Buyruqlar:\n/start — boshlash\n/buyurtma — buyurtma berish\n/qarz — qarzim\n/xaridlar — xaridlarim\n/aloqa — do'kon bilan aloqa\n/stop — botdan uzilish",
-      customersForChat(readData(), chatId).length > 0 ? customerMenu() : askPhoneKeyboard()
+      "Buyruqlar:\n/start — boshlash\n/buyurtma — onlayn magazin\n/qarz — qarzim\n/xaridlar — xaridlarim\n/aloqa — do'kon bilan aloqa\n/stop — botdan uzilish",
+      customersForChat(readData(), chatId).length > 0 ? customerMenu(chatId) : askPhoneKeyboard()
     );
     return;
   }
@@ -940,7 +958,7 @@ async function handleMessage(message) {
     await sendMessage(
       chatId,
       linkedNow ? "Pastdagi tugmalardan foydalaning. Savol yoki taklif bo'lsa — «📞 Aloqa»." : "Boshlash uchun pastdagi «📱 Raqamni yuborish» tugmasini bosing.",
-      linkedNow ? customerMenu() : askPhoneKeyboard()
+      linkedNow ? customerMenu(chatId) : askPhoneKeyboard()
     );
   }
 }
@@ -1084,20 +1102,14 @@ async function handleBotCode(message) {
   return true;
 }
 
-// (2026-12-22) Saytdagi savatdan o'tdi: /start savat_KOD (yoki /start magazin).
+// (2026-12-22) «Botda ochish» havolasi: /start magazin (eski havolalarda savat_KOD).
 async function handleShopStart(message) {
-  const m = /^\/start\s+(?:savat_([0-9a-f]{16})|magazin)$/.exec(String(message.text || '').trim());
-  if (!m || message.chat.type !== 'private') return false;
-  const served = servedBranchIds();
-  const cart = m[1] ? savedCart(m[1]) : null;
-  const branch = cart && served.includes(cart.branch) ? cart.branch : served[0];
-  return runInBranch(branch, async () => {
-    if (!webShopOn()) return false;
-    if (m[1] && !cart) await sendShopLink(message.chat.id, "Savat eskirgan ekan. Magazinni ochib, qaytadan tanlang 👇");
-    else if (cart) await sendShopLink(message.chat.id, `🛒 Savatingiz tayyor: ${cart.items.length} xil mahsulot. Rasmiylashtirish uchun tugmani bosing 👇`, `savat=${m[1]}`);
-    else await sendShopLink(message.chat.id);
-    return true;
-  });
+  if (!/^\/start\s+(?:savat_[0-9a-f]{16}|magazin)$/.test(String(message.text || '').trim()) || message.chat.type !== 'private') return false;
+  const chatId = message.chat.id;
+  const linked = linkedBranchIds(chatId);
+  const branch = linked.find((id) => runInBranch(id, () => webShopOn() && shopOpenFor(branchData(id), customersForChat(branchData(id), chatId)))) ?? linked[0] ?? servedBranchIds()[0];
+  await runInBranch(branch, () => startOrder(chatId));
+  return true;
 }
 
 async function dispatchMessage(message) {
