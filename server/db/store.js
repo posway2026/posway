@@ -339,6 +339,9 @@ async function initPostgres() {
       content BYTEA NOT NULL
     );
   `);
+  // (2026-12-22) Mahsulot rasmlari — asosiy daftardan ALOHIDA: kassa har
+  // saqlaganda rasmlar qayta yozilmaydi, dastur sekinlashmaydi.
+  await pool.query('CREATE TABLE IF NOT EXISTS product_photos (key TEXT PRIMARY KEY, full_img BYTEA NOT NULL, small_img BYTEA NOT NULL, created_at TIMESTAMPTZ DEFAULT now())');
   await pool.query('ALTER TABLE shop_backups ADD COLUMN IF NOT EXISTS branch_id INTEGER NOT NULL DEFAULT 1');
 
   const res = await pool.query('SELECT id, data FROM shop_data ORDER BY id');
@@ -499,6 +502,33 @@ export function writeData(data) {
 
 export function writeShared() {
   save(SHARED);
+}
+
+// ---------- Mahsulot rasmlari ----------
+const PHOTO_DIR = () => path.join(DATA_DIR, 'photos');
+export async function savePhoto(key, full, small) {
+  if (DATABASE_URL) {
+    await pool.query('INSERT INTO product_photos (key, full_img, small_img) VALUES ($1, $2, $3)', [key, full, small]);
+    return;
+  }
+  fs.mkdirSync(PHOTO_DIR(), { recursive: true });
+  fs.writeFileSync(path.join(PHOTO_DIR(), `${key}.jpg`), full);
+  fs.writeFileSync(path.join(PHOTO_DIR(), `${key}-s.jpg`), small);
+}
+export async function readPhoto(key, small) {
+  if (DATABASE_URL) {
+    const r = await pool.query(`SELECT ${small ? 'small_img' : 'full_img'} AS img FROM product_photos WHERE key = $1`, [key]);
+    return r.rows[0]?.img || null;
+  }
+  const f = path.join(PHOTO_DIR(), `${key}${small ? '-s' : ''}.jpg`);
+  return fs.existsSync(f) ? fs.readFileSync(f) : null;
+}
+export async function deletePhoto(key) {
+  if (DATABASE_URL) {
+    await pool.query('DELETE FROM product_photos WHERE key = $1', [key]);
+    return;
+  }
+  for (const s of ['', '-s']) fs.rmSync(path.join(PHOTO_DIR(), `${key}${s}.jpg`), { force: true });
 }
 
 // Yangi filial daftarini ochadi (`setup(data)` — boshlang'ich sozlamalari).

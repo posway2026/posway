@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { printBarcodeLabel, downloadBarcodeLabelPdf, buildBarcodeLabelData, LABEL_SIZE_MM } from '../lib/receipt.js';
+import ProductPhotos from '../components/ProductPhotos.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 import WarrantyInput, { warrantyPayload, productWarranty } from '../components/WarrantyInput.jsx';
 import CostInput from '../components/CostInput.jsx';
@@ -1200,6 +1201,12 @@ export default function Products() {
                   {form.payment_type === 'boshlangich' ? "Ombor qiymati (tannarxda, to'lovsiz)" : 'Jami'}: {money(Number(form.quantity || 0) * Number(form.costPrice ?? form.purchase_price ?? 0) / (form.dual_mode && Number(form.whole_size) > 0 ? Number(form.whole_size) : 1))}
                 </div>
               </>
+            )}
+            {editingId && (
+              <div className="form-row span-all">
+                <label>Rasmlar (onlayn magazin uchun, darrov saqlanadi)</label>
+                <ProductPhotos productId={editingId} photos={products.find((x) => x.id === editingId)?.photos || []} onChange={(photos) => setProducts((l) => l.map((x) => (x.id === editingId ? { ...x, photos } : x)))} />
+              </div>
             )}
             {!form.dual_mode && !form.kit_parent && (
               <KitPartsEditor

@@ -22,6 +22,7 @@ import CustomerProfit from './pages/CustomerProfit.jsx';
 import BotOrders from './pages/BotOrders.jsx';
 import PendingKirims from './pages/PendingKirims.jsx';
 import BranchTotals from './pages/BranchTotals.jsx';
+import WebShop from './pages/WebShop.jsx';
 import BranchTransfers from './pages/BranchTransfers.jsx';
 
 // (2026-12-15) Posway internetsiz ochilsa — to'g'ri kassadan boshlanadi
@@ -128,6 +129,7 @@ export default function App() {
           <Route path="bosh/:kind" element={<DashboardDetail />} />
           <Route path="sotuv" element={<Pos />} />
           <Route path="bot-buyurtmalar" element={<PermRoute perm="sotuv"><BotOrders /></PermRoute>} />
+          <Route path="onlayn-magazin" element={<PermRoute perm="mahsulot_tahrir"><WebShop /></PermRoute>} />
           <Route path="mahsulotlar" element={<Products />} />
           <Route path="kassa-harakatlari" element={<CashMovements />} />
           <Route path="mijozlar" element={<Customers />} />

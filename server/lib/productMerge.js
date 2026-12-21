@@ -249,6 +249,8 @@ export function applyMerge(data, keepId, mergeId, { salePriceFrom = 'keep', cost
   if (!Array.isArray(keep.merged_from)) keep.merged_from = [];
   keep.merged_from.push({ id: other.id, name: other.name, at: now, by, plan });
 
+  if (!keep.photos?.length && other.photos?.length) keep.photos = [...other.photos];
+
   // 3) Ikkinchisi — o'chirilgan va "qo'shilgan" deb belgilanadi.
   other.is_deleted = true;
   other.deleted_at = now;

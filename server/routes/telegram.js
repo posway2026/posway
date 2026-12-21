@@ -23,6 +23,7 @@ import {
   readData, writeData, runInBranch, outsideBranch, activeBranches, isMultiBranch, branchData, branchName, findBranch, sharedData, writeShared, MAIN_BRANCH,
 } from '../db/store.js';
 import { branchesSummary } from '../lib/branches.js';
+import { savedCart, webShopOn } from '../lib/webShop.js';
 import { takeBotCode, addOwner } from '../lib/botSetup.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import {
@@ -54,7 +55,7 @@ import { consumeLinkCode, webAppButton } from '../lib/tgLink.js';
 import { generateTempPassword, applyPassword } from '../lib/passwords.js';
 import { isVendor, makeUnlockCode, normalizeId, formatCode } from '../lib/license.js';
 import {
-  MENU_ORDER, CANCEL_TEXT as SHOP_CANCEL, startOrder, handleCustomerMessage as handleShopMessage,
+  MENU_ORDER, sendShopLink, CANCEL_TEXT as SHOP_CANCEL, startOrder, handleCustomerMessage as handleShopMessage,
   handleCallback as handleShopCallback, ownerTypedTotal, clearCustomerState, sendOwnerOrders, hasCustomerState,
 } from '../lib/shopBot.js';
 
@@ -1064,10 +1065,27 @@ async function handleBotCode(message) {
   return true;
 }
 
+// (2026-12-22) Saytdagi savatdan o'tdi: /start savat_KOD (yoki /start magazin).
+async function handleShopStart(message) {
+  const m = /^\/start\s+(?:savat_([0-9a-f]{16})|magazin)$/.exec(String(message.text || '').trim());
+  if (!m || message.chat.type !== 'private') return false;
+  const served = servedBranchIds();
+  const cart = m[1] ? savedCart(m[1]) : null;
+  const branch = cart && served.includes(cart.branch) ? cart.branch : served[0];
+  return runInBranch(branch, async () => {
+    if (!webShopOn()) return false;
+    if (m[1] && !cart) await sendShopLink(message.chat.id, "Savat eskirgan ekan. Magazinni ochib, qaytadan tanlang 👇");
+    else if (cart) await sendShopLink(message.chat.id, `🛒 Savatingiz tayyor: ${cart.items.length} xil mahsulot. Rasmiylashtirish uchun tugmani bosing 👇`, `savat=${m[1]}`);
+    else await sendShopLink(message.chat.id);
+    return true;
+  });
+}
+
 async function dispatchMessage(message) {
   const served = servedBranchIds();
   if (!message || !message.chat || served.length === 0) return;
   if (await handleBotCode(message)) return;
+  if (await handleShopStart(message)) return;
   const summary = /^\/umumiy\b/.test(message.text || '') || message.text === OWNER_ALL;
   if (served.length === 1 && !(summary && currentBot() === MAIN_BRANCH && isMultiBranch())) {
     await runInBranch(served[0], () => handleMessage(message));

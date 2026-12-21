@@ -42,11 +42,19 @@ export function consumeLinkCode(code) {
 export function verifyInitData(initData, maxAgeSec) {
   for (const bot of allBots()) {
     const user = verifyWith(botToken(bot), initData, maxAgeSec);
-    if (user) return user;
+    if (user?.id) return user;
   }
   return null;
 }
-function verifyWith(token, initData, maxAgeSec = 24 * 3600) {
+// (2026-12-22) Magazin ichida yuborilgan telefon raqami — xuddi shunday imzolangan.
+export function verifyContact(signed) {
+  for (const bot of allBots()) {
+    const c = verifyWith(botToken(bot), signed, 3600, 'contact');
+    if (c?.user_id && c.phone_number) return c;
+  }
+  return null;
+}
+function verifyWith(token, initData, maxAgeSec = 24 * 3600, field = 'user') {
   if (!token || !initData) return null;
   const params = new URLSearchParams(String(initData));
   const hash = params.get('hash');
@@ -61,8 +69,7 @@ function verifyWith(token, initData, maxAgeSec = 24 * 3600) {
   const authDate = Number(params.get('auth_date') || 0);
   if (!authDate || Date.now() / 1000 - authDate > maxAgeSec) return null;
   try {
-    const user = JSON.parse(params.get('user') || 'null');
-    return user && user.id ? user : null;
+    return JSON.parse(params.get(field) || 'null');
   } catch {
     return null;
   }

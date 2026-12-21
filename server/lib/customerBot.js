@@ -19,6 +19,7 @@
 // ---------------------------------------------------------------------
 
 import { readData, writeData, nextId, currentBranchId } from '../db/store.js';
+import { webShopOn, shopUrl } from './webShop.js';
 import { isConfigured, sendMessage, copyMessage, getOwnerIds, linkedBranchIds } from './telegram.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 
@@ -253,11 +254,14 @@ export const MENU_CONTACT = '📞 Aloqa';
 // shopBot.js'dagi MENU_ORDER bilan bir xil (aylanma import bo'lmasligi uchun shu yerda ham).
 const MENU_ORDER = '🛍 Buyurtma berish';
 
+// (2026-12-22) Onlayn magazin yoqilgan bo'lsa «Buyurtma berish» o'rnida turadi.
+const WEB_SHOP = '🛍 Magazin';
 export function customerMenu() {
+  const first = webShopOn() ? { text: WEB_SHOP, web_app: { url: shopUrl() } } : { text: MENU_ORDER };
   return {
     reply_markup: {
       // (2026-12-13) Bot-magazin: «🛍 Buyurtma berish» (lib/shopBot.js).
-      keyboard: [[{ text: MENU_ORDER }], [{ text: MENU_DEBT }, { text: MENU_PURCHASES }], [{ text: MENU_CONTACT }]],
+      keyboard: [[first], [{ text: MENU_DEBT }, { text: MENU_PURCHASES }], [{ text: MENU_CONTACT }]],
       resize_keyboard: true,
       // (2026-12-21) Doim ochiq turmaydi: tugma bosilgach o'zi yig'iladi,
       // kerak bo'lganda yozish joyidagi ⌨️ (to'rt katak) belgisi bilan ochiladi.
@@ -271,15 +275,15 @@ export function customerMenu() {
 // (2026-12-21) Klaviatura har xabarda qayta yuborilmaydi — aks holda mijoz
 // yopib qo'ygan tugmalar har xabarda yana ochilib ketadi. Faqat yangi
 // (yopiladigan) klaviaturani hali olmagan mijozga BIR MARTA yuboriladi.
-const MENU_VERSION = 2;
+const menuVersion = () => (webShopOn() ? 3 : 2);
 export function menuFor(customers) {
   const list = (Array.isArray(customers) ? customers : [customers]).filter(Boolean);
-  if (list.length > 0 && list.every((c) => c.telegram_menu_v === MENU_VERSION)) return {};
+  if (list.length > 0 && list.every((c) => c.telegram_menu_v === menuVersion())) return {};
   return fullMenuFor(list);
 }
 // /start va ulanishda — klaviatura albatta yuboriladi (va belgilab qo'yiladi).
 export function fullMenuFor(customers) {
-  for (const c of customers) c.telegram_menu_v = MENU_VERSION;
+  for (const c of customers) c.telegram_menu_v = menuVersion();
   return customerMenu();
 }
 

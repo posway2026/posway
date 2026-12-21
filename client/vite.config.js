@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  // (2026-12-22) Ikkita sahifa: Posway (index) va mijozlar uchun magazin.
+  build: { rollupOptions: { input: { main: 'index.html', magazin: 'magazin.html' } } },
   plugins: [
     react(),
     VitePWA({
@@ -13,6 +15,7 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        navigateFallbackDenylist: [/^\/magazin/],
       },
       manifest: {
         name: 'Posway — Biznes boshqaruvi',

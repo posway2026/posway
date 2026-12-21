@@ -363,6 +363,12 @@ export const api = {
   botCode: (kind) => request('/settings/bot/code', { method: 'POST', body: JSON.stringify({ kind }) }),
   removeBotOwner: (id) => request(`/settings/bot/owners/${id}`, { method: 'DELETE' }),
   unlinkBotGroup: () => request('/settings/bot/group', { method: 'DELETE' }),
+  // (2026-12-22) Onlayn magazin va mahsulot rasmlari.
+  webShop: () => request('/web-shop'),
+  saveWebShop: (patch) => request('/web-shop/settings', { method: 'PUT', body: JSON.stringify(patch) }),
+  webShopProducts: (payload) => request('/web-shop/products', { method: 'PUT', body: JSON.stringify(payload) }),
+  addProductPhoto: (id, payload) => request(`/web-shop/products/${id}/photos`, { method: 'POST', body: JSON.stringify(payload) }),
+  setProductPhotos: (id, photos) => request(`/web-shop/products/${id}/photos`, { method: 'PUT', body: JSON.stringify({ photos }) }),
   cancelBranchTransfer: (id) => request(`/branches/transfers/${id}/cancel`, { method: 'POST' }),
 };
 

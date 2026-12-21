@@ -28,6 +28,7 @@ import {
 } from './customerBot.js';
 import { searchProducts } from './productSearch.js';
 import { getStock, saleLocationId, roundQty } from './locations.js';
+import { webShopOn, shopUrl, checkCart } from './webShop.js';
 import { performSaleReturn } from './saleReturn.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 
@@ -257,7 +258,16 @@ function pickupIso(off, hour) {
 export { STATUS_LABEL };
 
 // ---------- 1) Boshlash ----------
+// Magazinni ochadigan tugmali xabar.
+export async function sendShopLink(chatId, text = "🛍 Magazinimiz: rasmlar, qidiruv va savat — pastdagi tugmada.", extra = '') {
+  await sendMessage(chatId, text, { reply_markup: { inline_keyboard: [[{ text: '🛍 Magazinni ochish', web_app: { url: shopUrl(extra) } }]] } });
+}
+
 export async function startOrder(chatId) {
+  if (webShopOn()) {
+    await sendShopLink(chatId);
+    return;
+  }
   const data = readData();
   const s = getShopSettings(data);
   const linked = customersForChat(data, chatId);
@@ -585,6 +595,7 @@ async function notifyConfirmed(data, order) {
   order.items.forEach((it, i) => lines.push(`${i + 1}. ${it.product_name} — ${q(it.qty)} ${it.unit}`));
   lines.push('', `Summa: ${money(order.final_total)}${order.discount > 0 ? ` (chegirma ${money(order.discount)})` : ''}`);
   lines.push(order.delivery_type === 'dastavka' ? `🚚 Dastavka: ${order.address || '—'}` : `🏪 O'zi olib ketadi — ${fmtPickup(order.pickup_at)} da tayyor tursin`);
+  for (const n of order.notes || []) lines.push(`ℹ️ ${n}`);
   lines.push('', order.delivery_type === 'dastavka'
     ? "Posway → «🛍 Bot buyurtmalari» → «Kassaga yuklash»."
     : "Posway → «🛍 Bot buyurtmalari» → «📦 Yig'ib qo'yish» (mol band bo'ladi, to'lov olib ketganda).");
@@ -1031,6 +1042,94 @@ const CANCEL_REASONS = {
 
 // Mijoz bekor qilmoqchi — mol yig'ilgan bo'lishi mumkin, shuning uchun
 // AVTOMATIK qaytarilmaydi: egasi Posway'da yoki botda tasdiqlaydi.
+// ---------- (2026-12-22) Onlayn magazindan buyurtma ----------
+export function pickupChoices() {
+  const nowH = tkNow().getUTCHours();
+  return [0, 1, 2].map((off) => ({ off, day: DAY_NAMES[off], date: `${dayYmd(off).slice(8, 10)}.${dayYmd(off).slice(5, 7)}`, hours: PICKUP_HOURS.filter((h) => off > 0 || h > nowH) })).filter((d) => d.hours.length);
+}
+
+export async function placeWebOrder({ chatId, customer, body }) {
+  const data = readData();
+  const cart = checkCart(data, body.items);
+  if (cart.items.length === 0) return { error: "Savat bo'sh", cart };
+  if (cart.removed.length || cart.items.some((x) => x.problem)) return { error: "Savatdagi ba'zi mollar o'zgardi. Tekshirib, qaytadan bosing.", cart };
+  // Mijoz ko'rgan summa bilan hozirgi narx bir xil bo'lishi shart.
+  if (!cart.hidden && Number(body.total) !== cart.total) return { error: "Narx o'zgardi. Yangi summani ko'rib, qaytadan bosing.", cart };
+  if (cart.hidden && cart.items.length < cart.min_items) return { error: `Narxi so'raladigan mol bo'lsa, kamida ${cart.min_items} xil mahsulot tanlang (hozir ${cart.items.length}).`, cart };
+
+  let pickup_at = null;
+  const address = String(body.address || '').trim().slice(0, 300);
+  if (!cart.hidden) {
+    if (body.delivery === 'olib_ketish') {
+      const day = pickupChoices().find((d) => d.off === Number(body.day));
+      if (!day || !day.hours.includes(Number(body.hour))) return { error: 'Olib ketish kuni va soatini tanlang', cart };
+      pickup_at = new Date(pickupIso(day.off, Number(body.hour))).toISOString();
+    } else if (body.delivery === 'dastavka') {
+      if (address.length < 5) return { error: "Manzilni to'liqroq yozing", cart };
+    } else return { error: 'Qanday olishingizni tanlang', cart };
+  }
+
+  // Tugma ikki marta bosilsa ham buyurtma bitta bo'ladi.
+  const uid = String(body.uid || '').slice(0, 40);
+  const same = uid && orders(data).find((o) => o.web_uid === uid && String(o.chat_id) === String(chatId));
+  if (same) return { ok: true, id: same.id, status: same.status };
+
+  const now = new Date().toISOString();
+  const { items, subtotal } = computeItems(data, { lines: cart.items.map((x) => ({ picked: [x.id], qty: x.qty })) });
+  const order = {
+    id: nextId(data, 'bot_orders'), customer_id: Number(customer.id), chat_id: Number(chatId), source: 'magazin', web_uid: uid,
+    status: 'pricing', lines: [], items, subtotal, notes: [], created_at: now, requested_at: now,
+  };
+  const note = String(body.note || '').trim().slice(0, 300);
+  if (note) order.notes.push(`Mijoz izohi: ${note}`);
+  orders(data).push(order);
+  setState(data, chatId, null);
+  if (cart.hidden) {
+    writeData(data);
+    sendMessage(chatId, `🛍 Buyurtma #${order.id} — ${items.length} xil mahsulot.\n\n⏳ Narx so'raldi. Tez orada shu yerga umumiy summa keladi.`, customerMenu()).catch(() => {});
+    notifyOwners(ownerPricingText(data, order), ownerPricingKeyboard(order.id)).catch(() => {});
+    return { ok: true, id: order.id, status: order.status };
+  }
+  order.requested_at = null; // narx so'ralmagan — ochiq narxda
+  order.final_total = subtotal;
+  order.discount = 0;
+  order.delivery_type = body.delivery;
+  if (pickup_at) order.pickup_at = pickup_at;
+  else order.address = address;
+  await confirmOrder(data, order, chatId).catch((err) => console.log(`⚠️ Magazin buyurtmasi #${order.id}: xabar yuborilmadi: ${err.message}`));
+  return { ok: true, id: order.id, status: order.status };
+}
+
+export function customerOrders(data, chatId) {
+  return orders(data).filter((o) => String(o.chat_id) === String(chatId) && o.status !== 'draft').sort((a, b) => b.id - a.id).slice(0, 50).map((o) => ({
+    id: o.id, status: o.status, at: o.created_at,
+    label: { pricing: 'Narx kutilmoqda', offered: 'Narx botga yuborildi', confirmed: 'Qabul qilindi', reserved: "Yig'ib qo'yildi", sold: 'Topshirildi', cancel_requested: "Bekor qilish so'raldi", declined: 'Voz kechilgan', rejected: 'Bajarilmadi', cancelled: 'Bekor qilindi' }[o.status] || o.status,
+    items: (o.items || []).map((it) => ({ name: it.product_name, qty: it.qty, unit: it.unit })),
+    total: o.final_total ?? null,
+    delivery: o.delivery_type === 'dastavka' ? `Dastavka: ${o.address || ''}` : o.delivery_type === 'olib_ketish' ? `Olib ketish: ${fmtPickup(o.pickup_at)}` : '',
+    can_cancel: ['pricing', 'confirmed', 'reserved'].includes(o.status),
+  }));
+}
+
+export async function cancelByCustomer(chatId, id, reason) {
+  const data = readData();
+  const order = findOrder(data, id);
+  if (!order || String(order.chat_id) !== String(chatId)) return { error: 'Buyurtma topilmadi' };
+  const why = String(reason || '').trim().slice(0, 300) || 'magazinda bekor qildi';
+  if (order.status === 'pricing') {
+    order.status = 'cancelled';
+    order.cancelled_at = new Date().toISOString();
+    order.cancelled_by = 'mijoz';
+    order.cancel_reason = why;
+    writeData(data);
+    notifyOwners(`❌ Mijoz buyurtma #${order.id} ni bekor qildi (narx kutayotgan edi).\nSabab: ${why}`).catch(() => {});
+    return { ok: true };
+  }
+  if (!['confirmed', 'reserved'].includes(order.status)) return { error: "Bu buyurtmani endi bekor qilib bo'lmaydi" };
+  await requestCancel(data, order, chatId, why).catch(() => {});
+  return { ok: true };
+}
+
 async function requestCancel(data, order, chatId, reason) {
   order.status_before_cancel = order.status;
   order.status = 'cancel_requested';

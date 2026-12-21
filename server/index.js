@@ -24,6 +24,8 @@ import backupRoutes from './routes/backup.js';
 import staffRoutes from './routes/staff.js';
 import serverPaymentRoutes from './routes/serverPayment.js';
 import branchRoutes from './routes/branches.js';
+import shopRoutes from './routes/shop.js';
+import webShopRoutes from './routes/webShop.js';
 import { branchContext } from './middleware/auth.js';
 import { runInBranch, MAIN_BRANCH } from './db/store.js';
 import { staffLogger } from './lib/staffLog.js';
@@ -47,6 +49,9 @@ app.use(mcpRoutes);
 app.use('/api', branchContext); // (2026-12-21) filiallar
 app.use('/api', staffLogger);
 app.use('/api/branches', branchRoutes);
+// (2026-12-22) Onlayn magazin: /shop — mijozlarga ochiq, /web-shop — boshqaruv.
+app.use('/api/shop', shopRoutes);
+app.use('/api/web-shop', webShopRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/customers', customerRoutes);

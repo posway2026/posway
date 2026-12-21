@@ -142,6 +142,7 @@ const RULES = [
     (r, p) => ({ x: `${p.x}: ${r.status === 'qaytdi' ? 'hech narsa kelmadi' : 'qabul qildi'}` })],
   ['POST', /^\/branches\/transfers\/(\d+)\/shortage$/, 'filial', (m) => ({ x: `Jo'natma #${m[1]}: kam kelgan molni yopdi` })],
   ['POST', /^\/branches\/transfers\/(\d+)\/cancel$/, 'filial', (m) => ({ x: `Jo'natma #${m[1]}ni bekor qildi` })],
+  ['POST', /^\/web-shop\/products\/(\d+)\/photos$/, 'mahsulot', (m, b, d) => ({ x: `Rasm qo'shdi: ${productName(d, m[1])}` })],
   ['POST', /^\/cash-movements$/, 'kassa', (m, b) => ({ x: [b.category, b.employee, b.description].filter(Boolean).join(' — '), a: num(b.amount) })],
   ['PUT', /^\/cash-movements\/(\d+)$/, 'kassa', (m, b) => ({ x: `Tuzatdi: ${[b.category, b.employee, b.description].filter(Boolean).join(' — ')}`, a: num(b.amount) })],
   ['DELETE', /^\/cash-movements\/(\d+)$/, 'ochirish', (m, b, d) => ({ x: `Kassa yozuvi: ${[find(d, 'cash_movements', m[1])?.category, find(d, 'cash_movements', m[1])?.description].filter(Boolean).join(' — ')}`, a: num(find(d, 'cash_movements', m[1])?.amount) })],
