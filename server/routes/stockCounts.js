@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { readData, writeData } from '../db/store.js';
 import { authRequired, permRequired } from '../middleware/auth.js';
 import { hasPerm } from '../lib/permissions.js';
-import { startCount, findCount, setLine, countView, lineView, finishCount, cancelCount, listCounts } from '../lib/stockCount.js';
+import { startCount, findCount, setLine, countView, lineView, finishCount, cancelCount, editCount, deleteCount, listCounts } from '../lib/stockCount.js';
 
 const router = Router();
 const canCount = permRequired('qoldiq_tuzatish', 'kirim', 'mahsulot_tahrir');
@@ -53,6 +53,23 @@ router.post('/:id/cancel', canFinish, (req, res) => {
   const r = cancelCount(req.count, req.user.full_name);
   if (r.error) return res.status(400).json({ error: r.error });
   writeData(readData());
+  return res.json({ id: r.count.id });
+});
+
+// Yakunlangan sanash: bitta molning sonini tuzatish yoki sanashni o'chirish (qoldiq ham qaytadi).
+router.put('/:id/item', canFinish, (req, res) => {
+  const data = readData();
+  const r = editCount(data, req.count, { productId: req.body?.product_id, qty: req.body?.qty, reason: req.body?.reason, by: req.user.full_name });
+  if (r.error) return res.status(400).json({ error: r.error });
+  writeData(data);
+  return res.json({ id: r.count.id });
+});
+
+router.delete('/:id', canFinish, (req, res) => {
+  const data = readData();
+  const r = deleteCount(data, req.count, req.user.full_name);
+  if (r.error) return res.status(400).json({ error: r.error });
+  writeData(data);
   return res.json({ id: r.count.id });
 });
 

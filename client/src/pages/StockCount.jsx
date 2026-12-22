@@ -23,10 +23,10 @@ export default function StockCount() {
   const load = () => api.listStockCounts().then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
   if (openId) return <Counting id={openId} onExit={() => { setOpenId(null); load(); }} />;
-  return <Start data={data} error={error} onOpen={setOpenId} />;
+  return <Start data={data} error={error} onOpen={setOpenId} onReload={load} />;
 }
 
-function Start({ data, error, onOpen }) {
+function Start({ data, error, onOpen, onReload }) {
   const { locations } = useLocations();
   const [detail, setDetail] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -35,6 +35,12 @@ function Start({ data, error, onOpen }) {
     try { onOpen((await api.startStockCount(id)).id); } catch (e) { alert(e.message); }
     setBusy(false);
   }
+  async function remove(c) {
+    if (!window.confirm(`Sanash #${c.id} o'chirilsinmi?\n\n${c.short + c.extra > 0 ? `U o'zgartirgan ${c.short + c.extra} xil molning qoldig'i avvalgi holiga qaytadi.` : "Qoldiq o'zgarmaydi."}`)) return;
+    try { await api.deleteStockCount(c.id); } catch (e) { alert(e.message); }
+    onReload();
+  }
+  const shown = detail && data?.done.find((c) => c.id === detail);
   const open = data?.open || [];
   const free = locations.filter((l) => !open.some((c) => c.location_id === l.id));
   return (
@@ -73,35 +79,84 @@ function Start({ data, error, onOpen }) {
                   <td data-label="Kam" style={{ color: c.short ? 'var(--red)' : undefined }}>{c.short} xil{c.short_sum ? ` · ${som(c.short_sum)}` : ''}</td>
                   <td data-label="Ortiqcha">{c.extra} xil{c.extra_sum ? ` · ${som(c.extra_sum)}` : ''}</td>
                   <td data-label="Kim">{c.finished_by}</td>
-                  <td>{c.items.length > 0 && <button type="button" className="btn secondary" onClick={() => setDetail(c)}>Ko'rish</button>}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{c.status === 'tugadi' && <><button type="button" className="btn secondary" onClick={() => setDetail(c.id)}>Batafsil</button>{' '}</>}<button type="button" className="btn danger" onClick={() => remove(c)}>O'chirish</button></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {detail && (
-        <div className="modal-overlay" onClick={() => setDetail(null)}>
-          <div className="modal" style={{ maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0 }}>Sanash #{detail.id}: farqlar</h3>
-            <table className="stack-table xl-table">
-              <thead><tr><th className="xl-grow">Mahsulot</th><th>Posway'da</th><th>Sanaldi</th><th>Farq</th><th>Nima bo'ldi</th></tr></thead>
-              <tbody>
-                {detail.items.map((i) => (
-                  <tr key={i.product_id}>
-                    <td className="stack-title">{i.name}</td>
-                    <td data-label="Posway'da">{q(i.system)}</td>
-                    <td data-label="Sanaldi">{q(i.counted)}</td>
-                    <td data-label="Farq"><Diff v={i.diff} unit={i.unit} /></td>
-                    <td data-label="Nima bo'ldi">{i.diff < 0 ? (i.reason === 'yaroqsiz' ? 'Yaroqsiz' : "Yo'qolganlarga yozildi") : i.found > 0 ? `Topildi: ${q(i.found)}${i.diff > i.found ? `, qo'shildi: ${q(i.diff - i.found)}` : ''}` : "Qoldiqqa qo'shildi"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <button type="button" className="btn" style={{ marginTop: 14 }} onClick={() => setDetail(null)}>Yopish</button>
-          </div>
+      {shown && <Detail c={shown} onClose={() => setDetail(null)} onChanged={onReload} />}
+    </div>
+  );
+}
+
+// Yakunlangan sanash: nima, nechta sanalgani; sonini tuzatish.
+function Detail({ c, onClose, onChanged }) {
+  const [onlyDiff, setOnlyDiff] = useState(false);
+  const [text, setText] = useState('');
+  const [edit, setEdit] = useState(null); // { id, qty, reason }
+  const [busy, setBusy] = useState(false);
+  const words = low(text).split(/\s+/).filter(Boolean);
+  const rows = c.items.filter((i) => (!onlyDiff || i.diff) && words.every((w) => low(i.name).includes(w)));
+  const old = c.items.length < c.counted;
+  async function save(i) {
+    setBusy(true);
+    try {
+      await api.editStockCountItem(c.id, { product_id: i.product_id, qty: String(edit.qty).trim().replace(',', '.'), reason: edit.reason });
+      setEdit(null);
+      await onChanged();
+    } catch (e) { alert(e.message); }
+    setBusy(false);
+  }
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" style={{ maxWidth: 900 }} onClick={(e) => e.stopPropagation()}>
+        <h3 style={{ marginTop: 0 }}>Sanash #{c.id}: {c.location}, {when(c.finished_at)}</h3>
+        <div className="count-tabs" style={{ margin: '0 0 12px' }}>
+          <button type="button" className={`btn ${onlyDiff ? 'secondary' : ''}`} onClick={() => setOnlyDiff(false)}>Hammasi ({c.items.length})</button>
+          <button type="button" className={`btn ${onlyDiff ? '' : 'secondary'}`} onClick={() => setOnlyDiff(true)}>Farqi bor ({c.short + c.extra})</button>
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Nomi bo'yicha qidirish" style={{ flex: '1 1 180px' }} />
         </div>
-      )}
+        {old && <p className="dim-line">Bu sanashda {c.counted} xil sanalgan, lekin u paytda faqat farqi borlari saqlanar edi. Yangi sanashlarda hammasi ko'rinadi.</p>}
+        <table className="stack-table xl-table">
+          <thead><tr><th className="xl-grow">Mahsulot</th><th>Posway'da</th><th>Sanaldi</th><th>Natija</th><th>Kim sanadi</th><th></th></tr></thead>
+          <tbody>
+            {rows.map((i) => {
+              const on = edit?.id === i.product_id;
+              const n = on ? Number(String(edit.qty).trim().replace(',', '.')) : 0;
+              return (
+                <tr key={i.product_id}>
+                  <td className="stack-title">{i.name}{i.edited_by && <div className="dim-line">Tahrirlangan ({i.edited_by}), avval {q(i.counted_first)}</div>}</td>
+                  <td data-label="Posway'da">{q(i.system)} {i.unit}</td>
+                  <td data-label="Sanaldi">
+                    {on ? <input autoFocus inputMode="decimal" aria-label="Yangi son" value={edit.qty} onFocus={(e) => e.target.select()} onChange={(e) => setEdit({ ...edit, qty: e.target.value })} style={{ width: 90 }} /> : <b>{q(i.counted)} {i.unit}</b>}
+                  </td>
+                  <td data-label="Natija">
+                    {on && String(edit.qty).trim() !== '' && n < i.system ? (
+                      <select value={edit.reason} aria-label="Sababi" onChange={(e) => setEdit({ ...edit, reason: e.target.value })}>
+                        <option value="yoqolgan">Yo'qolgan</option><option value="yaroqsiz">Yaroqsiz</option>
+                      </select>
+                    ) : <><Diff v={i.diff} unit={i.unit} /> {i.diff < 0 && <span className="dim-line">{i.reason === 'yaroqsiz' ? 'yaroqsiz' : "yo'qolgan"}</span>}</>}
+                  </td>
+                  <td data-label="Kim sanadi">{i.by}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {on ? (
+                      <>
+                        <button type="button" className="btn" disabled={busy || String(edit.qty).trim() === ''} onClick={() => save(i)}>Saqlash</button>{' '}
+                        <button type="button" className="btn secondary" disabled={busy} onClick={() => setEdit(null)}>Bekor</button>
+                      </>
+                    ) : c.status === 'tugadi' && <button type="button" className="btn secondary" onClick={() => setEdit({ id: i.product_id, qty: String(q(i.counted)), reason: i.reason || 'yoqolgan' })}>Tahrirlash</button>}
+                  </td>
+                </tr>
+              );
+            })}
+            {rows.length === 0 && <tr><td colSpan={6} className="dim-line">{c.items.length === 0 ? "Farqi bor mol yo'q" : 'Topilmadi'}</td></tr>}
+          </tbody>
+        </table>
+        <p className="dim-line">Sonini tahrirlasangiz, hozirgi qoldiq ham shunga qarab to'g'rilanadi.</p>
+        <button type="button" className="btn" onClick={onClose}>Yopish</button>
+      </div>
     </div>
   );
 }
@@ -148,7 +203,13 @@ function Counting({ id, onExit }) {
     } finally { seq.current += 1; }
   };
 
+  const lastScan = useRef({ code: '', at: 0 });
   function scan(code) {
+    // Skaner bitta molni bir bosishda ikki marta o'qib yuborsa — bir marta sanaladi.
+    const now = performance.now();
+    const twice = lastScan.current.code === code && now - lastScan.current.at < 400;
+    lastScan.current = { code, at: now };
+    if (twice) { setText(''); return; }
     const row = cRef.current?.rows.find((r) => r.codes.includes(code));
     if (!row) {
       playSound('xato');
@@ -167,6 +228,9 @@ function Counting({ id, onExit }) {
   }
   save.scan = scan;
   const searchRef = useScanSearch(scan);
+  // Kompyuterda sahifa ochilishi bilan tayyor turadi (telefonda klaviatura chiqib ketmasin).
+  const ready = !!c;
+  useEffect(() => { if (ready && !window.matchMedia?.('(pointer: coarse)').matches) searchRef.current?.focus(); }, [ready, searchRef]);
 
   const rows = c?.rows || [];
   const done = rows.filter((r) => r.counted !== null);
@@ -198,7 +262,7 @@ function Counting({ id, onExit }) {
       <div className="card count-top">
         <div className="count-bar"><i style={{ width: `${done.length + left.length ? Math.round((done.length / (done.length + left.length)) * 100) : 0}%` }} /></div>
         <div style={{ fontWeight: 700, margin: '6px 0 10px' }}>{done.length} xil sanaldi, {left.length} xil qoldi</div>
-        <input ref={searchRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Skanerlang yoki nomini yozing" style={{ fontSize: 18 }} />
+        <input ref={searchRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && c.rows.some((r) => r.codes.includes(text.trim()))) scan(text.trim()); }} placeholder="Skanerlang yoki nomini yozing" style={{ fontSize: 18 }} />
         <div className="count-tabs">
           {tabs.map(([k, label]) => <button key={k} type="button" className={`btn ${tab === k ? '' : 'secondary'}`} onClick={() => setTab(k)}>{label}</button>)}
         </div>
@@ -230,7 +294,8 @@ const Row = memo(function Row({ r, save, fresh }) {
     setBusy(false);
     if (ok) setV(null);
   }
-  async function plus() {
+  async function plus(e) {
+    e.currentTarget.blur(); // tugma tanlangan qolsa, sekin skanerning Enter'i uni qayta bosib yuborardi
     setBusy(true);
     await save.current(r, 1, true);
     setBusy(false);
