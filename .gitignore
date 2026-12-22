@@ -6,3 +6,5 @@ dist/
 *.db-shm
 .env
 .DS_Store
+server/db/*.json
+server/db/shop-backups/
