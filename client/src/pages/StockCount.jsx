@@ -174,6 +174,8 @@ function Counting({ id, onExit }) {
   const [tab, setTab] = useState('hammasi');
   const [last, setLast] = useState(null);
   const [notice, setNotice] = useState('');
+  const [again, setAgain] = useState(null); // avval sanalgan mol yana skanerlandi — so'raladi
+  const lastRef = useRef(null); // hozir sanalayotgan mol: faqat uning skaneri so'ramasdan +1 qiladi
   const [finishing, setFinishing] = useState(false);
   const seq = useRef(0); // har saqlashda oshadi: eski javob yangi sonni bosib ketmasin
   const cRef = useRef(null);
@@ -193,6 +195,8 @@ function Counting({ id, onExit }) {
     try {
       const r = await api.setStockCountLine(id, { product_id: row.id, qty, add });
       setC((old) => ({ ...old, rows: old.rows.map((x) => (x.id !== r.id || (r.counted !== null && (x.rev || 0) > r.rev) ? x : { ...x, system: undefined, diff: undefined, moved: false, rev: 0, ...r })) }));
+      lastRef.current = r.counted === null ? null : row.id;
+      setAgain(null);
       setLast({ id: row.id, name: row.name, counted: r.counted, unit: row.unit });
       setNotice('');
       return true;
@@ -214,12 +218,22 @@ function Counting({ id, onExit }) {
     if (!row) {
       playSound('xato');
       setText(code);
+      setAgain(null);
       setNotice(`${code}: bunday shtrix-kodli mol yo'q`);
       return;
     }
-    setTab('hammasi');
+    setTab((t) => (t === 'sanalgan' ? t : 'hammasi'));
     if (row.unit === 'dona') {
       setText('');
+      // Boshqa molga o'tilgandan keyin avvalgisi yana skanerlansa — o'zi qo'shilmaydi.
+      if (row.counted !== null && lastRef.current !== row.id) {
+        playSound('xato');
+        setNotice('');
+        setAgain(row.id);
+        return;
+      }
+      lastRef.current = row.id; // tez ketma-ket skanerda javob kutilmasin
+      setAgain(null);
       save.current(row, 1, true);
     } else {
       setText(code);
@@ -236,21 +250,22 @@ function Counting({ id, onExit }) {
   const done = rows.filter((r) => r.counted !== null);
   const left = rows.filter((r) => r.counted === null && r.has_stock);
   const diffs = done.filter((r) => r.diff || r.moved);
+  const againRow = again ? done.find((r) => r.id === again) : null;
   const shown = useMemo(() => {
     const words = low(text).split(/\s+/).filter(Boolean);
-    let base = tab === 'qolgan' ? left : tab === 'farq' ? diffs : rows;
+    let base = tab === 'qolgan' ? left : tab === 'farq' ? diffs : tab === 'sanalgan' ? done : rows;
     if (words.length) base = base.filter((r) => { const t = `${low(r.name)} ${low(r.brand)} ${r.codes.join(' ')}`; return words.every((w) => t.includes(w)); });
-    // Oxirgi sanalgan mol tepada turadi.
-    if (tab === 'hammasi' && !words.length && last) base = [...base].sort((a, b) => (b.id === last.id) - (a.id === last.id));
+    // Sanalganlar tepada, eng oxirgisi birinchi; sanalmaganlar o'z tartibida pastda.
+    if (tab !== 'qolgan') base = [...base].sort((a, b) => (b.counted !== null) - (a.counted !== null) || String(b.at || '').localeCompare(String(a.at || '')));
     return base;
-  }, [c, text, tab, last]);
+  }, [c, text, tab]);
 
   async function cancel() {
     if (!window.confirm(`Sanash bekor qilinsinmi?\n\nYozilgan ${done.length} xil son o'chadi. Qoldiq o'zgarmaydi.`)) return;
     try { await api.cancelStockCount(id); onExit(); } catch (e) { alert(e.message); }
   }
   if (!c) return <div className="card">Yuklanmoqda...</div>;
-  const tabs = [['hammasi', `Hammasi (${rows.length})`], ['qolgan', `Sanalmagan (${left.length})`], ...(canFinish ? [['farq', `Farqi bor (${diffs.length})`]] : [])];
+  const tabs = [['hammasi', `Hammasi (${rows.length})`], ['sanalgan', `✅ Sanalgan (${done.length})`], ['qolgan', `Sanalmagan (${left.length})`], ...(canFinish ? [['farq', `Farqi bor (${diffs.length})`]] : [])];
   return (
     <div>
       <div className="topbar" style={{ flexWrap: 'wrap', gap: 10 }}>
@@ -266,12 +281,18 @@ function Counting({ id, onExit }) {
         <div className="count-tabs">
           {tabs.map(([k, label]) => <button key={k} type="button" className={`btn ${tab === k ? '' : 'secondary'}`} onClick={() => setTab(k)}>{label}</button>)}
         </div>
-        {notice ? <div className="count-msg is-bad">⚠️ {notice}</div>
+        {againRow ? (
+          <div className="count-again" role="alert">
+            <span>⚠️ <b>{againRow.name}</b> avval sanalgan: <b>{q(againRow.counted)} {againRow.unit}</b>. Yana qo'shilsinmi?</span>
+            <button type="button" className="btn" onClick={(e) => { e.currentTarget.blur(); save.current(againRow, 1, true); }}>+1 qo'shish</button>
+            <button type="button" className="btn secondary" onClick={(e) => { e.currentTarget.blur(); setAgain(null); }}>Yo'q, qo'shilmasin</button>
+          </div>
+        ) : notice ? <div className="count-msg is-bad">⚠️ {notice}</div>
           : last && <div className="count-msg">✅ {last.name}: {last.counted === null ? "o'chirildi" : `${q(last.counted)} ${last.unit}`}</div>}
       </div>
       <div className="card count-list">
         {shown.slice(0, SHOW).map((r) => <Row key={r.id} r={r} save={save} fresh={last?.id === r.id} />)}
-        {shown.length === 0 && <div className="dim-line">{tab === 'qolgan' ? 'Hammasi sanaldi' : tab === 'farq' ? "Farq yo'q" : 'Topilmadi'}</div>}
+        {shown.length === 0 && <div className="dim-line">{tab === 'qolgan' ? 'Hammasi sanaldi' : tab === 'sanalgan' ? 'Hali hech narsa sanalmagan' : tab === 'farq' ? "Farq yo'q" : 'Topilmadi'}</div>}
         {shown.length > SHOW && <div className="dim-line" style={{ paddingTop: 10 }}>Yana {shown.length - SHOW} xil bor. Nomini yozib qidiring.</div>}
       </div>
       {finishing && <Finish id={id} done={done} left={left.length} onClose={() => setFinishing(false)} onDone={onExit} />}
@@ -301,7 +322,7 @@ const Row = memo(function Row({ r, save, fresh }) {
     setBusy(false);
   }
   return (
-    <div className={`count-row ${fresh ? 'is-fresh' : ''}`}>
+    <div className={`count-row ${r.counted !== null ? 'is-done' : ''} ${fresh ? 'is-fresh' : ''}`}>
       <div className="count-name">
         <b>{r.name}</b>{r.brand && <span className="dim-line"> {r.brand}</span>}
         <div className="dim-line">{r.codes[0]}</div>
