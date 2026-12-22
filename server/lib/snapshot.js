@@ -16,6 +16,7 @@
 import { computeCashPosition } from './cashbook.js';
 import { manualDebtCollections } from './profit.js';
 import { isLow } from './lowRule.js';
+import { saleSplit } from './returns.js';
 
 // Do'kon Toshkentda joylashgan (UTC+5, yozgi vaqtga o'tish yo'q).
 // Render kabi hosting serverlari odatda UTC vaqt zonasida ishlaydi, shuning
@@ -102,9 +103,10 @@ export function computeShopSnapshot(data) {
   const todayOld = manualDebtCollections(data, todayStart, todayEnd);
   const monthOld = manualDebtCollections(data, monthStart, monthEnd);
   const sumOld = (list, method) => list.filter((e) => !method || e.method === method).reduce((s, e) => s + e.amount, 0);
-  const todayCash = todaySalesArr.reduce((s, x) => s + Number(x.paid_naqd || 0), 0) + sumOld(todayOld, 'naqd');
-  const todayCard = todaySalesArr.reduce((s, x) => s + Number(x.paid_karta || 0), 0) + sumOld(todayOld, 'karta');
-  const todayDebt = todaySalesArr.reduce((s, x) => s + Number(x.debt_amount || 0), 0);
+  const todaySplit = todaySalesArr.map(saleSplit);
+  const todayCash = todaySplit.reduce((s, x) => s + x.naqd, 0) + sumOld(todayOld, 'naqd');
+  const todayCard = todaySplit.reduce((s, x) => s + x.karta, 0) + sumOld(todayOld, 'karta');
+  const todayDebt = todaySplit.reduce((s, x) => s + x.qarz, 0);
 
   // (17/28) Kassada real qancha naqt/karta pul borligi — barcha davr
   // bo'yicha. Hisob lib/cashbook.js'da (Kunlik kassa yopish bilan bir xil).

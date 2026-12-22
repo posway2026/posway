@@ -313,7 +313,7 @@ export async function renderFullReportPdf(data) {
     return {
     cells: [`#${x.id}\n${localDateTime(x.at)}`, x.customer || '—',
       (x.manual ? `Qo'lda kiritilgan qarz${x.note ? ': ' + x.note : ''}` : (x.items.map((it) => `${it.name} — ${qty(it.qty)} ${it.unit} × ${money(it.price)}`).join('\n') || '(mahsulotlar qaytarilgan)')) + deliveryText,
-      money(x.total), `${money(x.naqd)} / ${money(x.karta)} / ${money(x.debt)}${x.pending > 0 ? `\nKutilmoqda: ${money(x.pending)}` : ''}${x.splitOk ? '' : '\n! mos emas'}`],
+      money(x.total), `${money(x.naqd)} / ${money(x.karta)} / ${money(x.debt)}${x.pending > 0 ? `\nKutilmoqda: ${money(x.pending)}` : ''}${x.refundExtra ? `\nQaytarilgan: ${money(x.refundExtra)}` : ''}${x.splitOk ? '' : '\n! mos emas'}`],
     color: x.splitOk ? 'black' : RED,
     };
   }), { size: 7.5 });

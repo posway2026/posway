@@ -7,6 +7,7 @@
 // Posway'da odam tekshirib «Saqlash» bosgandagina bo'ladi. Raqamlar ilovadagi bilan bir xil funksiyalardan olinadi
 // (Bosh sahifa, Hisobotlar, Mijozlar foydasi, bot).
 // ---------------------------------------------------------------------
+import { saleSplit } from './returns.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeProfit } from './profit.js';
 import { movementText } from './cashbook.js';
@@ -92,8 +93,8 @@ export const TOOLS = [
       const revenue = live.reduce((x, s) => x + num(s.total_amount), 0);
       const cost = live.reduce((x, s) => x + num(s.cost_amount), 0);
       const margin = live.reduce((x, s) => x + num(s.margin), 0);
-      const naqd = live.reduce((x, s) => x + num(s.paid_naqd), 0);
-      const karta = live.reduce((x, s) => x + num(s.paid_karta), 0);
+      const naqd = live.reduce((x, s) => x + saleSplit(s).naqd, 0);
+      const karta = live.reduce((x, s) => x + saleSplit(s).karta, 0);
       const expenses = (data.cash_movements || []).filter((m) => {
         const d = new Date(m.date_time || m.created_at || 0);
         return d >= start && d <= end && !m.is_inventory;

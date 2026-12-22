@@ -45,7 +45,7 @@ router.get('/daily', authRequired, (req, res) => {
   const recent = data.sales.filter((s) => !s.is_manual_debt && new Date(s.created_at) >= cutoff);
   const byDay = {};
   for (const s of recent) {
-    const day = s.created_at.slice(0, 10);
+    const day = new Date(Date.parse(s.created_at) + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
     byDay[day] = (byDay[day] || 0) + s.total_amount;
   }
   const rows = Object.entries(byDay)

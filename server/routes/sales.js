@@ -11,7 +11,7 @@ import { liveProduct } from '../lib/productMerge.js';
 import { settleSale } from '../lib/settle.js';
 import { performSaleReturn } from '../lib/saleReturn.js';
 import { planAutoDisassembly, disassembleKit } from '../lib/kits.js';
-import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost } from '../lib/returns.js';
+import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost, saleSplit } from '../lib/returns.js';
 
 const router = Router();
 
@@ -376,6 +376,7 @@ router.get('/', authRequired, (req, res) => {
 
   const withNames = rows.map((s) => ({
     ...s,
+    split: saleSplit(s),
     customer_name: data.customers.find((c) => c.id == s.customer_id)?.full_name || null,
     seller_name: data.users.find((u) => u.id == s.user_id)?.full_name || '',
   }));

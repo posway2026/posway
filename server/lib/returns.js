@@ -208,6 +208,27 @@ export function applyReturnToSale(sale, financials, refund = { naqd: 0, karta: 0
 }
 
 // Qaytarishdan OLDIN sotuvning to'langan qismini eslab qolamiz ...
+// (2026-12-22) Chek summasi qanday to'langani. Pul boshqa turda qaytarilgan bo'lsa
+// (karta bilan to'lagan, naqd qaytarildi) yoki keyin to'langan qarzdan qaytarilgan
+// bo'lsa, chekdagi naqd+karta+qarz qolgan summadan katta turadi (kassa hisobi
+// shunga tayanadi). Bu yerda ortig'i chiqarib tashlanadi: yig'indi = chek summasi.
+export function saleSplit(sale) {
+  const n = (v) => Number(v || 0) || 0;
+  const out = { naqd: n(sale.paid_naqd), karta: n(sale.paid_karta), qarz: n(sale.debt_amount) };
+  let over = out.naqd + out.karta + out.qarz + n(sale.pending_amount) - n(sale.total_amount);
+  const extra = over;
+  const cut = (k, max) => {
+    const x = Math.min(Math.max(0, over), Math.max(0, max));
+    out[k] -= x;
+    over -= x;
+  };
+  cut('qarz', out.qarz - n(sale.debt_remaining ?? sale.debt_amount));
+  cut('karta', out.karta);
+  cut('naqd', out.naqd);
+  const refunded = (Array.isArray(sale.return_history) ? sale.return_history : []).reduce((s, h) => s + n(h.refund?.naqd) + n(h.refund?.karta), 0);
+  return { ...out, extra, ok: Math.abs(extra) < 1 || (extra > 0 && extra <= refunded + 1) };
+}
+
 export function snapshotPaid(sale) {
   return { naqd: Number(sale.paid_naqd || 0), karta: Number(sale.paid_karta || 0) };
 }

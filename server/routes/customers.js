@@ -28,7 +28,7 @@ function currentDebtFor(data, customerId) {
 // mintaqasi muammosidan qochish uchun sanalar doim "YYYY-MM-DD" holida
 // saqlanadi).
 function debtDueSummary(data, customerId) {
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
   const dueSales = data.sales.filter(
     (s) => s.customer_id == customerId && Number(s.debt_remaining ?? s.debt_amount ?? 0) > 0 && s.due_date
   );
@@ -203,6 +203,10 @@ router.post('/:id/pay', authRequired, permRequired('qarz_tolov'), (req, res) => 
   if (!amount || amount <= 0) return res.status(400).json({ error: "Summani to'g'ri kiriting" });
   const data = readData();
   const customerId = +req.params.id;
+  // (2026-12-22) Qarzidan ko'p yozilsa, ortig'i kassaga tushib, hech qayerda
+  // ko'rinmay qolardi (masalan bitta nol ortiqcha yozilsa).
+  const debt = Math.round(currentDebtFor(data, customerId));
+  if (amount > debt) return res.status(400).json({ error: debt > 0 ? `Mijozning qarzi ${debt.toLocaleString('ru-RU')} so'm. Undan ko'p yozib bo'lmaydi` : "Bu mijozning qarzi yo'q" });
 
   // (22) To'lovni mijozning eng eski qarzli sotuvidan boshlab (FIFO)
   // taqsimlaymiz, har bir sotuvning debt_remaining qoldig'ini kamaytirib —

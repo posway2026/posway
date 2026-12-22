@@ -47,7 +47,7 @@ function checkSecret(req, res, next) {
 
 async function runReminders(req, res) {
   const data = readData();
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
   const OVERDUE_REPEAT_DAYS = 3;
 
   const customerById = {};

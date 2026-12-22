@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
-import { resolveLocationId, addStock, kirimLocationId, cleanWarranty } from '../lib/locations.js';
+import { resolveLocationId, addStock, kirimLocationId, cleanWarranty, roundQty } from '../lib/locations.js';
 import { resolveCost } from '../lib/currency.js';
 // (3/c-fix3) Yangi mahsulot shu yerning o'zida yaratilganda ham
 // Mahsulotlar sahifasidagi bilan BIR XIL o'lchov birligi/ikki xil rejim
@@ -309,7 +309,7 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
     data.products.push(product);
   }
 
-  const totalAmount = qty * cost;
+  const totalAmount = item.line_amount ?? qty * cost;
   if (!Array.isArray(data.supplier_debts)) data.supplier_debts = [];
   const debtId = nextId(data, 'supplier_debts');
   const entry = {
@@ -490,9 +490,13 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
     const pieces = takeFromBuckets(itemTotal);
 
     let resolvedProductId = item.product_id || null;
-    for (const piece of pieces) {
-      const pieceQty = qty * (piece.amount / itemTotal);
-      const pieceItem = { ...item, product_id: resolvedProductId, quantity: pieceQty, payment_type: piece.type };
+    // (2026-12-22) Aralash to'lovda mol to'lovlarga bo'linadi: bo'laklar yig'indisi
+    // aynan kelgan son bo'lishi uchun oxirgi bo'lak — qolgani. Summa bo'lakning o'zidan.
+    let qtyLeft = qty;
+    for (const [n, piece] of pieces.entries()) {
+      const pieceQty = n === pieces.length - 1 ? roundQty(qtyLeft) : roundQty(qty * (piece.amount / itemTotal));
+      qtyLeft -= pieceQty;
+      const pieceItem = { ...item, line_amount: piece.amount, product_id: resolvedProductId, quantity: pieceQty, payment_type: piece.type };
       const result = processKirimItem(data, { supplier_name, item: pieceItem, now, performed_by, document_id: documentId, location_id });
       if (result.error) return res.status(400).json({ error: result.error });
       results.push(result);

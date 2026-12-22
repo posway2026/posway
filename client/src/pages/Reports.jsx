@@ -283,9 +283,10 @@ export default function Reports() {
   // yig'amiz — bu qarzga qisman to'langan upfront qismini ham to'g'ri hisoblaydi.
   // (2026-12-08) Qo'lda kiritilgan eski qarz — savdo emas (to'langan kuni savdoga kiradi).
   const total = sales.filter((x) => !x.is_manual_debt).reduce((s, x) => s + x.total_amount, 0);
-  const cashTotal = sales.reduce((s, x) => s + Number(x.paid_naqd || 0), 0);
-  const cardTotal = sales.reduce((s, x) => s + Number(x.paid_karta || 0), 0);
-  const debtTotal = sales.filter((x) => !x.is_manual_debt).reduce((s, x) => s + Number(x.debt_amount || 0), 0);
+  // (2026-12-22) split — qaytarilgan pul chiqarib tashlangan (server: saleSplit), yig'indisi jami savdoga teng.
+  const cashTotal = sales.reduce((s, x) => s + Number(x.split?.naqd ?? x.paid_naqd ?? 0), 0);
+  const cardTotal = sales.reduce((s, x) => s + Number(x.split?.karta ?? x.paid_karta ?? 0), 0);
+  const debtTotal = sales.filter((x) => !x.is_manual_debt).reduce((s, x) => s + Number(x.split?.qarz ?? x.debt_amount ?? 0), 0);
 
   const maxDaily = Math.max(1, ...daily.map((d) => d.total));
 

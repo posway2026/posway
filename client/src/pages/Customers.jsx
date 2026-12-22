@@ -224,7 +224,12 @@ export default function Customers() {
 
   async function handlePay(e) {
     e.preventDefault();
-    await api.payDebt(payModal.id, { amount: +payAmount, payment_method: payMethod });
+    try {
+      await api.payDebt(payModal.id, { amount: +payAmount, payment_method: payMethod });
+    } catch (err) {
+      alert(err.message);
+      return;
+    }
     setPayModal(null);
     setPayAmount('');
     setPayMethod('naqd');

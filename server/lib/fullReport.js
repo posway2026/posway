@@ -14,6 +14,7 @@
 // Bu fayl hech narsani O'ZGARTIRMAYDI — faqat o'qiydi.
 // ---------------------------------------------------------------------
 
+import { saleSplit } from './returns.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeCashPosition, refundNetting, isRefundMovement, movementText } from './cashbook.js';
 import { getStock } from './locations.js';
@@ -22,6 +23,7 @@ import { allLosses } from './stockLosses.js';
 
 const EPS = 0.01;
 const num = (v) => Number(v || 0) || 0;
+const r6 = (v) => Math.round(num(v) * 1e6) / 1e6; // miqdorlar uchun (bo'lakli kirim tiyin kabi yaxlitlanmasin)
 const r2 = (v) => Math.round(num(v) * 100) / 100;
 const time = (d) => new Date(d || 0).getTime() || 0;
 const byDate = (field) => (a, b) => time(a[field]) - time(b[field]) || num(a.id) - num(b.id);
@@ -84,7 +86,8 @@ export function buildFullReport(data) {
   const customers = data.customers || [];
   const debtPayments = data.debt_payments || [];
   const cashMovements = data.cash_movements || [];
-  const movements = (data.stock_movements || []).slice().sort(byDate('created_at'));
+  // Yozilgan tartibda (id): internetsiz chek sanasi oldin, lekin qoldiqqa keyin tushadi.
+  const movements = (data.stock_movements || []).slice().sort((a, b) => num(a.id) - num(b.id));
   const writeoffs = data.stock_writeoffs || [];
   const users = data.users || [];
 
@@ -120,8 +123,8 @@ export function buildFullReport(data) {
     // sodir bo'lgan joyida qizil bilan ko'rinadi.
     const first = list[0];
     const opening = first && first.balance_after != null
-      ? r2(num(first.balance_after) - num(first.quantity_delta))
-      : r2(qty - list.reduce((s, m) => s + num(m.quantity_delta), 0));
+      ? r6(num(first.balance_after) - num(first.quantity_delta))
+      : r6(qty - list.reduce((s, m) => s + num(m.quantity_delta), 0));
 
     // Har bir qadamda yurgan qoldiq (running) va jurnalga yozilgan qoldiq
     // (balance_after) solishtiriladi. Farq — jurnaldan tashqarida qoldiq
@@ -135,8 +138,8 @@ export function buildFullReport(data) {
     const totals = { kirimQty: 0, kirimSum: 0, sotuvQty: 0, sotuvSum: 0, qaytQty: 0, yaroqsizQty: 0, yaroqsizSum: 0, tuzatishQty: 0, bekorQty: 0, yoqolganQty: 0, yoqolganSum: 0, topildiQty: 0 };
     for (const m of list) {
       const delta = num(m.quantity_delta);
-      running = r2(running + delta);
-      const recorded = m.balance_after == null ? null : r2(m.balance_after);
+      running = r6(running + delta);
+      const recorded = m.balance_after == null ? null : r6(m.balance_after);
       const mismatch = recorded != null && Math.abs(recorded - running) >= EPS;
       if (mismatch) { breaks++; running = recorded; }
       let wQty = 0;
@@ -188,7 +191,7 @@ export function buildFullReport(data) {
       if (q > 0) types++;
       units += q; costValue += q * r.cost; saleValue += q * r.price;
     }
-    return { id: l.id, name: l.name, type: l.type, productTypes: types, unitCount: r2(units), stockCostValue: costValue, stockSaleValue: saleValue };
+    return { id: l.id, name: l.name, type: l.type, productTypes: types, unitCount: r6(units), stockCostValue: costValue, stockSaleValue: saleValue };
   });
   const locationMismatches = productRows.filter((r) => Math.abs(r2(r.byLocation.reduce((a, b) => a + b.quantity, 0)) - r.quantity) >= EPS).length;
   const stockCostValue = activeRows.reduce((s, r) => s + r.stockCostValue, 0);
@@ -221,9 +224,9 @@ export function buildFullReport(data) {
   const saleRows = sales.slice().sort(byDate('created_at')).map((s) => {
     const items = itemsBySale.get(String(s.id)) || [];
     const total = num(s.total_amount);
-    const split = num(s.paid_naqd) + num(s.paid_karta) + num(s.debt_amount) + num(s.pending_amount);
+    const split = saleSplit(s);
     // Har bir chek: jami = naqd + karta + qarz (+ dastavkada to'lov kutilayotgan summa) bo'lishi kerak.
-    const splitOk = Math.abs(total - split) < 1;
+    const splitOk = split.ok; // qaytarilgan pul hisobga olinadi (lib/returns.js)
     if (!splitOk) badSales++;
     return {
       id: s.id, at: s.created_at, customer: customerName(s.customer_id), customer_id: s.customer_id, seller: userName(s.user_id),
@@ -237,7 +240,7 @@ export function buildFullReport(data) {
         name: it.product_name || '', qty: num(it.display_quantity ?? it.quantity), unit: it.display_unit || it.unit || 'dona',
         price: num(it.display_unit_price ?? it.unit_price), total: num(it.total_price),
       })),
-      splitOk,
+      splitOk, refundExtra: split.ok && split.extra >= 1 ? split.extra : 0,
     };
   });
   checks.push({

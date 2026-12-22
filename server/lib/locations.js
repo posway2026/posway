@@ -72,6 +72,9 @@ export function syncTotal(product) {
   let total = 0;
   for (const key of Object.keys(product.stock)) {
     product.stock[key] = roundQty(product.stock[key]);
+    // (2026-12-22) Dona mol butun son: yig'ilgan mayda qoldiq (13.999999) tekislanadi.
+    const whole = Math.round(product.stock[key]);
+    if ((product.unit || 'dona') === 'dona' && Math.abs(product.stock[key] - whole) < 1e-4) product.stock[key] = whole;
     total += product.stock[key];
   }
   product.quantity = roundQty(total);

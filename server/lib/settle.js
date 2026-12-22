@@ -15,6 +15,7 @@
 // ---------------------------------------------------------------------
 
 import { processReturnItems, refreshSaleCost } from './returns.js';
+import { roundQty } from './locations.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const num = (v) => Number(v || 0) || 0;
@@ -59,13 +60,13 @@ export function planAdjustment(data, sale, adjust) {
     if (!Number.isFinite(dq) || dq < 0) return { error: `"${before.product_name}" miqdori noto'g'ri` };
     if (dq > before.display_quantity + 1e-9) return { error: `"${before.product_name}" — chekdagidan ko'p bo'lishi mumkin emas (${before.display_quantity})` };
     if (!Number.isFinite(dp) || dp < 0) return { error: `"${before.product_name}" narxi noto'g'ri` };
-    const quantity = r2(dq * factor);
+    const quantity = roundQty(dq * factor);
     const unitPrice = factor > 0 ? dp / factor : dp;
-    const returnedQty = r2(before.quantity - quantity);
+    const returnedQty = roundQty(before.quantity - quantity);
     if (returnedQty > 0) anyReturn = true;
     if (dp < before.display_unit_price - 0.5) priceDown = true;
     if (returnedQty > 0 || Math.abs(dp - before.display_unit_price) > 0.5) anyChange = true;
-    lines.push({ item: it, before, quantity, unitPrice, displayQuantity: r2(dq), displayUnitPrice: r2(dp), returnedQty });
+    lines.push({ item: it, before, quantity, unitPrice, displayQuantity: roundQty(dq), displayUnitPrice: r2(dp), returnedQty });
   }
 
   // Pul summalari butun so'mda.
@@ -147,7 +148,7 @@ export function applyAdjustment(data, sale, plan, { by, customerName, now }) {
       display_quantity: l.displayQuantity,
       display_unit: l.before.display_unit,
       display_unit_price: l.displayUnitPrice,
-      returned_display_quantity: r2(l.before.display_quantity - l.displayQuantity),
+      returned_display_quantity: roundQty(l.before.display_quantity - l.displayQuantity),
     })),
     subtotal: plan.subtotal,
     discount: plan.discount,
