@@ -365,7 +365,8 @@ export function buildFullReport(data) {
       customerDebt: snapshot.totalDebt, supplierDebt: supplierBalance,
       productTypes: activeRows.length, unitCount: unitCountFromRows,
       stockCostValue, stockSaleValue,
-      salesCount: saleRows.length, salesTotal: saleRows.reduce((s, x) => s + x.total, 0),
+      salesCount: saleRows.filter((x) => !x.manual).length, salesTotal: saleRows.filter((x) => !x.manual).reduce((s, x) => s + x.total, 0),
+      manualCount: saleRows.filter((x) => x.manual).length, manualTotal: saleRows.filter((x) => x.manual).reduce((s, x) => s + x.total, 0),
       // (Dastavka) Mol jo'natilgan, lekin to'lovi hali belgilanmagan summa.
       pendingTotal: saleRows.reduce((s, x) => s + x.pending, 0), pendingCount: saleRows.filter((x) => x.pending > 0).length,
       lossTotals,

@@ -68,7 +68,15 @@ export function withMarkup(prev, patch, cfg, { cost, sale }, allowed = true) {
   return { ...next, [sale]: m ? String(m.price) : '', sale_auto: !!m };
 }
 const LINE = { cost: 'unit_cost', sale: 'new_product_sale_price' };
-export const lineWithMarkup = (prev, patch, cfg) => withMarkup(prev, patch, cfg, LINE, !!({ ...prev, ...patch }).isNew);
+// Ikki xil rejimda tan narx komplekt bo'yicha yozilsa — jadval 1 dona narxidan hisoblaydi.
+export function lineWithMarkup(prev, patch, cfg) {
+  const next = { ...prev, ...patch };
+  const f = next.by_whole && next.new_product_dual_mode && Number(next.new_product_whole_size) > 0 ? Number(next.new_product_whole_size) : 1;
+  const touch = ['new_product_dual_mode', 'new_product_whole_size', 'by_whole'].some((k) => k in patch) && !('new_product_sale_price' in patch);
+  const p = touch ? { ...patch, unit_cost: next.unit_cost } : patch;
+  if (f === 1 || !('unit_cost' in p)) return withMarkup(prev, p, cfg, LINE, !!next.isNew);
+  return { ...withMarkup(prev, { ...p, unit_cost: String(Math.round((Number(p.unit_cost) || 0) / f)) }, cfg, LINE, !!next.isNew), unit_cost: p.unit_cost };
+}
 
 // Mavjud mahsulot boshqa tan narxda kelsa — jadvaldagi yangi narx (narx va
 // etiketka oynasida oldindan qo'yiladi). Tan narx o'zgarmagan bo'lsa tegmaydi.

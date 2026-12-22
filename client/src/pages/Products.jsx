@@ -24,6 +24,7 @@ import KirimImport from '../components/KirimImport.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 import { lineFromAi } from '../lib/aiKirim.js';
+import { lineWhole, lineFactor, baseCost, baseLines, findProd, lineTotal, WholeSwitch } from '../lib/wholeLine.jsx';
 import { useMarkup, withMarkup, lineWithMarkup, newPriceForExisting } from '../lib/markup.js';
 import MarkupHint from '../components/MarkupHint.jsx';
 import { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
@@ -365,6 +366,7 @@ export default function Products() {
   // faqat bu yerda ta'minotchi nomini ham shu modalning o'zida tanlaymiz.
   function emptyBulkKirimLine() {
     return {
+    by_whole: true, // ikki xil rejimda soni/narx komplekt bo'yicha (lib/wholeLine.jsx)
       key: Math.random().toString(36).slice(2),
       isNew: false,
       product_id: '',
@@ -418,13 +420,15 @@ export default function Products() {
   }
 
   function bulkLineUnit(line) {
+    const w = lineWhole(line, findProd(line, products));
+    if (w && line.by_whole) return w.label;
     if (line.isNew) return line.new_product_unit || 'dona';
     const p = products.find((pp) => pp.id == line.product_id);
     return p?.unit || 'dona';
   }
 
   function bulkKirimDocTotal() {
-    return bulkKirimLines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unit_cost || 0), 0);
+    return bulkKirimLines.reduce((s, l) => s + lineTotal(l, findProd(l, products), usdRate), 0);
   }
 
   function addBulkKirimLine() {
@@ -437,6 +441,8 @@ export default function Products() {
 
   async function handleBulkAddKirim(e) {
     e.preventDefault();
+    // Ikki xil rejimdagi qatorlar 1 asosiy birlikka (dona, litr) o'tkaziladi.
+    const lines = baseLines(bulkKirimLines, products, usdRate);
     const isOpening = bulkPaymentMode === 'boshlangich';
     if (!isOpening && !bulkKirimSupplier.trim()) {
       alert("Ta'minotchi nomini kiriting");
@@ -444,9 +450,9 @@ export default function Products() {
     }
 
     // (2026-12-10) Tan narx eskisidan 2 barobardan ko'p farq qilsa — so'raymiz.
-    if (!confirmBigCostChanges(bulkKirimLines, products)) return;
+    if (!confirmBigCostChanges(lines, products)) return;
 
-    for (const line of bulkKirimLines) {
+    for (const line of lines) {
       const salePrice = Number(line.new_product_sale_price) || 0;
       const costPrice = Number(line.unit_cost) || 0;
       if (line.isNew && salePrice > 0 && costPrice > 0 && salePrice < costPrice) {
@@ -464,7 +470,7 @@ export default function Products() {
     }
 
     // (2026-12-14) Aytilgan yangi sotish narxlari (mavjud mahsulotlar) va kutilayotgan kirim.
-    const aiPrices = bulkKirimLines.map((l) => (!l.isNew && l.product_id && Number(l.ai_sale_price) > 0 ? Math.round(Number(l.ai_sale_price)) : null));
+    const aiPrices = lines.map((l) => (!l.isNew && l.product_id && Number(l.ai_sale_price) > 0 ? Math.round(Number(l.ai_sale_price)) : null));
     const pendingId = bulkPending?.id ?? null;
 
     // "Oldindan bor edi": ta'minotchi va to'lovsiz — alohida yo'l.
@@ -474,7 +480,7 @@ export default function Products() {
           location_id: bulkLocationId ?? undefined,
           note: bulkDocNote,
           pending_kirim_id: pendingId ?? undefined,
-          items: bulkKirimLines.map((line) => ({
+          items: lines.map((line) => ({
             product_id: line.isNew ? null : line.product_id || null,
             new_product_name: line.isNew ? line.new_product_name : null,
             new_product_brand: line.isNew ? line.new_product_brand : undefined,
@@ -502,14 +508,14 @@ export default function Products() {
         for (let i = 0; i < aiPrices.length; i++) {
           const pid = savedOpening && Array.isArray(savedOpening.product_ids) ? savedOpening.product_ids[i] : null;
           if (!aiPrices[i] || pid == null) continue;
-          try { await api.markPriceReviewed(pid, { sale_price: aiPrices[i] }); } catch { failed.push(bulkKirimLines[i]); }
+          try { await api.markPriceReviewed(pid, { sale_price: aiPrices[i] }); } catch { failed.push(lines[i]); }
         }
         if (failed.length) alert("Qoldiq saqlandi, lekin ba'zi sotish narxlarini o'zgartirib bo'lmadi — Mahsulotlar → Tahrirlash orqali qo'ying.");
         if (pendingId != null) window.dispatchEvent(new Event('posway-pendingkirims-changed'));
         load(search);
         // (2026-12-18) «Do'konda bor yuk»dan keyin ham narx va etiketka oynasi ochiladi.
         if (savedOpening && Array.isArray(savedOpening.product_ids) && savedOpening.product_ids.length) {
-          const its = savedOpening.product_ids.map((pid, i) => ({ product_id: pid, quantity: +bulkKirimLines[i]?.quantity || 0, unit_cost: +bulkKirimLines[i]?.unit_cost || 0 }));
+          const its = savedOpening.product_ids.map((pid, i) => ({ product_id: pid, quantity: +lines[i]?.quantity || 0, unit_cost: +lines[i]?.unit_cost || 0 }));
           setLabelPrices(null);
           setLabelsItems(its);
         }
@@ -547,7 +553,7 @@ export default function Products() {
         location_id: bulkLocationId ?? undefined,
         payment,
         pending_kirim_id: pendingId ?? undefined,
-        items: bulkKirimLines.map((line) => ({
+        items: lines.map((line) => ({
           product_id: line.isNew ? null : line.product_id || null,
           new_product_name: line.isNew ? line.new_product_name : null,
           new_product_brand: line.isNew ? line.new_product_brand : undefined,
@@ -576,7 +582,7 @@ export default function Products() {
       aiPrices.forEach((said, i) => {
         const pid = saved && Array.isArray(saved.product_ids) ? saved.product_ids[i] : null;
         // Aytilgan narx bo'lmasa va tan narx o'zgargan bo'lsa — foiz jadvalidagi yangi narx.
-        const l = bulkKirimLines[i];
+        const l = lines[i];
         const price = said || (l && !l.isNew ? newPriceForExisting(markup, products.find((x) => String(x.id) === String(l.product_id)), l.unit_cost) : null);
         if (price && pid != null) overrides[String(pid)] = price;
       });
@@ -1402,11 +1408,11 @@ export default function Products() {
                     {line.isNew ? (
                       <>
                         <MoneyInput required placeholder={line.new_product_dual_mode ? `1 ${line.new_product_unit} narxi` : 'Sotish narxi'} value={line.new_product_sale_price} onFocus={(e) => e.target.select()} onChange={(val) => updateBulkKirimLine(line.key, { new_product_sale_price: val })} />
-                        <MarkupHint cfg={markup} cost={line.unit_cost} value={line.new_product_sale_price} onUse={(val) => updateBulkKirimLine(line.key, { new_product_sale_price: val })} />
+                        <MarkupHint cfg={markup} cost={baseCost(line, prod, usdRate)} value={line.new_product_sale_price} onUse={(val) => updateBulkKirimLine(line.key, { new_product_sale_price: val })} />
                       </>
                     ) : <span className="kl-dim">{prod ? som(prod.sale_price) : ''}</span>}
                   </div>
-                  <div className="kl-sum">{Number(line.quantity) > 0 && Number(line.unit_cost) > 0 ? som(Number(line.quantity) * Number(line.unit_cost)) : '—'}</div>
+                  <div className="kl-sum">{Number(line.quantity) > 0 && Number(line.unit_cost) > 0 ? som(lineTotal(line, prod, usdRate)) : '—'}</div>
                   <div className="kl-del">
                     {bulkKirimLines.length > 1 && (
                       <button type="button" className="btn danger" title="Qatorni o'chirish" onClick={() => removeBulkKirimLine(line.key)}>✕</button>
@@ -1416,9 +1422,10 @@ export default function Products() {
 
                 {/* (2026-12-21) Do'konda bor mahsulot — «Boriga qo'shish» yoki «Alohida ochish». */}
                 <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} supplier={""} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
+                <WholeSwitch line={line} prod={prod} rate={usdRate} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 <AiCandidatesHint line={line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 {prod && (
-                  <KirimCostHint compact product={prod} unitCost={line.unit_cost} onUseOld={(patch) => updateBulkKirimLine(line.key, patch)} />
+                  <KirimCostHint compact product={prod} unitCost={baseCost(line, prod, usdRate)} onUseOld={(patch) => updateBulkKirimLine(line.key, patch)} factor={lineFactor(line, prod)} />
                 )}
                 <AiSalePriceRow line={line} note={bulkPaymentMode === 'boshlangich' ? 'saqlaganda qo\'yiladi' : "saqlagach narx-etiketka oynasida qo'yiladi"} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
 
@@ -1451,6 +1458,7 @@ export default function Products() {
                           <input type="checkbox" id={`bulk_dual_mode_${line.key}`} style={{ width: 'auto' }} checked={!!line.new_product_dual_mode} onChange={(e) => updateBulkKirimLine(line.key, { new_product_dual_mode: e.target.checked })} />
                           <label htmlFor={`bulk_dual_mode_${line.key}`} style={{ marginBottom: 0 }}>Ikki xil rejimda sotish (masalan: butun shisha HAM, litrlab HAM)</label>
                         </div>
+                        <div style={{ fontSize: 13, color: 'var(--text-dim)', margin: '-8px 0 12px' }}>Bir xil narsa bo'linib sotilsa (litrlab, 2 ta bir xil dona) — shu. Ichida HAR XIL qismlar bo'lsa (korzinka + disk) — «Qismlarga bo'lib ham sotiladi».</div>
                         {line.new_product_dual_mode && (
                           <div className="card" style={{ background: 'var(--panel)', padding: 12, marginBottom: 14 }}>
                             <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 10 }}>

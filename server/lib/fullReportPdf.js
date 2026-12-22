@@ -130,7 +130,8 @@ export async function renderFullReportPdf(data) {
     ['Ombordagi jami birlik', qty(s.unitCount)],
     ['Ombor qiymati (tan narxda)', money(s.stockCostValue) + " so'm"],
     ['Ombor qiymati (sotuv narxida)', money(s.stockSaleValue) + " so'm"],
-    ['Jami cheklar soni / summasi', `${s.salesCount} ta / ${money(s.salesTotal)} so'm`],
+    ['Jami savdo cheklari soni / summasi', `${s.salesCount} ta / ${money(s.salesTotal)} so'm`],
+    ...(s.manualCount > 0 ? [["Qo'lda yozilgan eski qarzlar (savdo emas)", `${s.manualCount} ta / ${money(s.manualTotal)} so'm`]] : []),
     ...(s.pendingCount > 0 ? [["Dastavka: to'lovi kutilayotgan", `${s.pendingCount} ta / ${money(s.pendingTotal)} so'm`]] : []),
     ...(s.lossTotals && (s.lossTotals.yaroqsizQty > 0 || s.lossTotals.yoqolganQty > 0) ? [
       ['Yaroqsiz chiqarilgan (tan narxda)', `${qty(s.lossTotals.yaroqsizQty)} / ${money(s.lossTotals.yaroqsizSum)} so'm`],

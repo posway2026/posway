@@ -10,6 +10,7 @@ export function lineFromAi(it, base) {
   const s = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
   return {
     ...base,
+    by_whole: false, // aytilgan son va narx 1 asosiy birlik (dona, litr) uchun
     isNew: !existing,
     product_id: existing ? String(it.product_id) : '',
     new_product_name: existing ? '' : (it.said_name || it.product_name || ''),

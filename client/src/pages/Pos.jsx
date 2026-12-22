@@ -207,6 +207,15 @@ export default function Pos() {
     const net = Number(it.unit_price) * (subtotal > 0 ? 1 - discountAmount / subtotal : 1);
     return net < cost * (1 + min / 100) - 0.5;
   }
+  // (2026-12-22) Tan narxidan ham past (masalan 130 000 o'rniga 130 yozilgan) —
+  // sotishdan oldin so'raladi. Tan narxning o'zi aytilmaydi.
+  function isBelowCost(it) {
+    const p = products.find((x) => String(x.id) === String(it.product_id));
+    const base = Number(p?.costPrice ?? p?.purchase_price ?? 0) || 0;
+    if (!(base > 0)) return false;
+    const cost = base * (it.mode === 'whole' ? Number(it.whole_size) || 1 : 1);
+    return Number(it.unit_price) * (subtotal > 0 ? 1 - discountAmount / subtotal : 1) < cost - 0.5;
+  }
   // Turi bo'yicha filtr (GM / OEM XITOY / B/U).
   const partTypes = usePartTypes();
   const [typeFilter, setTypeFilter] = useState('');
@@ -862,6 +871,11 @@ export default function Pos() {
     if (mode === 'qarz') {
       const bc = blacklistInfo(activeCart.customerId);
       if (bc && !window.confirm(`⛔ ${bc.name} — QORA RO'YXATDA!\n\nQarzining to'lov muddati o'tgan: ${bc.debt} (muddat: ${bc.due}).\n\nBaribir qarzga sotilsinmi?`)) return;
+    }
+    const tooLow = cart.filter(isBelowCost);
+    if (tooLow.length > 0) {
+      const rows = tooLow.map((it) => `• ${it.product_name}: ${som(it.unit_price)}`).join('\n');
+      if (!window.confirm(`⚠️ NARX JUDA PAST\n\n${rows}${discountAmount > 0 ? '\n(chegirma ham hisobga olingan)' : ''}\n\nNol kam yozilmaganmi? Shu narxda sotilsinmi?`)) return;
     }
     setMessage('');
     savingRef.current = true;
