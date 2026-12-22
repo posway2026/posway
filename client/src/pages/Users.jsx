@@ -13,7 +13,7 @@ import StaffActivity from '../components/StaffActivity.jsx';
 const ROLE_LABEL = { admin: "Do'kon egasi (admin)", kassir: 'Kassir', omborchi: 'Omborchi' };
 const emptyForm = { id: null, full_name: '', username: '', password: '', role: 'kassir', permissions: [], active: true, branches: [] };
 
-// (2026-12-15) Endi Sozlamalar → 🧑‍💼 Xodimlar ichida ochiladi.
+// (2026-12-15) Endi Sozlamalar → 👨‍💼 Xodimlar ichida ochiladi.
 export default function Users() {
   const { user: me, saveSession } = useAuth();
   const [tab, setTab] = useState('list');
@@ -129,7 +129,7 @@ export default function Users() {
   return (
     <div>
       <div className="big-tabs" role="tablist">
-        {[['list', "🧑‍💼 Ro'yxat va ruxsatlar"], ['time', '🕘 Ish vaqti']].map(([k, t]) => (
+        {[['list', "👨‍💼 Ro'yxat va ruxsatlar"], ['time', '🕘 Ish vaqti']].map(([k, t]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{t}</button>
         ))}
       </div>

@@ -136,12 +136,14 @@ export default function Settings() {
       { key: 'ads', icon: '📢', title: 'Reklamalar', hint: 'Chek pastidagi 10 tagacha reklama', admin: true },
     ] },
     { title: isAdmin ? 'Xodimlar va ulanishlar' : 'Kirish', items: [
-      { key: 'users', icon: '🧑‍💼', title: 'Xodimlar', hint: "Xodim qo'shish, ruxsatlari, kelgan-ketgan vaqti va qilgan ishlari", admin: true },
-      { key: 'mavzu', icon: '🎨', title: 'Mavzular', hint: "Rang, shrift va yozuv kattaligi" },
-      { key: 'ovoz', icon: '🔔', title: 'Ovozlar', hint: "Bildirishnoma ovozi: balandligi va turi" },
+      { key: 'users', icon: '👨‍💼', title: 'Xodimlar', hint: "Xodim qo'shish, ruxsatlari, kelgan-ketgan vaqti va qilgan ishlari", admin: true },
       { key: 'password', icon: '🔑', title: 'Parolim va Telegram', hint: "Parolni o'zgartirish, Telegram'ni ulash" },
       { key: 'bot', icon: '🤖', title: 'Telegram bot', hint: "Botni, egani va zakas guruhini ulash, mijozlarga xabar", admin: true },
       { key: 'ai', icon: '✳️', title: 'Claude va ChatGPT', hint: "Do'kon ma'lumotini so'rash, ovoz yoki rasm bilan kirim", admin: true },
+    ] },
+    { title: "Ko'rinish va ovoz", items: [
+      { key: 'mavzu', icon: '🎨', title: 'Mavzular', hint: "Rang, shrift va yozuv kattaligi" },
+      { key: 'ovoz', icon: '🔔', title: 'Ovozlar', hint: "Bildirishnoma ovozi: balandligi va turi" },
     ] },
     { title: 'Posway xizmati', items: [
       { key: 'server', icon: '🌐', title: "Server to'lovi", hint: "Posway ishlab turishi uchun to'lov: sana, karta muddati va eslatma", admin: true },

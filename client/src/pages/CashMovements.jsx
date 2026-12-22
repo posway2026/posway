@@ -216,7 +216,7 @@ export default function CashMovements() {
         <div className="xl-filters">
   {canAdd && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn" onClick={() => openNew(STAFF_CATEGORY)}>🧑‍💼 Xodim pul oldi</button>
+            <button type="button" className="btn" onClick={() => openNew(STAFF_CATEGORY)}>👨‍💼 Xodim pul oldi</button>
             <button type="button" className="btn" onClick={() => openNew(OTHER_CATEGORIES[0])}>🧾 Boshqa xarajat yozish</button>
           </div>
         )}
@@ -235,7 +235,7 @@ export default function CashMovements() {
       {msg && <div className="card" role="status" style={{ marginBottom: 14, fontWeight: 800, fontSize: 17, borderColor: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}
 
 
-      <Fold id="staff" tone="blue" openKey={openKey} onOpen={setOpenKey} icon="🧑‍💼" title="Xodimlar olgan pul" list={staff}>
+      <Fold id="staff" tone="blue" openKey={openKey} onOpen={setOpenKey} icon="👨‍💼" title="Xodimlar olgan pul" list={staff}>
         {byPerson.map(([name, rows]) => (
           <Fold key={name} id={name} openKey={openPerson} onOpen={setOpenPerson} tone="blue" small icon={name === NO_NAME ? '❔' : '👤'} title={name} list={rows}>
             <Rows list={rows} title={(m) => m.description || 'Pul oldi'} actions={editButtons} />
@@ -259,7 +259,7 @@ export default function CashMovements() {
       {form && (
         <div className="modal-overlay">
           <form className="modal" onSubmit={submit}>
-            <h3 style={{ marginTop: 0 }}>{form.id ? '✏️ Harakatni tahrirlash' : form.category === STAFF_CATEGORY ? '🧑‍💼 Xodim pul oldi' : '🧾 Xarajat yozish'}</h3>
+            <h3 style={{ marginTop: 0 }}>{form.id ? '✏️ Harakatni tahrirlash' : form.category === STAFF_CATEGORY ? '👨‍💼 Xodim pul oldi' : '🧾 Xarajat yozish'}</h3>
             <div className="form-row">
               <label>Summa *</label>
               <MoneyInput autoFocus value={form.amount} onFocus={(e) => e.target.select()} onChange={(v) => set({ amount: v })} />
