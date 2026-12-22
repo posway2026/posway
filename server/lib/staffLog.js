@@ -135,6 +135,7 @@ const RULES = [
   ['POST', /^\/products\/(\d+)\/adjust-stock$/, 'qoldiq', (m, b, d) => ({ x: productName(d, m[1]) })],
   ['POST', /^\/products\/(\d+)\/disassemble$/, 'qoldiq', (m, b, d) => ({ x: `Razbor: ${productName(d, m[1])}` })],
   ['POST', /^\/products\/merge$/, 'mahsulot', () => ({ x: "Ikki mahsulotni bittasiga qo'shdi" })],
+  ['POST', /^\/stock-counts\/(\d+)\/finish$/, 'qoldiq', (m) => ({ x: `Inventarizatsiya #${m[1]} yakunlandi` })],
   ['POST', /^\/locations\/transfer$/, 'kochirish', (m, b, d) => ({ x: itemsText(b.items || [b], (it) => productName(d, it.product_id)) })],
   ['POST', /^\/branches\/transfers$/, 'filial', (m, b, d) => ({ x: itemsText(b.items || [], (it) => productName(d, it.product_id)) }),
     (r, p) => ({ x: `Filialga jo'natdi #${r.id}: ${p.x}` })],

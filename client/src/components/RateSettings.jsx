@@ -19,6 +19,7 @@ export default function RateSettings() {
   const [review, setReview] = useState([]);
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
+  const [cbu, setCbu] = useState(undefined); // Markaziy bank kursi (faqat taklif)
 
   const loadReview = () => api.listProducts().then((rows) => setReview(rows.filter((p) => !p.is_deleted && p.price_review)));
   async function load() {
@@ -27,6 +28,7 @@ export default function RateSettings() {
     setValue(r.rate ? String(r.rate) : '');
     await loadReview();
   }
+  useEffect(() => { api.getCbuRate().then((r) => setCbu(r.cbu)).catch(() => setCbu(null)); }, []);
   useEffect(() => { load().catch((e) => setMsg('❌ ' + e.message)); }, []);
 
   async function save() {
@@ -82,6 +84,13 @@ export default function RateSettings() {
           <b style={{ fontSize: 20 }}>so'm</b>
           <button className="btn" disabled={saving}>{saving ? 'Saqlanmoqda...' : 'Saqlash'}</button>
         </form>
+        {cbu && (
+          <div style={{ marginTop: 12, fontSize: 17, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>🏦 Markaziy bank{cbu.date ? ` (${cbu.date})` : ''}: <b>{som(cbu.rate)}</b></span>
+            {Number(value) !== cbu.rate && <button type="button" className="btn secondary" onClick={() => setValue(String(cbu.rate))}>Shu kursni yozish</button>}
+          </div>
+        )}
+        {cbu === null && <div style={{ marginTop: 12, fontSize: 16, color: 'var(--text-dim)' }}>🏦 Markaziy bank kursi hozir olinmadi. Kursni o'zingiz yozing.</div>}
         {info.updated_at && <div style={{ marginTop: 10, fontSize: 16 }}>Oxirgi marta o'zgargan: <b>{when(info.updated_at)}</b></div>}
         <div style={{ marginTop: 6, fontSize: 16, color: 'var(--text-dim)' }}>Kurs faqat tannarxi dollarda yozilgan mahsulotlarga ta'sir qiladi. Sotish narxi o'zi o'zgarmaydi.</div>
         {msg && <div style={{ marginTop: 10, fontWeight: 800, fontSize: 17, color: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}

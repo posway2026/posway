@@ -1,3 +1,4 @@
+import { getCbuRate, lastCbuRate } from '../lib/cbuRate.js';
 import { Router } from 'express';
 import { cleanSupplierName, resolveSupplierName, setSupplierPhone } from '../lib/suppliers.js';
 import { findSimilarProducts, dismissPair, planMerge, applyMerge } from '../lib/productMerge.js';
@@ -363,6 +364,26 @@ router.get('/usd-rate', authRequired, (req, res) => {
   });
 });
 
+// (2026-12-22) Markaziy bank kursi — faqat taklif. `offer`: tepada so'raladimi.
+router.get('/usd-rate/cbu', authRequired, permRequired('mahsulot_tahrir'), async (req, res) => {
+  const cbu = await getCbuRate();
+  const data = readData();
+  const rate = getUsdRate(data);
+  const far = (a, b) => Math.abs(a - b) / b >= 0.01;
+  const skip = Number(data.meta?.usd_rate_skip) || 0;
+  const usd = data.products.filter((p) => !p.is_deleted && p.cost_currency === 'USD' && Number(p.cost_usd) > 0).length;
+  res.json({ cbu, rate, usd_products: usd, offer: !!cbu && rate > 0 && usd > 0 && cbu.rate !== rate && (skip ? far(cbu.rate, skip) : true) });
+});
+
+// «Kerak emas»: bank kursi yana 1% dan ko'p o'zgarmaguncha so'ralmaydi.
+router.post('/usd-rate/skip', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
+  const data = readData();
+  if (!data.meta) data.meta = {};
+  data.meta.usd_rate_skip = Math.round(Number(req.body?.rate) || 0);
+  writeData(data);
+  res.json({ success: true });
+});
+
 router.put('/usd-rate', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   const rate = Math.round(Number(req.body?.rate) || 0);
   if (!(rate > 0)) return res.status(400).json({ error: "Kursni to'g'ri kiriting (masalan 12 800)" });
@@ -394,6 +415,10 @@ router.put('/usd-rate', authRequired, permRequired('mahsulot_tahrir'), (req, res
   }
 
   data.meta.usd_rate = rate;
+  // O'zi bozor kursini yozgan bo'lsa — bank kursi darrov qayta taklif qilinmaydi.
+  const cbu = lastCbuRate();
+  if (cbu && cbu.rate !== rate) data.meta.usd_rate_skip = cbu.rate;
+  else delete data.meta.usd_rate_skip;
   data.meta.usd_rate_updated_at = now;
   if (!Array.isArray(data.meta.usd_rate_history)) data.meta.usd_rate_history = [];
   data.meta.usd_rate_history.push({ old_rate: oldRate, rate, at: now, by: req.user?.full_name || "Noma'lum", changed_count: changed.length });

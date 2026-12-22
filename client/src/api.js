@@ -149,6 +149,15 @@ export const api = {
   openingStock: (payload) => request('/products/opening-stock', { method: 'POST', body: JSON.stringify(payload) }),
   // Dollar kursi va kurs o'zgargandan keyin narxni ko'rib chiqish.
   getUsdRate: () => request('/products/usd-rate'),
+  getCbuRate: () => request('/products/usd-rate/cbu'),
+  skipCbuRate: (rate) => request('/products/usd-rate/skip', { method: 'POST', body: JSON.stringify({ rate }) }),
+  // (2026-12-22) Inventarizatsiya.
+  listStockCounts: () => request('/stock-counts'),
+  startStockCount: (location_id) => request('/stock-counts', { method: 'POST', body: JSON.stringify({ location_id }) }),
+  getStockCount: (id) => request(`/stock-counts/${id}`),
+  setStockCountLine: (id, payload) => request(`/stock-counts/${id}/line`, { method: 'PUT', body: JSON.stringify(payload) }),
+  finishStockCount: (id, reasons) => request(`/stock-counts/${id}/finish`, { method: 'POST', body: JSON.stringify({ reasons }) }),
+  cancelStockCount: (id) => request(`/stock-counts/${id}/cancel`, { method: 'POST' }),
   setUsdRate: (rate) => request('/products/usd-rate', { method: 'PUT', body: JSON.stringify({ rate }) }),
   markPriceReviewed: (id, payload) => request(`/products/${id}/price-reviewed`, { method: 'POST', body: JSON.stringify(payload || {}) }),
   productMovements: (id) => request(`/products/${id}/movements`),

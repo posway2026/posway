@@ -2442,3 +2442,22 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
   .snd-row { grid-template-columns: 1fr auto; }
   .snd-row label { grid-column: 1 / -1; }
 }
+
+/* (2026-12-22) Inventarizatsiya */
+.count-open { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-left: 6px solid #f59e0b; }
+.count-bar { height: 10px; border-radius: 6px; background: var(--panel-light); overflow: hidden; }
+.count-bar i { display: block; height: 100%; background: var(--green); transition: width .2s; }
+.count-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.count-msg { margin-top: 10px; font-weight: 800; font-size: 17px; color: var(--green); }
+.count-msg.is-bad { color: var(--red); }
+.count-row { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.count-list > .count-row:first-child { border-top: 0; }
+.count-row.is-fresh { background: var(--panel-light); border-radius: 10px; }
+.count-name { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.count-qty { display: flex; align-items: center; gap: 8px; }
+.count-qty input { width: 96px; font-size: 20px; font-weight: 800; text-align: center; }
+.count-qty > span { min-width: 38px; }
+.count-short { max-height: 40vh; overflow: auto; margin: 6px 0; }
+.count-sum { display: flex; gap: 20px; flex-wrap: wrap; font-size: 18px; margin-bottom: 10px; }
+.count-sum b { font-size: 24px; }
+.count-list { margin-bottom: 90px; }

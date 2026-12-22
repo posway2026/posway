@@ -121,19 +121,19 @@ export function adjustStock(data, { productId, locationId, actualQty, reason, no
 
 // (2026-12-21) Filialga jo'natilganda kam kelib, topilmagan mol — shu
 // ro'yxatga yoziladi (keyin topilsa «Topildi» bilan qaytadi).
-export function writeOffLost(data, { product, locationId, quantity, unitCost, note, performedBy }) {
+export function writeOffLost(data, { product, locationId, quantity, unitCost, note, performedBy, reason = 'yoqolgan' }) {
   const now = new Date().toISOString();
   const id = nextId(data, 'stock_losses');
   const system = getStock(product, locationId);
   list(data).push({
     id, product_id: product.id, product_name: product.name, unit: product.unit || 'dona', location_id: locationId,
-    reason: 'yoqolgan', quantity, unit_cost: unitCost, system_qty: system, counted_qty: roundQty(system - quantity),
+    reason, quantity, unit_cost: unitCost, system_qty: system, counted_qty: roundQty(system - quantity),
     note, performed_by: performedBy || "Noma'lum", created_at: now, found: [],
   });
   addStock(product, locationId, -quantity);
   product.updated_at = now;
   logStockMovement(data, {
-    product_id: product.id, product_name: product.name, type: 'yoqotildi', location_id: locationId, quantity_delta: -quantity, unit_cost: unitCost,
+    product_id: product.id, product_name: product.name, type: reason === 'yaroqsiz' ? 'yaroqsiz' : 'yoqotildi', location_id: locationId, quantity_delta: -quantity, unit_cost: unitCost,
     source_type: 'stock_loss', source_id: id, performed_by: performedBy, note, created_at: now,
   });
 }

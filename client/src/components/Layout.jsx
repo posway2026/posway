@@ -12,6 +12,7 @@ import KirimAlerts from './KirimAlerts.jsx';
 import OfflineBar from './OfflineBar.jsx';
 import UpdateBar from './UpdateBar.jsx';
 import DebtAlerts from './DebtAlerts.jsx';
+import RateAlert from './RateAlert.jsx';
 import ServerPaymentAlert from './ServerPaymentAlert.jsx';
 import { api } from '../api.js';
 import { branchId, switchBranch } from '../lib/branch.js';
@@ -48,6 +49,7 @@ const sections = [
       // (2026-12-14) Telefondan Claude/ChatGPT orqali yuborilgan kirimlar.
       { to: '/kutilayotgan-kirimlar', icon: '📥', label: 'Kutilayotgan kirimlar', perm: 'kirim' },
       { to: '/harakatlar-tarixi', icon: '🕘', label: 'Mahsulotlar tarixi' },
+      { to: '/inventarizatsiya', icon: '📋', label: 'Inventarizatsiya', perm: ['qoldiq_tuzatish', 'kirim', 'mahsulot_tahrir'] },
       { to: '/oxshash-mahsulotlar', icon: '🔍', label: "O'xshash mahsulotlar" },
     ],
   },
@@ -484,6 +486,7 @@ export default function Layout() {
         {!user?.must_change_password && can('sotuv') && <PaymentAlerts />}
         {/* (2026-12-16) Server to'lovi yoki karta muddati yaqin — faqat egasiga. */}
         {!user?.must_change_password && can('qarz_tolov') && <DebtAlerts />}
+        {!user?.must_change_password && can('mahsulot_tahrir') && <RateAlert />}
         {!user?.must_change_password && user?.role === 'admin' && <ServerPaymentAlert />}
         {!online && !user?.must_change_password && !OFFLINE_PAGES.includes(location.pathname) && (
           <div className="card offline-page-note">
