@@ -48,7 +48,7 @@ const qty = (n) => {
   return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 };
 const signed = (n) => (Number(n) > 0 ? '+' : '') + qty(n);
-const methodLabel = (m) => ({ naqd: 'Naqd', karta: 'Karta', qarz: 'Qarz', nasiya: 'Nasiya', aralash: 'Aralash', kutilmoqda: "To'lov kutilmoqda", boshlangich: "Boshlang'ich qoldiq (to'lovsiz)" }[m] || m || '');
+const methodLabel = (m) => ({ naqd: 'Naqd', karta: 'Karta', qarz: 'Qarz', nasiya: 'Nasiya', aralash: 'Aralash', kutilmoqda: "To'lov kutilmoqda", qaytarish: 'Mol qaytarildi', boshlangich: "Boshlang'ich qoldiq (to'lovsiz)" }[m] || m || '');
 
 const MARGIN = 36;
 const RED = '#b91c1c';

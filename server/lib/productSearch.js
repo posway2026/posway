@@ -11,6 +11,7 @@
 // harflar ("ballon"), 1–2 ta harf xatosi.
 // ---------------------------------------------------------------------
 
+import { oemMatch } from './oem.js';
 import { activeLocations, getStock, locationName, roundQty } from './locations.js';
 
 const CYR = {
@@ -77,6 +78,7 @@ function wordMatch(qWord, text) {
 function scoreProduct(p, words, rawQuery) {
   const barcodeHit = rawQuery && (String(p.barcode || '') === rawQuery || (p.alt_barcodes || []).some((b) => String(b) === rawQuery));
   if (barcodeHit) return -1;
+  if (rawQuery && oemMatch(p.oem_codes, rawQuery)) return -0.5;
   const fields = [p.name, p.brand, p.car_models, p.part_type];
   let total = 0;
   for (const w of words) {
@@ -96,7 +98,7 @@ function scoreProduct(p, words, rawQuery) {
 export function searchProducts(data, query, limit = 15) {
   const raw = String(query || '').trim();
   const words = normalizeText(raw).split(' ').filter((w) => w.length >= 2);
-  if (words.length === 0 && !/^\d{5,}$/.test(raw)) return { results: [], total: 0 };
+  if (words.length === 0 && !/^\d{4,}$/.test(raw)) return { results: [], total: 0 };
   const scored = [];
   for (const p of data.products || []) {
     if (p.is_deleted) continue;
@@ -159,6 +161,7 @@ function productBlock(data, p) {
     if (kit) lines.push(`   🔧 «${kit.name}» komplekti qismi (komplektdan yana ${q(kit.quantity)} ta)`);
   }
   if (Array.isArray(p.kit_parts) && p.kit_parts.length > 0) lines.push(`   🔧 Komplekt — ${p.kit_parts.length} ta qismga bo'linadi`);
+  if (p.oem_codes?.length) lines.push(`   🔩 ${p.oem_codes.join(', ')}`);
   if (p.barcode) lines.push(`   🔢 Kod: ${p.barcode}`);
   return lines.join('\n');
 }

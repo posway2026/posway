@@ -2,6 +2,7 @@ import { nextId } from '../db/store.js';
 import { logStockMovement } from './stockMovements.js';
 import { addStock, findLocation, saleLocationId } from './locations.js';
 import { liveProduct } from './productMerge.js';
+import { releaseCombo } from './kits.js';
 
 // (2026-12-08) Qaytgan qator chekda qanday ko'rinadi: "1 dona × 700 000".
 function lineDisplay(it, quantity) {
@@ -45,7 +46,8 @@ export function computeItemsValue(data, saleItems) {
   let returnedCost = 0;
   for (const it of saleItems) {
     const quantity = Number(it.quantity || 0);
-    returnedSubtotal += Number(it.unit_price || 0) * quantity;
+    // Chekdagi kabi har qator alohida yaxlitlanadi (aks holda to'liq qaytganda 1 so'm qolardi).
+    returnedSubtotal += Math.round(Number(it.unit_price || 0) * quantity);
     // (2026-12-08) Qo'shilgan (birlashtirilgan) mahsulot bo'lsa — asosiysi.
     const product = liveProduct(data, it.product_id);
     const hasLockedCost = it.unit_cost !== undefined && it.unit_cost !== null;
@@ -123,6 +125,7 @@ export function processReturnItems(data, {
         performed_by: performedBy,
         note: restockNote,
       });
+      if (product.is_combo) releaseCombo(data, product, restockLocationId, quantity, { performed_by: performedBy, source_id: saleId, unitCost, links: it.combo });
     } else {
       const writeoffId = nextId(data, 'stock_writeoffs');
       data.stock_writeoffs.push({

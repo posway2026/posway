@@ -8,9 +8,10 @@ import { findOrder as findBotOrder, markSold as markBotOrderSold, markPaid as ma
 import { notifyLater, notifySale, notifyDelivery, notifyDeliveryCancelled, notifyReturn, notifyOwners, fmtDateTime } from '../lib/customerBot.js';
 import { cleanUid, readOffline, findOfflineSale, saleResult } from '../lib/offlineSale.js';
 import { liveProduct } from '../lib/productMerge.js';
+import { debtPaymentEvents } from '../lib/profit.js';
 import { settleSale } from '../lib/settle.js';
 import { performSaleReturn } from '../lib/saleReturn.js';
-import { planAutoDisassembly, disassembleKit } from '../lib/kits.js';
+import { planSets, runSetPlan, isCombo, comboParts } from '../lib/kits.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost, saleSplit } from '../lib/returns.js';
 
 const router = Router();
@@ -72,27 +73,19 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     if (!(Number(it.quantity) > 0)) return res.status(400).json({ error: `"${p.name}" miqdori noto'g'ri` });
     neededByProduct[p.id] = roundQty((neededByProduct[p.id] || 0) + Number(it.quantity));
   }
-  // Razborka: qism do'konda yetmasa-yu, uning komplekti bo'lsa — sotuvda
-  // kerakli miqdorda komplekt avtomatik qismlarga ajratiladi. Avval faqat
-  // REJA tuziladi (hech narsa o'zgarmaydi), tekshiruvlar o'tgandan keyin
-  // bajariladi.
-  const razborPlan = planAutoDisassembly(data, neededByProduct, locationId);
-  if (razborPlan.error) {
-    if (!offline) return res.status(400).json({ error: razborPlan.error });
-    razborPlan.plan = []; // qism qoldig'i pastda ogohlantirish bilan minusga tushadi
+  // Razborka, yig'ish va kombo (lib/kits.js). Avval faqat REJA tuziladi (hech
+  // narsa o'zgarmaydi), tekshiruvlar o'tgandan keyin bajariladi.
+  const setPlan = planSets(data, neededByProduct, locationId, { force: !!offline });
+  if (setPlan.error) {
+    if (!offline) return res.status(400).json({ error: setPlan.error });
+    offlineWarnings.push(setPlan.error);
+    Object.assign(setPlan, { plan: [], adds: {}, uses: {} });
   }
-  const razborAdds = {};
-  for (const { kit, count } of razborPlan.plan) {
-    for (const kp of kit.kit_parts) {
-      razborAdds[kp.product_id] = roundQty((razborAdds[kp.product_id] || 0) + Number(kp.qty_per) * count);
-    }
-  }
-  const razborUses = {};
-  for (const { kit, count } of razborPlan.plan) razborUses[kit.id] = (razborUses[kit.id] || 0) + count;
 
-  for (const [pid, needed] of Object.entries(neededByProduct)) {
+  for (const pid of new Set([...Object.keys(neededByProduct), ...Object.keys(setPlan.uses)])) {
     const p = data.products.find((pp) => pp.id == pid);
-    const here = roundQty(getStock(p, locationId) + (razborAdds[p.id] || 0) - (razborUses[p.id] || 0));
+    const here = roundQty(getStock(p, locationId) + (setPlan.adds[pid] || 0));
+    const needed = roundQty((neededByProduct[pid] || 0) + (setPlan.uses[pid] || 0));
     if (here + 1e-6 < needed) {
       if (offline) {
         offlineWarnings.push(`"${p.name}": do'konda ${here} ta edi, ${needed} ta sotilgan — qoldiq ${roundQty(here - needed)} bo'ldi`);
@@ -200,18 +193,16 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     }
   }
 
-  // Razborka rejasini bajaramiz — tannarx hisoblanishidan OLDIN, chunki
-  // qismning tannarxi aynan razbor paytida komplektdan ajratiladi.
+  // Rejani bajaramiz — tannarx hisoblanishidan OLDIN, chunki qism, komplekt va
+  // komboning tannarxi aynan shu paytda aniqlanadi.
   const upcomingSaleId = Number(data.seq?.sales || 0) + 1;
-  for (const { kit, count } of razborPlan.plan) {
-    const r = disassembleKit(data, kit, locationId, count, {
-      performed_by: req.user?.full_name,
-      source_type: 'sale',
-      source_id: upcomingSaleId,
-      note: `Kassada avtomatik razbor (Chek #${upcomingSaleId})`,
-    });
-    if (r.error) return res.status(400).json({ error: r.error });
-  }
+  const ran = runSetPlan(data, setPlan.plan, locationId, {
+    performed_by: req.user?.full_name,
+    source_type: 'sale',
+    source_id: upcomingSaleId,
+    force: !!offline,
+  });
+  if (ran.error) return res.status(400).json({ error: ran.error });
 
   // (22) Sotuv vaqtida tan narxni "qulflab qo'yamiz" — mahsulotning
   // keyinchalik narxi o'zgarsa ham, shu sotuvning marjasi (foydasi)
@@ -304,6 +295,8 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       // moliyaviy hisob-kitoblarga (foyda, qarz va h.k.) ta'sir qilmaydi.
       // Savatdan kelmasa — mahsulotda belgilangan kafolat (standart 1 kun).
       warranty_days: cleanWarranty(it.warranty_days, cleanWarranty(p?.warranty_days, 1)),
+      // Kombo ichida nima borligi — chekda va qaytarishda ko'rinadi.
+      ...(isCombo(p) ? { combo: (comboParts(data, p) || []).map((kp) => ({ product_id: kp.product.id, name: kp.product.name, qty_per: kp.qty_per })) } : {}),
       unit: p?.unit || 'dona',
       display_quantity: it.display_quantity != null ? Number(it.display_quantity) : it.quantity,
       display_unit: it.display_unit || p?.unit || 'dona',
@@ -395,6 +388,9 @@ router.get('/:id', authRequired, (req, res) => {
   const sale = data.sales.find((s) => s.id == req.params.id);
   if (!sale) return res.status(404).json({ error: 'Topilmadi' });
   const items = data.sale_items.filter((it) => it.sale_id == req.params.id);
+  // Nasiya to'liq to'langan bo'lsa — oxirgi to'lov sanasi (chekda ko'rinadi).
+  const debtPaid = Number(sale.debt_amount || 0) > 0 && !(Number(sale.debt_remaining ?? sale.debt_amount) > 0);
+  const lastPay = debtPaid ? (debtPaymentEvents(data)[String(sale.id)] || []).map((e) => e.at).sort().pop() : null;
   // (Chek skaneri) Chek shtrix-kodi orqali to'g'ridan-to'g'ri ochilganda ham
   // mijoz va sotuvchi ismi ko'rinishi uchun.
   res.json({
@@ -402,6 +398,7 @@ router.get('/:id', authRequired, (req, res) => {
       ...sale,
       customer_name: sale.customer_id ? data.customers.find((c) => c.id == sale.customer_id)?.full_name || null : null,
       seller_name: data.users.find((u) => u.id == sale.user_id)?.full_name || '',
+      ...(lastPay ? { debt_paid_at: lastPay } : {}),
     },
     items,
   });

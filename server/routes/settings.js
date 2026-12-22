@@ -7,6 +7,7 @@
 // avtomatik qo'llanadi, hech narsa ko'chirilmaydi.
 // ---------------------------------------------------------------------
 
+import { getOemSettings } from '../lib/oem.js';
 import { Router } from 'express';
 import { readData, writeData, mainData } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
@@ -60,6 +61,16 @@ function slugKey(label, taken) {
   while (taken.has(key)) key = `${base}_${i++}`;
   return key;
 }
+
+// (2026-12-22) Mahsulot kodi (OEM) — yoqish/o'chirish va nomi.
+router.get('/oem', authRequired, (req, res) => res.json(getOemSettings(readData())));
+router.put('/oem', authRequired, roleRequired('admin'), (req, res) => {
+  const data = readData();
+  if (!data.meta) data.meta = {};
+  data.meta.oem = { enabled: req.body?.enabled !== false, label: String(req.body?.label || '').trim().slice(0, 30) };
+  writeData(data);
+  res.json(getOemSettings(data));
+});
 
 router.get('/part-types', authRequired, (req, res) => {
   const data = readData();

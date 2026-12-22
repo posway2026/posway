@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { oemMatch } from '../lib/oem.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-19) YUK KIRIMDA MAHSULOT TANLASH — uzun ro'yxat o'rniga qidiruv.
@@ -18,7 +19,8 @@ function codesOf(p) {
   return [p.barcode, ...(p.alt_barcodes || [])].map((c) => String(c || '').trim()).filter(Boolean);
 }
 
-export default function KirimProductPicker({ products, value, onSelect, onUnknownCode, autoFocus = false }) {
+export default function KirimProductPicker({ products: all, value, onSelect, onUnknownCode, autoFocus = false }) {
+  const products = useMemo(() => all.filter((p) => !p.is_combo), [all]); // komboga kirim qilinmaydi
   const selected = useMemo(() => (value ? products.find((p) => String(p.id) === String(value)) : null), [products, value]);
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -38,7 +40,7 @@ export default function KirimProductPicker({ products, value, onSelect, onUnknow
       const codes = codesOf(p);
       if (codes.some((c) => c === text.trim())) { out.unshift(p); continue; }
       const hay = norm(`${p.name} ${p.brand || ''} ${p.car_models || ''} ${codes.join(' ')}`);
-      if (words.every((w) => hay.includes(w))) out.push(p);
+      if (words.every((w) => hay.includes(w)) || oemMatch(p.oem_codes, text)) out.push(p);
       if (out.length >= 60) break;
     }
     return out;
@@ -68,7 +70,9 @@ export default function KirimProductPicker({ products, value, onSelect, onUnknow
       if (!code) return;
       const exact = products.find((p) => codesOf(p).includes(code));
       if (exact) { pick(exact); return; }
-      if (/^\d{6,}$/.test(code) && onUnknownCode) {
+      const byOem = products.filter((p) => oemMatch(p.oem_codes, code));
+      if (byOem.length === 1) { pick(byOem[0]); return; }
+      if (!byOem.length && /^\d{6,}$/.test(code) && onUnknownCode) {
         setText('');
         setOpen(false);
         onUnknownCode(code);
@@ -108,7 +112,7 @@ export default function KirimProductPicker({ products, value, onSelect, onUnknow
               onMouseEnter={() => setHi(i)}
             >
               <span className="kpp-name">{p.name}{p.brand ? <small> ({p.brand})</small> : null}</span>
-              <span className="kpp-meta">{p.car_models ? `${p.car_models} · ` : ''}{Math.round((Number(p.quantity) || 0) * 1000) / 1000} {p.unit || 'dona'}{p.barcode ? ` · ${p.barcode}` : ''}</span>
+              <span className="kpp-meta">{p.car_models ? `${p.car_models} · ` : ''}{Math.round((Number(p.quantity) || 0) * 1000) / 1000} {p.unit || 'dona'}{p.barcode ? ` · ${p.barcode}` : ''}{p.oem_codes?.length ? ` · 🔩 ${p.oem_codes.join(', ')}` : ''}</span>
             </div>
           ))}
         </div>

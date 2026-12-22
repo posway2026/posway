@@ -1,3 +1,4 @@
+import { paymentLines, saleItemName } from './salePayment.js';
 import { deliveryInfoLines } from '../components/SaleDeliveryInfo.jsx';
 import { shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
 // (40) Chek/hujjatlarni CHOP ETISH va PDF QILIB YUKLAB OLISH uchun umumiy,
@@ -583,7 +584,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
   const rows = (items || []).map((it) => {
     const qty = it.display_quantity ?? it.quantity;
     const unitLabel = it.display_unit ? ` ${it.display_unit}` : '';
-    return [it.product_name, `${qty}${unitLabel}`, money(it.total_price ?? it.unit_price * it.quantity)];
+    return [saleItemName(it), `${qty}${unitLabel}`, money(it.total_price ?? it.unit_price * it.quantity)];
   });
   // (37) Kafolat — faqat kafolat kuni belgilangan qatorlarga alohida izoh
   // qo'shiladi (bilingual O'zbek/Rus); qolgan qatorlarga hech narsa
@@ -639,10 +640,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
   totals.push({ label: 'Oraliq summa', value: money(sale.subtotal_amount) });
   if (Number(sale.discount_amount) > 0) totals.push({ label: 'Chegirma', value: '-' + money(sale.discount_amount), danger: true });
   totals.push({ label: 'Jami', value: money(sale.total_amount), bold: true });
-  if (Number(sale.paid_naqd) > 0) totals.push({ label: "Naqd to'langan", value: money(sale.paid_naqd) });
-  if (Number(sale.paid_karta) > 0) totals.push({ label: "Karta to'langan", value: money(sale.paid_karta) });
-  const debtRemaining = Number(sale.debt_remaining ?? sale.debt_amount ?? 0);
-  if (debtRemaining > 0) totals.push({ label: "Qarz qoldig'i", value: money(debtRemaining), danger: true });
+  for (const { label, value, danger } of paymentLines(sale, money)) totals.push({ label, value, danger });
   if (Number(sale.pending_amount) > 0) totals.push({ label: "To'lanadi (yetkazilganda)", value: money(sale.pending_amount), bold: true });
 
   return {
@@ -678,7 +676,7 @@ export function buildReturnReceiptData({ sale, items, conditions, refund, fromDe
   const rows = (items || []).map((it) => {
     const qty = it.display_quantity ?? it.quantity;
     const unitLabel = it.display_unit ? ` ${it.display_unit}` : '';
-    return [it.product_name, `${qty}${unitLabel}`, money(Number(it.unit_price || 0) * Number(it.quantity || 0))];
+    return [saleItemName(it), `${qty}${unitLabel}`, money(Number(it.unit_price || 0) * Number(it.quantity || 0))];
   });
   const rowNotes = (items || []).map((it) => (conditions?.[it.id] === 'defective' ? 'Holati: yaroqsiz' : null));
   const totals = [{ label: 'Qaytarilgan tovar', value: money(returnedValue), bold: true }];

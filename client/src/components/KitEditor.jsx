@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import MoneyInput from './MoneyInput.jsx';
 import { stockAt, LocationPicker } from './Locations.jsx';
@@ -43,8 +43,85 @@ export function emptyKitRow() {
   return { key: Math.random().toString(36).slice(2), product_id: null, name: '', qty_per: '1', sale_price: '' };
 }
 
+// (2026-12-22) O'NG / CHAP — komplekt ikki qismdan: o'ng va chap (fara, amortizator...).
+// Alohida rejim emas: o'sha razborka, faqat nomlari o'zi yoziladi.
+const SIDES = [['ong', "o'ng", "O'ng"], ['chap', 'chap', 'Chap']];
+const sideName = (name, side) => `${String(name || '').trim()} ${SIDES.find((x) => x[0] === side)[1]}`.trim();
+export const hasSides = (rows) => Array.isArray(rows) && rows.length === 2 && rows.every((r) => r.side);
+
+export function SidesBox({ name, enabled, rows, onPatch, kitCost, kitSalePrice, showCost }) {
+  const on = enabled && hasSides(rows);
+  const half = Math.round((Number(kitSalePrice) || 0) / 2);
+  // Nom yoki komplekt narxi o'zgarsa — o'ng va chapniki ham (qo'lda yozilmagan bo'lsa) o'zgaradi.
+  useEffect(() => {
+    if (!on) return;
+    const next = rows.map((r) => ({ ...r, name: sideName(name, r.side), sale_price: r.auto && half ? half : r.sale_price }));
+    if (next.some((r, i) => r.name !== rows[i].name || Number(r.sale_price) !== Number(rows[i].sale_price))) onPatch({ kit_rows: next });
+  }, [on, name, half]);
+  if (!on) {
+    return (
+      <button type="button" className="btn secondary" style={{ minHeight: 0, padding: '6px 12px', margin: '6px 0' }} onClick={() => onPatch({ kit_enabled: true, kit_rows: SIDES.map(([side]) => ({ ...emptyKitRow(), side, auto: true, name: sideName(name, side), sale_price: half || '' })) })}>
+        ↔️ O'ng / chap alohida ham sotiladi
+      </button>
+    );
+  }
+  const alloc = allocatePreview(rows, Number(kitCost) || 0);
+  return (
+    <div className="span-all" style={{ border: '1px dashed var(--border)', borderRadius: 10, padding: 12, margin: '6px 0' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+        <b>↔️ O'ng / chap</b>
+        <button type="button" className="btn secondary" style={{ minHeight: 0, padding: '4px 10px' }} onClick={() => onPatch({ kit_enabled: false, kit_rows: [emptyKitRow()] })}>Kerak emas</button>
+      </div>
+      <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>Soni va tan narxi komplekt (o'ng + chap) uchun yoziladi. Komplekt narxi: <b>{som(kitSalePrice)}</b></div>
+      <div className="sides-grid">
+        {rows.map((r) => {
+          const a = alloc.find((x) => x.key === r.key);
+          return (
+            <div key={r.key} className="form-row" style={{ margin: 0 }}>
+              <label>{SIDES.find((x) => x[0] === r.side)[2]}i narxi</label>
+              <MoneyInput value={r.sale_price} onFocus={(e) => e.target.select()} onChange={(v) => onPatch({ kit_rows: rows.map((x) => (x.key === r.key ? { ...x, sale_price: v, auto: false } : x)) })} />
+              {showCost && a && Number(kitCost) > 0 && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>tannarx: {som(a.unit_cost)}</div>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// Yuk kirim (ikkala oyna): qismlar to'g'ri yozilganmi va kirimdan keyin saqlash.
+const kitLine = (l) => l.isNew && l.kit_enabled && !l.new_product_dual_mode;
+const kitFilled = (l) => (l.kit_rows || []).filter((r) => String(r.name || '').trim());
+export function kitLinesError(lines) {
+  for (const l of lines) {
+    if (!kitLine(l)) continue;
+    const rows = kitFilled(l);
+    if (rows.length === 0) return `"${l.new_product_name || 'mahsulot'}" — kamida bitta qism kiriting yoki «Qismlarga bo'lib ham sotiladi» belgisini olib tashlang`;
+    for (const r of rows) {
+      if (!(Number(String(r.qty_per).replace(',', '.')) > 0)) return `"${r.name}" — sonini kiriting`;
+      if (r.side && !(Number(r.sale_price) > 0)) return `"${r.name}" — narxini kiriting`;
+    }
+  }
+  return '';
+}
+export async function saveKitLines(lines, productIds) {
+  const errors = [];
+  for (const [i, l] of lines.entries()) {
+    const pid = Array.isArray(productIds) ? productIds[i] : null;
+    if (!kitLine(l) || !pid) continue;
+    try {
+      await api.saveProductKit(pid, kitFilled(l).map((r) => ({ name: String(r.name).trim(), qty_per: Number(String(r.qty_per).replace(',', '.')), sale_price: Number(r.sale_price || 0) })));
+    } catch (err) { errors.push(`${l.new_product_name}: ${err.message || 'xato'}`); }
+  }
+  if (errors.length) alert(`Kirim saqlandi, lekin qismlarni yozib bo'lmadi:\n${errors.join('\n')}\n\nMahsulotlar → Tahrirlash orqali qismlarni qo'shing.`);
+}
+
 export function kitRowsFromProduct(p) {
-  return (p?.kit_parts_info || []).map((kp) => ({
+  const info = p?.kit_parts_info || [];
+  const sideOf = (kp) => SIDES.find(([side]) => kp.name === sideName(p.name, side))?.[0];
+  const sides = info.length === 2 && info.every((kp) => Number(kp.qty_per) === 1 && sideOf(kp));
+  return info.map((kp) => ({
+    ...(sides ? { side: sideOf(kp) } : {}),
     key: Math.random().toString(36).slice(2),
     product_id: kp.product_id,
     name: kp.name,
@@ -55,6 +132,7 @@ export function kitRowsFromProduct(p) {
 
 // Mahsulot formasi ichidagi bo'lim.
 export function KitPartsEditor({ enabled, onToggle, rows, onChange, kitCost, kitSalePrice, showCost }) {
+  if (enabled && hasSides(rows)) return null; // o'ng/chap — SidesBox'da
   const alloc = allocatePreview(rows, Number(kitCost) || 0);
   const partsTotal = alloc.reduce((s, a) => s + a.sale_price * a.qty_per, 0);
   const update = (key, patch) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));

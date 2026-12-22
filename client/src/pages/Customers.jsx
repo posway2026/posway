@@ -1,3 +1,4 @@
+import { paymentLines, saleItemName } from '../lib/salePayment.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
@@ -778,7 +779,7 @@ export default function Customers() {
               <tbody>
                 {viewSaleModal.items.map((it) => (
                   <tr key={it.id}>
-                    <td>{it.product_name}</td>
+                    <td>{saleItemName(it)}</td>
                     <td>{it.display_quantity ?? it.quantity} {it.display_unit || ''}</td>
                     <td>{som(it.display_unit_price ?? it.unit_price)}</td>
                     <td>{som(it.total_price)}</td>
@@ -800,21 +801,11 @@ export default function Customers() {
               <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, marginBottom: 8 }}>
                 <span>Jami</span><span>{money(viewSaleModal.sale.total_amount)}</span>
               </div>
-              {Number(viewSaleModal.sale.paid_naqd) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                  <span>💵 Naqd to'langan</span><span>{money(viewSaleModal.sale.paid_naqd)}</span>
+              {paymentLines(viewSaleModal.sale, money).map((l) => (
+                <div key={l.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: l.danger ? 'var(--red)' : undefined }}>
+                  <span>{l.icon} {l.label}</span><span>{l.value}</span>
                 </div>
-              )}
-              {Number(viewSaleModal.sale.paid_karta) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                  <span>💳 Karta to'langan</span><span>{money(viewSaleModal.sale.paid_karta)}</span>
-                </div>
-              )}
-              {Number(viewSaleModal.sale.debt_remaining ?? viewSaleModal.sale.debt_amount) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--red)' }}>
-                  <span>Qarz qoldig'i</span><span>{money(viewSaleModal.sale.debt_remaining ?? viewSaleModal.sale.debt_amount)}</span>
-                </div>
-              )}
+              ))}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button

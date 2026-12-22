@@ -12,6 +12,8 @@ import { validateUnitFields, generateBarcode, barcodeTaken } from './products.js
 import { resolveSupplierName, setSupplierPhone, cleanSupplierName, existingSupplierNames, getSupplierProfiles } from '../lib/suppliers.js';
 import { liveProduct } from '../lib/productMerge.js';
 import { findPending } from '../lib/pendingKirim.js';
+import { cleanOemCodes } from '../lib/oem.js';
+import { returnable, createReturn, cancelReturn } from '../lib/supplierReturns.js';
 
 const router = Router();
 
@@ -34,14 +36,18 @@ export function summarize(data) {
     const supplierDebts = debts.filter((d) => d.supplier_name === name);
     const totalPurchased = supplierDebts.reduce((s, d) => s + Number(d.amount || 0), 0);
     const totalDebt = supplierDebts.filter(isDebtBearing).reduce((s, d) => s + Number(d.amount || 0), 0);
-    const totalPaid = payments.filter((p) => p.supplier_name === name).reduce((s, p) => s + Number(p.amount || 0), 0);
+    const mine = payments.filter((p) => p.supplier_name === name);
+    const totalPaid = mine.filter((p) => !p.return_id).reduce((s, p) => s + Number(p.amount || 0), 0);
+    // Qaytarilgan mol hisobidan ayrilgani (naqd/karta qaytgani chegirilgan).
+    const totalReturned = mine.filter((p) => p.return_id).reduce((s, p) => s + Number(p.amount || 0), 0);
     return {
       supplier_name: name,
       phone: (data.meta?.supplier_profiles?.[name]?.phone) || '',
       total_purchased: totalPurchased,
       total_debt: totalDebt,
       total_paid: totalPaid,
-      balance: totalDebt - totalPaid,
+      total_returned: totalReturned,
+      balance: totalDebt - totalPaid - totalReturned,
     };
   }).sort((a, b) => a.supplier_name.localeCompare(b.supplier_name));
 }
@@ -134,7 +140,29 @@ router.get('/:supplier_name/entries', authRequired, (req, res) => {
   const payments = (data.supplier_debt_payments || [])
     .filter((p) => p.supplier_name === name)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  res.json({ supplier_name: name, debts, payments, documents: groupIntoDocuments(data, debts) });
+  res.json({ supplier_name: name, debts, payments, documents: groupIntoDocuments(data, debts),
+    returns: (data.supplier_returns || []).filter((r) => r.supplier_name === name).sort((a, b) => b.id - a.id) });
+});
+
+// (2026-12-22) Ta'minotchiga mol qaytarish (lib/supplierReturns.js).
+router.get('/:supplier_name/returnable', authRequired, permRequired('kirim'), (req, res) => {
+  res.json(returnable(readData(), decodeURIComponent(req.params.supplier_name)));
+});
+router.post('/:supplier_name/return', authRequired, permRequired('kirim'), (req, res) => {
+  const data = readData();
+  const name = resolveSupplierName(data, decodeURIComponent(req.params.supplier_name));
+  if (!name || !existingSupplierNames(data).includes(name)) return res.status(404).json({ error: "Ta'minotchi topilmadi" });
+  const r = createReturn(data, { supplier_name: name, items: req.body?.items, refund: req.body?.refund, note: req.body?.note, by: req.user?.full_name });
+  if (r.error) return res.status(400).json(r);
+  writeData(data);
+  res.json(r.record);
+});
+router.post('/returns/:id/cancel', authRequired, permRequired('kirim_bekor'), (req, res) => {
+  const data = readData();
+  const r = cancelReturn(data, req.params.id, req.user?.full_name);
+  if (r.error) return res.status(400).json(r);
+  writeData(data);
+  res.json(r.record);
 });
 
 // (14) Bitta kirim hujjatini (barcha satrlari bilan) chek/invoys
@@ -298,6 +326,7 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
       // (2026-12-10) Ta'minotchidan kelgan yangi mahsulotga ham darhol
       // shtrix-kod — kirimdan keyin etiketka shu zahoti chiqarilishi uchun.
       barcode: String(item.new_product_barcode || '').trim() || generateBarcode(id),
+      oem_codes: cleanOemCodes(item.new_product_oem),
       unit: unitFields.error ? 'dona' : unitFields.unit,
       dual_mode: unitFields.error ? false : unitFields.dual_mode,
       whole_label: unitFields.error ? '' : unitFields.whole_label,
@@ -409,6 +438,7 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
     }
     const err = validateKirimItem(item, data);
     if (err) return res.status(400).json({ error: err });
+    if (item.product_id && data.products.find((p) => p.id == item.product_id)?.is_combo) return res.status(400).json({ error: 'Komboga kirim qilinmaydi, ichidagi mollarga kirim qiling' });
     if (item.product_id && !data.products.find((p) => p.id == item.product_id)) {
       return res.status(400).json({ error: 'Mahsulot topilmadi' });
     }
@@ -773,6 +803,7 @@ router.post('/payments/:id/cancel', authRequired, permRequired('kirim_bekor'), (
   const id = Number(req.params.id);
   const payment = (data.supplier_debt_payments || []).find((p) => Number(p.id) === id);
   if (!payment) return res.status(404).json({ error: "To'lov topilmadi" });
+  if (payment.return_id) return res.status(400).json({ error: "Bu mol qaytarish yozuvi. Uni «Qaytarilgan mollar»dan bekor qiling" });
   if (payment.cancelled) return res.status(400).json({ error: 'Bu to\'lov allaqachon bekor qilingan' });
   payment.cancelled = true;
   payment.cancelled_at = new Date().toISOString();

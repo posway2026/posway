@@ -171,6 +171,13 @@ export const api = {
   adjustProductStock: (id, payload) => request(`/products/${id}/adjust-stock`, { method: 'POST', body: JSON.stringify(payload) }),
   listStockLosses: () => request('/products/losses'),
   markStockLossFound: (lossId, payload) => request(`/products/losses/${lossId}/found`, { method: 'POST', body: JSON.stringify(payload || {}) }),
+  // (2026-12-22) Kombo, mahsulot kodi, ta'minotchiga qaytarish.
+  saveCombo: (id, payload) => request(`/products/combo${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) }),
+  getOem: () => request('/settings/oem'),
+  saveOem: (payload) => request('/settings/oem', { method: 'PUT', body: JSON.stringify(payload) }),
+  supplierReturnable: (name) => request(`/supplier-debts/${encodeURIComponent(name)}/returnable`),
+  createSupplierReturn: (name, payload) => request(`/supplier-debts/${encodeURIComponent(name)}/return`, { method: 'POST', body: JSON.stringify(payload) }),
+  cancelSupplierReturn: (id) => request(`/supplier-debts/returns/${id}/cancel`, { method: 'POST', body: '{}' }),
   // Razborka: komplekt qismlari va qo'lda qismlarga ajratish.
   saveProductKit: (id, parts) => request(`/products/${id}/kit`, { method: 'PUT', body: JSON.stringify({ parts }) }),
   disassembleProduct: (id, payload) => request(`/products/${id}/disassemble`, { method: 'POST', body: JSON.stringify(payload) }),

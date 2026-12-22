@@ -135,7 +135,7 @@ async function sendAlert(data, p) {
 // xabaridan tashqari). Qoldiq yana 0 dan oshmaguncha qayta yuborilmaydi.
 function isOut(p) {
   if (!p || p.is_deleted) return false;
-  if (p.kit_parent_id != null) return false;
+  if (p.kit_parent_id != null || p.is_combo) return false;
   return Number(p.quantity || 0) <= 0;
 }
 

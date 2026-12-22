@@ -22,6 +22,7 @@
 // qo'shilmaydi (xato chiqmasligi uchun).
 // ---------------------------------------------------------------------
 
+import { cleanOemCodes } from './oem.js';
 import { addStock, getStock, activeLocations, roundQty } from './locations.js';
 import { logStockMovement } from './stockMovements.js';
 
@@ -97,6 +98,7 @@ function mergeBlocker(a, b) {
   if ((a.unit || 'dona') !== (b.unit || 'dona')) return `O'lchov birligi har xil (${a.unit || 'dona'} / ${b.unit || 'dona'}) — qo'shib bo'lmaydi`;
   if (!!a.dual_mode !== !!b.dual_mode) return "Biri ikki rejimli, biri oddiy — qo'shib bo'lmaydi";
   const kit = (p) => (Array.isArray(p.kit_parts) && p.kit_parts.length > 0) || p.kit_parent_id != null;
+  if (a.is_combo || b.is_combo) return "Komboni boshqa mahsulotga qo'shib bo'lmaydi";
   if (kit(a) || kit(b)) return "Komplekt (razborka) mahsulotlarini qo'shib bo'lmaydi — avval komplektdan ajrating";
   return null;
 }
@@ -249,7 +251,20 @@ export function applyMerge(data, keepId, mergeId, { salePriceFrom = 'keep', cost
   if (!Array.isArray(keep.merged_from)) keep.merged_from = [];
   keep.merged_from.push({ id: other.id, name: other.name, at: now, by, plan });
 
+  const oem = cleanOemCodes([...(keep.oem_codes || []), ...(other.oem_codes || [])]);
+  if (oem.length) keep.oem_codes = oem;
   if (!keep.photos?.length && other.photos?.length) keep.photos = [...other.photos];
+
+  // Kombo ichida ikkinchisi bo'lsa — o'rniga asosiysi turadi.
+  for (const c of data.products) {
+    if (!c.is_combo || !(c.combo_parts || []).some((kp) => Number(kp.product_id) === Number(other.id))) continue;
+    const m = new Map();
+    for (const kp of c.combo_parts) {
+      const id = Number(kp.product_id) === Number(other.id) ? Number(keep.id) : Number(kp.product_id);
+      m.set(id, (m.get(id) || 0) + num(kp.qty_per));
+    }
+    c.combo_parts = [...m].map(([product_id, qty_per]) => ({ product_id, qty_per }));
+  }
 
   // 3) Ikkinchisi — o'chirilgan va "qo'shilgan" deb belgilanadi.
   other.is_deleted = true;

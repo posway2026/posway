@@ -1,3 +1,4 @@
+import { paymentLines, saleItemName } from '../lib/salePayment.js';
 import { useScanSearch } from '../lib/scanSearch.js';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -712,7 +713,7 @@ export default function Reports() {
               <tbody>
                 {viewModal.items.map((it) => (
                   <tr key={it.id}>
-                    <td>{it.product_name}</td>
+                    <td>{saleItemName(it)}</td>
                     <td>{it.display_quantity ?? it.quantity} {it.display_unit || ''}</td>
                     <td>{som(it.display_unit_price ?? it.unit_price)}</td>
                     <td>{som(it.total_price)}</td>
@@ -734,21 +735,11 @@ export default function Reports() {
               <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, marginBottom: 8 }}>
                 <span>Jami</span><span>{money(viewModal.sale.total_amount)}</span>
               </div>
-              {Number(viewModal.sale.paid_naqd) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                  <span>💵 Naqd to'langan</span><span>{money(viewModal.sale.paid_naqd)}</span>
+              {paymentLines(viewModal.sale, money).map((l) => (
+                <div key={l.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: l.danger ? 'var(--red)' : undefined }}>
+                  <span>{l.icon} {l.label}</span><span>{l.value}</span>
                 </div>
-              )}
-              {Number(viewModal.sale.paid_karta) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                  <span>💳 Karta to'langan</span><span>{money(viewModal.sale.paid_karta)}</span>
-                </div>
-              )}
-              {Number(viewModal.sale.debt_remaining ?? viewModal.sale.debt_amount) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--red)' }}>
-                  <span>Qarz qoldig'i</span><span>{money(viewModal.sale.debt_remaining ?? viewModal.sale.debt_amount)}</span>
-                </div>
-              )}
+              ))}
               {Number(viewModal.sale.pending_amount) > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, fontWeight: 700, color: 'var(--blue)' }}>
                   <span>🚚 To'lov kutilmoqda</span><span>{money(viewModal.sale.pending_amount)}</span>

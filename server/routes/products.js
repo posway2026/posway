@@ -9,7 +9,8 @@ import { attachMovementDocs } from '../lib/movementDocs.js';
 import { isLow } from '../lib/lowRule.js';
 import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId, roundQty } from '../lib/locations.js';
 import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
-import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, partAvailability } from '../lib/kits.js';
+import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, sellableQty, isCombo, comboCost, partCost } from '../lib/kits.js';
+import { cleanOemCodes, oemMatch } from '../lib/oem.js';
 import { saleLocationId, cleanWarranty } from '../lib/locations.js';
 import { adjustStock, markFound, allLosses } from '../lib/stockLosses.js';
 import { findPending } from '../lib/pendingKirim.js';
@@ -187,7 +188,8 @@ router.get('/', authRequired, (req, res) => {
         // bo'yicha moslikni topishi kerak (skaner uchun aniq mos yozuv
         // Pos.jsx'da alohida /products/barcode/:code orqali tekshiriladi).
         String(p.barcode || '').toLowerCase().includes(s) ||
-        (p.alt_barcodes || []).some((b) => String(b).toLowerCase().includes(s))
+        (p.alt_barcodes || []).some((b) => String(b).toLowerCase().includes(s)) ||
+        oemMatch(p.oem_codes, search)
     );
   }
   // Razborka: komplektga qismlari va tannarx bo'linishi, qismga esa
@@ -195,11 +197,13 @@ router.get('/', authRequired, (req, res) => {
   const shopLoc = saleLocationId(data);
   rows = rows.map((p) => {
     const raw = findProduct(data, p.id);
+    if (isCombo(raw)) return comboView(data, raw, shopLoc);
     if (isKit(raw)) {
       const alloc = allocateKitCost(data, raw);
       return {
         ...p,
         is_kit: true,
+        kit_sellable_qty: sellableQty(data, raw, shopLoc),
         kit_parts_info: kitParts(data, raw).map((kp) => {
           const a = alloc.find((x) => Number(x.product_id) === Number(kp.product.id)) || {};
           return {
@@ -208,6 +212,7 @@ router.get('/', authRequired, (req, res) => {
             qty_per: Number(kp.qty_per),
             sale_price: Number(kp.product.sale_price || 0),
             quantity: Number(kp.product.quantity || 0),
+            shop_qty: getStock(kp.product, shopLoc),
             allocated_unit_cost: a.unit_cost ?? 0,
             allocated_total_cost: a.total_cost ?? 0,
           };
@@ -221,7 +226,7 @@ router.get('/', authRequired, (req, res) => {
         return {
           ...p,
           kit_parent: { id: kit.id, name: kit.name, quantity: Number(kit.quantity || 0), stock: kit.stock || {}, qty_per: Number(link?.qty_per || 0) },
-          kit_sellable_qty: partAvailability(data, raw, shopLoc),
+          kit_sellable_qty: sellableQty(data, raw, shopLoc),
         };
       }
     }
@@ -233,6 +238,61 @@ router.get('/', authRequired, (req, res) => {
   }));
 });
 
+// ---------- KOMBO: har xil mollar bitta narxda ----------
+// Kassaga va ro'yxatga: ichidagilari, hozirgi tannarxi va nechta sotsa bo'lishi.
+function comboView(data, raw, loc) {
+  const cost = comboCost(data, raw);
+  return {
+    ...normalizeProduct(raw), costPrice: cost, purchase_price: cost, kit_sellable_qty: sellableQty(data, raw, loc),
+    combo_parts_info: (raw.combo_parts || []).map((kp) => {
+      const p = findProduct(data, kp.product_id);
+      return { product_id: Number(kp.product_id), qty_per: Number(kp.qty_per), name: p?.name || '?', unit: p?.unit || 'dona', sale_price: Number(p?.sale_price) || 0, cost: p ? partCost(data, p) : 0, missing: !p || !!p.is_deleted };
+    }),
+  };
+}
+
+function saveCombo(req, res) {
+  const data = readData();
+  const old = req.params.id ? findProduct(data, req.params.id) : null;
+  if (req.params.id && !isCombo(old)) return res.status(404).json({ error: 'Kombo topilmadi' });
+  const name = String(req.body?.name || '').trim();
+  const price = Math.round(Number(req.body?.sale_price) || 0);
+  if (!name) return res.status(400).json({ error: 'Kombo nomini yozing' });
+  if (!(price > 0)) return res.status(400).json({ error: 'Kombo narxini yozing' });
+  const parts = new Map();
+  for (const row of Array.isArray(req.body?.parts) ? req.body.parts : []) {
+    const p = findProduct(data, row?.product_id);
+    if (!p || p.is_deleted) return res.status(400).json({ error: 'Kombodagi mahsulot topilmadi' });
+    if (p.is_combo) return res.status(400).json({ error: "Kombo ichiga boshqa kombo qo'shib bo'lmaydi" });
+    const q = roundQty(Number(String(row.qty_per ?? '').replace(',', '.')) || 0);
+    if (!(q > 0)) return res.status(400).json({ error: `"${p.name}": sonini yozing` });
+    if ((p.unit || 'dona') === 'dona' && Math.abs(q - Math.round(q)) > 1e-6) return res.status(400).json({ error: `"${p.name}": dona butun son bo'lishi kerak` });
+    parts.set(Number(p.id), roundQty((parts.get(Number(p.id)) || 0) + q));
+  }
+  if (parts.size === 0 || (parts.size === 1 && [...parts.values()][0] <= 1)) return res.status(400).json({ error: "Komboga kamida ikkita mol qo'shing" });
+  const barcode = String(req.body?.barcode || '').trim();
+  if (barcode && barcodeTaken(data, barcode, old?.id)) return res.status(400).json({ error: 'Bu shtrix-kod boshqa mahsulotda bor' });
+  const now = new Date().toISOString();
+  let c = old;
+  if (!c) {
+    const id = nextId(data, 'products');
+    c = {
+      id, is_combo: true, brand: '', category: '', part_type: findProduct(data, [...parts.keys()][0]).part_type || 'original', costPrice: 0, purchase_price: 0,
+      cost_currency: 'UZS', cost_usd: null, sold_count: 0, sales_count: 0, quantity: 0, stock: {}, min_quantity: 0, car_models: '', barcode: barcode || generateBarcode(id),
+      unit: 'dona', dual_mode: false, whole_size: 0, whole_price: 0, whole_label: '', created_at: now,
+    };
+    data.products.push(c);
+  }
+  Object.assign(c, { name, sale_price: price, combo_parts: [...parts].map(([product_id, qty_per]) => ({ product_id, qty_per })), warranty_days: cleanWarranty(req.body?.warranty_days, cleanWarranty(c.warranty_days, 1)), updated_at: now });
+  if (barcode) c.barcode = barcode;
+  c.costPrice = comboCost(data, c);
+  c.purchase_price = c.costPrice;
+  writeData(data);
+  res.json(comboView(data, c, saleLocationId(data)));
+}
+router.post('/combo', authRequired, permRequired('mahsulot_tahrir'), saveCombo);
+router.put('/combo/:id', authRequired, permRequired('mahsulot_tahrir'), saveCombo);
+
 // ---------- RAZBORKA: komplekt qismlari ----------
 // Qismlar ro'yxatini saqlaydi: mavjud qismlar yangilanadi, yangilari oddiy
 // mahsulot sifatida (qoldig'i 0) yaratiladi, ro'yxatdan olib tashlanganlari
@@ -241,6 +301,7 @@ router.put('/:id/kit', authRequired, permRequired('mahsulot_tahrir'), (req, res)
   const data = readData();
   const kit = findProduct(data, req.params.id);
   if (!kit || kit.is_deleted) return res.status(404).json({ error: 'Topilmadi' });
+  if (kit.is_combo) return res.status(400).json({ error: "Kombo qismlarga bo'linmaydi" });
   if (kit.kit_parent_id != null) return res.status(400).json({ error: "Qismning o'zi komplekt bo'la olmaydi" });
   const incoming = Array.isArray(req.body?.parts) ? req.body.parts : [];
 
@@ -461,8 +522,10 @@ router.get('/barcode/:code', authRequired, (req, res) => {
   const product = data.products.find((p) => !p.is_deleted && (String(p.barcode || '').trim() === code || (p.alt_barcodes || []).includes(code)));
   if (!product) return res.status(404).json({ error: 'Bu shtrix-kod bo\'yicha mahsulot topilmadi' });
   const out = normalizeProduct(product);
-  // Komplekt qismi bo'lsa — kassada komplektdan ochib sotsa bo'ladigan miqdor ham.
-  if (product.kit_parent_id != null) out.kit_sellable_qty = partAvailability(data, product, saleLocationId(data));
+  // Qism, komplekt yoki kombo — kassada sotsa bo'ladigan miqdor ham.
+  if (isCombo(product)) return res.json(comboView(data, product, saleLocationId(data)));
+  if (product.kit_parent_id != null || isKit(product)) out.kit_sellable_qty = sellableQty(data, product, saleLocationId(data));
+  if (isKit(product)) out.is_kit = true;
   res.json(out);
 });
 
@@ -579,6 +642,7 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
     // (6) Tayyor kod bo'lsa o'shani, aks holda o'zimiz yaratgan noyob
     // shtrix-kodni saqlaymiz — hech qanday mahsulot shtrix-kodsiz qolmaydi.
     barcode: trimmedBarcode || generateBarcode(id),
+    oem_codes: cleanOemCodes(req.body.oem_codes),
     // (3/c) unit — asosiy o'lchov birligi (qoldiq shu birlikda saqlanadi).
     // dual_mode yoqilsa, sale_price "o'lchovga bo'lib" sotilganda 1 birlik
     // narxi bo'lib qoladi, whole_price esa "butun" holda sotilgandagi narx.
@@ -666,6 +730,7 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
   const data = readData();
   const idx = data.products.findIndex((p) => p.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
+  if (data.products[idx].is_combo) return res.status(400).json({ error: "Bu kombo. Uni kombo oynasida o'zgartiring" });
   const { name, brand, category, part_type, costPrice, purchase_price, sale_price, quantity, min_quantity, car_models, sold_count, sales_count, barcode, stock, cost_currency, cost_usd } = req.body;
   // Dollar tanlangan bo'lsa — so'mdagi tannarx joriy kursdan hisoblanadi.
   const resolvedCost = resolveCost(data, { cost_currency, cost_usd, costPrice: parseNumber(costPrice ?? purchase_price) });
@@ -725,6 +790,7 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
     warranty_days: cleanWarranty(req.body.warranty_days, cleanWarranty(data.products[idx].warranty_days, 1)),
     car_models,
     barcode: resolvedBarcode,
+    oem_codes: req.body.oem_codes !== undefined ? cleanOemCodes(req.body.oem_codes) : (oldProduct.oem_codes || []),
     unit: unitFields.unit,
     dual_mode: unitFields.dual_mode,
     whole_size: unitFields.whole_size,
@@ -892,6 +958,7 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
   }
   const idx = data.products.findIndex((p) => p.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
+  if (data.products[idx].is_combo) return res.status(400).json({ error: "Komboga kirim qilinmaydi, ichidagi mollarga kirim qiling" });
 
   // Joylar: kirim qaysi joyga tushadi.
   const location_id = resolveLocationId(data, rawLocationId);
@@ -1007,6 +1074,7 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
     if (it.product_id) {
       const p = data.products.find((pp) => pp.id == it.product_id && !pp.is_deleted);
       if (!p) return res.status(400).json({ error: 'Mahsulot topilmadi' });
+      if (p.is_combo) return res.status(400).json({ error: 'Komboga kirim qilinmaydi, ichidagi mollarga kirim qiling' });
       prepared.push({ it, qty, resolvedCost, product: p });
     } else {
       if (!String(it.new_product_name || '').trim()) return res.status(400).json({ error: 'Mahsulotni tanlang yoki yangi nom kiriting' });
@@ -1055,6 +1123,7 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
         min_quantity: parseNumber(row.it.new_product_min_quantity ?? 2) || 2,
         car_models: row.it.new_product_car_models || '',
         barcode: row.barcode || generateBarcode(id),
+        oem_codes: cleanOemCodes(row.it.new_product_oem),
         unit: row.unitFields.unit,
         dual_mode: row.unitFields.dual_mode,
         whole_size: row.unitFields.whole_size,

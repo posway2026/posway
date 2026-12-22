@@ -5,5 +5,6 @@ export function isLow(p) {
   if (!p || p.is_deleted) return false;
   // Komplekt qismi — komplektdan chiqadi, alohida zakaz qilinmaydi.
   if (p.kit_parent_id != null) return false;
+  if (p.is_combo) return false; // komboning o'z qoldig'i yo'q
   return Number(p.quantity || 0) <= Number(p.min_quantity || 0);
 }

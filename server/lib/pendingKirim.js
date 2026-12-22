@@ -84,7 +84,7 @@ function candidatesFor(data, name) {
 }
 
 function matchProduct(data, item) {
-  const live = (data.products || []).filter((p) => !p.is_deleted && p.merged_into == null);
+  const live = (data.products || []).filter((p) => !p.is_deleted && !p.is_combo && p.merged_into == null);
   if (item.product_id !== undefined && item.product_id !== null && item.product_id !== '') {
     const p = liveProduct(data, item.product_id);
     if (p && !p.is_deleted) return { status: 'bor', product: p };

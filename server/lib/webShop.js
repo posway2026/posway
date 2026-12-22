@@ -11,7 +11,8 @@
 // ---------------------------------------------------------------------
 
 import { readData, currentBranchId, allBranches } from '../db/store.js';
-import { getStock, saleLocationId, roundQty } from './locations.js';
+import { sellableQty } from './kits.js';
+import { saleLocationId, roundQty } from './locations.js';
 import { searchProducts } from './productSearch.js';
 import { getShopSettings } from './shopBot.js';
 import { shopName } from './shopInfo.js';
@@ -63,7 +64,7 @@ export function saleOf(p) {
   return { price: v, until: s.until || null, percent: Math.max(1, Math.round((1 - v / price(p)) * 100)) };
 }
 export const webPrice = (p) => saleOf(p)?.price ?? price(p);
-const shopQty = (data, p) => getStock(p, saleLocationId(data));
+const shopQty = (data, p) => sellableQty(data, p, saleLocationId(data));
 export const listed = (p) => !p.is_deleted && !p.web_hidden && price(p) > 0;
 
 function typeLabel(data, key) {

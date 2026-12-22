@@ -11,7 +11,9 @@ import CostInput from '../components/CostInput.jsx';
 import RateReview from '../components/RateReview.jsx';
 import { useLocations, stockAt, defaultKirimLocationId, LocationPicker, StockBreakdown, TransferModal, LocationsModal } from '../components/Locations.jsx';
 import { usePartTypes, partTypeMeta as partTypeMetaFrom, defaultPartTypeKey, PartTypeFilter } from '../lib/partTypes.jsx';
-import { KitPartsEditor, RazborModal, emptyKitRow, kitRowsFromProduct } from '../components/KitEditor.jsx';
+import { KitPartsEditor, RazborModal, SidesBox, emptyKitRow, kitRowsFromProduct, kitLinesError, saveKitLines } from '../components/KitEditor.jsx';
+import ComboModal from '../components/ComboModal.jsx';
+import { useOem } from '../lib/oem.js';
 import ProductStats from '../components/ProductStats.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import SupplierInput from '../components/SupplierInput.jsx';
@@ -74,7 +76,7 @@ function normalizeProduct(p = {}) {
 
 // "Kam qolgan" qoidasi — serverdagi lib/lowRule.js bilan bir xil bo'lishi shart.
 function isLow(p) {
-  return !p.is_deleted && p.kit_parent_id == null && (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0);
+  return !p.is_deleted && p.kit_parent_id == null && !p.is_combo && (Number(p.quantity) || 0) <= (Number(p.min_quantity) || 0);
 }
 
 function money(n) {
@@ -116,6 +118,8 @@ const MOVEMENT_LABELS = {
   filialdan: { label: '📦 Filialdan keldi', color: 'blue' },
   birlashtirish: { label: "🔗 Bittasiga qo'shildi", color: 'blue' },
   razbor: { label: '🔧 Razbor', color: 'blue' },
+  yigish: { label: "🧩 Yig'ildi", color: 'blue' },
+  taminotchiga: { label: "↩️ Ta'minotchiga", color: 'orange' },
   yaroqsiz: { label: '🗑️ Yaroqsiz (sanashda)', color: 'red' },
   yoqotildi: { label: "🔍 Yo'qolgan", color: 'red' },
   topildi: { label: '✅ Topildi', color: 'green' },
@@ -206,6 +210,8 @@ export default function Products() {
   }
   useEffect(loadLossCount, []);
   const partTypes = usePartTypes();
+  const oem = useOem();
+  const [comboModal, setComboModal] = useState(null); // true — yangi, {..} — tahrirlash
   const partTypeMeta = (key) => partTypeMetaFrom(partTypes, key);
   const validPartType = (key) => (partTypes.some((t) => t.key === key) ? key : defaultPartTypeKey(partTypes));
   const qtyOf = (p) => (locationFilter ? stockAt(p, locationFilter) : Number(p.quantity) || 0);
@@ -469,6 +475,8 @@ export default function Products() {
       }
     }
 
+    const kitErr = kitLinesError(lines);
+    if (kitErr) { alert(kitErr); return; }
     // (2026-12-14) Aytilgan yangi sotish narxlari (mavjud mahsulotlar) va kutilayotgan kirim.
     const aiPrices = lines.map((l) => (!l.isNew && l.product_id && Number(l.ai_sale_price) > 0 ? Math.round(Number(l.ai_sale_price)) : null));
     const pendingId = bulkPending?.id ?? null;
@@ -486,7 +494,7 @@ export default function Products() {
             new_product_brand: line.isNew ? line.new_product_brand : undefined,
             new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
             new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
-            new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined,
+            new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined, new_product_oem: line.isNew ? line.new_product_oem || undefined : undefined,
             new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
             new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
             new_product_unit: line.isNew ? (line.new_product_unit || 'dona') : undefined,
@@ -503,6 +511,7 @@ export default function Products() {
           })),
         });
         closeBulk();
+        await saveKitLines(lines, savedOpening?.product_ids);
         // Aytilgan yangi sotish narxlari.
         const failed = [];
         for (let i = 0; i < aiPrices.length; i++) {
@@ -559,7 +568,7 @@ export default function Products() {
           new_product_brand: line.isNew ? line.new_product_brand : undefined,
           new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
           new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
-          new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined,
+          new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined, new_product_oem: line.isNew ? line.new_product_oem || undefined : undefined,
           new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
           new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
           new_product_unit: line.isNew ? (line.new_product_unit || 'dona') : undefined,
@@ -576,6 +585,7 @@ export default function Products() {
         })),
       });
       closeBulk();
+      await saveKitLines(lines, saved?.product_ids);
       load(search);
       if (pendingId != null) window.dispatchEvent(new Event('posway-pendingkirims-changed'));
       const overrides = {};
@@ -603,6 +613,7 @@ export default function Products() {
   }
 
   function openEdit(p) {
+    if (p.is_combo) { setComboModal(p); return; }
     // Joylar: tahrirlashda qoldiq har bir joy uchun alohida ko'rsatiladi.
     const stockEdit = {};
     for (const l of locations) stockEdit[String(l.id)] = stockAt(p, l.id);
@@ -662,6 +673,8 @@ export default function Products() {
       whole_price: form.dual_mode ? Number(form.whole_price || 0) : 0,
     };
     delete payload.stockEdit;
+    delete payload.oem_text;
+    payload.oem_codes = form.oem_text ?? form.oem_codes ?? [];
     delete payload.sale_auto;
     delete payload.kit_rows;
     delete payload.kit_enabled;
@@ -896,6 +909,7 @@ export default function Products() {
           <button className="btn secondary" onClick={() => setLossesOpen(true)}>📦 Yo'qolganlar{openLossCount > 0 ? ` (${openLossCount})` : ''}</button>
           {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>📥 Yuk kirim</button>}
           {canKirim && <button className="btn secondary" onClick={() => setImportOpen(true)}>📊 Excel'dan kirim</button>}
+          {canEdit && <button className="btn secondary" onClick={() => setComboModal(true)}>🎁 Kombo</button>}
           {canEdit && <button className="btn" onClick={openNew}>+ Yangi</button>}
         </div>
       {/* Qidiruv, turi, joy, saralash — bitta qatorda. */}
@@ -966,6 +980,8 @@ export default function Products() {
                   {p.is_deleted && <span className="badge" style={{ fontSize: 10, marginLeft: 6 }}>O'chirilgan</span>}
                   {p.is_kit && <span className="badge blue" style={{ fontSize: 11, marginLeft: 6 }} title={(p.kit_parts_info || []).map((k) => `${k.name} ×${k.qty_per}`).join(', ')}>🔧 komplekt · {(p.kit_parts_info || []).length} qism</span>}
                   {p.kit_parent && <div style={{ fontSize: 12, color: 'var(--blue)' }}>🔧 «{p.kit_parent.name}» qismi</div>}
+                  {p.is_combo && <div style={{ fontSize: 12, color: 'var(--blue)' }}>🎁 kombo: {(p.combo_parts_info || []).map((k) => `${k.name} ×${k.qty_per}${k.missing ? " (o'chirilgan!)" : ''}`).join(', ')}</div>}
+                  {oem.enabled && p.oem_codes?.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>🔩 {p.oem_codes.join(', ')}</div>}
                   {(p.car_models || p.barcode) && (
                     <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                       {p.car_models}{p.car_models && p.barcode ? ' · ' : ''}{p.barcode ? `🏷️ ${p.barcode}` : ''}
@@ -995,8 +1011,8 @@ export default function Products() {
                   ) : som(p.sale_price)}
                 </td>
                 <td data-label="Qoldiq">
-                  <span className={`badge ${isLow(p) ? 'red' : 'green'}`}>{Math.round(qtyOf(p) * 1000) / 1000} {p.unit || 'dona'}</span>
-                  {locationFilter
+                  <span className={`badge ${isLow(p) || (p.is_combo && !(p.kit_sellable_qty > 0)) ? 'red' : 'green'}`}>{Math.round((p.is_combo ? p.kit_sellable_qty || 0 : qtyOf(p)) * 1000) / 1000} {p.unit || 'dona'}</span>
+                  {p.is_combo ? <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>mollari yetgancha</div> : locationFilter
                     ? <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>jami: {p.quantity}</div>
                     : <StockBreakdown product={p} locations={locations} />}
                 </td>
@@ -1006,7 +1022,7 @@ export default function Products() {
                       canDelete && <button className="btn secondary" onClick={() => api.restoreProduct(p.id).then(() => load(search))}>Tiklash</button>
                     ) : (
                       <>
-                        {canKirim && <button className="btn secondary" onClick={() => openKirim(p)}>📥 Kirim</button>}
+                        {canKirim && !p.is_combo && <button className="btn secondary" onClick={() => openKirim(p)}>📥 Kirim</button>}
                         {canMove && locations.length > 1 && Number(p.quantity) > 0 && (
                           <button className="btn secondary" onClick={() => setTransferModal({ product: p })} title="Boshqa joyga ko'chirish">⇄</button>
                         )}
@@ -1028,6 +1044,8 @@ export default function Products() {
           </tbody>
         </table>
       </div>
+
+      {comboModal && <ComboModal combo={comboModal === true ? null : comboModal} products={products} showCost={showCostPrices || user.role === 'admin'} onClose={() => setComboModal(null)} onSaved={() => { setComboModal(null); load(search); }} />}
 
       {modalOpen && (
         // (3/c-fix1) Forma uzun/skroll qilinadigan bo'lgani uchun, tashqariga
@@ -1139,6 +1157,12 @@ export default function Products() {
                 placeholder="Bo'sh qoldirsangiz avtomatik yaratiladi"
               />
             </div>
+            {oem.enabled && (
+              <div className="form-row">
+                <label>{oem.label} (ixtiyoriy)</label>
+                <input value={form.oem_text ?? (form.oem_codes || []).join(', ')} onChange={(e) => setForm({ ...form, oem_text: e.target.value })} placeholder="bir nechta bo'lsa vergul bilan: 52054251, 96543221" />
+              </div>
+            )}
             <div className="span-all" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <CostInput
                 label={form.dual_mode ? `Tan narx — 1 ${form.whole_label || 'butun'} uchun` : 'Tan narx'}
@@ -1215,6 +1239,12 @@ export default function Products() {
               <div className="form-row span-all">
                 <label>Rasmlar (onlayn magazin uchun, darrov saqlanadi)</label>
                 <ProductPhotos productId={editingId} photos={products.find((x) => x.id === editingId)?.photos || []} onChange={(photos) => setProducts((l) => l.map((x) => (x.id === editingId ? { ...x, photos } : x)))} />
+              </div>
+            )}
+            {!form.dual_mode && !form.kit_parent && (
+              <div className="span-all">
+                <SidesBox name={form.name} enabled={!!form.kit_enabled} rows={form.kit_rows} onPatch={(patch) => setForm((f) => ({ ...f, ...patch }))}
+                  kitCost={form.cost_currency === 'USD' ? Math.round((Number(form.cost_usd) || 0) * usdRate) : Number(form.costPrice ?? form.purchase_price ?? 0)} kitSalePrice={form.sale_price} showCost={showCostPrices || user.role === 'admin'} />
               </div>
             )}
             {!form.dual_mode && !form.kit_parent && (
@@ -1423,6 +1453,9 @@ export default function Products() {
                 {/* (2026-12-21) Do'konda bor mahsulot — «Boriga qo'shish» yoki «Alohida ochish». */}
                 <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} supplier={""} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 <WholeSwitch line={line} prod={prod} rate={usdRate} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
+                {line.isNew && !line.new_product_dual_mode && (
+                  <SidesBox name={line.new_product_name} enabled={!!line.kit_enabled} rows={line.kit_rows} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} kitCost={baseCost(line, prod, usdRate)} kitSalePrice={line.new_product_sale_price} showCost />
+                )}
                 <AiCandidatesHint line={line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 {prod && (
                   <KirimCostHint compact product={prod} unitCost={baseCost(line, prod, usdRate)} onUseOld={(patch) => updateBulkKirimLine(line.key, patch)} factor={lineFactor(line, prod)} />
@@ -1443,6 +1476,12 @@ export default function Products() {
                             <label>Mos mashina modellari</label>
                             <input value={line.new_product_car_models} onChange={(e) => updateBulkKirimLine(line.key, { new_product_car_models: e.target.value })} placeholder="masalan: Nexia, Cobalt, Malibu" />
                           </div>
+                          {oem.enabled && (
+                            <div className="form-row">
+                              <label>{oem.label}</label>
+                              <input value={line.new_product_oem || ''} onChange={(e) => updateBulkKirimLine(line.key, { new_product_oem: e.target.value })} placeholder="masalan: 52054251" />
+                            </div>
+                          )}
                           <div className="form-row">
                             <label>O'lchov birligi</label>
                             <select value={line.new_product_unit} onChange={(e) => updateBulkKirimLine(line.key, { new_product_unit: e.target.value })}>

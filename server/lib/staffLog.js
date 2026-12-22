@@ -123,6 +123,10 @@ const RULES = [
   ['POST', /^\/supplier-debts\/payments\/(\d+)\/cancel$/, 'ochirish', (m, b, d) => ({ x: `Ta'minotchi to'lovi: ${find(d, 'supplier_debt_payments', m[1])?.supplier_name || ''}`, a: num(find(d, 'supplier_debt_payments', m[1])?.amount) })],
   ['POST', /^\/products\/(\d+)\/kirim$/, 'kirim', (m, b, d) => ({ x: `${productName(d, m[1])} × ${b.quantity ?? ''}` })],
   ['POST', /^\/products\/opening-stock$/, 'kirim', () => ({ x: "Do'konda oldindan bor yuk" })],
+  ['POST', /^\/supplier-debts\/([^/]+)\/return$/, 'taminotchi', (m) => ({ x: `${decode(m[1])}: mol qaytardi` }), (r, p) => ({ x: p.x, a: num(r.total) })],
+  ['POST', /^\/supplier-debts\/returns\/(\d+)\/cancel$/, 'ochirish', (m, b, d) => ({ x: `Ta'minotchiga qaytarish №${m[1]}: ${find(d, 'supplier_returns', m[1])?.supplier_name || ''}` })],
+  ['POST', /^\/products\/combo$/, 'mahsulot', (m, b) => ({ x: `Yangi kombo: ${b.name || ''}` })],
+  ['PUT', /^\/products\/combo\/(\d+)$/, 'mahsulot', (m, b) => ({ x: `Kombo o'zgartirildi: ${b.name || ''}` })],
   ['POST', /^\/products$/, 'mahsulot', (m, b) => ({ x: `Yangi: ${b.name || ''}` })],
   ['PUT', /^\/products\/(\d+)$/, 'mahsulot', (m, b, d) => {
     const p = find(d, 'products', m[1]);

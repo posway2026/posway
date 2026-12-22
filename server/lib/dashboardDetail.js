@@ -70,12 +70,16 @@ function cashDetail(data, method) {
   }
 
   const supplierRows = supplierPayments
-    .filter((p) => (p.payment_method || 'naqd') === method)
+    .filter((p) => (p.payment_method || 'naqd') === method && !p.return_id)
     .map((p) => ({
       date: p.created_at,
       text: `Ta'minotchiga to'lov · ${p.supplier_name || ''}${p.note ? ' · ' + p.note : ''}`,
       amount: Number(p.amount || 0),
     }));
+
+  const supplierBackRows = supplierPayments
+    .filter((p) => p.payment_method === method && p.return_id)
+    .map((p) => ({ date: p.created_at, text: `${p.supplier_name || ''} · ${p.note || ''}`, amount: -Number(p.amount || 0) }));
 
   // Vozvrat: mijozga qaytarilgan pul. Uning bir qismi sotuv yozuvidan
   // (kirimdan) allaqachon ayrilgan bo'ladi — kassaga haqiqiy ta'siri
@@ -109,6 +113,7 @@ function cashDetail(data, method) {
     group('adjust_in', "Boshlang'ich kassa / tuzatish (+)", 'in', adjustInRows),
     group('sales', "Sotuvdan tushgan pul", 'in', saleRows),
     group('debt', "Mijozlarning qarz to'lovlari", 'in', debtRows),
+    group('supplier_back', "Ta'minotchi qaytargan pul (mol qaytarildi)", 'in', supplierBackRows),
     group('expense', 'Xarajatlar va boshqa chiqimlar', 'out', expenseRows),
     group('inventory', 'Mahsulot kirimiga (yukka) ketgan pul', 'out', inventoryRows),
     group('supplier', "Ta'minotchilarga to'lovlar", 'out', supplierRows),

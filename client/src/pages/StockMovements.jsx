@@ -26,6 +26,8 @@ const MOVEMENT_LABELS = {
   filialdan: { label: '📦 Filialdan keldi', color: 'blue' },
   birlashtirish: { label: "🔗 Bittasiga qo'shildi", color: 'blue' },
   razbor: { label: '🔧 Razbor', color: 'blue' },
+  yigish: { label: "🧩 Yig'ildi", color: 'blue' },
+  taminotchiga: { label: "↩️ Ta'minotchiga", color: 'orange' },
   yaroqsiz: { label: '🗑️ Yaroqsiz (sanashda)', color: 'red' },
   yoqotildi: { label: "🔍 Yo'qolgan", color: 'red' },
   topildi: { label: '✅ Topildi', color: 'green' },

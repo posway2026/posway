@@ -1,3 +1,4 @@
+import { oemMatch } from './oem.js';
 import { BASE, isOnline, checkNow, onNetChange } from './net.js';
 import { cacheGet } from './offlineCache.js';
 import { branchId } from './branch.js';
@@ -120,6 +121,16 @@ function applySale(byId, items, loc) {
   };
   const need = {};
   for (const it of items) need[it.product_id] = r6((need[it.product_id] || 0) + Number(it.quantity));
+  // Kombo — ichidagi mollar ketadi; komplekt yetmasa — qolgan qismlardan yig'iladi.
+  for (const [id, q] of Object.entries({ ...need })) {
+    const p = byId.get(Number(id));
+    const parts = p?.combo_parts_info || p?.kit_parts_info;
+    const short = r6(q - (p?.is_combo ? 0 : own(p)));
+    if (!parts?.length || short <= 1e-6) continue;
+    if (!p.is_combo && parts.some((k) => own(byId.get(Number(k.product_id))) + 1e-6 < k.qty_per * short + (need[k.product_id] || 0))) continue;
+    for (const k of parts) need[k.product_id] = r6((need[k.product_id] || 0) + k.qty_per * short);
+    need[id] = r6(q - short);
+  }
   // Razborka: qism yetmasa — komplekt ochiladi (serverda ham shunday).
   const open = {};
   for (const [id, q] of Object.entries(need)) {
@@ -147,15 +158,17 @@ export async function offlineProducts(search = '') {
   for (const e of ownOnly(listQueue())) applySale(byId, e.payload.items, loc);
   for (const d of ownOnly(listDone())) if (d.synced_at > rec.at && d.items) applySale(byId, d.items, loc);
   for (const p of rows) {
+    const own = (x) => Number(x?.stock?.[loc]) || 0;
+    const sets = (info) => Math.max(0, Math.min(...info.map((k) => Math.floor(own(byId.get(Number(k.product_id))) / (Number(k.qty_per) || 1) + 1e-9))));
     if (p.kit_parent && p.kit_sellable_qty != null) {
-      const kit = byId.get(Number(p.kit_parent.id));
-      p.kit_sellable_qty = r6((Number(p.stock?.[loc]) || 0) + (Number(kit?.stock?.[loc]) || 0) * (Number(p.kit_parent.qty_per) || 0));
-    }
+      p.kit_sellable_qty = r6(own(p) + own(byId.get(Number(p.kit_parent.id))) * (Number(p.kit_parent.qty_per) || 0));
+    } else if (p.kit_parts_info?.length) p.kit_sellable_qty = r6(own(p) + sets(p.kit_parts_info));
+    else if (p.combo_parts_info?.length) p.kit_sellable_qty = sets(p.combo_parts_info);
   }
   const s = String(search || '').toLowerCase();
   if (!s) return rows;
   const has = (v) => String(v || '').toLowerCase().includes(s);
-  return rows.filter((p) => has(p.name) || has(p.brand) || has(p.car_models) || has(p.barcode) || (p.alt_barcodes || []).some(has));
+  return rows.filter((p) => has(p.name) || has(p.brand) || has(p.car_models) || has(p.barcode) || (p.alt_barcodes || []).some(has) || oemMatch(p.oem_codes, s));
 }
 
 export async function offlineByBarcode(code) {
@@ -175,7 +188,7 @@ async function stockProblem(items) {
   for (const [id, q] of Object.entries(need)) {
     const p = rows.find((x) => Number(x.id) === Number(id));
     if (!p) continue;
-    const have = p.kit_parent && p.kit_sellable_qty != null ? Number(p.kit_sellable_qty) : Number(p.stock?.[loc]) || 0;
+    const have = p.kit_sellable_qty != null ? Number(p.kit_sellable_qty) : Number(p.stock?.[loc]) || 0;
     if (have + 1e-6 < q) return `"${p.name}" do'konda yetarli emas (do'konda: ${have}, kerak: ${q}).`;
   }
   return null;

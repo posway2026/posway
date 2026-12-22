@@ -13,7 +13,9 @@ import { useAuth } from '../AuthContext.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
 import ExistingChoice from '../components/KirimExistingChoice.jsx';
-import { KitPartsEditor, emptyKitRow } from '../components/KitEditor.jsx';
+import { KitPartsEditor, SidesBox, emptyKitRow, kitLinesError, saveKitLines } from '../components/KitEditor.jsx';
+import SupplierReturnModal from '../components/SupplierReturnModal.jsx';
+import { useOem } from '../lib/oem.js';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 import { lineFromAi as aiLine } from '../lib/aiKirim.js';
@@ -108,6 +110,8 @@ export default function SupplierDebts() {
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('naqd');
   const [detail, setDetail] = useState(null);
+  const [returnOpen, setReturnOpen] = useState(false);
+  const oem = useOem();
   const [oldDebtModal, setOldDebtModal] = useState(false);
   const [oldDebtSupplier, setOldDebtSupplier] = useState('');
   const [oldDebtPhone, setOldDebtPhone] = useState('');
@@ -388,14 +392,8 @@ export default function SupplierDebts() {
     // (masalan 10 000 o'rniga 100 000 yozib qo'yilgan bo'lsa).
     if (!confirmBigCostChanges(lines, products)) return;
     // Razborka qismlari to'g'ri kiritilganmi.
-    for (const line of lines) {
-      if (!line.isNew || !line.kit_enabled || line.new_product_dual_mode) continue;
-      const rows = (line.kit_rows || []).filter((r) => String(r.name || '').trim());
-      if (rows.length === 0) { alert(`"${line.new_product_name || 'mahsulot'}" — kamida bitta qism kiriting yoki «Qismlarga bo'lib ham sotiladi» belgisini olib tashlang`); return; }
-      for (const r of rows) {
-        if (!(Number(String(r.qty_per).replace(',', '.')) > 0)) { alert(`"${r.name}" — sonini kiriting`); return; }
-      }
-    }
+    const kitErr = kitLinesError(lines);
+    if (kitErr) { alert(kitErr); return; }
 
     for (const line of lines) {
       const salePrice = Number(line.new_product_sale_price) || 0;
@@ -454,7 +452,7 @@ export default function SupplierDebts() {
           new_product_brand: line.isNew ? line.new_product_brand : undefined,
           new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
           new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
-          new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined,
+          new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined, new_product_oem: line.isNew ? line.new_product_oem || undefined : undefined,
           new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
           new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
           new_product_unit: line.isNew ? (line.new_product_unit || 'dona') : undefined,
@@ -477,23 +475,7 @@ export default function SupplierDebts() {
       load();
       api.listProducts().then(setProducts).catch(() => {});
       // (2026-12-10) Razborka qismlari — yangi yaratilgan mahsulotga yoziladi.
-      const kitErrors = [];
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        const pid = saved && Array.isArray(saved.product_ids) ? saved.product_ids[i] : null;
-        if (!line.isNew || !line.kit_enabled || line.new_product_dual_mode || !pid) continue;
-        const rows = (line.kit_rows || []).filter((r) => String(r.name || '').trim());
-        try {
-          await api.saveProductKit(pid, rows.map((r) => ({
-            name: String(r.name).trim(),
-            qty_per: Number(String(r.qty_per).replace(',', '.')),
-            sale_price: Number(r.sale_price || 0),
-          })));
-        } catch (err) {
-          kitErrors.push(`${line.new_product_name}: ${err.message || 'xato'}`);
-        }
-      }
-      if (kitErrors.length > 0) alert(`Kirim saqlandi, lekin qismlarni yozib bo'lmadi:\n${kitErrors.join('\n')}\n\nMahsulotlar → Tahrirlash orqali qismlarni qo'shing.`);
+      await saveKitLines(lines, saved?.product_ids);
       api.listProducts().then(setProducts).catch(() => {});
       // (2026-12-10) Saqlangan zahoti — narx va etiketka oynasi.
       if (pendingId != null) window.dispatchEvent(new Event('posway-pendingkirims-changed'));
@@ -604,6 +586,16 @@ export default function SupplierDebts() {
     } catch (err) {
       alert(err.message || "O'chirishda xatolik yuz berdi");
     }
+  }
+
+  async function handleCancelReturn(r) {
+    if (!confirm(`${som(r.total)} so'mlik qaytarish bekor qilinsinmi? Mol qoldiqqa, qarz va kassa avvalgi holiga qaytadi.`)) return;
+    try {
+      await api.cancelSupplierReturn(r.id);
+      await refreshDetail();
+      load();
+      api.listProducts().then(setProducts).catch(() => {});
+    } catch (err) { alert(err.message); }
   }
 
   async function handleCreateSupplier(e) {
@@ -764,6 +756,7 @@ export default function SupplierDebts() {
       {detail && (() => {
         const sum = suppliers.find((x) => x.supplier_name === detail.supplier_name) || {};
         const docs = detail.documents || [];
+        const payRows = detail.payments.filter((p) => !p.return_id); // mol qaytarish — alohida jadvalda
         return (
         <div className="modal-overlay" onClick={() => setDetail(null)}>
           <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
@@ -772,6 +765,7 @@ export default function SupplierDebts() {
               <h3 style={{ margin: 0, fontSize: 24 }}>🏭 {detail.supplier_name}</h3>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {canPaySupplier && Number(sum.balance) > 0 && <button className="btn secondary" onClick={() => { setDetail(null); setPayModal(sum); }}>To'lov qilish</button>}
+                {canKirim && <button className="btn secondary" onClick={() => setReturnOpen(true)}>↩️ Mol qaytarish</button>}
                 {canKirim && <button className="btn" style={{ minHeight: 52, fontSize: 17 }} onClick={openKirimModal}>📥 + Yangi kirim</button>}
               </div>
             </div>
@@ -782,7 +776,8 @@ export default function SupplierDebts() {
               <div className="stat-card"><div className="label">Kirimlar soni</div><div className="value">{docs.length} ta</div></div>
               <div className="stat-card"><div className="label">Jami olingan</div><div className="value">{money(detail.debts.reduce((s, d) => s + Number(d.amount || 0), 0))}</div></div>
               <div className="stat-card"><div className="label">To'langan (qarzdan)</div><div className="value">{money(sum.total_paid)}</div></div>
-              <div className="stat-card"><div className="label">Qoldiq qarzim</div><div className="value" style={{ color: Number(sum.balance) > 0 ? 'var(--red)' : 'var(--green)' }}>{money(sum.balance)}</div></div>
+              {Number(sum.total_returned) > 0 && <div className="stat-card"><div className="label">Mol qaytarilgan</div><div className="value">{money(sum.total_returned)}</div></div>}
+              <div className="stat-card"><div className="label">{Number(sum.balance) < 0 ? 'Bizga qarzi (keyingi yukdan ushlanadi)' : 'Qoldiq qarzim'}</div><div className="value" style={{ color: Number(sum.balance) > 0 ? 'var(--red)' : 'var(--green)' }}>{money(Math.abs(Number(sum.balance) || 0))}</div></div>
             </div>
 
             <h4 style={{ marginBottom: 6 }}>📦 Kelgan yuklar (sana bo'yicha)</h4>
@@ -820,11 +815,31 @@ export default function SupplierDebts() {
               );
             })}
 
+            {(detail.returns || []).length > 0 && (
+              <>
+                <h4>↩️ Qaytarilgan mollar</h4>
+                <table className="xl-table xl-flat">
+                  <thead><tr><th>Sana</th><th>Mol</th><th>Summa</th><th>Puli</th><th></th></tr></thead>
+                  <tbody>
+                    {detail.returns.map((r) => (
+                      <tr key={r.id} style={r.cancelled ? { opacity: 0.5, textDecoration: 'line-through' } : undefined}>
+                        <td>{new Date(r.created_at).toLocaleDateString('uz-UZ')}</td>
+                        <td>{r.items.map((it) => `${it.product_name} ×${it.quantity}`).join(', ')}{r.note ? <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{r.note}</div> : null}</td>
+                        <td>{som(r.total)}</td>
+                        <td>{[r.naqd > 0 && `💵 ${som(r.naqd)} qaytdi`, r.karta > 0 && `💳 ${som(r.karta)} qaytdi`, r.total - r.naqd - r.karta > 0 && `📒 ${som(r.total - r.naqd - r.karta)} hisobdan ayrildi`].filter(Boolean).join(', ')}</td>
+                        <td>{canKirimEdit && !r.cancelled && <button className="btn danger" onClick={() => handleCancelReturn(r)}>Bekor qilish</button>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+
             <h4>💸 To'lovlar</h4>
             <table className="xl-table xl-flat">
               <thead><tr><th>Sana</th><th>Summa</th><th>Turi</th><th>Holati</th><th></th></tr></thead>
               <tbody>
-                {detail.payments.map((p) => (
+                {payRows.map((p) => (
                   <tr key={p.id} style={p.cancelled ? { opacity: 0.5, textDecoration: 'line-through' } : undefined}>
                     <td>{new Date(p.created_at).toLocaleDateString('uz-UZ')}</td>
                     <td>{som(p.amount)}</td>
@@ -839,7 +854,7 @@ export default function SupplierDebts() {
                     </td>
                   </tr>
                 ))}
-                {detail.payments.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--text-dim)' }}>To'lovlar yo'q</td></tr>}
+                {payRows.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--text-dim)' }}>To'lovlar yo'q</td></tr>}
               </tbody>
             </table>
             <button className="btn secondary" style={{ width: '100%', marginTop: 10 }} onClick={() => setDetail(null)}>Yopish</button>
@@ -951,6 +966,9 @@ export default function SupplierDebts() {
                 {/* (2026-12-21) Do'konda bor mahsulot — «Boriga qo'shish» yoki «Alohida ochish». */}
                 <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} supplier={detail?.supplier_name} onPatch={(patch) => updateKirimLine(line.key, patch)} />
                 <WholeSwitch line={line} prod={prod} rate={usdRate} onPatch={(patch) => updateKirimLine(line.key, patch)} />
+                {line.isNew && !line.new_product_dual_mode && (
+                  <SidesBox name={line.new_product_name} enabled={!!line.kit_enabled} rows={line.kit_rows} onPatch={(patch) => updateKirimLine(line.key, patch)} kitCost={baseCost(line, prod, usdRate)} kitSalePrice={line.new_product_sale_price} showCost />
+                )}
                 <AiCandidatesHint line={line} onPatch={(patch) => updateKirimLine(line.key, patch)} />
                 {prod && (
                   <KirimCostHint compact product={prod} unitCost={baseCost(line, prod, usdRate)} onUseOld={(patch) => updateKirimLine(line.key, patch)} factor={lineFactor(line, prod)} />
@@ -971,6 +989,12 @@ export default function SupplierDebts() {
                             <label>Mos mashina modellari</label>
                             <input value={line.new_product_car_models} onChange={(e) => updateKirimLine(line.key, { new_product_car_models: e.target.value })} placeholder="masalan: Nexia, Cobalt, Malibu" />
                           </div>
+                          {oem.enabled && (
+                            <div className="form-row">
+                              <label>{oem.label}</label>
+                              <input value={line.new_product_oem || ''} onChange={(e) => updateKirimLine(line.key, { new_product_oem: e.target.value })} placeholder="masalan: 52054251" />
+                            </div>
+                          )}
                           <div className="form-row">
                             <label>O'lchov birligi</label>
                             <select value={line.new_product_unit} onChange={(e) => updateKirimLine(line.key, { new_product_unit: e.target.value })}>
@@ -1247,6 +1271,15 @@ export default function SupplierDebts() {
             </div>
           </form>
         </div>
+      )}
+
+      {returnOpen && detail && (
+        <SupplierReturnModal
+          supplier={detail.supplier_name}
+          balance={suppliers.find((x) => x.supplier_name === detail.supplier_name)?.balance || 0}
+          onClose={() => setReturnOpen(false)}
+          onSaved={() => { setReturnOpen(false); refreshDetail(); load(); api.listProducts().then(setProducts).catch(() => {}); }}
+        />
       )}
 
       {labelsDocId && (

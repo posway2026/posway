@@ -7,6 +7,8 @@ import MoneyInput from '../components/MoneyInput.jsx';
 import { useLocations, stockAt } from '../components/Locations.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import { usePartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
+import { saleItemName } from '../lib/salePayment.js';
+import { useOem } from '../lib/oem.js';
 import { useAuth } from '../AuthContext.jsx';
 import { productWarranty } from '../components/WarrantyInput.jsx';
 import { BigClock } from '../components/Clock.jsx';
@@ -153,7 +155,8 @@ export default function Pos() {
   const shopQty = (p) => (saleLocationId != null && p?.stock ? stockAt(p, saleLocationId) : Number(p?.quantity || 0));
   // Razborka: komplekt qismini do'konda o'zi bo'lmasa ham sotsa bo'ladi —
   // sotuvda komplekt avtomatik ochiladi (server kit_sellable_qty beradi).
-  const sellQty = (p) => (p?.kit_parent && p.kit_sellable_qty != null ? Number(p.kit_sellable_qty) : shopQty(p));
+  // Komplekt — qolgan o'ng+chapdan ham yig'iladi; kombo — ichidagi mollar yetgancha.
+  const sellQty = (p) => (p?.kit_sellable_qty != null ? Number(p.kit_sellable_qty) : shopQty(p));
   const otherStockText = (p) => locations
     .filter((l) => Number(l.id) !== Number(saleLocationId) && stockAt(p, l.id) > 0)
     .map((l) => `${l.name}da ${Math.round(stockAt(p, l.id) * 1000) / 1000}`)
@@ -218,6 +221,7 @@ export default function Pos() {
   }
   // Turi bo'yicha filtr (GM / OEM XITOY / B/U).
   const partTypes = usePartTypes();
+  const oem = useOem();
   const [typeFilter, setTypeFilter] = useState('');
   const [carts, setCarts] = useState(saved?.carts?.length ? saved.carts : [makeEmptyCart('Savat 1')]);
   const [activeIndex, setActiveIndex] = useState(
@@ -493,6 +497,15 @@ export default function Pos() {
   // ikkala rejimda ham savatga qo'shilgan bo'lishi mumkin (masalan 1 shisha
   // + 0.5 litr alohida-alohida) — shuning uchun qatorlar product_id emas,
   // alohida line_id bilan ajratiladi.
+  // Komplekt qatoridan qismni (o'ng/chap) to'g'ridan-to'g'ri qo'shish. Qidiruvda qismning
+  // o'zi ham chiqqan bo'lsa — o'sha, bo'lmasa komplekt ma'lumotidan yasaladi.
+  function partOf(kit, k) {
+    return products.find((x) => x.id === k.product_id) || {
+      id: k.product_id, name: k.name, sale_price: k.sale_price, unit: 'dona', warranty_days: kit.warranty_days,
+      kit_sellable_qty: Math.max(0, (Number(k.shop_qty) || 0) + shopQty(kit) * k.qty_per),
+    };
+  }
+  const shortPart = (kitName, name) => (name.startsWith(`${kitName} `) ? name.slice(kitName.length + 1) : name).replace(/^./, (c) => c.toUpperCase());
   function addToCart(p, mode) {
     const isWhole = p.dual_mode && mode === 'whole';
     const normalizedMode = p.dual_mode ? (isWhole ? 'whole' : 'measure') : null;
@@ -524,6 +537,7 @@ export default function Pos() {
             warranty_days: String(productWarranty(p)),
             mode: normalizedMode,
             unit: unitLabel,
+            ...(p.is_combo ? { combo: p.combo_parts_info } : {}),
             whole_size: isWhole ? Number(p.whole_size || 1) : null,
           },
         ],
@@ -944,6 +958,7 @@ export default function Pos() {
       const customerName = activeCart.customerId ? customers.find((c) => c.id == activeCart.customerId)?.full_name || null : null;
       const displayItems = cart.map((it) => ({
         product_name: it.product_name,
+        combo: it.combo,
         quantity: it.quantity,
         unit_price: it.unit_price,
         total_price: it.quantity * it.unit_price,
@@ -1095,6 +1110,13 @@ export default function Pos() {
                       {p.name}
                       {p.kit_parent && <div style={{ fontSize: 11, color: 'var(--blue)' }}>🔧 «{p.kit_parent.name}» qismi</div>}
                       {p.is_kit && <div style={{ fontSize: 11, color: 'var(--blue)' }}>🔧 komplekt (qismlarga ham sotiladi)</div>}
+                      {p.is_combo && <div style={{ fontSize: 12, color: 'var(--blue)' }}>🎁 {(p.combo_parts_info || []).map((k) => `${k.name} ×${k.qty_per}`).join(', ')}</div>}
+                      {oem.enabled && p.oem_codes?.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>🔩 {p.oem_codes.join(', ')}</div>}
+                      {p.is_kit && (p.kit_parts_info || []).length <= 3 && (
+                        <div className="side-adds">
+                          {(p.kit_parts_info || []).map((k) => { const part = partOf(p, k); return <button key={k.product_id} type="button" className="btn secondary" disabled={sellQty(part) <= 0} onClick={() => addToCart(part)}>+ {shortPart(p.name, k.name)} {som(k.sale_price)}</button>; })}
+                        </div>
+                      )}
                     </td>
                     <td>
                       {p.dual_mode ? (
@@ -1105,9 +1127,12 @@ export default function Pos() {
                       ) : som(p.sale_price)}
                     </td>
                     <td>
-                      {Math.round(shopQty(p) * 1000) / 1000} {p.unit && p.unit !== 'dona' ? p.unit : ''}
+                      {Math.round((p.is_combo ? sellQty(p) : shopQty(p)) * 1000) / 1000} {p.unit && p.unit !== 'dona' ? p.unit : ''}
                       {p.kit_parent && sellQty(p) > shopQty(p) && (
                         <div style={{ fontSize: 11, color: 'var(--blue)' }}>+{Math.round((sellQty(p) - shopQty(p)) * 1000) / 1000} komplektdan</div>
+                      )}
+                      {p.is_kit && sellQty(p) > shopQty(p) && (
+                        <div style={{ fontSize: 11, color: 'var(--blue)' }}>+{sellQty(p) - shopQty(p)} qismlardan yig'iladi</div>
                       )}
                       {otherStockText(p) && (
                         <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{otherStockText(p)}</div>
@@ -1815,7 +1840,7 @@ export default function Pos() {
                 {lastReceipt.items.map((it, i) => (
                   <tr key={i}>
                     <td>
-                      {it.product_name}
+                      {saleItemName(it)}
                       {Number(it.warranty_days) > 0 && (
                         <div style={{ fontSize: 11, color: 'var(--accent)' }}>🛡️ {it.warranty_days} kun kafolat</div>
                       )}

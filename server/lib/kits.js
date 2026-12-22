@@ -165,47 +165,229 @@ export function disassembleKit(data, kit, locationId, count, { performed_by = "N
   return { ok: true, record: rec };
 }
 
-// Kassa uchun: savatdagi qismlar do'konda yetmasa, nechta komplekt ochish
-// kerakligini hisoblaydi (hech narsani o'zgartirmaydi).
+// ---------------------------------------------------------------------
+// (2026-12-22) YIG'ISH VA KOMBO
+//
+// Yig'ish — razborning teskarisi: alohida qolgan o'ng + chap yana komplekt
+// narxida sotiladi. Qismlar qoldiqdan chiqadi, komplekt qo'shiladi; komplekt
+// tannarxi = ishlatilgan qismlar tannarxi, ombor qiymati o'zgarmaydi.
+//
+// Kombo — har xil mollar to'plami bitta narxda (moy + filtr). O'z qoldig'i
+// YO'Q (doim 0): is_combo, combo_parts: [{ product_id, qty_per }]. Sotilganda
+// mollardan o'zi yig'iladi, qaytarilganda yana mollarga ajraladi.
+// ---------------------------------------------------------------------
+
+export function isCombo(p) {
+  return !!p && !!p.is_combo && !p.is_deleted;
+}
+
+// Kombodagi mollar. Bittasi o'chirilgan bo'lsa — null (sotib bo'lmaydi).
+export function comboParts(data, combo) {
+  const links = Array.isArray(combo?.combo_parts) ? combo.combo_parts : [];
+  const parts = links.map((kp) => ({ product_id: Number(kp.product_id), qty_per: num(kp.qty_per), product: findProduct(data, kp.product_id) }));
+  if (parts.length === 0 || parts.some((kp) => !kp.product || kp.product.is_deleted || !(kp.qty_per > 0))) return null;
+  return parts;
+}
+
+const setParts = (data, p) => (isCombo(p) ? comboParts(data, p) || [] : kitParts(data, p));
+
+// Komplekti hali ochilmagan qismning tannarxi 0 turadi — ochilganda bo'ladigani olinadi.
+export function partCost(data, p) {
+  if (productCost(p) > 0 || p.kit_parent_id == null) return productCost(p);
+  const kit = findProduct(data, p.kit_parent_id);
+  return (isKit(kit) && allocateKitCost(data, kit).find((a) => Number(a.product_id) === Number(p.id))?.unit_cost) || 0;
+}
+
+// Kombo tannarxi — hozirgi mollar tannarxi yig'indisi.
+export function comboCost(data, combo) {
+  return r2((comboParts(data, combo) || []).reduce((s, kp) => s + partCost(data, kp.product) * kp.qty_per, 0));
+}
+
+export function assembleSet(data, set, locationId, count, { performed_by = "Noma'lum", source_type = 'manual', source_id = null, force = false } = {}) {
+  const n = Math.round(num(count));
+  const parts = setParts(data, set);
+  if (parts.length === 0) return { error: `"${set?.name || 'Mahsulot'}" ichidagi mollar topilmadi` };
+  if (!(n > 0)) return { error: "Yig'ish soni noto'g'ri" };
+  if (!force) {
+    for (const kp of parts) {
+      const have = getStock(kp.product, locationId);
+      const want = roundQty(num(kp.qty_per) * n);
+      if (have + 1e-6 < want) return { error: `"${kp.product.name}" yetarli emas (bor: ${have}, kerak: ${want})` };
+    }
+  }
+  let value = 0;
+  const out = [];
+  for (const kp of parts) {
+    const q = roundQty(num(kp.qty_per) * n);
+    const cost = productCost(kp.product);
+    value += cost * q;
+    addStock(kp.product, locationId, -q);
+    kp.product.updated_at = new Date().toISOString();
+    logStockMovement(data, {
+      product_id: kp.product.id, product_name: kp.product.name, type: 'yigish', location_id: locationId,
+      quantity_delta: -q, unit_cost: cost, source_type, source_id, performed_by, note: `«${set.name}» uchun (${n} ta)`,
+    });
+    out.push({ product_id: kp.product.id, name: kp.product.name, quantity: -q, unit_cost: cost, total_cost: r2(-cost * q) });
+  }
+  const oldQty = Math.max(0, num(set.quantity));
+  const cost = r2((oldQty * productCost(set) + value) / (oldQty + n));
+  // Tannarx o'zgarmagan bo'lsa tegilmaydi (dollar bog'lanishi ham qoladi).
+  if (Math.abs(cost - productCost(set)) > 0.02) {
+    set.costPrice = cost;
+    set.purchase_price = cost;
+    set.cost_currency = 'UZS';
+    set.cost_usd = null;
+  }
+  addStock(set, locationId, n);
+  set.updated_at = new Date().toISOString();
+  logStockMovement(data, {
+    product_id: set.id, product_name: set.name, type: 'yigish', location_id: locationId,
+    quantity_delta: n, unit_cost: r2(value / n), source_type, source_id, performed_by,
+    note: `Yig'ildi: ${parts.map((kp) => `${kp.product.name} ×${roundQty(num(kp.qty_per) * n)}`).join(', ')}`,
+  });
+  if (!Array.isArray(data.kit_disassemblies)) data.kit_disassemblies = [];
+  data.kit_disassemblies.push({
+    id: nextId(data, 'kit_disassemblies'), kind: 'yigish', kit_id: set.id, kit_name: set.name, count: n, kit_unit_cost: r2(value / n),
+    location_id: locationId, parts: out, source_type, source_id, performed_by, created_at: new Date().toISOString(),
+  });
+  return { ok: true };
+}
+
+// Mijoz komboni qaytardi (yoki dastavkada qaytdi): u o'z qoldig'ida turmaydi —
+// darrov mollarga ajraladi. Tannarx mollarning hozirgi tannarxi ulushida bo'linadi.
+export function releaseCombo(data, combo, locationId, count, { performed_by = "Noma'lum", source_type = 'sale', source_id = null, unitCost = null, links = null } = {}) {
+  const n = roundQty(num(count));
+  // Sotilgan paytdagi tarkibi bo'yicha: kombo keyin o'zgartirilgan bo'lishi mumkin.
+  const follow = (id) => { let p = findProduct(data, id); while (p?.merged_into != null) p = findProduct(data, p.merged_into); return p; };
+  const parts = (links || combo.combo_parts || []).map((kp) => ({ qty_per: num(kp.qty_per), product: follow(kp.product_id) })).filter((kp) => kp.product && kp.qty_per > 0);
+  if (parts.length === 0 || !(n > 0)) return;
+  const cost = unitCost ?? productCost(combo);
+  addStock(combo, locationId, -n);
+  logStockMovement(data, {
+    product_id: combo.id, product_name: combo.name, type: 'razbor', location_id: locationId,
+    quantity_delta: -n, unit_cost: cost, source_type, source_id, performed_by, note: 'Qaytgan kombo mollarga ajratildi',
+  });
+  const now = parts.reduce((s, kp) => s + productCost(kp.product) * kp.qty_per, 0);
+  const perAll = parts.reduce((s, kp) => s + kp.qty_per, 0);
+  for (const kp of parts) kp.back = now > 0 ? productCost(kp.product) * (cost / now) : cost / perAll;
+  for (const kp of parts) {
+    const q = roundQty(kp.qty_per * n);
+    const old = productCost(kp.product);
+    const back = kp.back;
+    const oldQty = Math.max(0, num(kp.product.quantity));
+    const next = r2((oldQty * old + q * back) / (oldQty + q));
+    if (Math.abs(next - old) > 0.02) {
+      kp.product.costPrice = next;
+      kp.product.purchase_price = next;
+      kp.product.cost_currency = 'UZS';
+      kp.product.cost_usd = null;
+    }
+    addStock(kp.product, locationId, q);
+    kp.product.updated_at = new Date().toISOString();
+    logStockMovement(data, {
+      product_id: kp.product.id, product_name: kp.product.name, type: 'razbor', location_id: locationId,
+      quantity_delta: q, unit_cost: r2(back), source_type, source_id, performed_by, note: `Qaytgan «${combo.name}» kombosidan`,
+    });
+  }
+}
+
+// Kassa uchun reja (hech narsani o'zgartirmaydi):
+//   1) qism yetmasa — komplekt ochiladi;  2) komplekt yetmasa — alohida
+//   qolgan qismlardan yig'iladi;  3) kombo — doim mollaridan yig'iladi.
 // neededByProduct: { [product_id]: miqdor }
-// Natija: { plan: [{ kit, count }] } yoki { error }
-export function planAutoDisassembly(data, neededByProduct, locationId) {
-  const kitsNeeded = new Map(); // kitId -> count
-  for (const [pid, needed] of Object.entries(neededByProduct)) {
+// Natija: { plan: [{ op: 'ajrat'|'yig', kit, count }], adds, uses } yoki { error }.
+// force — internetsiz chek: mol berib bo'lingan, kombo mollari minusga ham tushadi.
+export function planSets(data, neededByProduct, locationId, { force = false } = {}) {
+  const need = {};
+  for (const [pid, q] of Object.entries(neededByProduct)) need[Number(pid)] = num(q);
+  const add = (map, id, q) => { map[Number(id)] = roundQty((map[Number(id)] || 0) + q); };
+  const adds = {};
+  const uses = {};
+
+  const combos = [];
+  for (const [pid, q] of Object.entries({ ...need })) {
+    const p = findProduct(data, pid);
+    if (!isCombo(p)) continue;
+    const parts = comboParts(data, p);
+    if (!parts) return { error: `"${p.name}" kombosidagi mol o'chirilgan. Komboni tahrirlang` };
+    const count = Math.ceil(q - Math.max(0, getStock(p, locationId)) - 1e-9);
+    if (count <= 0) continue;
+    combos.push({ op: 'yig', kit: p, count });
+    for (const kp of parts) add(need, kp.product.id, kp.qty_per * count);
+  }
+
+  const kitsNeeded = new Map(); // kitId -> ochiladigan son
+  for (const [pid, q] of Object.entries(need)) {
     const p = findProduct(data, pid);
     if (!p || p.kit_parent_id == null) continue;
-    const here = getStock(p, locationId);
-    const shortage = roundQty(num(needed) - here);
+    const shortage = roundQty(q - getStock(p, locationId));
     if (shortage <= 1e-6) continue;
     const kit = findProduct(data, p.kit_parent_id);
     if (!isKit(kit)) continue;
     const link = kit.kit_parts.find((kp) => Number(kp.product_id) === Number(p.id));
     const per = num(link?.qty_per);
     if (!(per > 0)) continue;
-    const kits = Math.ceil(shortage / per - 1e-9);
-    kitsNeeded.set(kit.id, Math.max(kitsNeeded.get(kit.id) || 0, kits));
+    kitsNeeded.set(kit.id, Math.max(kitsNeeded.get(kit.id) || 0, Math.ceil(shortage / per - 1e-9)));
   }
-  const plan = [];
+  const opens = [];
   for (const [kitId, count] of kitsNeeded) {
     const kit = findProduct(data, kitId);
-    // Shu komplektning o'zi ham shu savatda butunligicha sotilayotgan
-    // bo'lsa — o'sha miqdorni ham hisobga olamiz.
-    const wholeNeeded = num(neededByProduct[kit.id]);
+    // Shu komplektning o'zi ham shu savatda butunligicha sotilayotgan bo'lsa.
+    const total = count + num(need[kit.id]);
     const here = getStock(kit, locationId);
-    if (here + 1e-6 < count + wholeNeeded) {
-      return { error: `"${kit.name}" komplekti do'konda yetarli emas — qismga ajratib bo'lmaydi (bor: ${here}, kerak: ${count + wholeNeeded})` };
+    if (here + 1e-6 < total) {
+      if (force) continue; // qism qoldig'i ogohlantirish bilan minusga tushadi
+      return { error: `"${kit.name}" komplekti do'konda yetarli emas — qismga ajratib bo'lmaydi (bor: ${here}, kerak: ${total})` };
     }
-    plan.push({ kit, count });
+    opens.push({ op: 'ajrat', kit, count });
   }
-  return { plan };
+
+  const builds = [];
+  for (const [pid, q] of Object.entries(need)) {
+    const kit = findProduct(data, pid);
+    if (!isKit(kit) || kitsNeeded.has(kit.id)) continue;
+    const count = Math.ceil(q - Math.max(0, getStock(kit, locationId)) - 1e-9);
+    if (count <= 0) continue;
+    const parts = kitParts(data, kit);
+    const enough = parts.length === kit.kit_parts.length
+      && parts.every((kp) => getStock(kp.product, locationId) - num(need[kp.product.id]) + 1e-6 >= num(kp.qty_per) * count);
+    if (enough) builds.push({ op: 'yig', kit, count });
+  }
+
+  const plan = [...opens, ...builds, ...combos];
+  for (const { op, kit, count } of plan) {
+    add(op === 'yig' ? adds : uses, kit.id, count);
+    for (const kp of setParts(data, kit)) add(op === 'yig' ? uses : adds, kp.product.id, num(kp.qty_per) * count);
+  }
+  return { plan, adds, uses };
 }
 
-// Qism do'konda nechta sotilishi mumkin: o'z qoldig'i + komplektdan ochiladigani.
-export function partAvailability(data, part, locationId) {
-  const own = getStock(part, locationId);
-  if (part.kit_parent_id == null) return own;
-  const kit = findProduct(data, part.kit_parent_id);
+// Rejani bajaradi (tekshiruvlardan keyin, tannarx hisoblanishidan oldin).
+export function runSetPlan(data, plan, locationId, opts) {
+  for (const { op, kit, count } of plan) {
+    const r = op === 'yig' ? assembleSet(data, kit, locationId, count, opts) : disassembleKit(data, kit, locationId, count, opts);
+    if (r.error) return r;
+  }
+  return { ok: true };
+}
+
+// Do'konda nechta sotsa bo'ladi: qism — o'zi + komplektdan ochiladigani;
+// komplekt — o'zi + qolgan qismlardan yig'iladigani; kombo — mollari yetgancha.
+export function sellableQty(data, p, locationId) {
+  const own = getStock(p, locationId);
+  if (isCombo(p)) {
+    const parts = comboParts(data, p);
+    if (!parts) return 0;
+    return Math.max(0, own) + Math.max(0, Math.min(...parts.map((kp) => Math.floor(sellableQty(data, kp.product, locationId) / kp.qty_per + 1e-9))));
+  }
+  if (isKit(p)) {
+    const parts = kitParts(data, p);
+    if (parts.length !== p.kit_parts.length) return own;
+    return roundQty(own + Math.max(0, Math.min(...parts.map((kp) => Math.floor(getStock(kp.product, locationId) / num(kp.qty_per) + 1e-9)))));
+  }
+  if (p.kit_parent_id == null) return own;
+  const kit = findProduct(data, p.kit_parent_id);
   if (!isKit(kit)) return own;
-  const link = kit.kit_parts.find((kp) => Number(kp.product_id) === Number(part.id));
+  const link = kit.kit_parts.find((kp) => Number(kp.product_id) === Number(p.id));
   return roundQty(own + getStock(kit, locationId) * num(link?.qty_per));
 }

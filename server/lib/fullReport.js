@@ -48,6 +48,8 @@ export const MOVEMENT_LABELS = {
   filialdan: 'Boshqa filialdan keldi',
   birlashtirish: "Bittasiga qo'shildi (bir xil tovar)",
   razbor: 'Razbor (komplekt qismlarga ajratildi)',
+  yigish: "Yig'ildi (qismlardan komplekt / kombo)",
+  taminotchiga: "Ta'minotchiga qaytarildi",
   yaroqsiz: 'Yaroqsiz (sanashda chiqarildi)',
   yoqotildi: "Yo'qolgan (sanashda topilmadi)",
   topildi: "Yo'qolgan tovar topildi",
@@ -198,7 +200,7 @@ export function buildFullReport(data) {
   const stockSaleValue = activeRows.reduce((s, r) => s + r.stockSaleValue, 0);
   const unitCountFromRows = activeRows.reduce((s, r) => s + r.quantity, 0);
   addCheck("Ombordagi jami birlik soni (Bosh sahifa bilan)", snapshot.productUnitCount, unitCountFromRows);
-  addCheck("Joylar bo'yicha qoldiqlar yig'indisi = jami qoldiq", r2(unitCountFromRows), r2(locationTotals.reduce((a, l) => a + l.unitCount, 0)));
+  addCheck("Joylar bo'yicha qoldiqlar yig'indisi = jami qoldiq", unitCountFromRows, locationTotals.reduce((a, l) => a + l.unitCount, 0));
   checks.push({
     title: "Har bir mahsulot: joylardagi qoldiqlar yig'indisi = jami qoldig'i",
     ok: locationMismatches === 0, expected: 0, actual: locationMismatches, diff: locationMismatches, count: true,
@@ -279,7 +281,8 @@ export function buildFullReport(data) {
   const method = (x) => x.payment_method || 'naqd';
   const cashLines = (m) => {
     const isK = m === 'karta';
-    const pick = (x) => (isK ? method(x) === 'karta' : method(x) !== 'karta');
+    // 'qaytarish' — ta'minotchiga qaytgan mol: qarz kamayadi, kassaga tegmaydi.
+    const pick = (x) => (isK ? method(x) === 'karta' : method(x) !== 'karta' && method(x) !== 'qaytarish');
     const lines = [
       { label: 'Sotuvlarda olingan', amount: sumBy(sales, (s) => (isK ? s.paid_karta : s.paid_naqd)) },
       { label: "Mijozlarning qarz to'lovlari", amount: sumBy(debtPayments.filter(pick), (p) => p.amount) },
@@ -297,7 +300,8 @@ export function buildFullReport(data) {
       if (Math.abs(net) >= EPS) cats[cm.category] = (cats[cm.category] || 0) + net;
     }
     for (const [cat, amt] of Object.entries(cats)) lines.push({ label: cat, amount: -amt });
-    lines.push({ label: "Ta'minotchilarga to'lovlar", amount: -sumBy(supplierPaysActive.filter(pick), (p) => p.amount) });
+    lines.push({ label: "Ta'minotchilarga to'lovlar", amount: -sumBy(supplierPaysActive.filter((p) => pick(p) && !p.return_id), (p) => p.amount) });
+    lines.push({ label: "Ta'minotchi qaytargan pul (mol qaytarildi)", amount: -sumBy(supplierPaysActive.filter((p) => pick(p) && p.return_id), (p) => p.amount) });
     // Kassa tuzatishlari (boshlang'ich kassa va sanash bo'yicha tenglash).
     // Tuzatish yozuvlarida usul `method` maydonida saqlanadi (`payment_method` emas).
     const adj = (data.cash_adjustments || []).filter((a) => (isK ? a.method === 'karta' : (a.method || 'naqd') !== 'karta'));

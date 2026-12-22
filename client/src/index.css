@@ -2465,3 +2465,29 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .count-row.is-done { border-left: 5px solid var(--green); padding-left: 10px; }
 .count-again { margin-top: 10px; padding: 12px; border: 2px solid var(--red); border-radius: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; }
 .count-again > span { flex: 1 1 260px; }
+
+/* (2026-12-22) Kombo, ta'minotchiga qaytarish, o'ng/chap */
+.combo-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 90px auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.combo-price { text-align: right; font-weight: 700; }
+.combo-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sret-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 140px 110px auto; gap: 10px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.sret-row label { font-size: 13px; color: var(--text-dim); }
+.sret-row input { width: 100%; }
+.sret-name { align-self: center; }
+.sret small { display: block; font-size: 13px; font-weight: 400; color: var(--text-dim); }
+.sret-sum { align-self: center; text-align: right; }
+.sret-list { max-height: 250px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; margin: 8px 0 12px; }
+.sret-list button { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; background: none; border: 0; border-bottom: 1px solid var(--border); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.sret-list button:hover { background: var(--panel-light); }
+.sret-empty { padding: 14px; color: var(--text-dim); }
+.sret-line { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.sides-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+.side-adds { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.side-adds .btn { min-height: 0; padding: 5px 10px; font-size: 13px; }
+@media (max-width: 640px) {
+  .combo-row { grid-template-columns: minmax(0, 1fr) 64px auto; }
+  .combo-price { display: none; }
+  .sret-row { grid-template-columns: 80px 1fr auto; }
+  .sret-name { grid-column: 1 / -1; }
+  .sret-sum { display: none; }
+}

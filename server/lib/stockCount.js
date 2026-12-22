@@ -19,7 +19,7 @@ import { writeOffLost, markFound, remainingLost } from './stockLosses.js';
 
 const EPS = 1e-6;
 const costOf = (p) => Number(p?.costPrice ?? p?.purchase_price ?? 0) || 0;
-const live = (data) => (data.products || []).filter((p) => !p.is_deleted);
+const live = (data) => (data.products || []).filter((p) => !p.is_deleted && !p.is_combo);
 
 function list(data) {
   if (!Array.isArray(data.stock_counts)) data.stock_counts = [];
