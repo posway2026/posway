@@ -255,8 +255,8 @@ function Counting({ id, onExit }) {
     const words = low(text).split(/\s+/).filter(Boolean);
     let base = tab === 'qolgan' ? left : tab === 'farq' ? diffs : tab === 'sanalgan' ? done : rows;
     if (words.length) base = base.filter((r) => { const t = `${low(r.name)} ${low(r.brand)} ${r.codes.join(' ')}`; return words.every((w) => t.includes(w)); });
-    // Sanalganlar tepada, eng oxirgisi birinchi; sanalmaganlar o'z tartibida pastda.
-    if (tab !== 'qolgan') base = [...base].sort((a, b) => (b.counted !== null) - (a.counted !== null) || String(b.at || '').localeCompare(String(a.at || '')));
+    // Sanalganlar tepada, birinchi sanalgan vaqti bo'yicha (soni o'zgarsa ham qator joyida qoladi); sanalmaganlar o'z tartibida pastda.
+    if (tab !== 'qolgan') base = [...base].sort((a, b) => (b.counted !== null) - (a.counted !== null) || String(b.first_at || '').localeCompare(String(a.first_at || '')));
     return base;
   }, [c, text, tab]);
 

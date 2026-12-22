@@ -56,8 +56,8 @@ export function setLine(data, c, { productId, qty, add = false, by }) {
   const rev = (old?.rev || 0) + 1;
   c.rev = (c.rev || 0) + 1;
   c.lines[key] = add && old
-    ? { ...old, qty: roundQty(old.qty + n), at: now, by, rev, moved: old.moved || Math.abs(old.system - system) > EPS }
-    : { product_id: p.id, qty: n, system, at: now, by, rev };
+    ? { ...old, qty: roundQty(old.qty + n), at: now, first_at: old.first_at || old.at, by, rev, moved: old.moved || Math.abs(old.system - system) > EPS }
+    : { product_id: p.id, qty: n, system, at: now, first_at: old?.first_at || old?.at || now, by, rev };
   return { product: p, line: c.lines[key] };
 }
 
@@ -79,7 +79,7 @@ export function countView(data, c, { full = false, cost = false } = {}) {
 export function lineView(p, l, { full = false, cost = false } = {}) {
   if (!l) return { counted: null };
   return {
-    counted: l.qty, moved: !!l.moved, rev: l.rev || 0, at: l.at, by: l.by,
+    counted: l.qty, moved: !!l.moved, rev: l.rev || 0, at: l.at, first_at: l.first_at || l.at, by: l.by,
     // Farqni faqat tasdiqlaydigan odam ko'radi: sanovchi Posway soniga moslab yozib qo'ymasin.
     ...(full ? { system: l.system, diff: roundQty(l.qty - l.system), ...(cost ? { cost: costOf(p) } : {}) } : {}),
   };
