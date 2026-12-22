@@ -17,6 +17,7 @@ import ShopInfoSettings from '../components/ShopInfoSettings.jsx';
 import MarkupSettings from '../components/MarkupSettings.jsx';
 import RateSettings from '../components/RateSettings.jsx';
 import ServerPaymentSettings from '../components/ServerPaymentSettings.jsx';
+import SoundSettings from '../components/SoundSettings.jsx';
 import ThemeSettings from '../components/ThemeSettings.jsx';
 import Users from './Users.jsx';
 import { confirmLeave, setGuard, clearGuard } from '../lib/unsavedGuard.js';
@@ -137,6 +138,7 @@ export default function Settings() {
     { title: isAdmin ? 'Xodimlar va ulanishlar' : 'Kirish', items: [
       { key: 'users', icon: '🧑‍💼', title: 'Xodimlar', hint: "Xodim qo'shish, ruxsatlari, kelgan-ketgan vaqti va qilgan ishlari", admin: true },
       { key: 'mavzu', icon: '🎨', title: 'Mavzular', hint: "Rang, shrift va yozuv kattaligi" },
+      { key: 'ovoz', icon: '🔔', title: 'Ovozlar', hint: "Bildirishnoma ovozi: balandligi va turi" },
       { key: 'password', icon: '🔑', title: 'Parolim va Telegram', hint: "Parolni o'zgartirish, Telegram'ni ulash" },
       { key: 'bot', icon: '🤖', title: 'Telegram bot', hint: "Botni, egani va zakas guruhini ulash, mijozlarga xabar", admin: true },
       { key: 'ai', icon: '✳️', title: 'Claude va ChatGPT', hint: "Do'kon ma'lumotini so'rash, ovoz yoki rasm bilan kirim", admin: true },
@@ -207,6 +209,7 @@ export default function Settings() {
       {isAdmin && section === 'users' && <Users />}
       {isAdmin && section === 'server' && <ServerPaymentSettings />}
       {section === 'mavzu' && <ThemeSettings />}
+      {section === 'ovoz' && <SoundSettings />}
 
       {section === 'password' && (
         <div className="card" style={{ maxWidth: 720, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

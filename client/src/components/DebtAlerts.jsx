@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { branchKey } from '../lib/branch.js';
 import { som } from '../lib/som.js';
-import { isAlertSoundOn, playAlertSound } from './BotOrderAlerts.jsx';
+import { playSound } from '../lib/sound.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-22) QARZ MUDDATI — botga ulanmagan mijozlar.
@@ -36,7 +36,7 @@ export default function DebtAlerts() {
       const fresh = ids.filter((id) => !st.rung.includes(id));
       if (fresh.length) {
         write({ ...st, rung: [...st.rung, ...fresh] });
-        if (isAlertSoundOn()) playAlertSound();
+        playSound('qarz');
       }
       setRows(ids.every((id) => st.hidden.includes(id)) ? [] : r.rows);
     }).catch(() => {});

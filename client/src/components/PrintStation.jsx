@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { helperOutdated, helperStatus, getHelperConfig, printViaHelperDetail, printToast, printerStates } from '../lib/printHelper.js';
 import { flushLocalPrints, queueChanged } from '../lib/printHold.js';
-import { isAlertSoundOn, playAlertSound } from './BotOrderAlerts.jsx';
+import { playSound } from '../lib/sound.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-10) KASSA KOMPYUTERI — UMUMIY PRINTER STANSIYASI.
@@ -49,7 +49,7 @@ export default function PrintStation({ onCount }) {
       if (stopped || !ready.some((w) => !asked.current.has(w.id))) return;
       ready.forEach((w) => asked.current.add(w.id));
       setAsk(ready);
-      if (isAlertSoundOn()) playAlertSound();
+      playSound('printer');
     }
     const tick = async () => {
       const cfg = getHelperConfig();

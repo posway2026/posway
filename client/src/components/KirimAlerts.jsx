@@ -2,7 +2,7 @@ import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
-import { isAlertSoundOn, playAlertSound } from './BotOrderAlerts.jsx';
+import { playSound } from '../lib/sound.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-14) KUTILAYOTGAN KIRIM BILDIRISHNOMASI.
@@ -68,7 +68,7 @@ export default function KirimAlerts({ enabled, onCount }) {
         clearTimeout(timers.current[f.key]);
         timers.current[f.key] = setTimeout(() => setToasts((prev) => prev.filter((t) => t.key !== f.key)), TOAST_MS);
       }
-      if (isAlertSoundOn()) playAlertSound();
+      playSound('kirim');
     }
 
     check();

@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useXlHead } from '../lib/xlHead.js';
 import { useLocations, stockAt } from '../components/Locations.jsx';
-import { playErrorSound } from '../components/BotOrderAlerts.jsx';
+import { playSound } from '../lib/sound.js';
 import BranchTransferDetail, { TRANSFER_STATUS as STATUS, when } from '../components/BranchTransferDetail.jsx';
 import { som } from '../lib/som.js';
 
@@ -172,7 +172,7 @@ function SendModal({ targets, onClose, onDone }) {
     const line = lines.find((l) => l.product.id === p.id);
     const next = (line ? parse(line.quantity) || 0 : 0) + 1;
     if (left(p) <= 0 || next > left(p)) {
-      playErrorSound();
+      playSound('xato');
       setScanMsg(left(p) <= 0 ? `❌ «${p.name}» bu joyda qolmagan` : line ? `❌ «${p.name}»: bor-yo'g'i ${left(p)} ${p.unit || 'dona'}` : '');
       if (left(p) <= 0 || line) return;
     } else setScanMsg(`✅ ${p.name}: ${next} ${p.unit || 'dona'}`);
@@ -194,7 +194,7 @@ function SendModal({ targets, onClose, onDone }) {
       || (found.length === 1 && !/^\d{6,}$/.test(code) ? found[0] : null);
     if (p) add(p);
     else if (/^\d{6,}$/.test(code) || found.length === 0) {
-      playErrorSound();
+      playSound('xato');
       setSearch('');
       setScanMsg(`❌ Topilmadi: ${code}`);
     }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { playUpdateSound } from './BotOrderAlerts.jsx';
+import { playSound } from '../lib/sound.js';
 import { confirmLeave } from '../lib/unsavedGuard.js';
 
 // ---------------------------------------------------------------------
@@ -55,7 +55,7 @@ if (sw) {
 export default function UpdateBar() {
   const [show, setShow] = useState(ready);
   const [fresh, setFresh] = useState(updated);
-  useEffect(() => { if (show || fresh) playUpdateSound(); }, [show, fresh]);
+  useEffect(() => { if (show || fresh) playSound('update'); }, [show, fresh]);
   useEffect(() => {
     if (!fresh) return undefined;
     updated = false;

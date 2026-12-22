@@ -2,6 +2,7 @@ import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
+import { playSound, unlockAudio } from '../lib/sound.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-13) BOT BUYURTMASI BILDIRISHNOMASI.
@@ -9,7 +10,7 @@ import { api } from '../api.js';
 // Posway'ning qaysi sahifasi ochiq bo'lsa ham, har 20 soniyada server
 // so'raladi. Yangi hodisa bo'lsa (mijoz narx so'radi / mijoz «Ha» dedi):
 //  - o'ng pastda katta xabar chiqadi (bosilsa — Bot buyurtmalari sahifasi);
-//  - «ding-dong» ovozi chaladi (shu kompyuterda o'chirib qo'yish mumkin);
+//  - «ding-dong» ovozi chaladi (Sozlamalar → Ovozlar);
 //  - menyudagi «🛍 Bot buyurtmalari» yonida qizil raqam — nechta kutyapti.
 //
 // Qaysi hodisa ko'rsatilgani shu kompyuterda eslab qolinadi — sahifa
@@ -17,107 +18,8 @@ import { api } from '../api.js';
 // ---------------------------------------------------------------------
 
 const SEEN_KEY = branchKey('posway_botorder_seen');
-const SOUND_KEY = 'posway_botorder_sound';
 const POLL_MS = 20000;
 const TOAST_MS = 90000;
-
-export function isAlertSoundOn() {
-  try {
-    return localStorage.getItem(SOUND_KEY) !== '0';
-  } catch {
-    return true;
-  }
-}
-
-export function setAlertSoundOn(on) {
-  try {
-    localStorage.setItem(SOUND_KEY, on ? '1' : '0');
-  } catch {
-    // e'tiborsiz
-  }
-}
-
-let audioCtx = null;
-function getCtx() {
-  if (!audioCtx) {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return null;
-    audioCtx = new Ctx();
-  }
-  return audioCtx;
-}
-
-// Brauzer ovozni faqat foydalanuvchi biror marta bosgandan keyin ruxsat
-// beradi — birinchi bosishda ovoz tizimini "uyg'otib" qo'yamiz.
-function unlockAudio() {
-  const ctx = getCtx();
-  if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
-}
-
-// "Ding-dong" — ikki marta takrorlanadi.
-export function playAlertSound() {
-  const ctx = getCtx();
-  if (!ctx) return;
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-  const now = ctx.currentTime + 0.05;
-  const notes = [
-    [880, 0], [660, 0.28],
-    [880, 0.75], [660, 1.03],
-  ];
-  for (const [freq, t] of notes) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, now + t);
-    gain.gain.exponentialRampToValueAtTime(0.5, now + t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.45);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now + t);
-    osc.stop(now + t + 0.5);
-  }
-}
-
-// (2026-12-22) Posway yangilandi — bitta yumshoq, qisqa ovoz (buyurtma va xato
-// ovozlaridan farq qiladi). Brauzer hali ruxsat bermagan bo'lsa — jim turadi.
-export function playUpdateSound() {
-  const ctx = getCtx();
-  if (!ctx || ctx.state !== 'running') return;
-  const now = ctx.currentTime + 0.03;
-  for (const [freq, t] of [[523, 0], [784, 0.14]]) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, now + t);
-    gain.gain.exponentialRampToValueAtTime(0.22, now + t + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.5);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now + t);
-    osc.stop(now + t + 0.55);
-  }
-}
-
-// (2026-12-18) Kassada skanerlangan mol sotilmaydi (qolmagan / topilmadi) —
-// yo'g'on, qattiq "bip-bip": bot buyurtmasi "ding-dong"idan aniq farq qiladi.
-export function playErrorSound() {
-  const ctx = getCtx();
-  if (!ctx) return;
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-  const now = ctx.currentTime + 0.02;
-  for (const t of [0, 0.3]) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.value = 330;
-    gain.gain.setValueAtTime(0.0001, now + t);
-    gain.gain.exponentialRampToValueAtTime(0.4, now + t + 0.01);
-    gain.gain.setValueAtTime(0.4, now + t + 0.18);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.22);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now + t);
-    osc.stop(now + t + 0.24);
-  }
-}
 
 const TITLES = {
   confirmed: '✅ Yangi buyurtma',
@@ -191,7 +93,7 @@ export default function BotOrderAlerts({ enabled, onCount }) {
         clearTimeout(timers.current[f.key]);
         timers.current[f.key] = setTimeout(() => setToasts((prev) => prev.filter((t) => t.key !== f.key)), TOAST_MS);
       }
-      if (isAlertSoundOn()) playAlertSound();
+      playSound('order');
     }
 
     check();

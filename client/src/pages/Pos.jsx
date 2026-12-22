@@ -12,7 +12,7 @@ import { productWarranty } from '../components/WarrantyInput.jsx';
 import { BigClock } from '../components/Clock.jsx';
 import { useShopInfo } from '../lib/shopInfo.js';
 import { PayChoiceBadge } from '../components/PaymentAlerts.jsx';
-import { playErrorSound } from '../components/BotOrderAlerts.jsx';
+import { playSound } from '../lib/sound.js';
 import { isOnline, onNetChange } from '../lib/net.js';
 import { createOfflineSale, newUid, parseOfflineBarcode, findLocalOffline } from '../lib/offlineSales.js';
 import { useOfflineQueue } from '../components/OfflineBar.jsx';
@@ -566,7 +566,7 @@ export default function Pos() {
       product = await api.getProductByBarcode(code);
     } catch (err) {
       if (fromScanner) {
-        playErrorSound();
+        playSound('xato');
         setMessage(err.network && isOnline() ? '❌ Internet uzilib qoldi — qayta skanerlang' : `❌ "${code}" — bu shtrix-kodli mahsulot topilmadi`);
       }
       // Qo'lda yozilganda — oddiy matn qidiruvi, hech qanday xatolik yo'q.
@@ -575,7 +575,7 @@ export default function Pos() {
     if (!fromScanner) clearSearchForNextScan();
     if (sellQty(product) <= 0) {
       const elsewhere = otherStockText(product);
-      playErrorSound();
+      playSound('xato');
       setMessage(`❌ "${product.name}" do'konda qolmagan${elsewhere ? ` (${elsewhere} bor — avval ko'chiring)` : ''}`);
       return;
     }
@@ -584,7 +584,7 @@ export default function Pos() {
     const inCart = (scanCartRef.current || []).find((it) => it.product_id === product.id && !it.mode);
     const step = inCart && isDecimalLine(inCart) ? 0.5 : 1;
     if (inCart && Number(inCart.quantity) + step > sellQty(product) + 1e-6) {
-      playErrorSound();
+      playSound('xato');
       setMessage(`❌ "${product.name}" do'konda faqat ${sellQty(product)} ${product.unit || 'dona'} bor — savatda ${inCart.quantity} turibdi`);
       return;
     }

@@ -1,10 +1,9 @@
 import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { printReceipt, downloadReceiptPdf } from '../lib/receipt.js';
-import { isAlertSoundOn, setAlertSoundOn, playAlertSound } from '../components/BotOrderAlerts.jsx';
 import { useXlHead } from '../lib/xlHead.js';
 import { som } from '../lib/som.js';
 
@@ -346,7 +345,6 @@ export default function BotOrders() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [detail, setDetail] = useState(null);
-  const [soundOn, setSoundOn] = useState(isAlertSoundOn());
   const [searchParams, setSearchParams] = useSearchParams();
 
   function load() {
@@ -419,18 +417,7 @@ export default function BotOrders() {
         Mijozlar botdagi «🛍 Magazin»dan buyurtma beradi. Narxi yashirin bo'lsa, narxni shu yerda yoki Telegram botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Dastavka — kassaga yuklab jo'natiladi. O'zi olib ketadigan buyurtma — «📦 Yig'ib qo'yish» (mol band bo'ladi), to'lov mijoz kelganda belgilanadi.
       </p>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16, fontWeight: 700, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            style={{ width: 20, height: 20 }}
-            checked={soundOn}
-            onChange={(e) => { setAlertSoundOn(e.target.checked); setSoundOn(e.target.checked); }}
-          />
-          🔔 Yangi buyurtmada ovoz chalsin (shu kompyuterda)
-        </label>
-        <button type="button" className="btn secondary" style={{ padding: '4px 12px' }} onClick={playAlertSound}>🔊 Sinab ko'rish</button>
-      </div>
+      <p style={{ marginTop: 0 }}><Link to="/sozlamalar?bolim=ovoz">🔔 Ovoz sozlamasi</Link></p>
 
       {err && <div className="card" style={{ borderColor: 'var(--red)', marginBottom: 12 }}>❌ {err}</div>}
       {notice && (

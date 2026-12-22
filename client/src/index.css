@@ -2431,3 +2431,14 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
   table.pos-product-row.xl-table.pos-xl .dual-add { max-width: none; }
   .today-head .btn { flex: none; }
 }
+
+/* (2026-12-22) Ovoz sozlamasi */
+.snd-vol { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 22px; }
+.snd-vol input[type=range] { flex: 1 1 110px; min-width: 100px; height: 36px; accent-color: var(--accent); padding: 0; }
+.snd-vol .btn[aria-label] { font-size: 24px; min-width: 52px; }
+.snd-row { display: grid; grid-template-columns: 1fr 170px auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.snd-row label { font-size: 17px; font-weight: 700; margin: 0; }
+@media (max-width: 600px) {
+  .snd-row { grid-template-columns: 1fr auto; }
+  .snd-row label { grid-column: 1 / -1; }
+}
