@@ -201,6 +201,7 @@ export async function restoreBackup(parsed, adminId) {
 // ---------- Noldan boshlash ----------
 // Sinov yozuvlarini o'chirib, haqiqiy savdoni toza daftardan boshlash.
 const WIPE = [
+  'goods_trips', 'supplier_advances',
   'sales', 'sale_items', 'debt_payments', 'cash_movements', 'cash_adjustments', 'cash_closes',
   'supplier_debts', 'supplier_debt_payments', 'supplier_returns', 'kirim_documents', 'pending_kirims',
   'stock_movements', 'stock_transfers', 'stock_writeoffs', 'stock_losses', 'stock_counts', 'kit_disassemblies',

@@ -13,6 +13,7 @@ import { useAuth } from '../AuthContext.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
 import ExistingChoice, { lineDup, dupBlock, isDupOk } from '../components/KirimExistingChoice.jsx';
+import GoodsMoneyLink, { useOpenGoods, GOODS_CHANGED } from '../components/GoodsMoneyLink.jsx';
 import { TypeSelect, BrandInput, ModelInput, keepNewType } from '../components/ProductFields.jsx';
 import { KitPartsEditor, SidesBox, emptyKitRow, kitLinesError, saveKitLines } from '../components/KitEditor.jsx';
 import SupplierReturnModal from '../components/SupplierReturnModal.jsx';
@@ -100,6 +101,8 @@ export default function SupplierDebts() {
   const canBackdate = can('orqa_sana');
   // Mahsulot turlari Sozlamalardan (GM / OEM XITOY / B/U ...).
   const partTypes = usePartTypes();
+  const openGoods = useOpenGoods();
+  const [goodsLink, setGoodsLink] = useState({});
   const validPartType = (key) => keepNewType(partTypes, key, defaultPartTypeKey(partTypes));
   // Joylar: yuk qayerga (do'kon/ombor) tushadi.
   const { locations, saleLocationId } = useLocations();
@@ -450,6 +453,7 @@ export default function SupplierDebts() {
         location_id: docLocationId ?? undefined,
         payment,
         pending_kirim_id: pendingId ?? undefined,
+        advance_id: goodsLink.advance_id || undefined, trip_id: goodsLink.trip_id || undefined,
         items: lines.map((line) => ({
           product_id: line.isNew ? null : line.product_id || null,
           new_product_name: line.isNew ? line.new_product_name : null,
@@ -474,6 +478,9 @@ export default function SupplierDebts() {
         })),
       });
       if (lines.some((l) => l.isNew && String(l.new_product_part_type).startsWith('new:'))) reloadPartTypes();
+      if (goodsLink.advance_id || goodsLink.trip_id) window.dispatchEvent(new Event(GOODS_CHANGED));
+      if (saved?.link_note) alert(saved.link_note);
+      setGoodsLink({});
       closeKirimModal();
       setKirimLines([emptyKirimLine()]);
       setDocNote('');
@@ -1065,6 +1072,7 @@ export default function SupplierDebts() {
             <div className="kirim-doc-total">
               Hujjat jami: {money(kirimDocTotal())}
             </div>
+            <GoodsMoneyLink supplier={detail?.supplier_name} open={openGoods} value={goodsLink} onChange={setGoodsLink} />
 
             {/* (2026-09-23) To'lov turi endi bitta joyda, ro'yxat oxirida —
                 Sotuv (kassa) sahifasidagi kabi naqd/karta/nasiya yoki

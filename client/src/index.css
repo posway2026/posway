@@ -2498,3 +2498,30 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .cost-layers { font-size: 12px; font-weight: 700; color: #b45309; white-space: nowrap; margin-top: 2px; }
 .near-btn { margin-top: 4px; padding: 3px 10px; min-height: 30px; font-size: 13px; }
 .kirim-modal .kl-more .kl-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+
+/* (2026-12-23) Yuk puli */
+.gm-trip { margin-bottom: 14px; }
+.gm-trip.is-late { border-color: var(--red); }
+.gm-top { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+.gm-title { font-size: 19px; font-weight: 800; }
+.gm-dim { color: var(--text-dim); font-size: 14px; font-weight: 600; }
+.gm-took { text-align: right; font-size: 13px; font-weight: 700; color: var(--text-dim); }
+.gm-took b { display: block; font-size: 21px; color: var(--text); }
+.gm-took small { display: block; }
+.gm-table td, .gm-table th { vertical-align: middle; }
+.gm-act { display: flex; gap: 6px; justify-content: flex-end; }
+.gm-act .btn { min-height: 34px; padding: 4px 12px; font-size: 14px; }
+.gm-diff { margin-top: 8px; padding: 8px 12px; border-radius: 10px; font-weight: 800; }
+.gm-diff.is-ok { background: rgba(22, 163, 74, 0.12); color: #15803d; }
+.gm-diff.is-bad { background: rgba(239, 68, 68, 0.1); color: var(--red); }
+.gm-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gm-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin: 12px 0 8px; }
+.gm-kinds .btn { text-align: left; font-size: 14px; min-height: 42px; }
+.gm-err { color: var(--red); font-weight: 800; margin-bottom: 10px; }
+.gm-log { margin-top: 10px; font-size: 14px; display: grid; gap: 4px; }
+.gm-away { margin-bottom: 12px; font-weight: 700; }
+.gm-drawer { margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: #fff6dc; border: 1px solid #f0b429; color: #5c3d00; font-weight: 600; }
+.gm-link { display: grid; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border: 1px solid #f0b429; border-radius: 10px; background: #fff6dc; color: #5c3d00; font-weight: 700; }
+.gm-link label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gm-link select { width: auto; max-width: 100%; }
+@media (max-width: 600px) { .gm-took { text-align: left; } .gm-buttons .btn { flex: 1 1 100%; } }

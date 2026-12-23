@@ -30,6 +30,8 @@ import webShopRoutes from './routes/webShop.js';
 import { branchContext } from './middleware/auth.js';
 import { runInBranch, MAIN_BRANCH } from './db/store.js';
 import { staffLogger } from './lib/staffLog.js';
+import goodsMoneyRoutes from './routes/goodsMoney.js';
+import { startGoodsMoneyWatch } from './lib/goodsMoneyWatch.js';
 import { startServerPaymentWatch } from './lib/serverPayment.js';
 import { startBackupWatch } from './lib/backup.js';
 import { setupAllBots } from './lib/telegram.js';
@@ -62,6 +64,7 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/cash-movements', cashMovementRoutes);
 app.use('/api/supplier-debts', supplierDebtRoutes);
 app.use('/api/cash-closes', cashCloseRoutes);
+app.use('/api/goods-money', goodsMoneyRoutes);
 app.use('/api/stock-movements', stockMovementRoutes);
 app.use('/api/reminders', reminderRoutes);
 app.use('/api/telegram', telegramRoutes);
@@ -96,6 +99,7 @@ app.listen(PORT, () => {
   // (2026-12-13) Bot buyurtmasi: olib ketishga kelmagan mijoz nazorati.
   startPickupWatch();
   startWebShopWatch();
+  startGoodsMoneyWatch();
   // (2026-12-14) Kutilayotgan kirim 1 kun tasdiqlanmasa — egasining botiga eslatma.
   startPendingKirimWatch();
   // (2026-12-15) Har kecha to'liq zaxira nusxa: bazaga va egasining botiga.

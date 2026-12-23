@@ -44,7 +44,9 @@ export default function CashClose() {
     api.listCashAdjustments().then(setAdjustments).catch(() => {});
   }
 
-  const adjExpected = expected ? (adjMethod === 'karta' ? expected.cardOnHand : expected.cashOnHand) : null;
+  // Yukka olingan / oldindan berilgan pul tortmada yo'q: sanash tortma bilan solishtiriladi.
+  const drawer = expected?.drawer || (expected ? { naqd: expected.cashOnHand, karta: expected.cardOnHand } : null);
+  const adjExpected = drawer ? drawer[adjMethod === 'karta' ? 'karta' : 'naqd'] : null;
   const adjDiff = adjExpected !== null && adjActual !== '' ? Math.round(Number(adjActual) - adjExpected) : null;
 
   async function submitAdjust({ method, actual, kind, note: n, cashCloseId }) {
@@ -73,7 +75,7 @@ export default function CashClose() {
 
   useEffect(load, []);
 
-  const difference = expected && actualNaqd !== '' ? Number(actualNaqd) - expected.cashOnHand : null;
+  const difference = expected && actualNaqd !== '' ? Number(actualNaqd) - drawer.naqd : null;
 
   async function handleClose(e) {
     e.preventDefault();
@@ -142,11 +144,11 @@ export default function CashClose() {
           <div className="cc-row">
             <div className="cc-num">
               <div className="cc-label">Bo'lishi kerak (naqd)</div>
-              <div className="cc-value">{expected ? money(expected.cashOnHand) : '...'}</div>
+              <div className="cc-value">{drawer ? money(drawer.naqd) : '...'}</div>
             </div>
             <div className="cc-num">
               <div className="cc-label">Bo'lishi kerak (karta)</div>
-              <div className="cc-value">{expected ? money(expected.cardOnHand) : '...'}</div>
+              <div className="cc-value">{drawer ? money(drawer.karta) : '...'}</div>
             </div>
             <div className="form-row">
               <label>Sanalgan naqd *</label>
@@ -159,6 +161,17 @@ export default function CashClose() {
             <button className="btn" disabled={saving}>{saving ? 'Saqlanmoqda...' : 'Yopish va saqlash'}</button>
           </div>
 
+          {expected?.away && (expected.away.naqd !== 0 || expected.away.karta !== 0) && (
+            <div className="gm-drawer">
+              <b>Tortmada shuncha bo'lishi kerak:</b>
+              {['naqd', 'karta'].filter((m) => expected.away[m] !== 0).map((m) => (
+                <div key={m}>{m === 'naqd' ? '💵' : '💳'} Posway bo'yicha {som(m === 'naqd' ? expected.cashOnHand : expected.cardOnHand)}
+                  {expected.away.trips[m] !== 0 && <> − yukka olingan {som(expected.away.trips[m])}</>}
+                  {expected.away.advances[m] !== 0 && <> − oldindan to'langan {som(expected.away.advances[m])}</>}
+                  {' '}= <b>{som(drawer[m])}</b></div>
+              ))}
+            </div>
+          )}
           {difference !== null && (
             <div style={{ marginTop: 8, fontWeight: 700, color: difference === 0 ? 'var(--green)' : 'var(--red)' }}>
               {difference === 0

@@ -17,6 +17,7 @@ import StockCount from './pages/StockCount.jsx';
 import SimilarProducts from './pages/SimilarProducts.jsx';
 import StockMovements from './pages/StockMovements.jsx';
 import CashClose from './pages/CashClose.jsx';
+import GoodsMoney from './pages/GoodsMoney.jsx';
 import Reports from './pages/Reports.jsx';
 import Settings from './pages/Settings.jsx';
 import CustomerProfit from './pages/CustomerProfit.jsx';
@@ -143,6 +144,7 @@ export default function App() {
           <Route path="harakatlar-tarixi" element={<StockMovements />} />
           <Route path="inventarizatsiya" element={<PermRoute perm={['qoldiq_tuzatish', 'kirim', 'mahsulot_tahrir']}><StockCount /></PermRoute>} />
           <Route path="oxshash-mahsulotlar" element={<SimilarProducts />} />
+          <Route path="yuk-puli" element={<PermRoute perm="kassa_harakat"><GoodsMoney /></PermRoute>} />
           <Route path="kassa-yopish" element={<PermRoute perm="kassa_yopish"><CashClose /></PermRoute>} />
           <Route path="hisobotlar" element={<PermRoute perm={['hisobot', 'qaytarish']}><Reports /></PermRoute>} />
           <Route path="sozlamalar" element={<Settings />} />

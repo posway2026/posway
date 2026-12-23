@@ -115,6 +115,7 @@ router.put('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) => {
   if (data.cash_movements[idx].category === REFUND_CATEGORY) {
     return res.status(400).json({ error: REFUND_LOCKED_ERROR });
   }
+  if (data.cash_movements[idx].trip_id) return res.status(400).json({ error: "Bu yozuv yuk safaridan. «Yuk puli»da o'sha safarni ochib tuzating." });
   if (data.cash_movements[idx].is_inventory) return res.status(400).json({ error: KIRIM_LOCKED_ERROR });
 
   const { amount, category, description, date_time, payment_method } = req.body;
@@ -150,6 +151,7 @@ router.delete('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) =
     return res.status(400).json({ error: REFUND_LOCKED_ERROR });
   }
 
+  if (target?.trip_id) return res.status(400).json({ error: "Bu yozuv yuk safaridan. «Yuk puli»da o'sha safarni ochib tuzating." });
   if (linkedKirim(data, target)) return res.status(400).json({ error: KIRIM_LOCKED_ERROR });
 
   data.cash_movements = data.cash_movements.filter((item) => item.id != req.params.id);

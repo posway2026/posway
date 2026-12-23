@@ -11,6 +11,7 @@ import BotOrderAlerts from './BotOrderAlerts.jsx';
 import KirimAlerts from './KirimAlerts.jsx';
 import OfflineBar from './OfflineBar.jsx';
 import UpdateBar from './UpdateBar.jsx';
+import { GoodsMoneyAlert } from './GoodsMoneyLink.jsx';
 import DebtAlerts from './DebtAlerts.jsx';
 import RateAlert from './RateAlert.jsx';
 import ServerPaymentAlert from './ServerPaymentAlert.jsx';
@@ -66,6 +67,8 @@ const sections = [
     title: 'Moliya',
     links: [
       { to: '/kassa-harakatlari', icon: '💸', label: 'Kassa harakati' },
+      // (2026-12-23) Yukka olingan pul va oldindan to'lovlar.
+      { to: '/yuk-puli', icon: '🚚', label: 'Yuk puli', perm: 'kassa_harakat' },
       { to: '/kassa-yopish', icon: '🔒', label: 'Kunlik kassa yopish', perm: 'kassa_yopish' },
       { to: '/hisobotlar', icon: '📈', label: 'Hisobotlar', perm: ['hisobot', 'qaytarish'] },
       // (2026-12-12) Faqat do'kon egasi, alohida PIN bilan.
@@ -486,6 +489,7 @@ export default function Layout() {
         {!user?.must_change_password && can('sotuv') && <PaymentAlerts />}
         {/* (2026-12-16) Server to'lovi yoki karta muddati yaqin — faqat egasiga. */}
         {!user?.must_change_password && can('qarz_tolov') && <DebtAlerts />}
+        {!user?.must_change_password && can('kassa_harakat') && <GoodsMoneyAlert />}
         {!user?.must_change_password && can('mahsulot_tahrir') && <RateAlert />}
         {!user?.must_change_password && user?.role === 'admin' && <ServerPaymentAlert />}
         {!online && !user?.must_change_password && !OFFLINE_PAGES.includes(location.pathname) && (

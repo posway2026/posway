@@ -14,6 +14,7 @@ import { liveProduct } from '../lib/productMerge.js';
 import { findPending } from '../lib/pendingKirim.js';
 import { cleanOemCodes } from '../lib/oem.js';
 import { duplicateError, enrichExisting, prepareNew, sameNewIndex } from '../lib/kirimGuard.js';
+import { findAdvance, findTrip, linkKirim, useAdvance } from '../lib/goodsMoney.js';
 import { costFromNewest, putLayers, setCost } from '../lib/costLayers.js';
 import { returnable, createReturn, cancelReturn } from '../lib/supplierReturns.js';
 
@@ -577,8 +578,22 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
     pending.final_supplier_name = supplier_name;
   }
 
+  // (2026-12-23) Oldindan to'lov / yukka olingan pulga ulash — faqat belgi,
+  // kirim hisobiga tegmaydi. Ulanmasa, kirim baribir saqlanadi va sababi aytiladi.
+  const linkNotes = [];
+  if (req.body.advance_id) {
+    const a = findAdvance(data, req.body.advance_id);
+    const r = a ? useAdvance(data, a, documentId, req.user) : { error: 'topilmadi' };
+    if (r.error) linkNotes.push(`Oldindan to'lovga ulanmadi: ${r.error}`);
+  }
+  if (req.body.trip_id) {
+    const t = findTrip(data, req.body.trip_id);
+    const r = t ? linkKirim(data, t, documentId, true, req.user) : { error: 'topilmadi' };
+    if (r.error) linkNotes.push(`Safarga yozilmadi: ${r.error}`);
+  }
+
   writeData(data);
-  res.json({ success: true, document_id: documentId, ids: results.map((r) => r.id), product_ids: productIds });
+  res.json({ success: true, ...(linkNotes.length ? { link_note: `Kirim saqlandi. ${linkNotes.join('. ')}` } : {}), document_id: documentId, ids: results.map((r) => r.id), product_ids: productIds });
 });
 
 // (31) Kirim yozuvini tahrirlash — miqdor yoki narx o'zgarsa, bog'liq
@@ -830,6 +845,7 @@ router.post('/payments/:id/cancel', authRequired, permRequired('kirim_bekor'), (
   const payment = (data.supplier_debt_payments || []).find((p) => Number(p.id) === id);
   if (!payment) return res.status(404).json({ error: "To'lov topilmadi" });
   if (payment.return_id) return res.status(400).json({ error: "Bu mol qaytarish yozuvi. Uni «Qaytarilgan mollar»dan bekor qiling" });
+  if (payment.trip_id) return res.status(400).json({ error: "Bu yozuv yuk safaridan. «Yuk puli»da o'sha safarni ochib tuzating." });
   if (payment.cancelled) return res.status(400).json({ error: 'Bu to\'lov allaqachon bekor qilingan' });
   payment.cancelled = true;
   payment.cancelled_at = new Date().toISOString();

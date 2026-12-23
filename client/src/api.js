@@ -353,6 +353,11 @@ export const api = {
     return request(`/stock-movements${qs ? `?${qs}` : ''}`);
   },
 
+  // (2026-12-23) Yuk puli: safar va oldindan to'lovlar.
+  goodsMoney: () => request('/goods-money'),
+  goodsOpen: () => request('/goods-money/open'),
+  goodsAct: (method, path, body) => request(`/goods-money${path}`, { method, body: JSON.stringify(body || {}) }),
+
   expectedCashClose: () => request('/cash-closes/expected'),
   listCashCloses: () => request('/cash-closes'),
   createCashClose: (payload) => request('/cash-closes', { method: 'POST', body: JSON.stringify(payload) }),

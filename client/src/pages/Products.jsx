@@ -22,6 +22,7 @@ import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
 import { nameKey } from '../lib/dupMatch.js';
 import ExistingChoice, { suggestSeparateName, CostLayers, lineDup, dupBlock, isDupOk } from '../components/KirimExistingChoice.jsx';
+import GoodsMoneyLink, { useOpenGoods, GOODS_CHANGED } from '../components/GoodsMoneyLink.jsx';
 import { TypeSelect, BrandInput, ModelInput, keepNewType } from '../components/ProductFields.jsx';
 import { useXlHead } from '../lib/xlHead.js';
 import KirimImport from '../components/KirimImport.jsx';
@@ -212,6 +213,8 @@ export default function Products() {
   }
   useEffect(loadLossCount, []);
   const partTypes = usePartTypes();
+  const openGoods = useOpenGoods();
+  const [goodsLink, setGoodsLink] = useState({});
   const oem = useOem();
   const [comboModal, setComboModal] = useState(null); // true — yangi, {..} — tahrirlash
   const partTypeMeta = (key) => partTypeMetaFrom(partTypes, key);
@@ -564,6 +567,7 @@ export default function Products() {
 
     try {
       const saved = await api.addSupplierKirim(bulkKirimSupplier.trim(), {
+        advance_id: goodsLink.advance_id || undefined, trip_id: goodsLink.trip_id || undefined,
         date: can('orqa_sana') ? bulkDocDate : undefined,
         note: bulkDocNote,
         location_id: bulkLocationId ?? undefined,
@@ -593,6 +597,9 @@ export default function Products() {
         })),
       });
       if (lines.some((l) => l.isNew && String(l.new_product_part_type).startsWith('new:'))) reloadPartTypes();
+      if (goodsLink.advance_id || goodsLink.trip_id) window.dispatchEvent(new Event(GOODS_CHANGED));
+      if (saved?.link_note) alert(saved.link_note);
+      setGoodsLink({});
       closeBulk();
       await saveKitLines(lines, saved?.product_ids);
       load(search);
@@ -1557,6 +1564,7 @@ export default function Products() {
             <div className="kirim-doc-total">
               Hujjat jami: {money(bulkKirimDocTotal())}
             </div>
+            {bulkPaymentMode !== 'boshlangich' && <GoodsMoneyLink supplier={bulkKirimSupplier} open={openGoods} value={goodsLink} onChange={setGoodsLink} />}
 
             <div className="form-row">
               <label>To'lov turi *</label>

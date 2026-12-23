@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { computeCashPosition } from '../lib/cashbook.js';
+import { moneyAway } from '../lib/goodsMoney.js';
 
 const router = Router();
 
@@ -22,7 +23,10 @@ const router = Router();
 // narsa yo'qolmagan bo'lsa ham "kassa farqi" chiqib qolishi mumkin edi.
 function computeExpected(data) {
   const { cashOnHand, cardOnHand } = computeCashPosition(data);
-  return { cashOnHand, cardOnHand };
+  // (2026-12-23) Yukka olingan / oldindan berilgan, hali kirim qilinmagan pul
+  // Posway kassasida turadi, lekin tortmada yo'q. Sanash TORTMA bilan solishtiriladi.
+  const away = moneyAway(data);
+  return { cashOnHand, cardOnHand, away, drawer: { naqd: cashOnHand - away.naqd, karta: cardOnHand - away.karta } };
 }
 
 // Hozirgi vaqtda "bo'lishi kerak" bo'lgan summa — yopish oynasini
@@ -45,15 +49,16 @@ router.post('/', authRequired, permRequired('kassa_yopish'), (req, res) => {
   }
 
   const data = readData();
-  const { cashOnHand, cardOnHand } = computeExpected(data);
+  const { cashOnHand, cardOnHand, away, drawer } = computeExpected(data);
   const actual = Number(actual_naqd);
-  const difference = actual - cashOnHand;
+  const difference = actual - drawer.naqd;
 
   if (!Array.isArray(data.cash_closes)) data.cash_closes = [];
   const id = nextId(data, 'cash_closes');
   const record = {
     id,
-    expected_naqd: cashOnHand,
+    expected_naqd: drawer.naqd,
+    ...(away.naqd ? { posway_naqd: cashOnHand, away_naqd: away.naqd } : {}),
     expected_karta: cardOnHand,
     actual_naqd: actual,
     difference,
@@ -129,8 +134,7 @@ router.post('/adjust', authRequired, permRequired('kassa_tuzatish'), (req, res) 
   }
 
   const data = readData();
-  const { cashOnHand, cardOnHand } = computeExpected(data);
-  const expected = method === 'karta' ? cardOnHand : cashOnHand;
+  const expected = computeExpected(data).drawer[method];
   const actualNum = Math.round(Number(actual));
   const amount = Math.round(actualNum - expected);
   if (Math.abs(amount) < 1) return res.status(400).json({ error: "Farq yo'q — Posway allaqachon shu summani ko'rsatyapti" });
