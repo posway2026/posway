@@ -207,7 +207,7 @@ export function applyMerge(data, keepId, mergeId, { salePriceFrom = 'keep', cost
   const keep = data.products.find((p) => p.id == keepId);
   const other = data.products.find((p) => p.id == mergeId);
   const now = new Date().toISOString();
-  const note = `«${other.name}» → «${keep.name}» ga qo'shildi (bitta tovar ikki marta kiritilgan edi)`;
+  const note = `«${other.name}» → «${keep.name}» ga qo'shildi (bitta mahsulot ikki marta kiritilgan edi)`;
 
   // 1) Qoldiq — har bir joy bo'yicha, ikkala tomonda ham jurnalga yoziladi.
   for (const loc of plan.by_location) {

@@ -77,9 +77,9 @@ export default function AiConnectSettings() {
       </div>
 
       <div className="card" style={{ borderLeft: '5px solid var(--accent)' }}>
-        <h3 style={{ marginTop: 0 }}>🎤 Ovozli yuk kirim</h3>
+        <h3 style={{ marginTop: 0 }}>🎤 Ovozli mahsulot kirim</h3>
         <ol style={{ paddingLeft: 20, margin: 0 }}>
-          <li style={step}>Telefonda Claude yoki ChatGPT'ga gapiring: <i>«Aziz akadan yuk kirimi: 10 ta damas chexol qora 6 talik, tan narxi 100 ming, sotilishi 150 ming, kafolat 1 kun, do'konda bor edi… to'lov nasiya»</i>.</li>
+          <li style={step}>Telefonda Claude yoki ChatGPT'ga gapiring: <i>«Aziz akadan mahsulot kirimi: 10 ta damas chexol qora 6 talik, tan narxi 100 ming, sotilishi 150 ming, kafolat 1 kun, do'konda bor edi… to'lov nasiya»</i>.</li>
           <li style={step}><b>«Ro'yxat»</b> deng — jadval chiqadi (bor / yangi mahsulot, soni, narxlar, jami, to'lov). Noaniq joyni AI so'raydi.</li>
           <li style={step}>To'g'ri bo'lsa <b>«tasdiqlayman»</b> deng — ro'yxat Posway'ga <b>📥 Kutilayotgan kirimlar</b> bo'limiga tushadi (ovozli xabar + botga xabar). Bu hali kirim emas.</li>
           <li style={step}>Posway'da oching → forma to'lgan holda chiqadi → tekshirib, kerak bo'lsa tuzatib <b>Saqlash</b>. Shundagina kirim bo'ladi (naqd/karta — kassadan, nasiya — ta'minotchiga qarz).</li>
@@ -117,7 +117,7 @@ export default function AiConnectSettings() {
         <h3 style={{ marginTop: 0 }}>💡 Nima deb so'rash mumkin</h3>
         <div style={{ lineHeight: 1.7 }}>
           «Bugun qancha savdo va foyda bo'ldi?» · «Shu oyning foydasi qancha, xarajatlar bilan?» · «Kimda qancha qarz bor?» · «Alining qarzi batafsil» ·
-          «Damas sharavoydan nechta qoldi, tannarxi qancha?» · «Qaysi tovarlar kam qoldi?» · «Eng ko'p foyda keltirgan 10 ta mijoz» · «Kecha qanday cheklar bo'ldi?» ·
+          «Damas sharavoydan nechta qoldi, tannarxi qancha?» · «Qaysi mahsulotlar kam qoldi?» · «Eng ko'p foyda keltirgan 10 ta mijoz» · «Kecha qanday cheklar bo'ldi?» ·
           «Ta'minotchilarga qancha qarzimiz bor?»
         </div>
         <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 8 }}>

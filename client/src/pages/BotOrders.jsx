@@ -64,7 +64,7 @@ function timeline(o) {
   if (o.rejected_at) t.push({ at: o.rejected_at, text: `Buyurtma rad etildi (narx berilmadi)${o.rejected_by ? ` — ${o.rejected_by}` : ''}` });
   if (o.declined_at) t.push({ at: o.declined_at, text: `Mijoz voz kechdi${o.decline_reason ? ` — sabab: ${o.decline_reason}` : ''}` });
   if (o.confirmed_at) t.push({ at: o.confirmed_at, text: `Mijoz «Ha» dedi — ${o.delivery_type === 'dastavka' ? `dastavka: ${o.address || '—'}` : "o'zi olib ketadi"}` });
-  if (o.reserved_at) t.push({ at: o.reserved_at, text: `Mol yig'ib qo'yildi (band) — Chek #${o.sale_id}, to'lov olib ketganda` });
+  if (o.reserved_at) t.push({ at: o.reserved_at, text: `Mahsulot yig'ib qo'yildi (band) — Chek #${o.sale_id}, to'lov olib ketganda` });
   if (o.overdue_at) t.push({ at: o.overdue_at, text: '⏰ Mijoz belgilangan vaqtda kelmadi — botda so\'raldi' });
   if (o.rescheduled_at) t.push({ at: o.rescheduled_at, text: `Mijoz olib ketish vaqtini o'zgartirdi → ${pickupText(o.pickup_at)}${o.reschedule_count > 1 ? ` (${o.reschedule_count}-marta)` : ''}` });
   if (o.cancel_requested_at) t.push({ at: o.cancel_requested_at, text: `🛑 Mijoz bekor qilishni so'radi — sabab: ${o.cancel_request_reason || '—'}` });
@@ -239,7 +239,7 @@ function loadIntoKassa(order) {
       unit: it.unit || 'dona',
       whole_size: null,
     }));
-  if (items.length === 0) return { ok: false, error: "Buyurtmadagi mollarning hech biri do'konda qolmagan." };
+  if (items.length === 0) return { ok: false, error: "Buyurtmadagi mahsulotlarning hech biri do'konda qolmagan." };
 
   const cart = {
     ...emptyCart(`🛍 #${order.id}`),
@@ -414,7 +414,7 @@ export default function BotOrders() {
       </div>
 
       <p style={{ color: 'var(--text-dim)', marginTop: 0 }}>
-        Mijozlar botdagi «🛍 Magazin»dan buyurtma beradi. Narxi yashirin bo'lsa, narxni shu yerda yoki Telegram botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Dastavka — kassaga yuklab jo'natiladi. O'zi olib ketadigan buyurtma — «📦 Yig'ib qo'yish» (mol band bo'ladi), to'lov mijoz kelganda belgilanadi.
+        Mijozlar botdagi «🛍 Magazin»dan buyurtma beradi. Narxi yashirin bo'lsa, narxni shu yerda yoki Telegram botda tasdiqlaysiz, mijoz «Ha» desa — buyurtma shu yerga «Sotishga tayyor» bo'lib tushadi. Dastavka — kassaga yuklab jo'natiladi. O'zi olib ketadigan buyurtma — «📦 Yig'ib qo'yish» (mahsulot band bo'ladi), to'lov mijoz kelganda belgilanadi.
       </p>
 
       <p style={{ marginTop: 0 }}><Link to="/sozlamalar?bolim=ovoz">🔔 Ovoz sozlamasi</Link></p>
@@ -469,13 +469,13 @@ export default function BotOrders() {
           )}
           {o.status === 'reserved' && (
             <div style={{ marginTop: 6, padding: 10, borderRadius: 10, background: '#eff6ff', fontWeight: 700 }}>
-              📦 Mol yig'ib qo'yilgan (band) — Chek #{o.sale_id}. Mijoz kelganda: Sotuv → pastdagi «To'lovi kutilayotganlar» → «To'lovni belgilash».
+              📦 Mahsulot yig'ib qo'yilgan (band) — Chek #{o.sale_id}. Mijoz kelganda: Sotuv → pastdagi «To'lovi kutilayotganlar» → «To'lovni belgilash».
             </div>
           )}
           {o.status === 'cancel_requested' && (
             <div style={{ marginTop: 6, padding: 10, borderRadius: 10, background: '#fef2f2', color: 'var(--red)', fontWeight: 700 }}>
               🛑 Mijoz bekor qilmoqchi. Sabab: {o.cancel_request_reason || '—'}
-              {o.sale_id ? ` — tasdiqlasangiz yig'ilgan mol (Chek #${o.sale_id}) qoldiqqa qaytadi.` : ''}
+              {o.sale_id ? ` — tasdiqlasangiz yig'ilgan mahsulot (Chek #${o.sale_id}) qoldiqqa qaytadi.` : ''}
             </div>
           )}
           {o.decline_reason && <div style={{ marginTop: 4, color: 'var(--red)' }}>Mijoz sababi: {o.decline_reason}</div>}
@@ -659,11 +659,11 @@ export default function BotOrders() {
             <h3 style={{ marginTop: 0 }}>Buyurtma #{cancelling.id} bekor qilinsinmi?</h3>
             <p>Mijozga botda «buyurtma bekor qilindi» xabari boradi.</p>
             {cancelling.sale_id && cancelling.status !== 'sold' && (
-              <p style={{ fontWeight: 700, color: 'var(--blue)' }}>📦 Yig'ib qo'yilgan mol (Chek #{cancelling.sale_id}) do'kon qoldig'iga qaytadi — molni javonga qaytaring.</p>
+              <p style={{ fontWeight: 700, color: 'var(--blue)' }}>📦 Yig'ib qo'yilgan mahsulot (Chek #{cancelling.sale_id}) do'kon qoldig'iga qaytadi — mahsulotni javonga qaytaring.</p>
             )}
             <div className="form-row">
               <label>Sababi (mijozga ko'rinadi, ixtiyoriy)</label>
-              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="masalan: mol tugab qoldi" />
+              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="masalan: mahsulot tugab qoldi" />
             </div>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button className="btn secondary" disabled={busy} onClick={() => setCancelling(null)}>Yo'q</button>

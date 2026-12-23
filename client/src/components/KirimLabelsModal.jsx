@@ -5,6 +5,7 @@ import MarkupHint from './MarkupHint.jsx';
 import { useMarkup } from '../lib/markup.js';
 import { buildBarcodeLabelData, printLabelsBatch, LABEL_SIZE_MM } from '../lib/receipt.js';
 import { som } from '../lib/som.js';
+import { kitRowsFromProduct } from './KitEditor.jsx';
 
 // ---------------------------------------------------------------------
 // (2026-12-10) KIRIMDAN KEYIN NARX VA ETIKETKA.
@@ -32,7 +33,7 @@ function defaultCopies(product, qty) {
 // kirimda aytilgan narx shu yerda oldindan qo'yiladi (saqlansa — o'zgaradi).
 // (2026-12-18) items — kirim hujjati bo'lmagan «do'konda bor yuk» uchun:
 // [{ product_id, quantity, unit_cost }] to'g'ridan-to'g'ri beriladi.
-export default function KirimLabelsModal({ documentId, items = null, onClose, onDone, priceOverrides = null }) {
+export default function KirimLabelsModal({ documentId, items = null, onClose, onDone, priceOverrides = null, title = '' }) {
   const [doc, setDoc] = useState(null);
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
@@ -45,7 +46,7 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
       try {
         const [d, products] = await Promise.all([
           items
-            ? Promise.resolve({ id: 'opening', supplier_name: "Do'konda bor yuk", date: new Date().toISOString(), items: items.map((it) => ({ ...it, product_name: '' })) })
+            ? Promise.resolve({ id: 'opening', supplier_name: title || "Oldindan bor mahsulot", date: new Date().toISOString(), items: items.map((it) => ({ ...it, product_name: '' })) })
             : api.getKirimDocument(documentId),
           api.listProducts(),
         ]);
@@ -59,7 +60,16 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
           if (prev) prev.qty += Number(it.quantity) || 0;
           else byProduct.set(key, { product_id: it.product_id, name: it.product_name, qty: Number(it.quantity) || 0, unit_cost: Number(it.unit_cost) || 0 });
         }
-        const list = [...byProduct.values()].map((r) => {
+        // (2026-12-24) Komplekt qismlari ham alohida qator: o'ng va chapning o'z etiketkasi.
+        const source = [];
+        for (const r of byProduct.values()) {
+          const p = products.find((x) => String(x.id) === String(r.product_id));
+          const parts = p?.kit_parts_info || [];
+          const sides = kitRowsFromProduct(p).some((k) => k.side);
+          source.push({ ...r, whole: parts.length > 0, no_auto: sides });
+          for (const k of parts) source.push({ product_id: k.product_id, name: k.name, qty: r.qty * k.qty_per, unit_cost: Number(k.allocated_unit_cost) || 0, part: true, no_auto: !sides });
+        }
+        const list = source.map((r) => {
           const p = products.find((x) => String(x.id) === String(r.product_id));
           return {
             ...r,
@@ -70,8 +80,8 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
               ? String(priceOverrides && Number(priceOverrides[String(r.product_id)]) > 0 ? Math.round(Number(priceOverrides[String(r.product_id)])) : Math.round(Number(p.sale_price) || 0))
               : '',
             original_price: p ? Math.round(Number(p.sale_price) || 0) : 0,
-            copies: p ? defaultCopies(p, r.qty) : 0,
-            checked: !!p,
+            copies: p && !r.no_auto ? defaultCopies(p, r.qty) : 0,
+            checked: !!p && !r.no_auto,
           };
         });
         setDoc(d);
@@ -88,12 +98,12 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
   const [mode, setMode] = useState('soni');
   function setAll(m) {
     setMode(m);
-    setRows((rs) => rs.map((r) => (r.product ? { ...r, checked: m !== 'none', copies: m === 'soni' ? defaultCopies(r.product, r.qty) : m === 'bitta' ? 1 : 0 } : r)));
+    setRows((rs) => rs.map((r) => (r.product ? r.no_auto ? { ...r, checked: false, copies: 0 } : { ...r, checked: m !== 'none', copies: m === 'soni' ? defaultCopies(r.product, r.qty) : m === 'bitta' ? 1 : 0 } : r)));
   }
 
   function patch(i, p) {
     if ('copies' in p) setMode('qolda');
-    setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...p } : r)));
+    setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...p, ...(p.checked && !(Number(r.copies) > 0) ? { copies: defaultCopies(r.product, r.qty) } : {}), ...(Number(p.copies) > 0 ? { checked: true } : {}) } : r)));
   }
 
   const chosen = rows.filter((r) => r.checked && r.product && Number(r.copies) > 0);
@@ -129,7 +139,7 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
           }
         }
         // 3) Hammasi bir yo'la.
-        await printLabelsBatch(chosen.map((r) => ({ data: buildBarcodeLabelData({ ...r.product, sale_price: Math.round(Number(r.sale_price) || 0) }), copies: Math.round(Number(r.copies) || 0) })));
+        await printLabelsBatch(chosen.map((r) => ({ data: buildBarcodeLabelData({ ...r.product, ...(r.part && !(Number(r.product.costPrice) > 0) ? { costPrice: r.unit_cost, purchase_price: r.unit_cost } : {}), sale_price: Math.round(Number(r.sale_price) || 0) }), copies: Math.round(Number(r.copies) || 0) })));
         if (doc && doc.id !== 'opening' && !String(doc.id).startsWith('legacy-')) await api.markKirimLabelsPrinted(doc.id).catch(() => {});
       }
       onDone && onDone();
@@ -182,7 +192,8 @@ export default function KirimLabelsModal({ documentId, items = null, onClose, on
                         <input type="checkbox" className="big-check" checked={r.checked} disabled={!r.product} onChange={(e) => patch(i, { checked: e.target.checked })} style={{ width: 26, height: 26 }} />
                       </td>
                       <td style={{ fontWeight: 700 }}>
-                        {r.name}
+                        {r.part ? '↳ ' : ''}{r.name}
+                        {r.whole && <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>butun komplekt</div>}
                         {!r.product && <div style={{ color: 'var(--red)', fontSize: 12 }}>mahsulot o'chirilgan</div>}
                       </td>
                       <td>{Math.round(r.qty * 1000) / 1000} {r.unit}</td>

@@ -70,7 +70,7 @@ export default function Cart({ cart, setQty, replace, tab, onDone }) {
         </div>
       ))}
       <div className="sum"><span>Jami</span><b>{c.hidden ? "Do'kon hisoblab beradi" : som(c.total)}</b></div>
-      {few && <p className="err">Narxi so'raladigan mol bo'lsa, kamida {c.min_items} xil mahsulot tanlang. Hozir {c.items.length} xil.</p>}
+      {few && <p className="err">Narxi so'raladigan mahsulot bo'lsa, kamida {c.min_items} xil mahsulot tanlang. Hozir {c.items.length} xil.</p>}
 
       {c.hidden ? <p>Buyurtmani yuboring: umumiy summa botga keladi. Rozi bo'lsangiz, yetkazib berish yoki olib ketishni o'sha yerda tanlaysiz.</p> : (
         <fieldset>

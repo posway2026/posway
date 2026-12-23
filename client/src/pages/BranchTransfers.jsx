@@ -28,7 +28,7 @@ export default function BranchTransfers() {
   useEffect(() => { load(); }, []);
 
   async function cancel(t) {
-    if (!window.confirm(`Jo'natma #${t.id} bekor qilinsinmi?\n\nHamma mol shu filial qoldig'iga qaytadi.`)) return;
+    if (!window.confirm(`Jo'natma #${t.id} bekor qilinsinmi?\n\nHamma mahsulot shu filial qoldig'iga qaytadi.`)) return;
     try { await api.cancelBranchTransfer(t.id); } catch (e) { alert(e.message); }
     load();
   }
@@ -42,14 +42,14 @@ export default function BranchTransfers() {
     <div className="xl-page">
       <div className="topbar xl-head" ref={headRef}>
         <h2 style={{ margin: 0 }}>Filialga jo'natish</h2>
-        {can('kochirish') && <button type="button" className="btn" disabled={!data?.targets.length} onClick={() => setSending(true)}>+ Mol jo'natish</button>}
+        {can('kochirish') && <button type="button" className="btn" disabled={!data?.targets.length} onClick={() => setSending(true)}>+ Mahsulot jo'natish</button>}
         <button type="button" className="btn secondary" onClick={load}>🔄 Yangilash</button>
       </div>
       {error && <div className="card" style={{ color: 'var(--red)', fontWeight: 700 }}>{error}</div>}
 
       {shortages.length > 0 && (
         <div className="card transfer-short">
-          <h3 style={{ marginTop: 0 }}>⚠️ Kam kelgan mol — nima bo'lganini belgilang</h3>
+          <h3 style={{ marginTop: 0 }}>⚠️ Kam kelgan mahsulot — nima bo'lganini belgilang</h3>
           {shortages.map((t) => (
             <div key={t.id} className="transfer-row">
               <div>
@@ -67,7 +67,7 @@ export default function BranchTransfers() {
 
       {incoming.length > 0 && (
         <div className="card transfer-incoming">
-          <h3 style={{ marginTop: 0 }}>📦 Sizga mol kelyapti</h3>
+          <h3 style={{ marginTop: 0 }}>📦 Sizga mahsulot kelyapti</h3>
           {incoming.map((t) => (
             <div key={t.id} className="transfer-row">
               <div>
@@ -219,7 +219,7 @@ function SendModal({ targets, onClose, onDone }) {
   return (
     <div className="modal-overlay">
       <form className="modal modal--wide" style={{ maxWidth: 860 }} onSubmit={submit}>
-        <h3 style={{ marginTop: 0 }}>🚚 Boshqa filialga mol jo'natish</h3>
+        <h3 style={{ marginTop: 0 }}>🚚 Boshqa filialga mahsulot jo'natish</h3>
         {error && <div className="transfer-error">{error}</div>}
         <div className="transfer-fields">
           <div className="form-row">
@@ -241,7 +241,7 @@ function SendModal({ targets, onClose, onDone }) {
           </div>
         )}
         {scanMsg && !search && <div className="scan-msg" style={{ color: scanMsg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{scanMsg}</div>}
-        {search.trim() && found.length === 0 && <div className="dim-line" style={{ marginBottom: 10 }}>Bu joyda bunday mol yo'q</div>}
+        {search.trim() && found.length === 0 && <div className="dim-line" style={{ marginBottom: 10 }}>Bu joyda bunday mahsulot yo'q</div>}
         {lines.length > 0 && (
           <table className="xl-table xl-flat">
             <thead><tr><th>Mahsulot</th><th>Qoldiq</th><th>Nechta</th><th></th></tr></thead>
@@ -282,7 +282,7 @@ function ReceiveModal({ transfer: t, onClose, onDone }) {
     setError('');
     if (short.length > 0 && !window.confirm(nothing
       ? `Hech narsa kelmadimi? ${t.from} filialiga «kelmadi» deb xabar boradi.`
-      : `${short.length} xil mol kam keldi. ${t.from} filialiga xabar boradi, ular topilgan yoki yo'qolganini belgilaydi.\n\nDavom etamizmi?`)) return;
+      : `${short.length} xil mahsulot kam keldi. ${t.from} filialiga xabar boradi, ular topilgan yoki yo'qolganini belgilaydi.\n\nDavom etamizmi?`)) return;
     setSaving(true);
     try {
       await api.receiveBranchTransfer(t.id, {
@@ -353,7 +353,7 @@ function ShortageModal({ transfer: t, onClose, onDone }) {
   return (
     <div className="modal-overlay">
       <form className="modal modal--wide" style={{ maxWidth: 940 }} onSubmit={submit}>
-        <h3 style={{ marginTop: 0 }}>⚠️ Kam kelgan mol #{t.id}: {t.from} → {t.to}</h3>
+        <h3 style={{ marginTop: 0 }}>⚠️ Kam kelgan mahsulot #{t.id}: {t.from} → {t.to}</h3>
         <div className="dim-line" style={{ marginBottom: 12 }}>
           Topilgani shu filial qoldig'iga qaytadi. Yo'qolgani «Yo'qolganlar» ro'yxatiga o'tadi, keyin topilsa o'sha yerdan qaytarasiz. Hali bilmasangiz, bo'sh qoldiring.
         </div>

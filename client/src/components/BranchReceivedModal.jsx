@@ -59,7 +59,7 @@ export default function BranchReceivedModal({ onClose }) {
                 <td><button type="button" className="btn secondary" onClick={(e) => { e.stopPropagation(); setOpen(t); }}>Ko'rish</button></td>
               </tr>
             ))}
-            {rows && list.length === 0 && <tr><td colSpan={columns.length + 1} style={{ color: 'var(--text-dim)' }}>Filialdan kelgan mol yo'q</td></tr>}
+            {rows && list.length === 0 && <tr><td colSpan={columns.length + 1} style={{ color: 'var(--text-dim)' }}>Filialdan kelgan mahsulot yo'q</td></tr>}
           </tbody>
         </table>
         {withCost && <div className="transfer-sums"><span>Jami (tannarxda): <b>{som(total)} so'm</b></span></div>}

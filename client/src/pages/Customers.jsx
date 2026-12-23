@@ -258,7 +258,7 @@ export default function Customers() {
 
   // (2026-12-22) Botdagi onlayn magazin har mijozga alohida ochiladi/yopiladi.
   async function toggleShop(c) {
-    if (c.shop_open && !confirm(`${c.full_name}: magazin yopilsinmi? U botda mollarni ko'rmaydi va buyurtma bera olmaydi.`)) return;
+    if (c.shop_open && !confirm(`${c.full_name}: magazin yopilsinmi? U botda mahsulotlarni ko'rmaydi va buyurtma bera olmaydi.`)) return;
     try {
       await api.setCustomerShop(c.id, !c.shop_open);
       load();

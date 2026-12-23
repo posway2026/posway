@@ -42,7 +42,7 @@ export default function BranchSettings() {
   return (
     <div className="card" style={{ maxWidth: 820 }}>
       <div style={{ marginBottom: 14 }}>
-        Har filialning moli, kassasi, mijozi va qarzi alohida. Yangi filial bo'sh ochiladi: unga faqat sozlamalar
+        Har filialning mahsuloti, kassasi, mijozi va qarzi alohida. Yangi filial bo'sh ochiladi: unga faqat sozlamalar
         (do'kon nomi, chek dizayni, dollar kursi) ko'chadi.
       </div>
       {msg && <div style={{ marginBottom: 12, fontWeight: 700, color: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}

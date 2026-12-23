@@ -73,8 +73,9 @@ export function returnable(data, name) {
   return rows.sort((a, b) => (b.from_supplier - a.from_supplier) || a.name.localeCompare(b.name));
 }
 
-export function createReturn(data, { supplier_name, items, refund, note, by }) {
-  if (!arr(items).length) return { error: 'Qaytariladigan molni tanlang' };
+// exchange — almashtirishga berildi: o'rniga mahsulot kelguncha eslatib turiladi.
+export function createReturn(data, { supplier_name, items, refund, note, by, exchange = false }) {
+  if (!arr(items).length) return { error: 'Qaytariladigan mahsulotni tanlang' };
   const lines = [];
   const used = {};
   for (const it of items) {
@@ -94,7 +95,7 @@ export function createReturn(data, { supplier_name, items, refund, note, by }) {
     } else {
       rec = defectiveList(data, source).find((r) => r.id == it.source_id);
       product = rec && liveProduct(data, rec.product_id);
-      if (!product) return { error: 'Yaroqsiz mol yozuvi topilmadi' };
+      if (!product) return { error: 'Yaroqsiz mahsulot yozuvi topilmadi' };
       have = leftOf(rec);
     }
     if (!(q > 0)) return { error: `"${product.name}": sonini kiriting` };
@@ -106,13 +107,14 @@ export function createReturn(data, { supplier_name, items, refund, note, by }) {
     lines.push({ product, rec, loc, source, q, cost, amount: Math.round(q * cost) });
   }
   const total = lines.reduce((s, l) => s + l.amount, 0);
+  if (exchange) refund = { naqd: 0, karta: 0, keep: true };
   const naqd = Math.max(0, Math.round(num(refund?.naqd)));
   const karta = Math.max(0, Math.round(num(refund?.karta)));
-  if (naqd + karta > total) return { error: `Qaytgan pul (${naqd + karta}) mol summasidan (${total}) ko'p` };
+  if (naqd + karta > total) return { error: `Qaytgan pul (${naqd + karta}) mahsulot summasidan (${total}) ko'p` };
   const debtBefore = supplierBalance(data, supplier_name);
   const over = Math.max(0, Math.round(total - Math.max(0, debtBefore)));
   // Puli to'langan mol: pul qaytdimi yoki keyingi yukdan ushlab qolinadimi — aytilishi shart.
-  if (over > 0 && naqd + karta === 0 && refund?.keep !== true) return { error: "Puli to'langan qismi bor: pul qaytdimi yoki keyingi yukdan ushlab qolinadimi, tanlang", need_choice: over };
+  if (over > 0 && naqd + karta === 0 && refund?.keep !== true) return { error: "Puli to'langan qismi bor: pul qaytdimi yoki keyingi mahsulotdan ushlab qolinadimi, tanlang", need_choice: over };
 
   const now = new Date().toISOString();
   if (!Array.isArray(data.supplier_returns)) data.supplier_returns = [];
@@ -126,16 +128,16 @@ export function createReturn(data, { supplier_name, items, refund, note, by }) {
     logStockMovement(data, {
       product_id: p.id, product_name: p.name, type: 'taminotchiga', location_id: l.loc, quantity_delta: l.source === 'stock' ? -l.q : 0,
       unit_cost: l.cost, supplier_name, source_type: 'supplier_return', source_id: id, performed_by: by,
-      note: l.source === 'stock' ? String(note || '') : `Yaroqsiz mol qaytarildi: ${l.q} ${p.unit || 'dona'} (qoldiqdan avval chiqqan)`, created_at: now,
+      note: l.source === 'stock' ? String(note || '') : `Yaroqsiz mahsulot qaytarildi: ${l.q} ${p.unit || 'dona'} (qoldiqdan avval chiqqan)`, created_at: now,
     });
   }
   if (!Array.isArray(data.supplier_debt_payments)) data.supplier_debt_payments = [];
   const pay = (amount, payment_method, text) => data.supplier_debt_payments.push({
     id: nextId(data, 'supplier_debt_payments'), supplier_name, amount, payment_method, note: text, return_id: id, cancelled: false, created_at: now,
   });
-  pay(total, 'qaytarish', `Mol qaytarildi (№${id})`);
-  if (naqd > 0) pay(-naqd, 'naqd', `Qaytarilgan mol puli (№${id})`);
-  if (karta > 0) pay(-karta, 'karta', `Qaytarilgan mol puli (№${id})`);
+  pay(total, 'qaytarish', `Mahsulot qaytarildi (№${id})`);
+  if (naqd > 0) pay(-naqd, 'naqd', `Qaytarilgan mahsulot puli (№${id})`);
+  if (karta > 0) pay(-karta, 'karta', `Qaytarilgan mahsulot puli (№${id})`);
   const rec = {
     id, supplier_name, total, naqd, karta, note: String(note || '').trim().slice(0, 300), by: by || '', created_at: now, cancelled: false,
     debt_before: Math.round(debtBefore), debt_after: Math.round(debtBefore - total + naqd + karta),
@@ -144,6 +146,7 @@ export function createReturn(data, { supplier_name, items, refund, note, by }) {
       source: l.source, ...(l.pieces ? { cost_layers: l.pieces } : {}), source_id: l.rec?.id ?? null, location_id: l.loc, location_name: l.loc != null ? locationName(data, l.loc) : '',
     })),
   };
+  if (exchange) rec.exchange = { status: 'kutilmoqda' };
   data.supplier_returns.push(rec);
   return { record: rec };
 }
@@ -153,6 +156,7 @@ export function cancelReturn(data, id, by) {
   const rec = arr(data.supplier_returns).find((r) => r.id == id);
   if (!rec) return { error: 'Qaytarish topilmadi' };
   if (rec.cancelled) return { error: 'Bu qaytarish allaqachon bekor qilingan' };
+  if (rec.exchange?.status === 'keldi') return { error: "O'rniga kelgan mahsulot kirim qilingan. Avval o'sha kirimni bekor qiling" };
   const now = new Date().toISOString();
   for (const it of rec.items) {
     const p = liveProduct(data, it.product_id);
@@ -173,5 +177,41 @@ export function cancelReturn(data, id, by) {
   rec.cancelled = true;
   rec.cancelled_at = now;
   rec.cancelled_by = by || '';
+  return { record: rec };
+}
+
+// ---------- (2026-12-24) ALMASHTIRISH ----------
+// Mahsulot almashtirishga berilganda uning summasi qarzdan ayriladi; o'rniga
+// kelgani nasiyaga kirim bo'ladi — ikkalasi bir-birini yopadi, kassa tegmaydi.
+const waiting = (r) => !r.cancelled && r.exchange?.status === 'kutilmoqda';
+
+export function waitingExchanges(data) {
+  return arr(data.supplier_returns).filter(waiting).map((r) => ({ id: r.id, supplier_name: r.supplier_name, total: r.total, created_at: r.created_at, note: r.note, items: r.items.map((i) => ({ product_id: i.product_id, product_name: i.product_name, unit: i.unit, quantity: i.quantity, unit_cost: i.unit_cost })) }));
+}
+
+export function arriveExchange(data, id, docId, supplier, by) {
+  const rec = arr(data.supplier_returns).find((r) => r.id == id);
+  if (!rec || !waiting(rec)) return { error: 'kutilayotgan almashtirish topilmadi' };
+  if (rec.supplier_name !== supplier) return { error: "boshqa ta'minotchiniki" };
+  rec.exchange = { status: 'keldi', doc_id: docId, at: new Date().toISOString(), by: by || '' };
+  return { record: rec };
+}
+
+// O'rniga kelgan kirim bekor qilindi — yana kutilyapti.
+export function reopenExchange(data, docId) {
+  for (const r of arr(data.supplier_returns)) if (r.exchange?.doc_id === docId) r.exchange = { status: 'kutilmoqda' };
+}
+
+// Almashtirib bermadi: puli qaytdi yoki qarzdan ayrildi.
+export function settleExchange(data, id, how, by) {
+  const rec = arr(data.supplier_returns).find((r) => r.id == id);
+  if (!rec || !waiting(rec)) return { error: 'Kutilayotgan almashtirish topilmadi' };
+  if (!['qarz', 'naqd', 'karta'].includes(how)) return { error: "Puli nima bo'lganini tanlang" };
+  const now = new Date().toISOString();
+  if (how !== 'qarz') {
+    data.supplier_debt_payments.push({ id: nextId(data, 'supplier_debt_payments'), supplier_name: rec.supplier_name, amount: -rec.total, payment_method: how, note: `Almashtirilmadi, puli qaytdi (№${rec.id})`, return_id: rec.id, cancelled: false, created_at: now });
+    rec[how] = rec.total;
+  }
+  rec.exchange = { status: how, at: now, by: by || '' };
   return { record: rec };
 }

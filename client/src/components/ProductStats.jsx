@@ -64,7 +64,10 @@ export function computeProductStats(product, rows, now = Date.now()) {
     }
     out[w] = { sold: Math.max(0, sold), revenue, profit };
   }
-  const sales = list.filter((m) => m.type === 'sotuv');
+  // To'liq qaytgan chek sotuv hisoblanmaydi.
+  const back = {};
+  for (const m of list) if (m.type === 'qaytarish' && m.source_id != null) back[m.source_id] = (back[m.source_id] || 0) + (Number(m.quantity_delta) || 0);
+  const sales = list.filter((m) => m.type === 'sotuv' && !(back[m.source_id] >= -(Number(m.quantity_delta) || 0) - 1e-6));
   const lastSale = sales.length ? Math.max(...sales.map((m) => m.t)) : null;
   const firstSeen = list.length ? Math.min(...list.map((m) => m.t)) : new Date(product.created_at || now).getTime();
   const ageDays = Math.max(1, (now - firstSeen) / DAY);

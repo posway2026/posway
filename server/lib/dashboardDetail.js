@@ -114,7 +114,7 @@ function cashDetail(data, method) {
     group('adjust_in', "Boshlang'ich kassa / tuzatish (+)", 'in', adjustInRows),
     group('sales', "Sotuvdan tushgan pul", 'in', saleRows),
     group('debt', "Mijozlarning qarz to'lovlari", 'in', debtRows),
-    group('supplier_back', "Ta'minotchi qaytargan pul (mol qaytarildi)", 'in', supplierBackRows),
+    group('supplier_back', "Ta'minotchi qaytargan pul (mahsulot qaytarildi)", 'in', supplierBackRows),
     group('expense', 'Xarajatlar va boshqa chiqimlar', 'out', expenseRows),
     group('inventory', 'Mahsulot kirimiga (yukka) ketgan pul', 'out', inventoryRows),
     group('supplier', "Ta'minotchilarga to'lovlar", 'out', supplierRows),

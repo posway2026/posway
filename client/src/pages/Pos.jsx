@@ -138,6 +138,9 @@ function saveCarts(state) {
   }
 }
 
+// (2026-12-24) Savat qatorida do'konda nechta borligi.
+const CartLeft = ({ it }) => (Number(it.max) >= 0 ? <span className="cart-left">Qoldiq: {Math.round(Number(it.max) * 1000) / 1000}</span> : null);
+
 export default function Pos() {
   const saved = useMemo(() => normalizeCarts(loadSavedCarts()), []);
   const navigate = useNavigate();
@@ -183,6 +186,8 @@ export default function Pos() {
 
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState([]);
+  // O'ng/chap komplekt qatoridagi tugmada bor — alohida qator qilib takrorlanmaydi.
+  const smallKits = new Set(products.filter((p) => p.is_kit && (p.kit_parts_info || []).length <= 3).map((p) => p.id));
   // (2026-12-21) Savatdagi har qator yonida tan narx yashirin kodda (etiketkadagidek,
   // masalan 00130JAD). Kod bir marta yasalib eslab qolinadi — har chizilishda harflar
   // o'zgarib turmasin.
@@ -1104,7 +1109,7 @@ export default function Pos() {
             <table className="pos-product-row xl-table pos-xl">
               <thead><tr><th>Nomi</th><th>Narx</th><th>Qoldiq</th><th></th></tr></thead>
               <tbody>
-                {products.filter((p) => !typeFilter || p.part_type === typeFilter).map((p) => (
+                {products.filter((p) => (!typeFilter || p.part_type === typeFilter) && !(p.kit_parent && smallKits.has(p.kit_parent.id))).map((p) => (
                   <tr key={p.id}>
                     <td>
                       {p.name}
@@ -1114,7 +1119,7 @@ export default function Pos() {
                       {oem.enabled && p.oem_codes?.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>🔩 {p.oem_codes.join(', ')}</div>}
                       {p.is_kit && (p.kit_parts_info || []).length <= 3 && (
                         <div className="side-adds">
-                          {(p.kit_parts_info || []).map((k) => { const part = partOf(p, k); return <button key={k.product_id} type="button" className="btn secondary" disabled={sellQty(part) <= 0} onClick={() => addToCart(part)}>+ {shortPart(p.name, k.name)} {som(k.sale_price)}</button>; })}
+                          {(p.kit_parts_info || []).map((k) => { const part = partOf(p, k); return <button key={k.product_id} type="button" className="btn secondary" disabled={sellQty(part) <= 0} onClick={() => addToCart(part)}>+ {shortPart(p.name, k.name)} {som(k.sale_price)} <small>({Math.round(sellQty(part) * 1000) / 1000} ta)</small></button>; })}
                         </div>
                       )}
                     </td>
@@ -1239,12 +1244,13 @@ export default function Pos() {
                     {cartCostCode(it.product_id) && <span className="pos-cost-code" title="Tan narx kodi">{cartCostCode(it.product_id)}</span>}
                     {isLowPrice(it) && <span className="pos-low-price" title="Foydasi belgilangan foizdan kam — sotish mumkin">⚠️ narx past</span>}
                     {hasWarranty && !isEditingWarranty && (
-                      <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 500 }}>🛡️ {it.warranty_days} kun</div>
+                      <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 500 }}>🛡️ {it.warranty_days} kun<CartLeft it={it} /></div>
                     )}
                     {/* (2026-12-10) Kafolat "Yo'q" — sotuvchi ko'rsin, chekda ham ogohlantirish chiqadi. */}
                     {!hasWarranty && !isEditingWarranty && (
-                      <div style={{ fontSize: 12, color: 'var(--red)', fontWeight: 800 }}>⚠️ kafolatsiz</div>
+                      <div style={{ fontSize: 12, color: 'var(--red)', fontWeight: 800 }}>⚠️ kafolatsiz<CartLeft it={it} /></div>
                     )}
+                    {Array.isArray(it.combo) && <div className="cart-combo">{it.combo.map((c) => <div key={c.product_id}>• {c.name} × {Math.round(c.qty_per * it.quantity * 1000) / 1000}</div>)}</div>}
                   </div>
 
                   {/* (20) Kiosk rejimida katta +/- tugmalari, aks holda
@@ -1291,6 +1297,7 @@ export default function Pos() {
                       <div style={{ color: isDiscounted ? 'var(--accent)' : undefined, fontWeight: isDiscounted ? 700 : undefined }}>
                         {som(it.quantity * it.unit_price)}
                       </div>
+                      {Number(it.quantity) !== 1 && <div className="cart-one">1 tasi {som(it.unit_price)}</div>}
                     </div>
                   )}
 
@@ -1631,7 +1638,7 @@ export default function Pos() {
                   🏪 Mijoz o'zi olib ketadi: {new Date(activeCart.pickupAt).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                 </div>
                 <div style={{ fontSize: 14, color: 'var(--text-dim)', margin: '4px 0 10px' }}>
-                  Mol hozir yig'ib qo'yiladi va band bo'ladi. Mijoz kelganda: Sotuv pastidagi «To'lovi kutilayotganlar» → «To'lovni belgilash».
+                  Mahsulot hozir yig'ib qo'yiladi va band bo'ladi. Mijoz kelganda: Sotuv pastidagi «To'lovi kutilayotganlar» → «To'lovni belgilash».
                 </div>
                 <button type="button" className="btn" style={{ width: '100%', minHeight: 56, fontSize: 18 }} onClick={() => handleCheckout('dastavka')} disabled={cart.length === 0}>
                   📦 Yig'ib qo'yish — to'lov olib ketganda ({money(total)})
@@ -1675,7 +1682,7 @@ export default function Pos() {
                   🚚 Jo'natish — to'lov kutilmoqda ({money(total)})
                 </button>
                 <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
-                  Mol hozir qoldiqdan ayiriladi. Pul hali kassaga ham, qarzga ham yozilmaydi. Pul kelganda pastdagi "Yo'ldagi dastavkalar"dan to'lovni belgilang.
+                  Mahsulot hozir qoldiqdan ayiriladi. Pul hali kassaga ham, qarzga ham yozilmaydi. Pul kelganda pastdagi "Yo'ldagi dastavkalar"dan to'lovni belgilang.
                 </div>
               </div>
             )}

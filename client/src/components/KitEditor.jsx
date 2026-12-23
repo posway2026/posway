@@ -27,7 +27,8 @@ export function allocatePreview(rows, kitCost) {
     .map((r) => ({ ...r, q: Number(String(r.qty_per ?? '').replace(',', '.')) || 0, price: Number(r.sale_price) || 0 }))
     .filter((r) => String(r.name || '').trim() && r.q > 0);
   if (parts.length === 0) return [];
-  const weights = parts.map((p) => p.price * p.q);
+  const byHand = parts.every((p) => Number(p.cost_share) > 0); // server bilan bir xil (lib/kits.js)
+  const weights = parts.map((p) => (byHand ? Number(p.cost_share) : p.price * p.q));
   const totalW = weights.reduce((s, w) => s + w, 0);
   const use = totalW > 0 ? weights : parts.map((p) => p.q);
   const sumW = use.reduce((s, w) => s + w, 0);
@@ -51,6 +52,7 @@ export const hasSides = (rows) => Array.isArray(rows) && rows.length === 2 && ro
 
 export function SidesBox({ name, enabled, rows, onPatch, kitCost, kitSalePrice, showCost }) {
   const on = enabled && hasSides(rows);
+  const [draft, setDraft] = useState(null);
   const half = Math.round((Number(kitSalePrice) || 0) / 2);
   // Nom yoki komplekt narxi o'zgarsa — o'ng va chapniki ham (qo'lda yozilmagan bo'lsa) o'zgaradi.
   useEffect(() => {
@@ -65,7 +67,16 @@ export function SidesBox({ name, enabled, rows, onPatch, kitCost, kitSalePrice, 
       </button>
     );
   }
-  const alloc = allocatePreview(rows, Number(kitCost) || 0);
+  const total = Number(kitCost) || 0;
+  const alloc = allocatePreview(rows, total);
+  const byHand = rows.every((r) => Number(r.cost_share) > 0);
+  const shares = (list) => onPatch({ kit_rows: rows.map((x, i) => ({ ...x, cost_share: list ? list[i] : null })) });
+  // Bittasi yozilsa, ikkinchisi — qolgani: yig'indi doim komplekt tannarxiga teng.
+  const typeCost = (i, v) => {
+    setDraft({ i, v });
+    const n = Number(v) || 0;
+    if (n > 0 && n < total) shares(i === 0 ? [n, total - n] : [total - n, n]);
+  };
   return (
     <div className="span-all" style={{ border: '1px dashed var(--border)', borderRadius: 10, padding: 12, margin: '6px 0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
@@ -74,17 +85,30 @@ export function SidesBox({ name, enabled, rows, onPatch, kitCost, kitSalePrice, 
       </div>
       <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>Soni va tan narxi komplekt (o'ng + chap) uchun yoziladi. Komplekt narxi: <b>{som(kitSalePrice)}</b></div>
       <div className="sides-grid">
-        {rows.map((r) => {
+        {rows.map((r, i) => {
           const a = alloc.find((x) => x.key === r.key);
           return (
             <div key={r.key} className="form-row" style={{ margin: 0 }}>
               <label>{SIDES.find((x) => x[0] === r.side)[2]}i narxi</label>
               <MoneyInput value={r.sale_price} onFocus={(e) => e.target.select()} onChange={(v) => onPatch({ kit_rows: rows.map((x) => (x.key === r.key ? { ...x, sale_price: v, auto: false } : x)) })} />
-              {showCost && a && Number(kitCost) > 0 && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>tannarx: {som(a.unit_cost)}</div>}
+              {showCost && a && total > 0 && (
+                <div className="side-cost">
+                  <span>Tan narxi</span>
+                  <MoneyInput value={draft?.i === i ? draft.v : String(Math.round(a.unit_cost))} onFocus={(e) => e.target.select()} onChange={(v) => typeCost(i, v)} onBlur={() => setDraft(null)} />
+                  <small>foyda {som((Number(r.sale_price) || 0) - a.unit_cost)}</small>
+                </div>
+              )}
             </div>
           );
         })}
       </div>
+      {showCost && total > 0 && (
+        <div className="side-cost-btns">
+          <button type="button" className="btn secondary" onClick={() => shares([total / 2, total / 2])}>⚖️ Teng bo'lish</button>
+          <button type="button" className={`btn ${byHand ? 'secondary' : ''}`} onClick={() => shares(null)}>💡 Tavsiya (narxiga qarab)</button>
+          <span>Komplekt sotilsa foyda: <b>{som((Number(kitSalePrice) || 0) - total)}</b></span>
+        </div>
+      )}
     </div>
   );
 }
@@ -110,7 +134,7 @@ export async function saveKitLines(lines, productIds) {
     const pid = Array.isArray(productIds) ? productIds[i] : null;
     if (!kitLine(l) || !pid) continue;
     try {
-      await api.saveProductKit(pid, kitFilled(l).map((r) => ({ name: String(r.name).trim(), qty_per: Number(String(r.qty_per).replace(',', '.')), sale_price: Number(r.sale_price || 0) })));
+      await api.saveProductKit(pid, kitFilled(l).map((r) => ({ name: String(r.name).trim(), qty_per: Number(String(r.qty_per).replace(',', '.')), sale_price: Number(r.sale_price || 0), cost_share: r.cost_share || null })));
     } catch (err) { errors.push(`${l.new_product_name}: ${err.message || 'xato'}`); }
   }
   if (errors.length) alert(`Kirim saqlandi, lekin qismlarni yozib bo'lmadi:\n${errors.join('\n')}\n\nMahsulotlar → Tahrirlash orqali qismlarni qo'shing.`);
@@ -127,6 +151,7 @@ export function kitRowsFromProduct(p) {
     name: kp.name,
     qty_per: String(kp.qty_per),
     sale_price: kp.sale_price,
+    cost_share: kp.cost_share || null,
   }));
 }
 
@@ -248,6 +273,21 @@ export function RazborModal({ product, locations, defaultLocationId, showCost, o
           <button className="btn" style={{ flex: 1 }} disabled={saving || !(n > 0) || n > available}>Razbor qilish</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// (2026-12-24) Komplekt qoldig'i bitta qatorda: «3 komplekt + 2 chap» (chap 5, o'ng 3).
+const q3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+export const partShort = (kit, name) => { const n = String(name || ''); const k = String(kit || ''); return n.toLowerCase().startsWith(k.toLowerCase()) && n.length > k.length ? n.slice(k.length).trim() : n; };
+export function KitStock({ product: p }) {
+  const parts = p.kit_parts_info || [];
+  const loose = parts.filter((k) => Number(k.quantity) > 0);
+  const own = Number(p.quantity) || 0;
+  return (
+    <div className="kit-stock">
+      <div>{[own > 0 && `${q3(own)} komplekt`, ...loose.map((k) => `${q3(k.quantity)} ${partShort(p.name, k.name)}`)].filter(Boolean).join(' + ') || "qolmagan"}</div>
+      <small>{parts.map((k) => `${partShort(p.name, k.name)} ${q3(own * k.qty_per + Number(k.quantity))}`).join(', ')}</small>
     </div>
   );
 }

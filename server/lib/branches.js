@@ -80,7 +80,7 @@ export function editBranch(id, { name, is_archived }) {
   }
   if (is_archived) {
     if (b.id === MAIN_BRANCH) return { error: "Asosiy filialni yopib bo'lmaydi" };
-    if (openTransfersOf(b.id).length > 0) return { error: "Bu filialda yo'ldagi yoki kam kelib, hali aniqlanmagan mol bor. Avval «Filialga jo'natish» bo'limida yakunlang." };
+    if (openTransfersOf(b.id).length > 0) return { error: "Bu filialda yo'ldagi yoki kam kelib, hali aniqlanmagan mahsulot bor. Avval «Filialga jo'natish» bo'limida yakunlang." };
   }
   if (name !== undefined) b.name = name;
   if (is_archived !== undefined) b.is_archived = !!is_archived;

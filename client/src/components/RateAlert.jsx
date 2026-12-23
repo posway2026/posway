@@ -34,8 +34,8 @@ export default function RateAlert() {
     setBusy(false);
   }
   const apply = () => {
-    if (!window.confirm(`Dollar kursi ${som(r.rate)} dan ${som(r.cbu.rate)} ga o'zgarsinmi?\n\nTannarxi dollarda yozilgan ${r.usd_products} ta molning tannarxi qayta hisoblanadi. Sotish narxi o'zgarmaydi.`)) return;
-    act(() => api.setUsdRate(r.cbu.rate), (x) => `✅ Kurs ${som(r.cbu.rate)} bo'ldi. ${(x.changed || []).length} ta mol narxini Sozlamalar → Dollar kursi'da ko'rib chiqing.`);
+    if (!window.confirm(`Dollar kursi ${som(r.rate)} dan ${som(r.cbu.rate)} ga o'zgarsinmi?\n\nTannarxi dollarda yozilgan ${r.usd_products} ta mahsulotning tannarxi qayta hisoblanadi. Sotish narxi o'zgarmaydi.`)) return;
+    act(() => api.setUsdRate(r.cbu.rate), (x) => `✅ Kurs ${som(r.cbu.rate)} bo'ldi. ${(x.changed || []).length} ta mahsulot narxini Sozlamalar → Dollar kursi'da ko'rib chiqing.`);
   };
   return (
     <div className="pay-alerts" role="alert">

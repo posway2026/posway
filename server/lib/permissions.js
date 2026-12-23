@@ -34,7 +34,7 @@ export const PERMISSION_GROUPS = [
       { key: 'mahsulot_ochirish', label: "Mahsulotni o'chirish / tiklash" },
       { key: 'kirim', label: 'Yuk kirim qilish (ta\'minotchidan, boshlang\'ich qoldiq)' },
       { key: 'kirim_bekor', label: "Kirimni tahrirlash / o'chirish, ta'minotchi to'lovini bekor qilish" },
-      { key: 'kochirish', label: "Ko'chirish (ombor ↔ do'kon) va boshqa filialga mol jo'natish" },
+      { key: 'kochirish', label: "Ko'chirish (ombor ↔ do'kon) va boshqa filialga mahsulot jo'natish" },
       { key: 'qoldiq_tuzatish', label: "Qoldiqni tuzatish: yaroqsiz / yo'qolgan chiqarish, topildi" },
     ],
   },

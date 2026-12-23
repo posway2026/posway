@@ -154,7 +154,7 @@ export default function OfflineBar() {
                       <b>{d.ref} → Chek #{d.id}</b> · {when(d.at)}
                       {(d.warnings || []).map((w, i) => <div key={i} style={{ color: 'var(--red)', fontWeight: 700 }}>⚠️ {w}</div>)}
                       {d.warnings?.length > 0 && (
-                        <div style={{ fontSize: 14, color: 'var(--text-dim)' }}>Qoldiq minusda bo'lsa: mol omborda bo'lsa — Ko'chirish, kirimi yozilmagan bo'lsa — Yuk kirim qiling.</div>
+                        <div style={{ fontSize: 14, color: 'var(--text-dim)' }}>Qoldiq minusda bo'lsa: mahsulot omborda bo'lsa — Ko'chirish, kirimi yozilmagan bo'lsa — Mahsulot kirim qiling.</div>
                       )}
                     </div>
                     <div className="offline-row-right">

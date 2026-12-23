@@ -63,7 +63,9 @@ export function isKit(p) {
 export function allocateKitCost(data, kit, kitCost = productCost(kit)) {
   const parts = kitParts(data, kit);
   if (parts.length === 0) return [];
-  const weights = parts.map((kp) => num(kp.product.sale_price) * num(kp.qty_per));
+  // (2026-12-24) Tannarx qo'lda bo'lingan bo'lsa (masalan teng) — o'sha ulush, bo'lmasa narx ulushi.
+  const byHand = parts.every((kp) => num(kp.cost_share) > 0);
+  const weights = parts.map((kp) => (byHand ? num(kp.cost_share) : num(kp.product.sale_price) * num(kp.qty_per)));
   const totalWeight = weights.reduce((s, w) => s + w, 0);
   // Narxlar kiritilmagan bo'lsa — dona soniga qarab teng bo'linadi.
   const fallback = parts.map((kp) => num(kp.qty_per));
@@ -203,7 +205,7 @@ export function comboCost(data, combo) {
 export function assembleSet(data, set, locationId, count, { performed_by = "Noma'lum", source_type = 'manual', source_id = null, force = false } = {}) {
   const n = Math.round(num(count));
   const parts = setParts(data, set);
-  if (parts.length === 0) return { error: `"${set?.name || 'Mahsulot'}" ichidagi mollar topilmadi` };
+  if (parts.length === 0) return { error: `"${set?.name || 'Mahsulot'}" ichidagi mahsulotlar topilmadi` };
   if (!(n > 0)) return { error: "Yig'ish soni noto'g'ri" };
   if (!force) {
     for (const kp of parts) {
@@ -264,7 +266,7 @@ export function releaseCombo(data, combo, locationId, count, { performed_by = "N
   addStock(combo, locationId, -n, { take: { pieces, newest: true } });
   logStockMovement(data, {
     product_id: combo.id, product_name: combo.name, type: 'razbor', location_id: locationId,
-    quantity_delta: -n, unit_cost: cost, source_type, source_id, performed_by, note: 'Qaytgan kombo mollarga ajratildi',
+    quantity_delta: -n, unit_cost: cost, source_type, source_id, performed_by, note: 'Qaytgan kombo mahsulotlarga ajratildi',
   });
   const layers = (pieces || []).flatMap((x) => (x.parts || []).map((y) => ({ ...y, for: follow(y.product_id)?.id })));
   const exact = layers.length > 0 && parts.every((kp) => Math.abs(piecesQty(layers.filter((x) => Number(x.for) === Number(kp.product.id)).flatMap((x) => x.pieces)) - roundQty(kp.qty_per * n)) < 1e-3);
@@ -304,7 +306,7 @@ export function planSets(data, neededByProduct, locationId, { force = false } = 
     const p = findProduct(data, pid);
     if (!isCombo(p)) continue;
     const parts = comboParts(data, p);
-    if (!parts) return { error: `"${p.name}" kombosidagi mol o'chirilgan. Komboni tahrirlang` };
+    if (!parts) return { error: `"${p.name}" kombosidagi mahsulot o'chirilgan. Komboni tahrirlang` };
     const count = Math.ceil(q - Math.max(0, getStock(p, locationId)) - 1e-9);
     if (count <= 0) continue;
     combos.push({ op: 'yig', kit: p, count });

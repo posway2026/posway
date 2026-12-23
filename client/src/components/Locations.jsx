@@ -49,10 +49,10 @@ export function rememberKirimLocation(id) {
 }
 
 // "Qayerga?" tanlovi — katta, bosish oson tugmalar ko'rinishida.
-export function LocationPicker({ locations, value, onChange, label = 'Qayerga tushadi? *' }) {
+export function LocationPicker({ locations, value, onChange, label = 'Qayerga tushadi? *', className = '' }) {
   if (!locations || locations.length === 0) return null;
   return (
-    <div className="form-row">
+    <div className={`form-row ${className}`}>
       <label>{label}</label>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {locations.map((l) => (
@@ -313,7 +313,7 @@ export function LocationsModal({ isAdmin, showCostPrices, onClose, onChanged }) 
   }
 
   async function archive(l) {
-    if (!confirm(`"${l.name}" yopilsinmi? (Ichida mol qolmagan bo'lishi kerak)`)) return;
+    if (!confirm(`"${l.name}" yopilsinmi? (Ichida mahsulot qolmagan bo'lishi kerak)`)) return;
     try {
       await api.updateLocation(l.id, { is_archived: true });
       reload();

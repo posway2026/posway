@@ -220,7 +220,7 @@ export async function createOfflineSale({ uid, payload, displayItems, customerNa
     saveEntry(entry);
     if (!localStorage.getItem(Q + uid)) throw new Error('yozilmadi');
   } catch {
-    throw new Error("Chekni qurilmaga saqlab bo'lmadi (xotira to'lgan yoki yopiq). Savat joyida turibdi — molni bermay turing.");
+    throw new Error("Chekni qurilmaga saqlab bo'lmadi (xotira to'lgan yoki yopiq). Savat joyida turibdi — mahsulotni bermay turing.");
   }
   try {
     navigator.storage?.persist?.();

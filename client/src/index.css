@@ -2420,7 +2420,7 @@ th { font-size: 17px; color: #334155; }
 .today-head h3 { margin: 0; }
 @media (max-width: 900px) { .today-btn { flex: 1 1 100%; } }
 /* Uzun «butun» nomi (masalan KORZINKA MUSTA DISKA KOMPLEK) qoldiq ustiga chiqib ketmasin */
-table.pos-product-row.xl-table.pos-xl td:nth-child(2) { white-space: normal !important; overflow-wrap: anywhere; }
+table.pos-product-row.xl-table.pos-xl td:nth-child(2) { white-space: normal !important; overflow-wrap: normal; min-width: 84px; }
 table.pos-product-row.xl-table.pos-xl .dual-add { display: flex; flex-direction: column; gap: 4px; min-width: 112px; max-width: 170px; }
 table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line-height: 1.2; }
 @media (max-width: 900px) {
@@ -2525,3 +2525,50 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .gm-link label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gm-link select { width: auto; max-width: 100%; }
 @media (max-width: 600px) { .gm-took { text-align: left; } .gm-buttons .btn { flex: 1 1 100%; } }
+
+/* (2026-12-24) Kirim va tahrirlash oynalari: har bo'lim o'z rangida. */
+.modal .form-row.c-name > label, .modal .kl-head > span:nth-child(3) { background: #dbe7ff !important; color: #0b2f86 !important; }
+.modal .form-row.c-name { background: #f1f6ff; }
+.modal .form-row.c-loc > label { background: #ffe8c7 !important; color: #7a4300 !important; }
+.modal .form-row.c-loc { background: #fff8ec; }
+.modal .form-row.c-sup > label { background: #e4dbff !important; color: #44248f !important; }
+.modal .form-row.c-sup { background: #f8f5ff; }
+.modal .form-row.c-date > label { background: #cdeef5 !important; color: #0b5563 !important; }
+.modal .form-row.c-date { background: #f0fbfd; }
+.modal .form-row.c-note > label { background: #e8ebf0 !important; color: #39424f !important; }
+.modal .form-row.c-type > label, .modal .kl-head > span:nth-child(4) { background: #ece4ff !important; color: #4b2a96 !important; }
+.modal .c-money .form-row:nth-child(1) > label, .modal .kl-head > span:nth-child(6) { background: #ffe0dc !important; color: #8d2013 !important; }
+.modal .c-money .form-row:nth-child(2) > label, .modal .kl-head > span:nth-child(7) { background: #d3f3dc !important; color: #12612c !important; }
+.modal .c-stock .form-row > label, .modal .kl-head > span:nth-child(5) { background: #ffeec2 !important; color: #6d4a00 !important; }
+.modal .kl-head > span:nth-child(8) { background: #dfe7f6 !important; }
+.modal .form-row.c-pay > label { background: #d3f3dc !important; color: #12612c !important; }
+.modal .form-row.c-pay { background: #f3fcf5; }
+.kirim-modal .kl-main .kl-name { background: #f1f6ff; } .kirim-modal .kl-main .kl-type { background: #f8f5ff; } .kirim-modal .kl-main .kl-qty { background: #fffaeb; }
+.kirim-modal .kl-main .kl-cost { background: #fff4f2; } .kirim-modal .kl-main .kl-sale { background: #f1fcf4; } .kirim-modal .kl-main .kl-sum { background: #f3f6fc; }
+.kl-on { color: #15803d; }
+.edit-layers { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 10px 14px; margin: 6px 0; border: 1px solid #f3b2a8; border-radius: 10px; background: #fff4f2; font-size: 16px; }
+.edit-layers small { flex-basis: 100%; color: var(--text-dim); }
+.side-cost { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.side-cost span { white-space: nowrap; font-size: 14px; font-weight: 700; }
+.side-cost small { white-space: nowrap; color: #15803d; font-weight: 700; }
+.side-cost-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.side-cost-btns .btn { min-height: 38px; padding: 4px 14px; }
+.kit-toggle { margin-left: 8px; border: 1px solid #b9cbf5; background: #eef4ff; color: #1d4ed8; border-radius: 8px; padding: 2px 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.kit-part-row td { background: #f3f7ff !important; }
+.kit-stock { margin-top: 4px; font-size: 14px; font-weight: 700; } .kit-stock small { color: var(--text-dim); font-weight: 600; }
+.kc-items { margin-bottom: 12px; color: var(--text-dim); font-weight: 600; }
+.kc-reasons { display: grid; gap: 8px; margin: 8px 0 12px; }
+.kc-reasons .btn { display: grid; justify-items: start; text-align: left; gap: 2px; padding: 10px 14px; white-space: normal; }
+.kc-reasons small { font-weight: 500; opacity: 0.85; font-size: 13px; }
+.kc-money { padding: 10px 14px; margin-bottom: 12px; border-radius: 10px; background: #e9f9ee; color: #12612c; font-weight: 600; }
+.cancelled-doc { padding: 10px 14px; margin-bottom: 10px; opacity: 0.65; border-style: dashed; }
+.opening-card { padding: 10px 14px; margin-bottom: 10px; }
+.opening-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.sret-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.ret-acts .btn { margin: 2px; min-height: 34px; padding: 4px 10px; font-size: 14px; }
+.ret-qty { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.ret-qty input { width: 80px; text-align: center; }
+.cart-left { margin-left: 14px; color: #0f766e; font-weight: 700; }
+.cart-one { font-size: 12px; color: var(--text-dim); font-weight: 600; white-space: nowrap; }
+.cart-combo { font-size: 13px; font-weight: 600; color: var(--blue); margin-top: 2px; }
+.stat-card small { color: var(--text-dim); font-weight: 600; }

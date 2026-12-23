@@ -51,7 +51,7 @@ export default function Profile({ home, go, likes }) {
     return (
       <main className="narrow">{back}
         <h1>Qaytarganlarim</h1>
-        {p.returns.length === 0 && <p>Qaytarilgan mol yo'q.</p>}
+        {p.returns.length === 0 && <p>Qaytarilgan mahsulot yo'q.</p>}
         {p.returns.map((x, i) => <section className="ord" key={i}><div className="ord-h"><b>Chek #{x.chek}</b><span className="sub">{when(x.at)}</span></div><Items list={x.items} />{x.from_debt > 0 && <div className="line"><span>Qarzdan ayirildi</span><b>{som(x.from_debt)}</b></div>}{x.money > 0 && <div className="line"><span>Pul qaytarildi</span><b>{som(x.money)}</b></div>}</section>)}
       </main>
     );

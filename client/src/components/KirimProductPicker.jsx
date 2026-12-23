@@ -19,7 +19,7 @@ function codesOf(p) {
   return [p.barcode, ...(p.alt_barcodes || [])].map((c) => String(c || '').trim()).filter(Boolean);
 }
 
-export default function KirimProductPicker({ products: all, value, onSelect, onUnknownCode, autoFocus = false }) {
+export default function KirimProductPicker({ products: all, value, onSelect, onUnknownCode, autoFocus = false, optional = false }) {
   const products = useMemo(() => all.filter((p) => !p.is_combo), [all]); // komboga kirim qilinmaydi
   const selected = useMemo(() => (value ? products.find((p) => String(p.id) === String(value)) : null), [products, value]);
   const [text, setText] = useState('');
@@ -99,7 +99,7 @@ export default function KirimProductPicker({ products: all, value, onSelect, onU
         autoComplete="off"
       />
       {/* Forma «required» tekshiruvi uchun yashirin maydon */}
-      <input className="kpp-req" tabIndex={-1} required value={value || ''} onChange={() => {}} aria-hidden="true" />
+      <input className="kpp-req" tabIndex={-1} required={!optional} value={value || ''} onChange={() => {}} aria-hidden="true" />
       {msg && <div className="kpp-msg">{msg}</div>}
       {open && (
         <div className="kpp-list" ref={listRef}>

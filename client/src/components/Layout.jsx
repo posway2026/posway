@@ -11,7 +11,7 @@ import BotOrderAlerts from './BotOrderAlerts.jsx';
 import KirimAlerts from './KirimAlerts.jsx';
 import OfflineBar from './OfflineBar.jsx';
 import UpdateBar from './UpdateBar.jsx';
-import { GoodsMoneyAlert } from './GoodsMoneyLink.jsx';
+import { GoodsMoneyAlert, ExchangeAlert } from './GoodsMoneyLink.jsx';
 import DebtAlerts from './DebtAlerts.jsx';
 import RateAlert from './RateAlert.jsx';
 import ServerPaymentAlert from './ServerPaymentAlert.jsx';
@@ -68,7 +68,7 @@ const sections = [
     links: [
       { to: '/kassa-harakatlari', icon: '💸', label: 'Kassa harakati' },
       // (2026-12-23) Yukka olingan pul va oldindan to'lovlar.
-      { to: '/yuk-puli', icon: '🚚', label: 'Yuk puli', perm: 'kassa_harakat' },
+      { to: '/yuk-puli', icon: '🚚', label: 'Mahsulot puli', perm: 'kassa_harakat' },
       { to: '/kassa-yopish', icon: '🔒', label: 'Kunlik kassa yopish', perm: 'kassa_yopish' },
       { to: '/hisobotlar', icon: '📈', label: 'Hisobotlar', perm: ['hisobot', 'qaytarish'] },
       // (2026-12-12) Faqat do'kon egasi, alohida PIN bilan.
@@ -490,6 +490,7 @@ export default function Layout() {
         {/* (2026-12-16) Server to'lovi yoki karta muddati yaqin — faqat egasiga. */}
         {!user?.must_change_password && can('qarz_tolov') && <DebtAlerts />}
         {!user?.must_change_password && can('kassa_harakat') && <GoodsMoneyAlert />}
+        {!user?.must_change_password && can('kirim') && <ExchangeAlert />}
         {!user?.must_change_password && can('mahsulot_tahrir') && <RateAlert />}
         {!user?.must_change_password && user?.role === 'admin' && <ServerPaymentAlert />}
         {!online && !user?.must_change_password && !OFFLINE_PAGES.includes(location.pathname) && (
@@ -501,8 +502,8 @@ export default function Layout() {
         {/* Kassada va shu bo'limning o'zida chiqmaydi — joy olmasin. */}
         {watchTransfers && transferCount > 0 && !['/sotuv', '/filialga-jonatish'].includes(location.pathname) && (
           <Link to="/filialga-jonatish" className="transfer-notice">
-            {transferInfo.shortage > 0 && <span>⚠️ Filialga jo'natilgan mol kam keldi ({transferInfo.shortage})</span>}
-            {transferInfo.incoming > 0 && <span>📦 Sizga mol kelyapti ({transferInfo.incoming})</span>}
+            {transferInfo.shortage > 0 && <span>⚠️ Filialga jo'natilgan mahsulot kam keldi ({transferInfo.shortage})</span>}
+            {transferInfo.incoming > 0 && <span>📦 Sizga mahsulot kelyapti ({transferInfo.incoming})</span>}
             <b>Ko'rish ›</b>
           </Link>
         )}

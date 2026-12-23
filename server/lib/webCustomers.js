@@ -172,17 +172,17 @@ export function webShopEvents(data, since) {
 }
 
 const TEXTS = [
-  '🛒 Savatingizdagi mollar zerikib qoldi 😄 Sizni kutib turishibdi:',
-  "👋 Yaxshimisiz? Tanlagan mollaringiz savatda turibdi, uyiga ketgisi kelyapti:",
+  '🛒 Savatingizdagi mahsulotlar zerikib qoldi 😄 Sizni kutib turishibdi:',
+  "👋 Yaxshimisiz? Tanlagan mahsulotlaringiz savatda turibdi, uyiga ketgisi kelyapti:",
   "🚗 Mashinangiz yangi qismlarni kutyapti! Savatingizda:",
   "😊 Savatingizni unutib qoldirdingiz shekilli. Ichida nima borligini eslatamiz:",
-  '🔧 Usta tayyor, mashina tayyor, faqat savatdagi mollar yo\'lda emas:',
+  '🔧 Usta tayyor, mashina tayyor, faqat savatdagi mahsulotlar yo\'lda emas:',
 ];
 const shopButton = (text, extra = '') => [{ text, web_app: { url: shopUrl(extra) } }];
 async function writeToCustomer(data, w) {
   const d = describe(data, w);
   const items = d.items.filter((x) => x.in_stock);
-  if (!items.length) return { error: "Savatidagi mollar do'konda qolmagan" };
+  if (!items.length) return { error: "Savatidagi mahsulotlar do'konda qolmagan" };
   const list = items.slice(0, 10).map((x) => `🔹 ${x.name} — ${x.qty} ${x.unit}`).join('\n') + (items.length > 10 ? `\n… yana ${items.length - 10} xil` : '');
   try {
     await sendMessage(w.chat_id, `${TEXTS[Math.floor(Math.random() * TEXTS.length)]}\n\n${list}`, { reply_markup: { inline_keyboard: [shopButton('🛒 Savatni ochish', 'ochish=savat'), [{ text: '🔕 Eslatma kerak emas', callback_data: 'ws:mute' }]] } });
@@ -245,7 +245,7 @@ export async function runWebShopWatch(nowMs = Date.now()) {
       ].join('\n')).catch(() => {});
     } else if (sales.length) {
       const list = sales.slice(0, 8).map((p) => `🔹 ${p.name} — −${saleOf(p).percent}%`).join('\n');
-      await sendMessage(w.chat_id, `🔥 Yoqtirgan molingiz arzonlashdi!\n\n${list}`, { reply_markup: { inline_keyboard: [shopButton("🛍 Ko'rish", 'ochish=like'), [{ text: '🔕 Eslatma kerak emas', callback_data: 'ws:mute' }]] } }).catch(() => {});
+      await sendMessage(w.chat_id, `🔥 Yoqtirgan mahsulotingiz arzonlashdi!\n\n${list}`, { reply_markup: { inline_keyboard: [shopButton("🛍 Ko'rish", 'ochish=like'), [{ text: '🔕 Eslatma kerak emas', callback_data: 'ws:mute' }]] } }).catch(() => {});
     }
   }
   return jobs.length;

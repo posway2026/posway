@@ -249,9 +249,9 @@ export default function CashMovements() {
         <div className="fold-note">Mijozga pul qaytarilganda o'zi yoziladi. O'zgartirib yoki o'chirib bo'lmaydi.</div>
         <Rows list={refunds} title={(m) => m.description || 'Qaytarildi'} actions={(m) => <MovementDocButton doc={m.doc} onOpen={setOpenDoc} />} />
       </Fold>
-      <Fold id="kirim" tone="green" openKey={openKey} onOpen={setOpenKey} icon="📥" title="Mahsulot kirimlari (yuk)" list={kirims}>
-        <div className="fold-note">Xato bo'lsa, kirimning o'zini ochib tuzating — pul ham, mol ham birga to'g'rilanadi.</div>
-        <Rows list={kirims} title={(m) => m.description || 'Yuk kirimi'} actions={kirimButtons} />
+      <Fold id="kirim" tone="green" openKey={openKey} onOpen={setOpenKey} icon="📥" title="Mahsulot kirimlari" list={kirims}>
+        <div className="fold-note">Xato bo'lsa, kirimning o'zini ochib tuzating — pul ham, mahsulot ham birga to'g'rilanadi.</div>
+        <Rows list={kirims} title={(m) => m.description || 'Mahsulot kirimi'} actions={kirimButtons} />
       </Fold>
 
       {openDoc && <MovementDocModal doc={openDoc} onClose={() => setOpenDoc(null)} />}

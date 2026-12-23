@@ -36,7 +36,7 @@ function Start({ data, error, onOpen, onReload }) {
     setBusy(false);
   }
   async function remove(c) {
-    if (!window.confirm(`Sanash #${c.id} o'chirilsinmi?\n\n${c.short + c.extra > 0 ? `U o'zgartirgan ${c.short + c.extra} xil molning qoldig'i avvalgi holiga qaytadi.` : "Qoldiq o'zgarmaydi."}`)) return;
+    if (!window.confirm(`Sanash #${c.id} o'chirilsinmi?\n\n${c.short + c.extra > 0 ? `U o'zgartirgan ${c.short + c.extra} xil mahsulotning qoldig'i avvalgi holiga qaytadi.` : "Qoldiq o'zgarmaydi."}`)) return;
     try { await api.deleteStockCount(c.id); } catch (e) { alert(e.message); }
     onReload();
   }
@@ -59,7 +59,7 @@ function Start({ data, error, onOpen, onReload }) {
       {data && free.length > 0 && (
         <div className="card">
           <h3 style={{ marginTop: 0 }}>Yangi sanash</h3>
-          <p style={{ marginTop: 0 }}>Mollarni birma-bir sanaysiz, Posway farqni ko'rsatadi. Yakunlamaguningizcha qoldiq o'zgarmaydi. Savdoni to'xtatish shart emas, sanashni ertaga davom ettirsa ham bo'ladi.</p>
+          <p style={{ marginTop: 0 }}>Mahsulotlarni birma-bir sanaysiz, Posway farqni ko'rsatadi. Yakunlamaguningizcha qoldiq o'zgarmaydi. Savdoni to'xtatish shart emas, sanashni ertaga davom ettirsa ham bo'ladi.</p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {free.map((l) => <button key={l.id} type="button" className="btn" disabled={busy} onClick={() => start(l.id)}>📋 {l.name}ni sanash</button>)}
           </div>
@@ -151,7 +151,7 @@ function Detail({ c, onClose, onChanged }) {
                 </tr>
               );
             })}
-            {rows.length === 0 && <tr><td colSpan={6} className="dim-line">{c.items.length === 0 ? "Farqi bor mol yo'q" : 'Topilmadi'}</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={6} className="dim-line">{c.items.length === 0 ? "Farqi bor mahsulot yo'q" : 'Topilmadi'}</td></tr>}
           </tbody>
         </table>
         <p className="dim-line">Sonini tahrirlasangiz, hozirgi qoldiq ham shunga qarab to'g'rilanadi.</p>
@@ -219,7 +219,7 @@ function Counting({ id, onExit }) {
       playSound('xato');
       setText(code);
       setAgain(null);
-      setNotice(`${code}: bunday shtrix-kodli mol yo'q`);
+      setNotice(`${code}: bunday shtrix-kodli mahsulot yo'q`);
       return;
     }
     setTab((t) => (t === 'sanalgan' ? t : 'hammasi'));
@@ -366,7 +366,7 @@ function Finish({ id, done, left, onClose, onDone }) {
           <div style={{ color: 'var(--red)' }}><b>{short.length}</b> xil kam{showSum && short.length > 0 ? `, ${som(sum(short))} so'm` : ''}</div>
           <div><b>{extra.length}</b> xil ortiqcha{showSum && extra.length > 0 ? `, ${som(sum(extra))} so'm` : ''}</div>
         </div>
-        {left > 0 && <p style={{ fontWeight: 700 }}>⚠️ {left} xil sanalmagan. Ularning qoldig'i o'zgarmaydi. Mol yo'q bo'lsa, sonini 0 deb yozing.</p>}
+        {left > 0 && <p style={{ fontWeight: 700 }}>⚠️ {left} xil sanalmagan. Ularning qoldig'i o'zgarmaydi. Mahsulot yo'q bo'lsa, sonini 0 deb yozing.</p>}
         {moved.length > 0 && <p style={{ fontWeight: 700, color: 'var(--red)' }}>Avval qaytadan sanang: {moved.map((r) => r.name).join(', ')}</p>}
         {short.length > 0 && (
           <>
@@ -386,7 +386,7 @@ function Finish({ id, done, left, onClose, onDone }) {
             </div>
           </>
         )}
-        <p className="dim-line">Qoldiq sanalgan songa tenglashadi. Savdo, kassa va foyda o'zgarmaydi. Yo'qolgan mol keyin topilsa, Mahsulotlar → Yo'qolganlar'da belgilaysiz.</p>
+        <p className="dim-line">Qoldiq sanalgan songa tenglashadi. Savdo, kassa va foyda o'zgarmaydi. Yo'qolgan mahsulot keyin topilsa, Mahsulotlar → Yo'qolganlar'da belgilaysiz.</p>
         <div style={{ display: 'flex', gap: 10 }}>
           <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={onClose}>Ortga</button>
           <button type="button" className="btn" style={{ flex: 1 }} disabled={busy || moved.length > 0} onClick={save}>{busy ? 'Saqlanmoqda...' : 'Qoldiqni tuzatish'}</button>

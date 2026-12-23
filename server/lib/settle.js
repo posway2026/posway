@@ -81,7 +81,7 @@ export function planAdjustment(data, sale, adjust) {
 
   const total = r2(subtotal - discount);
   if (total <= 0) {
-    return { error: "Hamma mol qaytgan (summa 0) — buyurtmani bekor qilish uchun chekni «Qaytarish» orqali to'liq qaytaring." };
+    return { error: "Hamma mahsulot qaytgan (summa 0) — buyurtmani bekor qilish uchun chekni «Qaytarish» orqali to'liq qaytaring." };
   }
   return { plan: { lines, subtotal, discount, total, anyReturn, priceDown } };
 }
@@ -96,7 +96,7 @@ export function applyAdjustment(data, sale, plan, { by, customerName, now }) {
   };
 
   // 1) Qaytgan mol — sotilgan joyga, "sotiladigan" holatda.
-  const returning = plan.lines.filter((l) => l.returnedQty > 0).map((l) => ({ ...l.item, quantity: l.returnedQty }));
+  const returning = plan.lines.filter((l) => l.returnedQty > 0).map((l) => ({ ...l.item, quantity: l.returnedQty, display_quantity: roundQty(l.before.display_quantity - l.displayQuantity) }));
   if (returning.length > 0) {
     processReturnItems(data, {
       saleItems: returning,
@@ -105,7 +105,7 @@ export function applyAdjustment(data, sale, plan, { by, customerName, now }) {
       performedBy: by,
       saleId: sale.id,
       now,
-      restockNote: "Dastavka: mol qaytdi (to'lovni belgilashda) — qoldiqqa qaytarildi",
+      restockNote: "Dastavka: mahsulot qaytdi (to'lovni belgilashda) — qoldiqqa qaytarildi",
       writeoffNote: '',
       writeoffReason: 'dastavka_qaytdi',
     });
@@ -176,7 +176,7 @@ export function settleSale(data, sale, { naqd = 0, karta = 0, customerId, dueDat
 
   const { plan, error } = planAdjustment(data, sale, adjust);
   if (error) return { status: 400, error };
-  if (plan && plan.anyReturn && !can('qaytarish')) return { status: 403, error: "Mol qaytarishga ruxsatingiz yo'q" };
+  if (plan && plan.anyReturn && !can('qaytarish')) return { status: 403, error: "Mahsulot qaytarishga ruxsatingiz yo'q" };
   if (plan && plan.priceDown && !can('chegirma')) return { status: 403, error: "Narxni tushirish / chegirma berishga ruxsatingiz yo'q" };
 
   const pendingAmount = plan ? r2(plan.total - num(sale.paid_amount) - num(sale.debt_amount)) : num(sale.pending_amount);

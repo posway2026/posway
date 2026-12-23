@@ -78,7 +78,7 @@ export default function PendingKirims() {
         <h2 style={{ margin: 0 }}>📥 Kutilayotgan kirimlar</h2>
       </div>
       <div className="card" style={{ marginBottom: 16, fontSize: 15, color: 'var(--text-dim)' }}>
-        Telefondan yuborilgan, hali saqlanmagan yuklar. «Tekshirish va kirim qilish» ni bosing, xatosini tuzating va <b>Saqlash</b> ni bosing — shunda qoldiqqa qo'shiladi.
+        Telefondan yuborilgan, hali saqlanmagan mahsulotlar. «Tekshirish va kirim qilish» ni bosing, xatosini tuzating va <b>Saqlash</b> ni bosing — shunda qoldiqqa qo'shiladi.
         Excel'dan kirim — <b>Mahsulotlar</b> bo'limida.
       </div>
       {err && <div className="card" style={{ color: 'var(--red)', fontWeight: 700 }}>{err}</div>}
@@ -91,7 +91,7 @@ export default function PendingKirims() {
         return (
           <div key={p.id} id={`pk-${p.id}`} className={`card pk-card ${old ? 'is-old' : ''}`} style={highlight === p.id ? { boxShadow: '0 0 0 4px rgba(37,99,235,0.45)' } : undefined}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}>
-              <div style={{ fontSize: 20, fontWeight: 900 }}>#{p.id} · {isOpening(p) ? "📦 Do'konda bor yuk (qoldiqni kiritish)" : <>🏭 {p.supplier_name}{p.supplier_status === 'yangi' && <span className="pk-tag yangi">yangi ta'minotchi</span>}</>}</div>
+              <div style={{ fontSize: 20, fontWeight: 900 }}>#{p.id} · {isOpening(p) ? "📦 Do'konda bor mahsulot (qoldiqni kiritish)" : <>🏭 {p.supplier_name}{p.supplier_status === 'yangi' && <span className="pk-tag yangi">yangi ta'minotchi</span>}</>}</div>
               <div style={{ fontSize: 20, fontWeight: 900 }}>{money(p.total)}</div>
             </div>
             <div style={{ fontSize: 15, color: 'var(--text-dim)', marginTop: 4 }}>
@@ -133,7 +133,7 @@ export default function PendingKirims() {
                 {closed.map((p) => (
                   <tr key={p.id}>
                     <td data-label="#">#{p.id}</td>
-                    <td data-label="Ta'minotchi">{isOpening(p) ? "📦 Do'konda bor yuk" : (p.final_supplier_name || p.supplier_name)}</td>
+                    <td data-label="Ta'minotchi">{isOpening(p) ? "📦 Do'konda bor mahsulot" : (p.final_supplier_name || p.supplier_name)}</td>
                     <td data-label="Jami">{som(p.total)}</td>
                     <td data-label="Holati">
                       {p.status === 'done'

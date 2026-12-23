@@ -233,7 +233,7 @@ export function cancelTransfer(t, by) {
 // Kam kelgan mol nima bo'ldi: topildi → qoldiqqa, yo'qolgan → yo'qolganlar
 // ro'yxatiga. Bir qismini hozir, qolganini keyin yopsa ham bo'ladi.
 export function closeShortage(t, { lines, by }) {
-  if (t.shortage !== 'ochiq') return { error: "Bu jo'natmada aniqlanmagan mol yo'q" };
+  if (t.shortage !== 'ochiq') return { error: "Bu jo'natmada aniqlanmagan mahsulot yo'q" };
   const plan = [];
   for (const l of arr(lines)) {
     const it = t.items[l?.index];

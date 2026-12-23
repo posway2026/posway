@@ -11,14 +11,34 @@
 // ---------------------------------------------------------------------
 
 import { processReturnItems, computeItemsValue, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost } from './returns.js';
+import { roundQty } from './locations.js';
+import { headPieces, piecesUnit } from './costLayers.js';
 
 export function performSaleReturn(data, sale, opts = {}, user = null) {
   const allItems = data.sale_items.filter((item) => item.sale_id == sale.id);
   const requestedIds = Array.isArray(opts.returnItemIds)
     ? opts.returnItemIds.map(Number)
     : allItems.map((i) => i.id);
-  const itemsToReturn = allItems.filter((i) => requestedIds.includes(i.id));
-  const remainingItems = allItems.filter((i) => !requestedIds.includes(i.id));
+  // (2026-12-24) Sonini tanlab qaytarish: { [band id]: nechta } — chekdagi birlikda
+  // (dona, shisha...). Yozilmagani — butun qator.
+  const wanted = (opts.returnQuantities && typeof opts.returnQuantities === 'object' && opts.returnQuantities) || {};
+  const splits = new Map(); // band id -> { left, displayLeft }
+  const itemsToReturn = [];
+  for (const it of allItems.filter((i) => requestedIds.includes(i.id))) {
+    const raw = wanted[it.id];
+    const full = Number(it.display_quantity ?? it.quantity) || 0;
+    const q = raw === undefined || raw === null || raw === '' ? full : Number(raw);
+    if (!(q > 0) || q > full + 1e-6) return { status: 400, error: `"${it.product_name}": qaytarish soni 0 dan katta, ${full} dan ko'p bo'lmasin` };
+    if (full - q <= 1e-6) { itemsToReturn.push(it); continue; }
+    if ((it.display_unit || it.unit || 'dona') === 'dona' && Math.abs(q - Math.round(q)) > 1e-6) return { status: 400, error: `"${it.product_name}": dona butun son bo'lishi kerak` };
+    const quantity = roundQty(q * (Number(it.quantity) / full));
+    const left = roundQty(Number(it.quantity) - quantity);
+    // Qolgan + qaytgan summa aynan qatorning avvalgi summasi bo'lsin.
+    const line_value = Math.round(Number(it.unit_price || 0) * Number(it.quantity)) - Math.round(Number(it.unit_price || 0) * left);
+    splits.set(it.id, { left, displayLeft: roundQty(full - q) });
+    itemsToReturn.push({ ...it, quantity, line_value, ...(it.display_quantity != null ? { display_quantity: roundQty(q) } : {}) });
+  }
+  const remainingItems = allItems.filter((i) => !requestedIds.includes(i.id) || splits.has(i.id));
   const isFullReturn = remainingItems.length === 0;
 
   if (sale.fully_returned || allItems.length === 0) {
@@ -84,7 +104,18 @@ export function performSaleReturn(data, sale, opts = {}, user = null) {
   // nima qaytargani to'liq saqlanadi. To'liq qaytarilsa: bandlar chekdan
   // olinadi (qaytgan mol tarixda narxi bilan qoladi), summalar 0 bo'ladi,
   // chek "to'liq qaytarilgan" deb belgilanadi.
-  const returnedIds = new Set(itemsToReturn.map((i) => i.id));
+  for (const it of allItems) {
+    const s = splits.get(it.id);
+    if (!s) continue;
+    if (Array.isArray(it.cost_layers)) {
+      it.cost_layers = headPieces(it.cost_layers, s.left);
+      it.unit_cost = piecesUnit(it.cost_layers, it.unit_cost);
+    }
+    it.quantity = s.left;
+    it.total_price = Math.round(Number(it.unit_price || 0) * s.left);
+    if (it.display_quantity != null) it.display_quantity = s.displayLeft;
+  }
+  const returnedIds = new Set(itemsToReturn.map((i) => i.id).filter((id) => !splits.has(id)));
   data.sale_items = data.sale_items.filter((item) => !(item.sale_id == sale.id && returnedIds.has(item.id)));
   refreshSaleCost(data, sale);
   if (isFullReturn) {

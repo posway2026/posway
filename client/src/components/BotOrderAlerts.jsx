@@ -81,7 +81,8 @@ export default function BotOrderAlerts({ enabled, onCount }) {
         }
         return;
       }
-      const fresh = (r.events || []).filter((e) => Date.parse(e.at) > Date.parse(seen));
+      // (2026-12-24) Yoqtirgan va savatda qolgani ekranga chiqmaydi: Onlayn magazin → «Mijozlar savati»da.
+      const fresh = (r.events || []).filter((e) => e.kind !== 'likes' && e.kind !== 'cart' && Date.parse(e.at) > Date.parse(seen));
       if (fresh.length === 0) return;
       try {
         localStorage.setItem(SEEN_KEY, fresh[fresh.length - 1].at);

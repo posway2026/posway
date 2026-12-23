@@ -90,8 +90,8 @@ export function findDup(products, item) {
     return { kind: 'similar', candidates: exact.slice(0, 6), variant: true, note: `Nomi bir xil, lekin ${[...new Set(exact.map(diff))].join(', ')} boshqa — shungami yoki alohidami?` };
   }
   const byCode = want.length ? live.filter((p) => codes(p.oem_codes).some((k) => want.includes(k))) : [];
-  if (byCode.length) return { kind: 'similar', candidates: byCode.slice(0, 6), note: 'Shu kodli mahsulot bor — shungami yoki boshqa molmi?' };
+  if (byCode.length) return { kind: 'similar', candidates: byCode.slice(0, 6), note: 'Shu kodli mahsulot bor — shungami yoki boshqa mahsulotmi?' };
   const near = name ? live.filter((p) => nearName(p.name, name)) : [];
-  if (near.length) return { kind: 'similar', candidates: near.slice(0, 6), note: "O'xshash nomli mahsulot bor — shungami yoki boshqa molmi?" };
+  if (near.length) return { kind: 'similar', candidates: near.slice(0, 6), note: "O'xshash nomli mahsulot bor — shungami yoki boshqa mahsulotmi?" };
   return null;
 }

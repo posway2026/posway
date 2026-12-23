@@ -54,7 +54,7 @@ export function dupBlock(lines, products, typeOf) {
   const open = lines.map((l, i) => ({ l, i, d: lineDup(l, products, typeOf(l)) }))
     .filter(({ l, d }) => d || (l.isNew && l.ai_candidates?.length > 0 && !isDupOk(l)));
   if (!open.length) return null;
-  return `Bitta mol ikkita bo'lib ketmasin. Shu qatorlarda «Boriga qo'shish» yoki «Alohida»ni tanlang:\n${open.slice(0, 6).map(({ l, i }) => `${i + 1}) ${l.new_product_name}`).join('\n')}`;
+  return `Bitta mahsulot ikkita bo'lib ketmasin. Shu qatorlarda «Boriga qo'shish» yoki «Alohida»ni tanlang:\n${open.slice(0, 6).map(({ l, i }) => `${i + 1}) ${l.new_product_name}`).join('\n')}`;
 }
 
 export default function ExistingChoice({ line, prod, dup, products, partTypes, partType, supplier, qty = 0, onPatch }) {
@@ -108,7 +108,7 @@ export default function ExistingChoice({ line, prod, dup, products, partTypes, p
           </button>
         ))}
         <button type="button" className="btn secondary" onClick={() => onPatch({ new_product_name: name, separate_from: String(list[0].id), dup_ok: nameKey(name), ai_candidates: [], ai_note: '' })}>
-          {variant ? <>➕ Alohida: «{name}»</> : "🆕 Yo'q, boshqa mol"}
+          {variant ? <>➕ Alohida: «{name}»</> : "🆕 Yo'q, boshqa mahsulot"}
         </button>
       </div>
     );

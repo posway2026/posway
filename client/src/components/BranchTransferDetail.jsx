@@ -28,7 +28,7 @@ export default function BranchTransferDetail({ transfer: t, onClose }) {
   const steps = [
     ["🚚 Jo'natildi", t.sent_at, t.sent_by, t.note],
     done && ['📦 Qabul qilindi', t.received_at, t.received_by, ''],
-    t.status === 'bekor' && ['❌ Bekor qilindi', t.cancelled_at, t.cancelled_by, `Hamma mol ${t.from} qoldig'iga qaytdi`],
+    t.status === 'bekor' && ['❌ Bekor qilindi', t.cancelled_at, t.cancelled_by, `Hamma mahsulot ${t.from} qoldig'iga qaytdi`],
     ...t.shortage_log.map((l) => ['🔍 Kam kelgani aniqlandi', l.at, l.by, l.items.map((x) => `${x.name}: ${[x.found > 0 && `topildi ${x.found}`, x.lost > 0 && `yo'qolgan ${x.lost}`].filter(Boolean).join(', ')}`).join('; ')]),
   ].filter(Boolean);
   const columns = [{ label: 'Mahsulot' }, { label: "Jo'natilgan", align: 'right' }, ...(done ? [{ label: 'Kelgan', align: 'right' }, { label: 'Kam', align: 'right' }, { label: "Kami nima bo'ldi" }] : []),

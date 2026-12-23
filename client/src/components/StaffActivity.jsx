@@ -15,7 +15,7 @@ const KINDS = {
   qarz_olindi: ['💵', 'Qarz olindi', true],
   eski_qarz: ['📒', 'Eski qarz yozdi', true],
   qarz_yopish: ['📕', 'Qarzni yopdi', true],
-  kirim: ['📥', 'Yuk kirimi', true],
+  kirim: ['📥', 'Mahsulot kirimi', true],
   kirim_tuzatish: ['✏️', 'Kirimni tuzatdi'],
   taminotchi: ['🏭', "Ta'minotchiga to'lov", true],
   kassa: ['💸', 'Kassa yozuvi', true],
@@ -23,7 +23,7 @@ const KINDS = {
   mahsulot: ['📦', 'Mahsulot'],
   qoldiq: ['⚖️', 'Qoldiqni tuzatdi'],
   kochirish: ['⇄', "Ko'chirdi"],
-  filial: ['🚚', 'Filiallararo mol'],
+  filial: ['🚚', 'Filiallararo mahsulot'],
   mijoz: ['👥', 'Mijoz'],
   ochirish: ['🗑️', "O'chirdi"],
 };

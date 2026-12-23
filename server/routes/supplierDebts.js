@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { readData, writeData, nextId } from '../db/store.js';
+import { readData, writeData, nextId, isMultiBranch, branchName } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
 import { resolveLocationId, addStock, kirimLocationId, cleanWarranty, roundQty } from '../lib/locations.js';
@@ -16,7 +16,11 @@ import { cleanOemCodes } from '../lib/oem.js';
 import { duplicateError, enrichExisting, prepareNew, sameNewIndex } from '../lib/kirimGuard.js';
 import { findAdvance, findTrip, linkKirim, useAdvance } from '../lib/goodsMoney.js';
 import { costFromNewest, putLayers, setCost } from '../lib/costLayers.js';
-import { returnable, createReturn, cancelReturn } from '../lib/supplierReturns.js';
+import { returnable, createReturn, cancelReturn, arriveExchange, settleExchange, waitingExchanges } from '../lib/supplierReturns.js';
+import { capFirst } from '../lib/textCase.js';
+import { cancelKirim, cancelNotice, openings, saysOpening } from '../lib/kirimCancel.js';
+import { notifyOwners } from '../lib/customerBot.js';
+import { isConfigured } from '../lib/telegram.js';
 
 const router = Router();
 
@@ -33,7 +37,7 @@ function isDebtBearing(entry) {
 export function summarize(data) {
   const debts = data.supplier_debts || [];
   const payments = (data.supplier_debt_payments || []).filter((p) => !p.cancelled);
-  const names = new Set([...debts.map((d) => d.supplier_name), ...(data.supplier_debt_payments || []).map((p) => p.supplier_name), ...Object.keys(data.meta?.supplier_profiles || {})]);
+  const names = new Set(existingSupplierNames(data));
 
   return [...names].map((name) => {
     const supplierDebts = debts.filter((d) => d.supplier_name === name);
@@ -43,8 +47,12 @@ export function summarize(data) {
     const totalPaid = mine.filter((p) => !p.return_id).reduce((s, p) => s + Number(p.amount || 0), 0);
     // Qaytarilgan mol hisobidan ayrilgani (naqd/karta qaytgani chegirilgan).
     const totalReturned = mine.filter((p) => p.return_id).reduce((s, p) => s + Number(p.amount || 0), 0);
+    // Qaytarilgan mahsulotlarning o'z summasi (puli qaytgan bo'lsa ham).
+    const goodsBack = mine.filter((p) => p.return_id && p.payment_method === 'qaytarish').reduce((s, p) => s + Number(p.amount || 0), 0);
     return {
       supplier_name: name,
+      total_net: totalPurchased - goodsBack,
+      total_goods_back: goodsBack,
       phone: (data.meta?.supplier_profiles?.[name]?.phone) || '',
       total_purchased: totalPurchased,
       total_debt: totalDebt,
@@ -82,6 +90,7 @@ function groupIntoDocuments(data, debts) {
         note: doc?.note || '',
         // (2026-12-10) false — etiketkasi hali chiqarilmagan (faqat yangi hujjatlarda).
         labels_printed: doc ? doc.labels_printed : undefined,
+        writeoff: doc?.writeoff,
         created_at: doc?.created_at || d.created_at,
         items: [],
         total: 0,
@@ -97,7 +106,7 @@ function groupIntoDocuments(data, debts) {
 // Shu nom yoki shu raqam bilan ta'minotchi bor bo'lsa — yangisi ochilmaydi.
 router.post('/supplier', authRequired, permRequired('kirim'), (req, res) => {
   const data = readData();
-  const name = cleanSupplierName(req.body?.name);
+  const name = capFirst(cleanSupplierName(req.body?.name));
   const phone = String(req.body?.phone || '').trim();
   if (!name) return res.status(400).json({ error: "Ta'minotchi ismini kiriting" });
   if (String(phone).replace(/\D/g, '').length < 9) return res.status(400).json({ error: "Telefon raqamni to'liq kiriting (kamida 9 ta raqam)" });
@@ -144,6 +153,8 @@ router.get('/:supplier_name/entries', authRequired, (req, res) => {
     .filter((p) => p.supplier_name === name)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   res.json({ supplier_name: name, debts, payments, documents: groupIntoDocuments(data, debts),
+    cancelled: (data.cancelled_kirims || []).filter((c) => c.supplier_name === name).sort((a, b) => b.id - a.id),
+    openings: openings(data).filter((o) => o.supplier_name === name),
     returns: (data.supplier_returns || []).filter((r) => r.supplier_name === name).sort((a, b) => b.id - a.id) });
 });
 
@@ -155,11 +166,22 @@ router.post('/:supplier_name/return', authRequired, permRequired('kirim'), (req,
   const data = readData();
   const name = resolveSupplierName(data, decodeURIComponent(req.params.supplier_name));
   if (!name || !existingSupplierNames(data).includes(name)) return res.status(404).json({ error: "Ta'minotchi topilmadi" });
-  const r = createReturn(data, { supplier_name: name, items: req.body?.items, refund: req.body?.refund, note: req.body?.note, by: req.user?.full_name });
+  const r = createReturn(data, { supplier_name: name, items: req.body?.items, refund: req.body?.refund, exchange: !!req.body?.exchange, note: req.body?.note, by: req.user?.full_name });
   if (r.error) return res.status(400).json(r);
   writeData(data);
   res.json(r.record);
 });
+// (2026-12-24) Almashtirishga ketgan, hali kelmagan mahsulotlar.
+router.get('/exchanges', authRequired, (req, res) => res.json(waitingExchanges(readData())));
+router.post('/returns/:id/settle', authRequired, permRequired('kirim'), (req, res) => {
+  const data = readData();
+  const r = settleExchange(data, req.params.id, req.body?.how, req.user?.full_name);
+  if (r.error) return res.status(400).json(r);
+  writeData(data);
+  res.json(r.record);
+});
+// Oldindan bor (to'lovsiz) kiritilgan mahsulotlar ro'yxati.
+router.get('/openings', authRequired, permRequired('kirim'), (req, res) => res.json(openings(readData())));
 router.post('/returns/:id/cancel', authRequired, permRequired('kirim_bekor'), (req, res) => {
   const data = readData();
   const r = cancelReturn(data, req.params.id, req.user?.full_name);
@@ -316,8 +338,8 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
     });
     product = {
       id,
-      name: new_product_name,
-      brand: new_product_brand || '',
+      name: capFirst(new_product_name),
+      brand: capFirst(new_product_brand),
       category: '',
       part_type: new_product_part_type || 'original',
       costPrice: cost,
@@ -331,7 +353,7 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
       stock: { [String(location_id)]: qty },
       min_quantity: Number(new_product_min_quantity ?? 2) || 2,
       warranty_days: cleanWarranty(item.warranty_days, 1),
-      car_models: new_product_car_models || '',
+      car_models: capFirst(new_product_car_models),
       // (2026-12-10) Ta'minotchidan kelgan yangi mahsulotga ham darhol
       // shtrix-kod — kirimdan keyin etiketka shu zahoti chiqarilishi uchun.
       barcode: String(item.new_product_barcode || '').trim() || generateBarcode(id),
@@ -449,7 +471,7 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
     }
     const err = validateKirimItem(item, data);
     if (err) return res.status(400).json({ error: err });
-    if (item.product_id && data.products.find((p) => p.id == item.product_id)?.is_combo) return res.status(400).json({ error: 'Komboga kirim qilinmaydi, ichidagi mollarga kirim qiling' });
+    if (item.product_id && data.products.find((p) => p.id == item.product_id)?.is_combo) return res.status(400).json({ error: 'Komboga kirim qilinmaydi, ichidagi mahsulotlarga kirim qiling' });
     if (item.product_id && !data.products.find((p) => p.id == item.product_id)) {
       return res.status(400).json({ error: 'Mahsulot topilmadi' });
     }
@@ -481,6 +503,8 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
 
   const total = items.reduce((s, it) => s + (Number(it.quantity) || 0) * (Number(it.unit_cost) || 0), 0);
   const payment = req.body.payment || {};
+  // (2026-12-24) Izohda «oldindan bor» deyilgan, lekin to'lov yozilyapti — so'raymiz.
+  if (!req.body.paid_ok && saysOpening(req.body.note)) return res.status(400).json({ error: "Izohda «oldindan bor» deyilgan, lekin to'lov tanlangan. Oldindan bor mahsulotga to'lov yozilmaydi", opening_conflict: true });
   const paymentErr = validatePaymentSplit(payment, total);
   if (paymentErr) return res.status(400).json({ error: paymentErr });
   items = items.map((it) => prepareNew(data, it));
@@ -590,6 +614,11 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
     const t = findTrip(data, req.body.trip_id);
     const r = t ? linkKirim(data, t, documentId, true, req.user) : { error: 'topilmadi' };
     if (r.error) linkNotes.push(`Safarga yozilmadi: ${r.error}`);
+  }
+
+  if (req.body.exchange_return_id) {
+    const r = arriveExchange(data, req.body.exchange_return_id, documentId, supplier_name, req.user?.full_name);
+    if (r.error) linkNotes.push(`Almashtirishga ulanmadi: ${r.error}`);
   }
 
   writeData(data);
@@ -703,39 +732,7 @@ router.delete('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res)
   const entry = (data.supplier_debts || []).find((d) => Number(d.id) === id);
   if (!entry) return res.status(404).json({ error: 'Yozuv topilmadi' });
 
-  if (entry.product_id) {
-    const product = liveProduct(data, entry.product_id); // qo'shilgan bo'lsa — asosiysi
-    if (product) {
-      product.updated_at = new Date().toISOString();
-      removeStockAndLog(data, product, kirimLocationId(data, entry), Number(entry.quantity) || 0, {
-        product_name: product.name,
-        type: 'kirim_bekor',
-        unit_cost: entry.unit_cost,
-        payment_type: entry.payment_type,
-        supplier_name: entry.supplier_name,
-        source_type: 'supplier_debt',
-        source_id: entry.id,
-        performed_by: req.user?.full_name,
-        note: "Kirim yozuvi o'chirildi",
-      }, { ref: entry.id, cost: entry.unit_cost, newest: true });
-      costFromNewest(product);
-    }
-  }
-  if (entry.cash_movement_id) {
-    data.cash_movements = (data.cash_movements || []).filter((m) => m.id !== entry.cash_movement_id);
-  }
-  data.supplier_debts = (data.supplier_debts || []).filter((d) => Number(d.id) !== id);
-
-  // Bo'shab qolgan (boshqa satri qolmagan) kirim hujjatini ham tozalaymiz.
-  if (entry.kirim_document_id) {
-    const stillUsed = (data.supplier_debts || []).some((d) => d.kirim_document_id === entry.kirim_document_id);
-    if (!stillUsed) {
-      data.kirim_documents = (data.kirim_documents || []).filter((doc) => doc.id !== entry.kirim_document_id);
-    }
-  }
-
-  writeData(data);
-  res.json({ success: true });
+  return sendCancel(req, res, data, [entry]);
 });
 
 // (14) Butun kirim hujjatini (barcha satrlari bilan) bir yo'la o'chirish —
@@ -745,40 +742,21 @@ router.delete('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res)
 router.delete('/kirim-document/:id', authRequired, permRequired('kirim_bekor'), (req, res) => {
   const data = readData();
   const docId = Number(req.params.id);
-  const doc = (data.kirim_documents || []).find((d) => d.id === docId);
-  if (!doc) return res.status(404).json({ error: 'Hujjat topilmadi' });
-
-  const lines = (data.supplier_debts || []).filter((d) => d.kirim_document_id === docId);
-  for (const entry of lines) {
-    if (entry.product_id) {
-      const product = liveProduct(data, entry.product_id); // qo'shilgan bo'lsa — asosiysi
-      if (product) {
-        product.updated_at = new Date().toISOString();
-        removeStockAndLog(data, product, kirimLocationId(data, entry), Number(entry.quantity) || 0, {
-          product_name: product.name,
-          type: 'kirim_bekor',
-          unit_cost: entry.unit_cost,
-          payment_type: entry.payment_type,
-          supplier_name: entry.supplier_name,
-          source_type: 'kirim_document',
-          source_id: docId,
-          performed_by: req.user?.full_name,
-          note: "Kirim hujjati butunlay o'chirildi",
-        }, { ref: entry.id, cost: entry.unit_cost, newest: true });
-        costFromNewest(product);
-      }
-    }
-    if (entry.cash_movement_id) {
-      data.cash_movements = (data.cash_movements || []).filter((m) => m.id !== entry.cash_movement_id);
-    }
-  }
-  const lineIds = new Set(lines.map((l) => l.id));
-  data.supplier_debts = (data.supplier_debts || []).filter((d) => !lineIds.has(d.id));
-  data.kirim_documents = (data.kirim_documents || []).filter((d) => d.id !== docId);
-
-  writeData(data);
-  res.json({ success: true });
+  if (!(data.kirim_documents || []).some((d) => d.id === docId)) return res.status(404).json({ error: 'Hujjat topilmadi' });
+  return sendCancel(req, res, data, (data.supplier_debts || []).filter((d) => d.kirim_document_id === docId));
 });
+
+// (2026-12-24) Sababi bilan bekor qilish (lib/kirimCancel.js) va egasining botiga xabar.
+function sendCancel(req, res, data, entries) {
+  const { reason = 'xato', note, force } = req.body || {};
+  const r = cancelKirim(data, entries, { reason, note, force: !!force, by: req.user?.full_name });
+  if (r.error) return res.status(400).json(r);
+  writeData(data);
+  res.json({ success: true, ...r });
+  const text = cancelNotice(r, isMultiBranch() ? ` (${branchName()})` : '');
+  if (isConfigured()) notifyOwners(text).catch(() => {});
+  return undefined;
+}
 
 // (30) Ilovadan oldingi eski ta'minotchi qarzlarini qo'lda kiritish —
 // mahsulot xaridiga bog'liq bo'lmagan, alohida qarz yozuvi sifatida.
@@ -844,8 +822,8 @@ router.post('/payments/:id/cancel', authRequired, permRequired('kirim_bekor'), (
   const id = Number(req.params.id);
   const payment = (data.supplier_debt_payments || []).find((p) => Number(p.id) === id);
   if (!payment) return res.status(404).json({ error: "To'lov topilmadi" });
-  if (payment.return_id) return res.status(400).json({ error: "Bu mol qaytarish yozuvi. Uni «Qaytarilgan mollar»dan bekor qiling" });
-  if (payment.trip_id) return res.status(400).json({ error: "Bu yozuv yuk safaridan. «Yuk puli»da o'sha safarni ochib tuzating." });
+  if (payment.return_id) return res.status(400).json({ error: "Bu mahsulot qaytarish yozuvi. Uni «Qaytarilgan mahsulotlar»dan bekor qiling" });
+  if (payment.trip_id) return res.status(400).json({ error: "Bu yozuv mahsulot safaridan. «Mahsulot puli»da o'sha safarni ochib tuzating." });
   if (payment.cancelled) return res.status(400).json({ error: 'Bu to\'lov allaqachon bekor qilingan' });
   payment.cancelled = true;
   payment.cancelled_at = new Date().toISOString();

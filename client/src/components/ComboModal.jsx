@@ -14,7 +14,25 @@ export default function ComboModal({ combo, products, showCost, onClose, onSaved
   const [price, setPrice] = useState(combo ? String(combo.sale_price) : '');
   const [barcode, setBarcode] = useState(combo?.barcode || '');
   const [warranty, setWarranty] = useState(combo ? String(combo.warranty_days ?? '') : '');
-  const [rows, setRows] = useState(() => (combo?.combo_parts_info?.length ? combo.combo_parts_info.map((x) => row(x.product_id, x.qty_per)) : [row(), row()]));
+  const [rows, setRows] = useState(() => (combo?.combo_parts_info?.length ? combo.combo_parts_info.map((x) => row(x.product_id, x.qty_per)) : [row()]));
+  const [focusKey, setFocusKey] = useState(null);
+  // Tanlangan zahoti keyingi bo'sh qator ochiladi: skaner to'xtamasdan davom etadi.
+  // Shu mahsulot yana skanerlansa, soni bittaga oshadi.
+  function pick(key, id) {
+    const twin = rows.find((r) => r.key !== key && r.product_id === String(id));
+    if (twin) {
+      setRows((l) => l.map((r) => (r.key === twin.key ? { ...r, qty_per: String((Number(r.qty_per) || 0) + 1) } : r)));
+      const next = row();
+      setRows((l) => l.map((r) => (r.key === key ? next : r)));
+      setFocusKey(next.key);
+      return;
+    }
+    let list = rows.map((r) => (r.key === key ? { ...r, product_id: String(id) } : r));
+    let empty = list.find((r) => !r.product_id);
+    if (!empty) { empty = row(); list = [...list, empty]; }
+    setRows(list);
+    setFocusKey(empty.key);
+  }
   const [busy, setBusy] = useState(false);
   const list = useMemo(() => products.filter((p) => !p.is_deleted && !p.is_combo), [products]);
   const upd = (key, patch) => setRows((l) => l.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -27,15 +45,15 @@ export default function ComboModal({ combo, products, showCost, onClose, onSaved
 
   async function save(e) {
     e.preventDefault();
-    if (filled.length === 0) return alert("Komboga mol qo'shing");
-    if (now > 0 && cost > 0 && now < cost && !confirm('Kombo narxi ichidagi mollar tan narxidan past. Baribir saqlansinmi?')) return undefined;
+    if (filled.length === 0) return alert("Komboga mahsulot qo'shing");
+    if (now > 0 && cost > 0 && now < cost && !confirm('Kombo narxi ichidagi mahsulotlar tan narxidan past. Baribir saqlansinmi?')) return undefined;
     setBusy(true);
     try {
-      await api.saveCombo(combo?.id, {
+      const saved = await api.saveCombo(combo?.id, {
         name, sale_price: now, barcode, warranty_days: warrantyPayload(warranty),
         parts: rows.filter((r) => r.product_id).map((r) => ({ product_id: Number(r.product_id), qty_per: r.qty_per })),
       });
-      onSaved();
+      onSaved(saved);
     } catch (err) { alert(err.message); }
     setBusy(false);
     return undefined;
@@ -45,21 +63,21 @@ export default function ComboModal({ combo, products, showCost, onClose, onSaved
     <div className="modal-overlay">
       <form className="modal combo-modal" style={{ maxWidth: 720 }} onSubmit={save}>
         <h3 style={{ marginTop: 0 }}>🎁 {combo ? 'Komboni tahrirlash' : 'Yangi kombo'}</h3>
-        <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 12 }}>Bir nechta mol bitta narxda. Sotilganda ichidagi mollar qoldiqdan o'zi ketadi.</div>
+        <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 12 }}>Bir nechta mahsulot bitta narxda. Sotilganda ichidagi mahsulotlar qoldiqdan o'zi ketadi.</div>
         <div className="form-row"><label>Kombo nomi *</label><input required value={name} onChange={(e) => setName(e.target.value)} placeholder="masalan: Moy almashtirish to'plami" /></div>
-        <div className="form-row" style={{ marginBottom: 4 }}><label>Ichidagi mollar *</label></div>
+        <div className="form-row" style={{ marginBottom: 4 }}><label>Ichidagi mahsulotlar *</label></div>
         {rows.map((r) => {
           const p = list.find((x) => String(x.id) === r.product_id);
           return (
             <div key={r.key} className="combo-row">
-              <KirimProductPicker products={list} value={r.product_id} onSelect={(id) => upd(r.key, { product_id: id })} />
+              <KirimProductPicker key={r.key + (focusKey === r.key ? 'f' : '')} optional autoFocus={focusKey === r.key} products={list} value={r.product_id} onSelect={(id) => pick(r.key, id)} />
               <input aria-label="Soni" inputMode="decimal" value={r.qty_per} onFocus={(e) => e.target.select()} onChange={(e) => upd(r.key, { qty_per: e.target.value.replace(',', '.') })} />
               <span className="combo-price">{p ? som((Number(p.sale_price) || 0) * (Number(r.qty_per) || 0)) : ''}</span>
               <button type="button" className="btn secondary" title="Olib tashlash" disabled={rows.length < 2} onClick={() => setRows((l) => l.filter((x) => x.key !== r.key))}>✕</button>
             </div>
           );
         })}
-        <button type="button" className="btn secondary" style={{ marginBottom: 14 }} onClick={() => setRows((l) => [...l, row()])}>+ Yana mol</button>
+        <button type="button" className="btn secondary" style={{ marginBottom: 14 }} onClick={() => { const n = row(); setRows((l) => [...l, n]); setFocusKey(n.key); }}>+ Yana mahsulot</button>
         <div className="combo-two">
           <div className="form-row">
             <label>Kombo narxi *</label>

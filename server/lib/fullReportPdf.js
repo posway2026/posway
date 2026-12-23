@@ -187,8 +187,8 @@ export async function renderFullReportPdf(data) {
   // ================= 4.1 YO'QOTISHLAR (2026-12-10) =================
   if ((report.losses || []).length > 0) {
     const L = s.lossTotals;
-    h1("4.1 Yo'qotishlar: yaroqsiz va yo'qolgan tovar");
-    para("Sanashda Posway'dagidan kam chiqqan tovar. Faqat ombor qiymatidan (tan narxda) ayirilgan — savdo, kassa va foydaga ta'sir qilmaydi.", { color: GRAY });
+    h1("4.1 Yo'qotishlar: yaroqsiz va yo'qolgan mahsulot");
+    para("Sanashda Posway'dagidan kam chiqqan mahsulot. Faqat ombor qiymatidan (tan narxda) ayirilgan — savdo, kassa va foydaga ta'sir qilmaydi.", { color: GRAY });
     doc.moveDown(0.2);
     table([{ title: "Ko'rsatkich", width: 3 }, { title: 'Soni', width: 1.3, align: 'right' }, { title: "Tan narxda, so'm", width: 2, align: 'right' }], [
       ['Yaroqsiz chiqarilgan', qty(L.yaroqsizQty), money(L.yaroqsizSum)],
@@ -249,7 +249,7 @@ export async function renderFullReportPdf(data) {
     h2(`${c.name}${c.phone ? ' — ' + c.phone : ''}   |   hozirgi qarz: ${money(c.current)} so'm`, c.current > 0 ? RED : 'black');
     if (Math.abs(c.unexplained) >= 0.01) {
       para(c.unexplained > 0
-        ? `Izoh: ${money(c.unexplained)} so'm qarz to'lovsiz yopilgan (kechirilgan yoki tovar qaytarib olingan).`
+        ? `Izoh: ${money(c.unexplained)} so'm qarz to'lovsiz yopilgan (kechirilgan yoki mahsulot qaytarib olingan).`
         : `Izoh: mijoz ${money(-c.unexplained)} so'm ortiqcha to'lagan.`, { size: 8, color: GRAY });
     }
     para('Xaridlar:', { bold: true, size: 9 });

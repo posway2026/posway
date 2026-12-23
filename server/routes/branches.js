@@ -76,7 +76,7 @@ router.post('/transfers', authRequired, permRequired('kochirish'), (req, res) =>
   if (r.error) return res.status(400).json({ error: r.error });
   const t = r.transfer;
   const v = viewTransfer(t, currentBranchId());
-  tellBoth(t.to_branch_id, t.from_branch_id, `🚚 Mol jo'natildi (#${t.id}): ${v.from} → ${v.to}\n${itemsText(t)}\n\nJo'natdi: ${t.sent_by}\nMol yetib kelgach, ${v.to} filialida «Qabul qildim» bosilsin.`);
+  tellBoth(t.to_branch_id, t.from_branch_id, `🚚 Mahsulot jo'natildi (#${t.id}): ${v.from} → ${v.to}\n${itemsText(t)}\n\nJo'natdi: ${t.sent_by}\nMahsulot yetib kelgach, ${v.to} filialida «Qabul qildim» bosilsin.`);
   res.json({ id: t.id, status: t.status });
 });
 
@@ -88,10 +88,10 @@ router.post('/transfers/:id(\\d+)/receive', authRequired, canUse, (req, res) => 
   const v = viewTransfer(t, currentBranchId());
   const short = t.items.filter((it) => it.short_open > 0);
   if (short.length === 0) {
-    tellBoth(t.from_branch_id, t.to_branch_id, `✅ Mol to'liq qabul qilindi (#${t.id}): ${v.from} → ${v.to}\n${itemsText(t)}\n\nQabul qildi: ${t.received_by}`);
+    tellBoth(t.from_branch_id, t.to_branch_id, `✅ Mahsulot to'liq qabul qilindi (#${t.id}): ${v.from} → ${v.to}\n${itemsText(t)}\n\nQabul qildi: ${t.received_by}`);
   } else {
     const list = short.map((it) => `  • ${it.product_name}: jo'natilgan ${it.quantity}, kelgan ${it.received}, KAM ${it.short_open} ${it.unit}`).join('\n');
-    tellBoth(t.from_branch_id, t.to_branch_id, `⚠️ Mol KAM keldi (#${t.id}): ${v.from} → ${v.to}\n${list}\n\nQabul qildi: ${t.received_by}\n${v.from} filialida «Filialga jo'natish» bo'limiga kirib belgilang: topildi yoki yo'qolgan.`);
+    tellBoth(t.from_branch_id, t.to_branch_id, `⚠️ Mahsulot KAM keldi (#${t.id}): ${v.from} → ${v.to}\n${list}\n\nQabul qildi: ${t.received_by}\n${v.from} filialida «Filialga jo'natish» bo'limiga kirib belgilang: topildi yoki yo'qolgan.`);
   }
   res.json({ id: t.id, status: t.status });
 });
@@ -108,7 +108,7 @@ router.post('/transfers/:id(\\d+)/shortage', authRequired, permRequired('kochiri
   const r = closeShortage(t, { lines: req.body?.lines, by: req.user.full_name });
   if (r.error) return res.status(400).json({ error: r.error });
   const list = r.changed.map(({ it, found, lost }) => `  • ${it.product_name}: ${[found > 0 && `topildi ${found}`, lost > 0 && `yo'qolgan ${lost}`].filter(Boolean).join(', ')} ${it.unit}`).join('\n');
-  notifyLater(() => notifyOwners(`🔍 Kam kelgan mol aniqlandi (jo'natma #${t.id})\n${list}\n\nYozdi: ${req.user.full_name}`));
+  notifyLater(() => notifyOwners(`🔍 Kam kelgan mahsulot aniqlandi (jo'natma #${t.id})\n${list}\n\nYozdi: ${req.user.full_name}`));
   res.json({ id: t.id, shortage: t.shortage });
 });
 
@@ -118,7 +118,7 @@ router.post('/transfers/:id(\\d+)/cancel', authRequired, permRequired('kochirish
   const r = cancelTransfer(t, req.user.full_name);
   if (r.error) return res.status(400).json({ error: r.error });
   const v = viewTransfer(t, currentBranchId());
-  tellBoth(t.from_branch_id, t.to_branch_id, `❌ Jo'natma bekor qilindi (#${t.id}): ${v.from} → ${v.to}. Mol ${v.from} qoldig'iga qaytdi.\n\nBekor qildi: ${t.cancelled_by}`);
+  tellBoth(t.from_branch_id, t.to_branch_id, `❌ Jo'natma bekor qilindi (#${t.id}): ${v.from} → ${v.to}. Mahsulot ${v.from} qoldig'iga qaytdi.\n\nBekor qildi: ${t.cancelled_by}`);
   res.json({ id: t.id, status: t.status });
 });
 

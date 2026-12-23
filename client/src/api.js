@@ -253,9 +253,12 @@ export const api = {
   addSupplierOldDebt: (payload) => request('/supplier-debts/debt', { method: 'POST', body: JSON.stringify(payload) }),
   addSupplierKirim: (supplierName, payload) => request(`/supplier-debts/${encodeURIComponent(supplierName)}/kirim`, { method: 'POST', body: JSON.stringify(payload) }),
   updateSupplierDebtEntry: (id, payload) => request(`/supplier-debts/debt/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
-  deleteSupplierDebtEntry: (id) => request(`/supplier-debts/debt/${id}`, { method: 'DELETE' }),
+  deleteSupplierDebtEntry: (id, body) => request(`/supplier-debts/debt/${id}`, { method: 'DELETE', body: JSON.stringify(body || {}) }),
   getKirimDocument: (id) => request(`/supplier-debts/kirim-document/${id}`),
-  deleteKirimDocument: (id) => request(`/supplier-debts/kirim-document/${id}`, { method: 'DELETE' }),
+  deleteKirimDocument: (id, body) => request(`/supplier-debts/kirim-document/${id}`, { method: 'DELETE', body: JSON.stringify(body || {}) }),
+  openings: () => request('/supplier-debts/openings'),
+  exchanges: () => request('/supplier-debts/exchanges'),
+  settleExchange: (id, how) => request(`/supplier-debts/returns/${id}/settle`, { method: 'POST', body: JSON.stringify({ how }) }),
   // (2026-12-10) Yangi ta'minotchi (ism + telefon) va kirim etiketkalari chiqarildi belgisi.
   // (2026-12-10) Telegram Mini App va umumiy printer navbati.
   telegramLogin: (initData) => request('/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) }),

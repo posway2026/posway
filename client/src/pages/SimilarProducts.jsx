@@ -83,8 +83,8 @@ export default function SimilarProducts() {
       </div>
       <div className="card" style={{ marginBottom: 16, fontSize: 16 }}>
         Bu yerda nomi bir-biriga o'xshash (masalan <b>"Damas korzinka"</b> va <b>"Korzinka damas"</b>) yoki shtrix-kodi bir xil mahsulotlar chiqadi.
-        Adashib bitta tovar ikki marta kiritilgan bo'lsa — <b>"Bittasiga qo'shish"</b>: qoldiq, sotuv soni va eski shtrix-kod bittasiga o'tadi,
-        pul hisobi (kassa, qarzlar, sotuvlar) o'zgarmaydi. Har xil tovar bo'lsa — <b>"Har xil mahsulot"</b>, boshqa ko'rsatilmaydi.
+        Adashib bitta mahsulot ikki marta kiritilgan bo'lsa — <b>"Bittasiga qo'shish"</b>: qoldiq, sotuv soni va eski shtrix-kod bittasiga o'tadi,
+        pul hisobi (kassa, qarzlar, sotuvlar) o'zgarmaydi. Har xil mahsulot bo'lsa — <b>"Har xil mahsulot"</b>, boshqa ko'rsatilmaydi.
       </div>
       {message && <div className="card" style={{ marginBottom: 12, borderColor: 'var(--green)', fontWeight: 800 }}>{message}</div>}
       {error && <div className="card" style={{ color: 'var(--red)' }}>{error}</div>}
@@ -94,7 +94,7 @@ export default function SimilarProducts() {
       {pairs && pairs.map((pair) => (
         <div key={pair.key} className="card similar-pair">
           <div className="similar-flags">
-            {pair.same_cost && pair.same_price && <span className="badge red">Tannarxi va narxi bir xil — ehtimol bitta tovar</span>}
+            {pair.same_cost && pair.same_price && <span className="badge red">Tannarxi va narxi bir xil — ehtimol bitta mahsulot</span>}
             {pair.same_cost && !pair.same_price && <span className="badge orange">Tannarxi bir xil</span>}
             {!pair.same_cost && pair.same_price && <span className="badge orange">Sotuv narxi bir xil</span>}
             {pair.same_brand && <span className="badge blue">Brendi bir xil</span>}
@@ -152,7 +152,7 @@ export default function SimilarProducts() {
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       {[['keep', merge.plan.keep, merge.plan.keep_last_kirim_at], ['other', merge.plan.other, merge.plan.other_last_kirim_at]].map(([k, prod, at]) => {
                         const otherAt = k === 'keep' ? merge.plan.other_last_kirim_at : merge.plan.keep_last_kirim_at;
-                        const when = at && otherAt ? (at > otherAt ? 'keyin kelgan yuk' : 'oldin kelgan yuk') : '';
+                        const when = at && otherAt ? (at > otherAt ? 'keyin kelgan mahsulot' : 'oldin kelgan mahsulot') : '';
                         return (
                           <button key={k} type="button" className={`btn ${(merge.costFrom || merge.plan.cost_from) === k ? '' : 'secondary'}`} onClick={() => preview(merge.pair, merge.keepId, merge.salePriceFrom, k)}>
                             {showCost ? money(prod.cost) : '•••'} — «{prod.name}»{when ? ` (${when}${at ? `, ${new Date(at).toLocaleDateString('uz-UZ')}` : ''})` : ''}

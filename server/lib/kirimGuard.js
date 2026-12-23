@@ -7,6 +7,7 @@
 //    bo'lsa shunday yoziladi («kobalt» → «Cobalt»).
 //  - Bor molga yangi OEM kod / model / brend aytilgan bo'lsa — to'ldiriladi.
 // ---------------------------------------------------------------------
+import { capFirst } from './textCase.js';
 import { findDup, sameWord } from './dupMatch.js';
 import { resolvePartType } from '../routes/settings.js';
 import { cleanOemCodes } from './oem.js';
@@ -37,7 +38,7 @@ export function duplicateError(data, items) {
   });
   if (!duplicates.length) return null;
   const lines = duplicates.slice(0, 5).map((d) => `«${d.name}» — do'konda bor: ${d.candidates.slice(0, 2).map((c) => `${c.name} (${Math.round(c.quantity * 1000) / 1000} ${c.unit})`).join(', ')}`);
-  return { error: `Bitta mol ikkita bo'lib ketmasin. Shu qatorlarda «Boriga qo'shish» yoki «Alohida»ni tanlang:\n${lines.join('\n')}`, duplicates };
+  return { error: `Bitta mahsulot ikkita bo'lib ketmasin. Shu qatorlarda «Boriga qo'shish» yoki «Alohida»ni tanlang:\n${lines.join('\n')}`, duplicates };
 }
 
 // Tekshiruvdan o'tgan qatorni saqlashga tayyorlaydi (data.meta o'zgarishi mumkin).
@@ -45,10 +46,10 @@ export function prepareNew(data, it) {
   if (it.product_id) return it;
   return {
     ...it,
-    new_product_name: String(it.new_product_name || '').trim(),
+    new_product_name: capFirst(it.new_product_name),
     new_product_part_type: resolvePartType(data, it.new_product_part_type) || 'original',
-    new_product_brand: likeKnown(knownBrands(data), String(it.new_product_brand || '').trim()),
-    new_product_car_models: words(it.new_product_car_models).map((m) => likeKnown(knownModels(data), m)).join(', '),
+    new_product_brand: likeKnown(knownBrands(data), capFirst(it.new_product_brand)),
+    new_product_car_models: words(it.new_product_car_models).map((m) => likeKnown(knownModels(data), capFirst(m))).join(', '),
   };
 }
 
@@ -61,7 +62,7 @@ export function enrichExisting(data, product, it) {
   const have = words(product.car_models);
   const add = words(it.add_car_models).map((m) => likeKnown(knownModels(data), m)).filter((m) => !have.some((h) => sameWord(h, m)));
   if (add.length) product.car_models = [...have, ...add].join(', ');
-  if (it.add_brand && !String(product.brand || '').trim()) product.brand = likeKnown(knownBrands(data), String(it.add_brand).trim());
+  if (it.add_brand && !String(product.brand || '').trim()) product.brand = likeKnown(knownBrands(data), capFirst(it.add_brand));
 }
 
 // Shu hujjatda xuddi shu yangi mol ikki qatorda yozilgan bo'lsa — bitta mahsulot.

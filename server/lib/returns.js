@@ -14,7 +14,7 @@ function lineDisplay(it, quantity) {
     display_quantity: Math.round((quantity / factor) * 1000) / 1000,
     display_unit: it.display_unit || it.unit || 'dona',
     unit_price: it.display_unit_price != null ? Number(it.display_unit_price) : Number(it.unit_price) || 0,
-    line_total: Math.round((Number(it.unit_price) || 0) * quantity),
+    line_total: it.line_value ?? Math.round((Number(it.unit_price) || 0) * quantity),
   };
 }
 
@@ -55,7 +55,7 @@ export function computeItemsValue(data, saleItems) {
   for (const it of saleItems) {
     const quantity = Number(it.quantity || 0);
     // Chekdagi kabi har qator alohida yaxlitlanadi (aks holda to'liq qaytganda 1 so'm qolardi).
-    returnedSubtotal += Math.round(Number(it.unit_price || 0) * quantity);
+    returnedSubtotal += it.line_value ?? Math.round(Number(it.unit_price || 0) * quantity);
     // (2026-12-08) Qo'shilgan (birlashtirilgan) mahsulot bo'lsa — asosiysi.
     const product = liveProduct(data, it.product_id);
     const hasLockedCost = it.unit_cost !== undefined && it.unit_cost !== null;

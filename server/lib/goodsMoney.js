@@ -234,7 +234,7 @@ export function addLine(data, t, b, user, can) {
       if (!can('taminotchi_tolov')) return { error: "Ta'minotchiga to'lashga ruxsatingiz yo'q" };
       const name = String(b.supplier_name || '').trim();
       const debt = Math.round(supplierBalance(data, name));
-      if (!(debt > 0)) return { error: `«${name}»ga qarzimiz yo'q. Yangi yuk uchun bo'lsa — «Oldindan to'lov»ni tanlang` };
+      if (!(debt > 0)) return { error: `«${name}»ga qarzimiz yo'q. Yangi mahsulot uchun bo'lsa — «Oldindan to'lov»ni tanlang` };
       if (amount > debt) return { error: `«${name}»ga qarzimiz ${som(debt)}. Ortig'ini «Oldindan to'lov» qilib yozing` };
       if (!Array.isArray(data.supplier_debt_payments)) data.supplier_debt_payments = [];
       line.ref = nextId(data, 'supplier_debt_payments');
@@ -270,7 +270,7 @@ export function removeLine(data, t, lineId, user) {
   if (l.kind === 'qarz') { const p = arr(data.supplier_debt_payments).find((x) => x.id === l.ref); if (p) { p.cancelled = true; p.cancelled_at = new Date().toISOString(); } }
   if (l.kind === 'avans') {
     const a = findAdvance(data, l.ref);
-    if (a && (arr(a.uses).length || arr(a.refunds).length)) return { error: "Bu oldindan to'lovga yuk ulangan. Avval uni ajrating" };
+    if (a && (arr(a.uses).length || arr(a.refunds).length)) return { error: "Bu oldindan to'lovga mahsulot ulangan. Avval uni ajrating" };
     if (a) a.cancelled = true;
   }
   t.lines = t.lines.filter((x) => x !== l);
@@ -361,7 +361,7 @@ export function refundAdvance(data, a, b, user) {
 }
 export function cancelAdvance(a) {
   if (a.trip_id) return { error: `Bu to'lov №${a.trip_id} safardan yozilgan, o'sha yerdan o'chiring` };
-  if (arr(a.uses).length || arr(a.refunds).length) return { error: "Bu to'lov ishlatilgan. Avval ulangan yukni ajrating" };
+  if (arr(a.uses).length || arr(a.refunds).length) return { error: "Bu to'lov ishlatilgan. Avval ulangan mahsulotni ajrating" };
   a.cancelled = true;
   return { ok: true };
 }

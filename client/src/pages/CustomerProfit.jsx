@@ -349,7 +349,7 @@ export default function CustomerProfit() {
             </div>
             <SumCards t={data.total} />
             <div style={{ fontSize: 14, color: 'var(--text-dim)' }}>
-              Qaytarilgan tovarlar ayirilgan. Eski qarzlar (Posway'dan oldingi, mahsulotsiz) foydaga kirmaydi.
+              Qaytarilgan mahsulotlar ayirilgan. Eski qarzlar (Posway'dan oldingi, mahsulotsiz) foydaga kirmaydi.
               {data.no_customer.cheks > 0 && (
                 <> Mijoz ko'rsatilmagan cheklar: <b>{data.no_customer.cheks} ta</b>, foyda <b>{money(data.no_customer.profit)}</b>{' '}
                   <button type="button" className="btn secondary" style={{ padding: '2px 10px', minHeight: 0 }} onClick={() => setPicked('none')}>Ko'rish</button>

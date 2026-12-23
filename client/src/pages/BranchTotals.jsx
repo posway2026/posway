@@ -23,8 +23,8 @@ const ROWS = [
   { key: 'card', label: 'Kartada', strong: true },
   { key: 'customer_debt', label: 'Mijozlar qarzi' },
   { key: 'supplier_debt', label: "Ta'minotchilarga qarzim" },
-  { key: 'stock_value', label: 'Mol (tannarxda)' },
-  { key: 'units', label: 'Mol soni' },
+  { key: 'stock_value', label: 'Mahsulot (tannarxda)' },
+  { key: 'units', label: 'Mahsulot soni' },
   { key: 'low', label: 'Kam qolgan mahsulot' },
 ];
 const show = (r, key) => (key === 'units' ? Number(r[key]).toLocaleString('uz-UZ') : som(r[key]));
@@ -61,7 +61,7 @@ export default function BranchTotals() {
       )}
       {data && data.in_transit.count > 0 && (
         <div className="card" style={{ fontWeight: 700 }}>
-          🚚 Yo'ldagi mol: {data.in_transit.count} ta jo'natma, {som(data.in_transit.value)} so'm. Qabul qilinguncha hech bir filial hisobida emas.
+          🚚 Yo'ldagi mahsulot: {data.in_transit.count} ta jo'natma, {som(data.in_transit.value)} so'm. Qabul qilinguncha hech bir filial hisobida emas.
         </div>
       )}
       {data && (

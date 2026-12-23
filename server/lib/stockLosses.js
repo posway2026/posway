@@ -66,7 +66,7 @@ export function lossView(loss) {
 }
 
 // Haqiqiy sanalgan son kiritiladi → farq sababi bilan qoldiqdan chiqariladi.
-export function adjustStock(data, { productId, locationId, actualQty, reason, note, performedBy }) {
+export function adjustStock(data, { productId, locationId, actualQty, reason, note, performedBy, take }) {
   const product = (data.products || []).find((p) => p.id == productId && !p.is_deleted);
   if (!product) return { error: 'Mahsulot topilmadi' };
   if (!LOSS_REASONS[reason]) return { error: "Sababni tanlang: yaroqsiz yoki yo'qolgan" };
@@ -78,12 +78,12 @@ export function adjustStock(data, { productId, locationId, actualQty, reason, no
   const system = getStock(product, loc);
   const diff = roundQty(system - actual);
   if (diff <= EPS) {
-    if (diff < -EPS) return { error: `Sanalgan son (${actual}) Posway'dagidan (${system}) ko'p. Ortiqcha tovar bo'lsa — kirim qiling yoki "Yo'qolganlar"dan "Topildi" ni bosing.` };
+    if (diff < -EPS) return { error: `Sanalgan son (${actual}) Posway'dagidan (${system}) ko'p. Ortiqcha mahsulot bo'lsa — kirim qiling yoki "Yo'qolganlar"dan "Topildi" ni bosing.` };
     return { error: "Farq yo'q — qoldiq to'g'ri" };
   }
   const trimmedNote = String(note || '').trim().slice(0, 300);
   const now = new Date().toISOString();
-  const pieces = addStock(product, loc, -diff);
+  const pieces = addStock(product, loc, -diff, { take });
   const unitCost = piecesUnit(pieces, productCost(product));
   const id = nextId(data, 'stock_losses');
   const loss = {
@@ -145,9 +145,9 @@ export function writeOffLost(data, { product, locationId, quantity, unitCost, no
 export function markFound(data, { lossId, quantity, locationId, note, performedBy }) {
   const loss = list(data).find((l) => l.id == lossId);
   if (!loss) return { error: 'Yozuv topilmadi' };
-  if (loss.reason !== 'yoqolgan') return { error: "Faqat yo'qolgan tovar topilishi mumkin" };
+  if (loss.reason !== 'yoqolgan') return { error: "Faqat yo'qolgan mahsulot topilishi mumkin" };
   const remaining = remainingLost(loss);
-  if (remaining <= EPS) return { error: 'Bu tovar allaqachon to\'liq topilgan' };
+  if (remaining <= EPS) return { error: 'Bu mahsulot allaqachon to\'liq topilgan' };
   const qty = quantity === undefined || quantity === null || quantity === '' ? remaining : roundQty(Number(quantity));
   if (!(qty > EPS)) return { error: "Nechta topilganini kiriting" };
   if (qty - remaining > EPS) return { error: `Ko'pi bilan ${remaining} ta topilishi mumkin` };
@@ -174,7 +174,7 @@ export function markFound(data, { lossId, quantity, locationId, note, performedB
     source_type: 'stock_loss',
     source_id: loss.id,
     performed_by: performedBy,
-    note: `Yo'qolgan tovar topildi (${new Date(loss.created_at).toISOString().slice(0, 10)} da yo'qolgan edi)${trimmedNote ? ' — ' + trimmedNote : ''}`,
+    note: `Yo'qolgan mahsulot topildi (${new Date(loss.created_at).toISOString().slice(0, 10)} da yo'qolgan edi)${trimmedNote ? ' — ' + trimmedNote : ''}`,
     created_at: now,
   });
   return { loss: lossView(loss), product };

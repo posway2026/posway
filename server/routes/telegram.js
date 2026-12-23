@@ -366,7 +366,7 @@ async function connectGroup(chat) {
   const lowCount = lowProducts(readData()).length;
   await sendMessage(
     chatId,
-    `✅ Bu guruh zakas guruhi sifatida ulandi.\n\nBundan buyon mahsulot qoldig'i (do'kon + ombor jami) o'z chegarasiga tushganda shu yerga xabar keladi. Xabar ostidagi «✅ Zakaz qilindi» tugmasini bosing — kim va qachon zakaz qilgani yozib qo'yiladi, ikkinchi marta zakaz qilinmaydi. Tovar kelganda xabarga «📦 Keldi» qo'shiladi.` +
+    `✅ Bu guruh zakas guruhi sifatida ulandi.\n\nBundan buyon mahsulot qoldig'i (do'kon + ombor jami) o'z chegarasiga tushganda shu yerga xabar keladi. Xabar ostidagi «✅ Zakaz qilindi» tugmasini bosing — kim va qachon zakaz qilgani yozib qo'yiladi, ikkinchi marta zakaz qilinmaydi. Mahsulot kelganda xabarga «📦 Keldi» qo'shiladi.` +
       (lowCount > 0 ? `\n\nHozir allaqachon kam qolgan: ${lowCount} ta mahsulot (ro'yxat — botdagi «⚠️ Kam qolganlar» tugmasida).` : '')
   );
 }
@@ -991,7 +991,7 @@ function summaryText() {
     `Shu oy: ${money(r.month_total)}`,
     `Kassa: naqd ${money(r.cash)}, karta ${money(r.card)}`,
     `Mijozlar qarzi: ${money(r.customer_debt)}`,
-    `Mol (tannarxda): ${money(r.stock_value)}`,
+    `Mahsulot (tannarxda): ${money(r.stock_value)}`,
   ].map((x) => `  • ${x}`);
   const lines = [`🧮 Hamma filial birga`, `🕒 ${tashkentNowText()} (Toshkent vaqti)`, '', 'JAMI', ...block(total)];
   if (way.count > 0) lines.push(`  • Yo'ldagi mol: ${way.count} ta jo'natma, ${money(way.value)}`);

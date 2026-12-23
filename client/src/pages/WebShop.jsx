@@ -17,7 +17,7 @@ export default function WebShop() {
   const { user, can } = useAuth();
   const admin = user.role === 'admin';
   const [params, setParams] = useSearchParams();
-  const tab = params.get('bolim') || 'mol';
+  const tab = params.get('bolim') || 'mahsulot';
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
 
@@ -27,14 +27,14 @@ export default function WebShop() {
     try { const r = await p; setD((o) => ({ ...o, ...r })); return true; } catch (e) { setError(e.message); return false; }
   }
   if (!d) return <div>{error || 'Yuklanmoqda...'}</div>;
-  const tabs = [['mol', '📦 Mahsulotlar'], ['reklama', '🖼 Bannerlar'], ...(can('sotuv') ? [['savat', '🛒 Mijozlar savati']] : []), ['sozlama', '⚙️ Sozlama']];
+  const tabs = [['mahsulot', '📦 Mahsulotlar'], ['reklama', '🖼 Bannerlar'], ...(can('sotuv') ? [['savat', '🛒 Mijozlar savati']] : []), ['sozlama', '⚙️ Sozlama']];
   return (
     <div className="webshop">
       <h2>🌐 Onlayn magazin</h2>
       <div className="ws-tabs">{tabs.map(([k, t]) => <button key={k} type="button" className={`btn ${tab === k ? '' : 'secondary'}`} onClick={() => setParams({ bolim: k }, { replace: true })}>{t}</button>)}</div>
       {!d.settings.enabled && tab !== 'sozlama' && <p className="ws-warn">Magazin yopiq, mijozlar ko'rmaydi. Ochish: ⚙️ Sozlama.</p>}
       {error && <div style={{ color: 'var(--red)', marginBottom: 10 }}>{error}</div>}
-      {tab === 'mol' && <Goods d={d} setD={setD} run={run} />}
+      {tab === 'mahsulot' && <Goods d={d} setD={setD} run={run} />}
       {tab === 'reklama' && <Banners d={d} run={run} />}
       {tab === 'savat' && <Carts settings={d.settings} />}
       {tab === 'sozlama' && <ShopSettings d={d} admin={admin} run={run} />}
@@ -63,14 +63,14 @@ function ShopSettings({ d, admin, run }) {
       )}
       {s.enabled && !d.bot && <p style={{ color: 'var(--red)' }}>Bot ulanmagan, shuning uchun magazin ochilmaydi. Sozlamalar bo'limida botni ulang.</p>}
       <label className="ws-check"><input type="checkbox" disabled={!admin} checked={s.show_out} onChange={(e) => set({ show_out: e.target.checked })} /> Tugagan mahsulot ham ko'rinsin</label>
-      <h3>Savatda qolgan mollar</h3>
+      <h3>Savatda qolgan mahsulotlar</h3>
       <div className="ws-opts">
         <label>Necha soatdan keyin xabar berilsin?
           <input type="number" min="1" max="720" disabled={!admin} value={hours} onChange={(e) => setHours(e.target.value)} onBlur={async () => { if (Number(hours) !== s.remind_hours) { const h = Math.min(720, Math.max(1, Math.round(Number(hours)) || 24)); setHours(String(h)); await set({ remind_hours: h }); } }} />
         </label>
       </div>
       <label className="ws-check"><input type="checkbox" disabled={!admin} checked={s.remind} onChange={(e) => set({ remind: e.target.checked })} /> Mijozga ham botdan eslatma borsin</label>
-      <p style={{ color: 'var(--text-dim)', fontSize: 14, marginBottom: 0 }}>Eslatma bitta savatga bir marta, faqat 9:00–20:00 orasida boradi. Sizga Posway'da va botda mijoz ismi, raqami va mollari chiqadi.</p>
+      <p style={{ color: 'var(--text-dim)', fontSize: 14, marginBottom: 0 }}>Eslatma bitta savatga bir marta, faqat 9:00–20:00 orasida boradi. Sizga Posway'da va botda mijoz ismi, raqami va mahsulotlari chiqadi.</p>
     </div>
   );
 }
@@ -174,7 +174,7 @@ function SaleModal({ p, onClose, run }) {
   );
 }
 
-const KINDS = [['none', 'Hech narsa'], ['sale', "Chegirmadagi mollar"], ['product', 'Bitta mahsulot'], ['car', 'Model bo\'yicha mollar'], ['brand', "Brend bo'yicha mollar"], ['search', 'Qidiruv natijasi'], ['url', 'Havola (sayt, Telegram kanal...)']];
+const KINDS = [['none', 'Hech narsa'], ['sale', "Chegirmadagi mahsulotlar"], ['product', 'Bitta mahsulot'], ['car', 'Model bo\'yicha mahsulotlar'], ['brand', "Brend bo'yicha mahsulotlar"], ['search', 'Qidiruv natijasi'], ['url', 'Havola (sayt, Telegram kanal...)']];
 const kindText = (b, products) => {
   const t = KINDS.find(([k]) => k === b.kind)?.[1] || '';
   const v = b.kind === 'product' ? products.find((p) => String(p.id) === String(b.value))?.name || 'mahsulot topilmadi' : b.value;
@@ -301,8 +301,8 @@ function Carts({ settings }) {
   return (
     <>
       {error && <div style={{ color: 'var(--red)', marginBottom: 10 }}>{error}</div>}
-      <p className="ws-sum">Mijozlar savatga yig'ib, hali buyurtma bermagan mollar. {settings.remind_hours} soatdan keyin o'zi xabar beradi.</p>
-      {list.length === 0 && <p>Hozircha hech kimning savatida mol yo'q.</p>}
+      <p className="ws-sum">Mijozlar savatga yig'ib, hali buyurtma bermagan mahsulotlar. {settings.remind_hours} soatdan keyin o'zi xabar beradi.</p>
+      {list.length === 0 && <p>Hozircha hech kimning savatida mahsulot yo'q.</p>}
       {list.map((c) => (
         <div className="card ws-cart" key={c.chat_id}>
           <div className="ws-cart-h">

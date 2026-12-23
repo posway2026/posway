@@ -98,7 +98,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
     disc = Math.min(disc, subtotal);
     if (Math.abs(disc - origDiscount) > 0.5) { changed = true; if (disc > origDiscount) priceDown = true; }
     const total = Math.round(subtotal - disc);
-    if (total <= 0 && !bad) bad = "Hamma mol qaytgan — buyurtmani bekor qilish uchun chekni «Qaytarish» orqali to'liq qaytaring";
+    if (total <= 0 && !bad) bad = "Hamma mahsulot qaytgan — buyurtmani bekor qilish uchun chekni «Qaytarish» orqali to'liq qaytaring";
     return { subtotal, discount: disc, total, changed, anyReturn, priceDown, bad };
   }, [lines, discount, origDiscount]);
 
@@ -108,7 +108,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
   const nasiya = Math.max(0, pending - paidNaqd - paidKarta);
   const over = paidNaqd + paidKarta > pending;
   const selectedCustomer = customers.find((c) => String(c.id) === String(customerId));
-  const permProblem = calc && ((calc.anyReturn && !can('qaytarish')) ? "Mol qaytarishga ruxsatingiz yo'q"
+  const permProblem = calc && ((calc.anyReturn && !can('qaytarish')) ? "Mahsulot qaytarishga ruxsatingiz yo'q"
     : (calc.priceDown && !can('chegirma')) ? "Narxni tushirish / chegirma berishga ruxsatingiz yo'q" : '');
 
   // "Hammasi naqd/karta" rejimi — chek summasi tuzatilsa ham ergashadi.
@@ -199,7 +199,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <b>🧾 Chek tarkibi{calc && calc.changed ? ' — tuzatildi' : ''}</b>
             <button type="button" className="btn secondary" onClick={() => setEditOpen((v) => !v)}>
-              {editOpen ? 'Yopish' : "✏️ Qaytgan mol / narx / chegirma"}
+              {editOpen ? 'Yopish' : "✏️ Qaytgan mahsulot / narx / chegirma"}
             </button>
           </div>
           {!lines && <div style={{ marginTop: 8 }}>Yuklanmoqda...</div>}
@@ -250,7 +250,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
           )}
           {editOpen && (
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>
-              Qaytgan mol do'konga (sotilgan joyga) qaytariladi. Saqlangach mijozga botda yakuniy hisob boradi: nima qaytdi, qaysi narx o'zgardi, chegirma, dastlab → hisoblandi.
+              Qaytgan mahsulot do'konga (sotilgan joyga) qaytariladi. Saqlangach mijozga botda yakuniy hisob boradi: nima qaytdi, qaysi narx o'zgardi, chegirma, dastlab → hisoblandi.
             </div>
           )}
           {calc && calc.bad && <div style={{ color: 'var(--red)', fontWeight: 700, marginTop: 6 }}>⚠️ {calc.bad}</div>}

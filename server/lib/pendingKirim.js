@@ -255,7 +255,7 @@ export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
 
   // To'lov — oddiy kirimdagidek: naqd/karta kassadan ayriladi, nasiya ta'minotchiga qarz.
   const payment = { mode, naqd: 0, karta: 0, nasiya: 0 };
-  if (!mode) problems.push("To'lov turi aytilmadi (naqd, karta, nasiya, aralash yoki «do'konda oldindan bor yuk»)");
+  if (!mode) problems.push("To'lov turi aytilmadi (naqd, karta, nasiya, aralash yoki «do'konda oldindan bor mahsulot»)");
   else if (opening) {
     // to'lov yo'q
   } else if (mode === 'aralash') {
@@ -294,7 +294,7 @@ const PAY_TEXT = {
   karta: "💳 Karta — kassadan (karta) ayriladi",
   nasiya: "📒 Nasiya — ta'minotchiga qarz bo'lib yoziladi",
   aralash: '🔀 Aralash',
-  boshlangich: "📦 Do'konda oldindan bor yuk — to'lovsiz: kassaga ham, qarzga ham tegmaydi, faqat qoldiq qo'shiladi",
+  boshlangich: "📦 Do'konda oldindan bor mahsulot — to'lovsiz: kassaga ham, qarzga ham tegmaydi, faqat qoldiq qo'shiladi",
 };
 
 function qtyText(q, unit) {
@@ -378,7 +378,7 @@ export function draftShortText(draft, { sent = false, id = null } = {}) {
   const nOld = draft.items.filter((it) => it.status === 'bor').length;
   const nAuto = draft.items.filter((it) => it.sale_price_auto != null).length;
   const s = draft.supplier;
-  const who = s.status === 'boshlangich' ? "📦 do'konda oldindan bor yuk"
+  const who = s.status === 'boshlangich' ? "📦 do'konda oldindan bor mahsulot"
     : s.status === 'bor' ? `ta'minotchi ${s.name} (bor)`
       : s.status === 'yangi' ? `ta'minotchi ${s.name} (YANGI)`
         : s.status === 'aniqlash' ? `ta'minotchi «${s.name}» ❓ o'xshashlari: ${s.candidates.map((c) => c.name).join('; ')}`
@@ -468,7 +468,7 @@ export function pendingSummaryText(rec, { reminder = false } = {}) {
     : `📥 Yangi kutilayotgan kirim #${rec.id}`;
   const lines = [
     head,
-    p.mode === 'boshlangich' ? "📦 Do'konda oldindan bor yuk (qoldiqni kiritish)" : `Ta'minotchi: ${rec.supplier_name}${rec.supplier_status === 'yangi' ? ' (yangi)' : ''}`,
+    p.mode === 'boshlangich' ? "📦 Do'konda oldindan bor mahsulot (qoldiqni kiritish)" : `Ta'minotchi: ${rec.supplier_name}${rec.supplier_status === 'yangi' ? ' (yangi)' : ''}`,
     `${count} xil mahsulot, ${roundQty(units)} dona/birlik`,
     `Jami: ${money(rec.total)} · ${pay}`,
     `Yubordi: ${rec.source || 'AI'}${rec.created_by ? ` (${rec.created_by})` : ''}`,
@@ -505,7 +505,7 @@ export function pendingAlerts(data) {
     count: open.length,
     events: events.slice(-20).map((e) => {
       const p = byId.get(e.id);
-      return { ...e, supplier_name: p.payment?.mode === 'boshlangich' ? "📦 Do'konda bor yuk" : p.supplier_name, opening: p.payment?.mode === 'boshlangich', total: p.total, items: p.items.length, created_at: p.created_at };
+      return { ...e, supplier_name: p.payment?.mode === 'boshlangich' ? "📦 Do'konda bor mahsulot" : p.supplier_name, opening: p.payment?.mode === 'boshlangich', total: p.total, items: p.items.length, created_at: p.created_at };
     }),
   };
 }

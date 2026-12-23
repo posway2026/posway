@@ -299,7 +299,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       // Savatdan kelmasa — mahsulotda belgilangan kafolat (standart 1 kun).
       warranty_days: cleanWarranty(it.warranty_days, cleanWarranty(p?.warranty_days, 1)),
       // Kombo ichida nima borligi — chekda va qaytarishda ko'rinadi.
-      ...(isCombo(p) ? { combo: (comboParts(data, p) || []).map((kp) => ({ product_id: kp.product.id, name: kp.product.name, qty_per: kp.qty_per })) } : {}),
+      ...(isCombo(p) ? { combo: (comboParts(data, p) || []).map((kp) => ({ product_id: kp.product.id, name: kp.product.name, unit: kp.product.unit || 'dona', qty_per: kp.qty_per })) } : {}),
       unit: p?.unit || 'dona',
       display_quantity: it.display_quantity != null ? Number(it.display_quantity) : it.quantity,
       display_unit: it.display_unit || p?.unit || 'dona',

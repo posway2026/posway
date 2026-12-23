@@ -15,7 +15,7 @@ const REFUND_LOCKED_ERROR =
 // (2026-12-16) Kirimga ketgan pul shu kirimning o'zidan boshqariladi. Avval bu
 // yerdan o'chirilsa pul kassaga qaytib, mol esa qoldiqda qolib ketardi.
 const KIRIM_LOCKED_ERROR =
-  "Bu pul yuk kirimiga ketgan. Kirimning o'zini oching va o'sha yerda tuzating yoki o'chiring — shunda pul ham, mol ham birga to'g'rilanadi.";
+  "Bu pul mahsulot kirimiga ketgan. Kirimning o'zini oching va o'sha yerda tuzating yoki o'chiring — shunda pul ham, mahsulot ham birga to'g'rilanadi.";
 
 function linkedKirim(data, m) {
   if (!m?.is_inventory) return null;
@@ -115,7 +115,7 @@ router.put('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) => {
   if (data.cash_movements[idx].category === REFUND_CATEGORY) {
     return res.status(400).json({ error: REFUND_LOCKED_ERROR });
   }
-  if (data.cash_movements[idx].trip_id) return res.status(400).json({ error: "Bu yozuv yuk safaridan. «Yuk puli»da o'sha safarni ochib tuzating." });
+  if (data.cash_movements[idx].trip_id) return res.status(400).json({ error: "Bu yozuv mahsulot safaridan. «Mahsulot puli»da o'sha safarni ochib tuzating." });
   if (data.cash_movements[idx].is_inventory) return res.status(400).json({ error: KIRIM_LOCKED_ERROR });
 
   const { amount, category, description, date_time, payment_method } = req.body;
@@ -151,7 +151,7 @@ router.delete('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) =
     return res.status(400).json({ error: REFUND_LOCKED_ERROR });
   }
 
-  if (target?.trip_id) return res.status(400).json({ error: "Bu yozuv yuk safaridan. «Yuk puli»da o'sha safarni ochib tuzating." });
+  if (target?.trip_id) return res.status(400).json({ error: "Bu yozuv mahsulot safaridan. «Mahsulot puli»da o'sha safarni ochib tuzating." });
   if (linkedKirim(data, target)) return res.status(400).json({ error: KIRIM_LOCKED_ERROR });
 
   data.cash_movements = data.cash_movements.filter((item) => item.id != req.params.id);

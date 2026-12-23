@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
+import { capFirst } from '../lib/textCase.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { notifyLater, notifyPayment, notifyOldDebt, notifyOldDebtDeleted, unlinkCustomer, phoneKey, overdueDebtTemplate, sendOwnerMessage, isLinked, ensureShopAccess, setShopAccess, unlinkedDueDebts } from '../lib/customerBot.js';
 import { allocateFifo } from '../lib/profit.js';
@@ -151,7 +152,7 @@ router.post('/', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
     const o = check.owner;
     if (o.source === 'telegram') {
       const previousName = o.full_name;
-      o.full_name = String(full_name).trim();
+      o.full_name = capFirst(full_name);
       o.phone = String(phone).trim();
       if (note) o.note = note;
       o.source = 'posway';
@@ -163,7 +164,7 @@ router.post('/', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
     return res.status(400).json({ error: `Bu raqam allaqachon «${o.full_name}» mijozida bor — ikkinchi marta qo'shib bo'lmaydi.` });
   }
   const id = nextId(data, 'customers');
-  data.customers.push({ id, full_name: String(full_name).trim(), phone: phone ? String(phone).trim() : '', note: note || '', source: 'posway', created_at: new Date().toISOString() });
+  data.customers.push({ id, full_name: capFirst(full_name), phone: phone ? String(phone).trim() : '', note: note || '', source: 'posway', created_at: new Date().toISOString() });
   writeData(data);
   res.json({ id });
 });
@@ -188,7 +189,7 @@ router.put('/:id', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   // Telefonni tahrirlash bot ulanishini UZMAYDI (telegram_* maydonlari o'zgarmaydi).
   data.customers[idx] = {
     ...current,
-    full_name: String(full_name).trim(),
+    full_name: capFirst(full_name),
     phone: newPhone,
     note: note || '',
   };

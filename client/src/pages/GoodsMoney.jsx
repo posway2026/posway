@@ -23,7 +23,7 @@ const KINDS = [
   ['qaytdi', '↩️ Kassaga qaytdi', ''],
   ['xarajat', "🧾 Yo'l, tushlik, xarajat", 'Kassa va foydadan ayriladi'],
   ['qarz', "🏭 Ta'minotchiga eski qarz", 'Kassa va qarz kamayadi, foydaga tegmaydi'],
-  ['avans', "⏳ Yangi yukka oldindan to'lov", "Oldindan to'lovlar ro'yxatiga tushadi"],
+  ['avans', "⏳ Yangi mahsulotga oldindan to'lov", "Oldindan to'lovlar ro'yxatiga tushadi"],
   ['bor', '📋 Oldin yozilgan xarajat', 'Ikkinchi marta yozilmaydi'],
   ['xodim', "👤 Xodim o'ziga oldi", 'Xodim nomiga yoziladi'],
   ['ozidan', "➕ Xodim o'zidan qo'shdi", 'Pul yetmagan bo\'lsa: xodimga qaytarish kerak'],
@@ -89,7 +89,7 @@ function Trip({ t, all, run, isAdmin, canDelete, navigate }) {
           {t.kirims.map((d) => (
             <React.Fragment key={d.id}>
               <tr>
-                <td><b>📥 {d.supplier_name}</b> <span className="gm-dim">{d.items.length} xil mol{d.nasiya > 0 ? ` · nasiyaga yana ${som(d.nasiya)}` : ''}{d.advance.naqd + d.advance.karta > 0 ? ` · ${som(d.advance.naqd + d.advance.karta)} oldindan to'langan` : ''}</span></td>
+                <td><b>📥 {d.supplier_name}</b> <span className="gm-dim">{d.items.length} xil mahsulot{d.nasiya > 0 ? ` · nasiyaga yana ${som(d.nasiya)}` : ''}{d.advance.naqd + d.advance.karta > 0 ? ` · ${som(d.advance.naqd + d.advance.karta)} oldindan to'langan` : ''}</span></td>
                 <td className="xl-r">{som(d.pay.naqd)}</td><td className="xl-r">{som(d.pay.karta)}</td>
                 <td><div className="gm-act"><button type="button" className="btn secondary" onClick={() => setDocs((x) => ({ ...x, [d.id]: !x[d.id] }))}>{docs[d.id] ? 'Yopish' : "Ro'yxati"}</button>{open && <button type="button" className="btn secondary" title="Bu safardan olish (kirim o'chmaydi)" onClick={() => run('POST', `${base}/kirim`, { doc: d.id, on: false })}>✕</button>}</div></td>
               </tr>
@@ -111,7 +111,7 @@ function Trip({ t, all, run, isAdmin, canDelete, navigate }) {
       </table>
       <Diff t={t} />
       <div className="gm-buttons">
-        {open && <button type="button" className="btn" onClick={() => setPick(true)}>📥 Kelgan yukni belgilash</button>}
+        {open && <button type="button" className="btn" onClick={() => setPick(true)}>📥 Kelgan mahsulotni belgilash</button>}
         {open && <button type="button" className="btn" onClick={() => start(t.diff.naqd < 0 || t.diff.karta < 0 ? 'ozidan' : 'qaytdi')}>💸 Qolgan pul qayerda?</button>}
         {open && <button type="button" className="btn secondary" onClick={() => navigate('/taminotchilar')}>＋ Yangi kirim qilish</button>}
         {open && <button type="button" className="btn" disabled={!t.ok} onClick={() => run('POST', `${base}/close`)}>🔒 Hisobni yopish</button>}
@@ -123,8 +123,8 @@ function Trip({ t, all, run, isAdmin, canDelete, navigate }) {
 
       {pick && (
         <div className="modal-overlay"><div className="modal modal--wide">
-          <h3 style={{ marginTop: 0 }}>📥 Safar №{t.id}: qaysi yuklar shu puldan?</h3>
-          <div className="gm-dim" style={{ marginBottom: 10 }}>Firma o'zi olib kelgan yukni belgilamang. Kirim qilinmagan yuk bu yerda chiqmaydi: avval odatdagidek kirim qiling.</div>
+          <h3 style={{ marginTop: 0 }}>📥 Safar №{t.id}: qaysi mahsulotlar shu puldan?</h3>
+          <div className="gm-dim" style={{ marginBottom: 10 }}>Firma o'zi olib kelgan mahsulotni belgilamang. Kirim qilinmagan mahsulot bu yerda chiqmaydi: avval odatdagidek kirim qiling.</div>
           <table className="xl-table xl-flat gm-table"><thead><tr><th>Ta'minotchi</th><th className="xl-r">Naqd</th><th className="xl-r">Karta</th><th className="xl-r">Nasiya</th><th></th></tr></thead>
             <tbody>{all.free_kirims.map((d) => (
               <React.Fragment key={d.id}>
@@ -155,9 +155,9 @@ function Trip({ t, all, run, isAdmin, canDelete, navigate }) {
           )}
           {line.kind === 'xarajat' && <div className="form-row"><label>Nimaga</label><select value={line.category} onChange={(e) => set({ category: e.target.value })}>{all.expenses.map((x) => <option key={x}>{x}</option>)}</select></div>}
           {(line.kind === 'qarz' || line.kind === 'avans') && <div className="form-row"><label>Ta'minotchi *</label><input required list="gm-sup" value={line.supplier_name} onChange={(e) => set({ supplier_name: e.target.value })} /></div>}
-          {line.kind === 'avans' && <div className="form-row"><label>Yuk qachon keladi</label><input type="date" value={line.expect_date} onChange={(e) => set({ expect_date: e.target.value })} /></div>}
+          {line.kind === 'avans' && <div className="form-row"><label>Mahsulot qachon keladi</label><input type="date" value={line.expect_date} onChange={(e) => set({ expect_date: e.target.value })} /></div>}
           {line.kind === 'xodim' && <div className="form-row"><label>Kim</label><input list="gm-people" value={line.employee} onChange={(e) => set({ employee: e.target.value })} /></div>}
-          {line.kind !== 'bor' && <div className="form-row"><label>{line.kind === 'avans' ? 'Qanday yuk' : line.kind === 'topilmadi' || (line.kind === 'xarajat' && line.category === all.expenses[3]) ? 'Sababi *' : 'Izoh'}</label><input value={line.note} onChange={(e) => set({ note: e.target.value })} /></div>}
+          {line.kind !== 'bor' && <div className="form-row"><label>{line.kind === 'avans' ? 'Qanday mahsulot' : line.kind === 'topilmadi' || (line.kind === 'xarajat' && line.category === all.expenses[3]) ? 'Sababi *' : 'Izoh'}</label><input value={line.note} onChange={(e) => set({ note: e.target.value })} /></div>}
           {err && <div role="alert" className="gm-err">❌ {err}</div>}
           <div style={{ display: 'flex', gap: 10 }}><button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setLine(null)}>Bekor qilish</button><button className="btn" style={{ flex: 1 }}>💾 Saqlash</button></div>
         </form></div>
@@ -182,7 +182,7 @@ function Advance({ a, all, run, canDelete }) {
     <div className={`card gm-trip ${a.late !== null ? 'is-late' : ''}`}>
       <div className="gm-top">
         <div>
-          <div className="gm-title">⏳ {a.supplier_name} <span className={`badge ${open ? (a.late !== null ? 'red' : 'orange') : 'green'}`}>{open ? 'yuk kutilyapti' : '✅ yopildi'}</span></div>
+          <div className="gm-title">⏳ {a.supplier_name} <span className={`badge ${open ? (a.late !== null ? 'red' : 'orange') : 'green'}`}>{open ? 'mahsulot kutilyapti' : '✅ yopildi'}</span></div>
           <div className="gm-dim">Berildi: {nice(new Date(Date.parse(a.given_at) + 18e6).toISOString().slice(0, 10))} ({a.days} kun bo'ldi){a.trip_id ? ` · safar №${a.trip_id}` : ''}{a.goods ? ` · ${a.goods}` : ''}</div>
           {a.expect_date && <div className={a.late !== null ? 'gm-err' : 'gm-dim'}>Kelish kuni: {nice(a.expect_date)}{a.late > 0 ? `, ${a.late} kun o'tdi` : a.late === 0 ? ', bugun' : ''}</div>}
         </div>
@@ -190,13 +190,13 @@ function Advance({ a, all, run, canDelete }) {
       </div>
       {(a.uses.length > 0 || a.refunds.length > 0) && (
         <table className="xl-table xl-flat gm-table"><tbody>
-          {a.uses.map((u) => <tr key={u.doc}><td><b>📥 Yuk keldi</b> <span className="gm-dim">{when(u.doc_info.created_at)} · {u.doc_info.items.map((i) => `${i.name} ×${q3(i.quantity)}`).join(', ')}</span></td><td className="xl-r">−{som(u.naqd + u.karta)}</td><td><button type="button" className="btn secondary" title="Ajratish (kirim o'chmaydi)" onClick={() => run('POST', `${base}/unuse`, { doc: u.doc })}>✕</button></td></tr>)}
+          {a.uses.map((u) => <tr key={u.doc}><td><b>📥 Mahsulot keldi</b> <span className="gm-dim">{when(u.doc_info.created_at)} · {u.doc_info.items.map((i) => `${i.name} ×${q3(i.quantity)}`).join(', ')}</span></td><td className="xl-r">−{som(u.naqd + u.karta)}</td><td><button type="button" className="btn secondary" title="Ajratish (kirim o'chmaydi)" onClick={() => run('POST', `${base}/unuse`, { doc: u.doc })}>✕</button></td></tr>)}
           {a.refunds.map((r, i) => <tr key={i}><td><b>↩️ Pul qaytdi</b> <span className="gm-dim">{when(r.at)} · {r.by}</span></td><td className="xl-r">−{som(r.naqd + r.karta)}</td><td></td></tr>)}
         </tbody></table>
       )}
       {open && (
         <div className="gm-buttons">
-          <button type="button" className="btn" onClick={() => setAct({ kind: 'use' })}>📥 Yuk keldi</button>
+          <button type="button" className="btn" onClick={() => setAct({ kind: 'use' })}>📥 Mahsulot keldi</button>
           <button type="button" className="btn secondary" onClick={() => { setErr(''); setAct({ kind: 'refund', naqd: a.left.naqd || '', karta: a.left.karta || '' }); }}>↩️ Puli qaytdi</button>
           <button type="button" className="btn secondary" onClick={() => { setErr(''); setAct({ kind: 'edit', naqd: a.naqd, karta: a.karta, goods: a.goods, expect_date: a.expect_date }); }}>✏️ Tahrirlash</button>
           {canDelete && !a.trip_id && !a.uses.length && !a.refunds.length && <button type="button" className="btn danger" onClick={() => window.confirm(`${a.supplier_name}: ${money(a.naqd + a.karta)} o'chirilsinmi?`) && run('DELETE', base)}>O'chirish</button>}
@@ -205,9 +205,9 @@ function Advance({ a, all, run, canDelete }) {
       {act?.kind === 'use' && (
         <div className="modal-overlay"><div className="modal modal--wide">
           <h3 style={{ marginTop: 0 }}>📥 {a.supplier_name}: qaysi kirim?</h3>
-          <div className="gm-dim" style={{ marginBottom: 10 }}>Avval yukni odatdagidek kirim qiling: oldindan berilgan qismi naqd/karta, qolgani o'z turida. Keyin shu yerda tanlang.</div>
+          <div className="gm-dim" style={{ marginBottom: 10 }}>Avval mahsulotni odatdagidek kirim qiling: oldindan berilgan qismi naqd/karta, qolgani o'z turida. Keyin shu yerda tanlang.</div>
           <table className="xl-table xl-flat gm-table"><tbody>
-            {docs.map((d) => <tr key={d.id}><td>{when(d.created_at)} <span className="gm-dim">{d.items.map((i) => `${i.name} ×${q3(i.quantity)}`).join(', ')}</span></td><td className="xl-r">naqd {som(d.naqd)} · karta {som(d.karta)}</td><td><button type="button" className="btn" onClick={async () => { if (!(await run('POST', `${base}/use`, { doc: d.id }))) setAct(null); }}>✅ Shu yuk</button></td></tr>)}
+            {docs.map((d) => <tr key={d.id}><td>{when(d.created_at)} <span className="gm-dim">{d.items.map((i) => `${i.name} ×${q3(i.quantity)}`).join(', ')}</span></td><td className="xl-r">naqd {som(d.naqd)} · karta {som(d.karta)}</td><td><button type="button" className="btn" onClick={async () => { if (!(await run('POST', `${base}/use`, { doc: d.id }))) setAct(null); }}>✅ Shu mahsulot</button></td></tr>)}
             {!docs.length && <tr><td className="gm-dim">Bu ta'minotchidan naqd yoki karta bilan kirim topilmadi</td></tr>}
           </tbody></table>
           <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setAct(null)}>Yopish</button>
@@ -218,7 +218,7 @@ function Advance({ a, all, run, canDelete }) {
           <h3 style={{ marginTop: 0 }}>{act.kind === 'refund' ? '↩️ Pul qaytdi' : '✏️ Tahrirlash'}</h3>
           <div className="form-row"><label>💵 Naqd</label><MoneyInput value={act.naqd} onChange={(v) => setAct({ ...act, naqd: v })} /></div>
           <div className="form-row"><label>💳 Karta</label><MoneyInput value={act.karta} onChange={(v) => setAct({ ...act, karta: v })} /></div>
-          {act.kind === 'edit' && <><div className="form-row"><label>Qanday yuk</label><input value={act.goods} onChange={(e) => setAct({ ...act, goods: e.target.value })} /></div><div className="form-row"><label>Kelish kuni</label><input type="date" value={act.expect_date} onChange={(e) => setAct({ ...act, expect_date: e.target.value })} /></div></>}
+          {act.kind === 'edit' && <><div className="form-row"><label>Qanday mahsulot</label><input value={act.goods} onChange={(e) => setAct({ ...act, goods: e.target.value })} /></div><div className="form-row"><label>Kelish kuni</label><input type="date" value={act.expect_date} onChange={(e) => setAct({ ...act, expect_date: e.target.value })} /></div></>}
           {err && <div role="alert" className="gm-err">❌ {err}</div>}
           <div style={{ display: 'flex', gap: 10 }}><button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setAct(null)}>Bekor qilish</button><button className="btn" style={{ flex: 1 }}>💾 Saqlash</button></div>
         </form></div>
@@ -269,9 +269,9 @@ export default function GoodsMoney() {
   return (
     <div className="xl-page">
       <div className="topbar xl-head" ref={head}>
-        <h2 style={{ margin: 0 }}>🚚 Yuk puli</h2>
+        <h2 style={{ margin: 0 }}>🚚 Mahsulot puli</h2>
         <div className="xl-filters">
-          <button type="button" className={`btn ${tab === 'safar' ? '' : 'secondary'}`} onClick={() => setParams({})}>🚚 Yukka olingan pul ({all.trips.filter((t) => t.status === 'ochiq').length})</button>
+          <button type="button" className={`btn ${tab === 'safar' ? '' : 'secondary'}`} onClick={() => setParams({})}>🚚 Mahsulotga olingan pul ({all.trips.filter((t) => t.status === 'ochiq').length})</button>
           <button type="button" className={`btn ${tab === 'avans' ? '' : 'secondary'}`} onClick={() => setParams({ bolim: 'avans' })}>⏳ Oldindan to'lovlar ({all.advances.filter((a) => a.status === 'ochiq').length})</button>
           <button type="button" className="btn" onClick={() => setForm(tab === 'safar' ? { kind: 'safar', taken_by: user?.full_name || '', naqd: '', karta: '', to: '', note: '' } : { kind: 'avans', supplier_name: '', naqd: '', karta: '', goods: '', expect_date: '' })}>＋ {tab === 'safar' ? 'Pul olib ketildi' : "Oldindan to'ladim"}</button>
         </div>
@@ -279,14 +279,14 @@ export default function GoodsMoney() {
       {awayTotal !== 0 && <div className="card gm-away">Kassadan chiqib, hali kirim qilinmagan: <b>{money(awayTotal)}</b> <span className="gm-dim">naqd {som(all.away.naqd)} · karta {som(all.away.karta)}. Posway kassasida turadi, tortmada yo'q. Kassa yopishda o'zi hisobga olinadi.</span></div>}
       {err && <div className="card gm-err">❌ {err}</div>}
       {active.map((x) => (tab === 'safar' ? <Card key={key + x.id} t={x} {...props} /> : <Card key={key + x.id} a={x} {...props} />))}
-      {!active.length && <div className="card gm-dim">{tab === 'safar' ? "Ochiq safar yo'q. Yukka pul olib ketilsa «Pul olib ketildi»ni bosing. Firma yukni o'zi olib kelsa, bu yer kerak emas: odatdagidek kirim qilinadi." : "Kutilayotgan yuk yo'q. Yuk kelmasdan pul bersangiz «Oldindan to'ladim»ni bosing."}</div>}
+      {!active.length && <div className="card gm-dim">{tab === 'safar' ? "Ochiq safar yo'q. Mahsulotga pul olib ketilsa «Pul olib ketildi»ni bosing. Firma mahsulotni o'zi olib kelsa, bu yer kerak emas: odatdagidek kirim qilinadi." : "Kutilayotgan mahsulot yo'q. Mahsulot kelmasdan pul bersangiz «Oldindan to'ladim»ni bosing."}</div>}
       {done.length > 0 && <button type="button" className="btn secondary" style={{ margin: '4px 0 12px' }} onClick={() => setOld(!old)}>{old ? '▲' : '▼'} Yopilganlari ({done.length})</button>}
       {old && done.slice(0, 50).map((x) => (tab === 'safar' ? <Card key={key + x.id} t={x} {...props} /> : <Card key={key + x.id} a={x} {...props} />))}
       <datalist id="gm-sup">{all.suppliers.map((s) => <option key={s} value={s} />)}</datalist>
       <datalist id="gm-people">{all.people.map((s) => <option key={s} value={s} />)}</datalist>
       {form && (
         <div className="modal-overlay"><form className="modal" onSubmit={create}>
-          <h3 style={{ marginTop: 0 }}>{form.kind === 'safar' ? '🚚 Yukka pul olib ketildi' : "⏳ Oldindan to'lov"}</h3>
+          <h3 style={{ marginTop: 0 }}>{form.kind === 'safar' ? '🚚 Mahsulotga pul olib ketildi' : "⏳ Oldindan to'lov"}</h3>
           <div className="gm-dim" style={{ marginBottom: 10 }}>Bu eslatma: kassa, qarz va foydaga tegmaydi. Kassa harakatiga alohida yozmang, ikki marta ayrilib qoladi.</div>
           {form.kind === 'safar'
             ? <div className="form-row"><label>Kim oldi *</label><input required list="gm-people" value={form.taken_by} onChange={(e) => set({ taken_by: e.target.value })} /></div>
@@ -295,7 +295,7 @@ export default function GoodsMoney() {
           <div className="form-row"><label>💳 Karta</label><MoneyInput value={form.karta} onChange={(v) => set({ karta: v })} /></div>
           {form.kind === 'safar'
             ? <><div className="form-row"><label>Qayerga</label><input value={form.to} onChange={(e) => set({ to: e.target.value })} placeholder="masalan: Toshkent, Jomiy bozori" /></div><div className="form-row"><label>Izoh</label><input value={form.note} onChange={(e) => set({ note: e.target.value })} /></div></>
-            : <><div className="form-row"><label>Qanday yuk</label><input value={form.goods} onChange={(e) => set({ goods: e.target.value })} placeholder="masalan: 20 ta balon" /></div><div className="form-row"><label>Qachon keladi</label><input type="date" value={form.expect_date} onChange={(e) => set({ expect_date: e.target.value })} /></div></>}
+            : <><div className="form-row"><label>Qanday mahsulot</label><input value={form.goods} onChange={(e) => set({ goods: e.target.value })} placeholder="masalan: 20 ta balon" /></div><div className="form-row"><label>Qachon keladi</label><input type="date" value={form.expect_date} onChange={(e) => set({ expect_date: e.target.value })} /></div></>}
           {form.err && <div role="alert" className="gm-err">❌ {form.err}</div>}
           <div style={{ display: 'flex', gap: 10 }}><button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setForm(null)}>Bekor qilish</button><button className="btn" style={{ flex: 1 }}>💾 Saqlash</button></div>
         </form></div>

@@ -1,4 +1,6 @@
 import { getCbuRate, lastCbuRate } from '../lib/cbuRate.js';
+import { capFirst } from '../lib/textCase.js';
+import { saveOpening } from '../lib/kirimCancel.js';
 import { Router } from 'express';
 import { cleanSupplierName, resolveSupplierName, setSupplierPhone } from '../lib/suppliers.js';
 import { findSimilarProducts, dismissPair, planMerge, applyMerge } from '../lib/productMerge.js';
@@ -221,6 +223,9 @@ router.get('/', authRequired, (req, res) => {
             shop_qty: getStock(kp.product, shopLoc),
             allocated_unit_cost: a.unit_cost ?? 0,
             allocated_total_cost: a.total_cost ?? 0,
+            cost_share: Number(kp.cost_share) || null,
+            barcode: kp.product.barcode || '',
+            cost_avg: avgCost(kp.product),
           };
         }),
       };
@@ -261,7 +266,7 @@ function saveCombo(req, res) {
   const data = readData();
   const old = req.params.id ? findProduct(data, req.params.id) : null;
   if (req.params.id && !isCombo(old)) return res.status(404).json({ error: 'Kombo topilmadi' });
-  const name = String(req.body?.name || '').trim();
+  const name = capFirst(req.body?.name);
   const price = Math.round(Number(req.body?.sale_price) || 0);
   if (!name) return res.status(400).json({ error: 'Kombo nomini yozing' });
   if (!(price > 0)) return res.status(400).json({ error: 'Kombo narxini yozing' });
@@ -275,7 +280,7 @@ function saveCombo(req, res) {
     if ((p.unit || 'dona') === 'dona' && Math.abs(q - Math.round(q)) > 1e-6) return res.status(400).json({ error: `"${p.name}": dona butun son bo'lishi kerak` });
     parts.set(Number(p.id), roundQty((parts.get(Number(p.id)) || 0) + q));
   }
-  if (parts.size === 0 || (parts.size === 1 && [...parts.values()][0] <= 1)) return res.status(400).json({ error: "Komboga kamida ikkita mol qo'shing" });
+  if (parts.size === 0 || (parts.size === 1 && [...parts.values()][0] <= 1)) return res.status(400).json({ error: "Komboga kamida ikkita mahsulot qo'shing" });
   const barcode = String(req.body?.barcode || '').trim();
   if (barcode && barcodeTaken(data, barcode, old?.id)) return res.status(400).json({ error: 'Bu shtrix-kod boshqa mahsulotda bor' });
   const now = new Date().toISOString();
@@ -330,7 +335,8 @@ router.put('/:id/kit', authRequired, permRequired('mahsulot_tahrir'), (req, res)
       }
       if (Number(existing.id) === Number(kit.id)) return res.status(400).json({ error: "Komplekt o'ziga qism bo'la olmaydi" });
     }
-    clean.push({ name, qty_per: roundQty(qty_per), sale_price, existing });
+    const share = Number(row.cost_share);
+    clean.push({ name: capFirst(name), qty_per: roundQty(qty_per), sale_price, existing, cost_share: share > 0 ? share : null, keepShare: row.cost_share === undefined });
   }
 
   const now = new Date().toISOString();
@@ -378,7 +384,9 @@ router.put('/:id/kit', authRequired, permRequired('mahsulot_tahrir'), (req, res)
       data.products.push(part);
     }
     keepIds.add(Number(part.id));
-    newLinks.push({ product_id: part.id, qty_per: row.qty_per });
+    const before = (kit.kit_parts || []).find((kp) => Number(kp.product_id) === Number(part.id));
+    const share = row.keepShare ? before?.cost_share : row.cost_share;
+    newLinks.push({ product_id: part.id, qty_per: row.qty_per, ...(share > 0 ? { cost_share: share } : {}) });
   }
 
   // Ro'yxatdan olib tashlangan eski qismlar — komplektdan uziladi.
@@ -784,8 +792,8 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
   const oldProduct = data.products[idx];
   data.products[idx] = {
     ...data.products[idx],
-    name,
-    brand,
+    name: capFirst(name),
+    brand: brand === undefined ? data.products[idx].brand : capFirst(brand),
     category,
     part_type: resolvePartType(data, part_type),
     costPrice: normalizedCostPrice,
@@ -800,7 +808,7 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
     stock: { ...(oldProduct.stock || {}) },
     min_quantity: parseNumber(min_quantity ?? data.products[idx].min_quantity ?? 2),
     warranty_days: cleanWarranty(req.body.warranty_days, cleanWarranty(data.products[idx].warranty_days, 1)),
-    car_models,
+    car_models: car_models === undefined ? data.products[idx].car_models : capFirst(car_models),
     barcode: resolvedBarcode,
     oem_codes: req.body.oem_codes !== undefined ? cleanOemCodes(req.body.oem_codes) : (oldProduct.oem_codes || []),
     unit: unitFields.unit,
@@ -839,6 +847,12 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
       performed_by: req.user?.full_name,
       note: "Mahsulot tahrirlashda miqdor qo'lda o'zgartirildi",
     });
+  }
+
+  // (2026-12-24) Brend yozuvi tuzatildi — xuddi shunday yozilgan boshqa mahsulotlarda ham.
+  const wasBrand = String(oldProduct.brand || '').trim();
+  if (req.body.rename_brand && wasBrand && product.brand) {
+    for (const p of data.products) if (p !== product && String(p.brand || '').trim() === wasBrand) { p.brand = product.brand; p.updated_at = product.updated_at; }
   }
 
   writeData(data);
@@ -971,7 +985,7 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
   }
   const idx = data.products.findIndex((p) => p.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
-  if (data.products[idx].is_combo) return res.status(400).json({ error: "Komboga kirim qilinmaydi, ichidagi mollarga kirim qiling" });
+  if (data.products[idx].is_combo) return res.status(400).json({ error: "Komboga kirim qilinmaydi, ichidagi mahsulotlarga kirim qiling" });
 
   // Joylar: kirim qaysi joyga tushadi.
   const location_id = resolveLocationId(data, rawLocationId);
@@ -1091,7 +1105,7 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
     if (it.product_id) {
       const p = data.products.find((pp) => pp.id == it.product_id && !pp.is_deleted);
       if (!p) return res.status(400).json({ error: 'Mahsulot topilmadi' });
-      if (p.is_combo) return res.status(400).json({ error: 'Komboga kirim qilinmaydi, ichidagi mollarga kirim qiling' });
+      if (p.is_combo) return res.status(400).json({ error: 'Komboga kirim qilinmaydi, ichidagi mahsulotlarga kirim qiling' });
       prepared.push({ it, qty, resolvedCost, product: p });
     } else {
       if (!String(it.new_product_name || '').trim()) return res.status(400).json({ error: 'Mahsulotni tanlang yoki yangi nom kiriting' });
@@ -1121,6 +1135,9 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
 
   const now = new Date().toISOString();
   const note = String(req.body?.note || '').trim();
+  // Ta'minotchi ixtiyoriy: faqat kimdan olingani yoziladi, qarz ham, to'lov ham yo'q.
+  const supplier_name = resolveSupplierName(data, req.body?.supplier_name) || '';
+  const openingId = nextId(data, 'opening_docs');
   const productIds = [];
   items = items.map((it) => prepareNew(data, it));
   for (const [index, row] of prepared.entries()) {
@@ -1132,8 +1149,8 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
       const id = nextId(data, 'products');
       product = {
         id,
-        name: String(row.it.new_product_name).trim(),
-        brand: row.it.new_product_brand || '',
+        name: capFirst(row.it.new_product_name),
+        brand: capFirst(row.it.new_product_brand),
         category: '',
         part_type: row.it.new_product_part_type || 'original',
         sold_count: 0,
@@ -1142,7 +1159,7 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
         quantity: 0,
         stock: {},
         min_quantity: parseNumber(row.it.new_product_min_quantity ?? 2) || 2,
-        car_models: row.it.new_product_car_models || '',
+        car_models: capFirst(row.it.new_product_car_models),
         barcode: row.barcode || generateBarcode(id),
         oem_codes: cleanOemCodes(row.it.new_product_oem),
         unit: row.unitFields.unit,
@@ -1167,12 +1184,19 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
       quantity_delta: row.qty,
       unit_cost: row.resolvedCost.costPrice,
       payment_type: 'boshlangich',
+      supplier_name: supplier_name || undefined,
       source_type: 'opening_stock',
+      source_id: openingId,
       performed_by: req.user?.full_name,
       note: row.it.note || note || "Boshlang'ich qoldiq (oldindan bor edi, to'lovsiz)",
     });
     productIds.push(product.id);
   }
+
+  saveOpening(data, {
+    id: openingId, supplier_name, location_id, note, by: req.user?.full_name, at: now,
+    items: prepared.map((row, i) => ({ product_id: productIds[i], product_name: data.products.find((p) => p.id === productIds[i])?.name, quantity: row.qty, unit_cost: row.resolvedCost.costPrice })),
+  });
 
   if (pending) {
     pending.status = 'done';

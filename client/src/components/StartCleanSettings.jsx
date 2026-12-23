@@ -64,7 +64,7 @@ export default function StartCleanSettings() {
         <ol style={{ lineHeight: 1.8, fontWeight: 600 }}>
           <li>Boshqa kompyuter va telefonlarda Posway'ni yopib, qayta oching.</li>
           <li>Kassadagi pulni kiriting: <b>Kunlik kassa yopish → Kassani tenglash → Boshlang'ich kassa</b>.</li>
-          <li>Do'kondagi mollarni sanab kiriting: <b>Mahsulotlar → Yuk kirim → «Oldindan bor edi (to'lovsiz)»</b>.</li>
+          <li>Do'kondagi mahsulotlarni sanab kiriting: <b>Mahsulotlar → Mahsulot kirim → «Oldindan bor edi (to'lovsiz)»</b>.</li>
           <li>Haqiqiy eski qarzlar bo'lsa: <b>Mijozlar → Eski qarz</b>, <b>Ta'minotchilar → Eski qarz</b>.</li>
         </ol>
         <div style={{ color: 'var(--text-dim)', marginBottom: 14 }}>

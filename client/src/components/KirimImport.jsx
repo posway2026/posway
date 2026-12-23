@@ -17,7 +17,7 @@ function money(n) {
 }
 
 const PAYS = [
-  ['boshlangich', "📦 Do'konda bor yuk"],
+  ['boshlangich', "📦 Do'konda bor mahsulot"],
   ['naqd', '💵 Naqd'],
   ['karta', '💳 Karta'],
   ['nasiya', '📒 Nasiya'],

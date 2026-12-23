@@ -47,13 +47,13 @@ export const MOVEMENT_LABELS = {
   kochirish: "Ko'chirish (joydan joyga)",
   filialga: "Boshqa filialga jo'natildi",
   filialdan: 'Boshqa filialdan keldi',
-  birlashtirish: "Bittasiga qo'shildi (bir xil tovar)",
+  birlashtirish: "Bittasiga qo'shildi (bir xil mahsulot)",
   razbor: 'Razbor (komplekt qismlarga ajratildi)',
   yigish: "Yig'ildi (qismlardan komplekt / kombo)",
   taminotchiga: "Ta'minotchiga qaytarildi",
   yaroqsiz: 'Yaroqsiz (sanashda chiqarildi)',
   yoqotildi: "Yo'qolgan (sanashda topilmadi)",
-  topildi: "Yo'qolgan tovar topildi",
+  topildi: "Yo'qolgan mahsulot topildi",
 };
 
 // Ta'minotchi bo'yicha qarz — routes/supplierDebts.js'dagi summarize() bilan
@@ -302,7 +302,7 @@ export function buildFullReport(data) {
     }
     for (const [cat, amt] of Object.entries(cats)) lines.push({ label: cat, amount: -amt });
     lines.push({ label: "Ta'minotchilarga to'lovlar", amount: -sumBy(supplierPaysActive.filter((p) => pick(p) && !p.return_id), (p) => p.amount) });
-    lines.push({ label: "Ta'minotchi qaytargan pul (mol qaytarildi)", amount: -sumBy(supplierPaysActive.filter((p) => pick(p) && p.return_id), (p) => p.amount) });
+    lines.push({ label: "Ta'minotchi qaytargan pul (mahsulot qaytarildi)", amount: -sumBy(supplierPaysActive.filter((p) => pick(p) && p.return_id), (p) => p.amount) });
     // Kassa tuzatishlari (boshlang'ich kassa va sanash bo'yicha tenglash).
     // Tuzatish yozuvlarida usul `method` maydonida saqlanadi (`payment_method` emas).
     const adj = (data.cash_adjustments || []).filter((a) => (isK ? a.method === 'karta' : (a.method || 'naqd') !== 'karta'));

@@ -187,7 +187,7 @@ function undoRow(data, c, p, row, e, by, why) {
 export function editCount(data, c, { productId, qty, reason, by }) {
   if (c.status !== 'tugadi') return { error: "Bu sanashni tahrirlab bo'lmaydi" };
   const i = (c.result?.items || []).findIndex((x) => Number(x.product_id) === Number(productId));
-  if (i < 0) return { error: "Bu mol sanashda yo'q" };
+  if (i < 0) return { error: "Bu mahsulot sanashda yo'q" };
   const row = c.result.items[i];
   const p = liveProduct(data, row.product_id);
   if (!p || p.is_deleted) return { error: `"${row.name}" o'chirilgan. Avval mahsulotni tiklang` };

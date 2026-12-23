@@ -667,7 +667,7 @@ export async function notifyReturn(saleId) {
   if (!r) return;
   const customer = data.customers.find((c) => Number(c.id) === Number(sale.customer_id));
   if (!isLinked(customer)) return;
-  const head = r.kind === 'full_return' ? 'chek to\'liq qaytarildi' : r.kind === 'close_debt' ? 'qarz yopildi, mol qaytarib olindi' : 'mol qaytarildi';
+  const head = r.kind === 'full_return' ? 'chek to\'liq qaytarildi' : r.kind === 'close_debt' ? 'qarz yopildi, mahsulot qaytarib olindi' : 'mahsulot qaytarildi';
   const lines = [`↩️ ${settings.shop_name} — ${head}`, '', `Chek #${sale.id}, ${fmtDateTime(sale.created_at)}`, `Qaytarildi: ${fmtDateTime(r.at)}`];
   lines.push(...buildReturnLines(sale, r));
   const total = customerDebtTotal(data, [customer.id]);
@@ -802,7 +802,7 @@ export async function notifyDeliveryCancelled(snapshot, partialSummary = null) {
   if (!partialSummary) {
     lines.push(`❌ ${settings.shop_name} — buyurtmangiz bekor qilindi`, '', `Chek #${snapshot.id} (${money(snapshot.total_amount)}) bekor qilindi. Siz hech narsa to'lamaysiz.`);
   } else {
-    lines.push(`↩️ ${settings.shop_name} — buyurtmangizdan mol qaytdi`, '', `Chek #${snapshot.id}:`);
+    lines.push(`↩️ ${settings.shop_name} — buyurtmangizdan mahsulot qaytdi`, '', `Chek #${snapshot.id}:`);
     for (const r of partialSummary) lines.push(...itemBlock(r.product_name, `${qtyText(r.quantity)} dona qaytdi`));
     const sale = data.sales.find((s) => Number(s.id) === Number(snapshot.id));
     if (sale) lines.push('', `Yangi summa: ${money(sale.total_amount)}`);
@@ -867,7 +867,7 @@ export async function broadcastCopy(fromChatId, messageId) {
 // mijozlar bir xil xabarni qayta-qayta ko'rmaydi.
 export const NEWS_TEMPLATES = [
   "🆕 {dokon} do'koniga yangi mahsulotlar keldi!\n\nBatafsil kanalimizda: {kanal}\n\nSavollar bo'lsa: {telefon}",
-  "🚗 Avtomobilingiz uchun kerakli ehtiyot qismlar {dokon} da!\n\nYangi kelgan tovarlar kanalda: {kanal}\nBuyurtma va savollar: {telegram}",
+  "🚗 Avtomobilingiz uchun kerakli ehtiyot qismlar {dokon} da!\n\nYangi kelgan mahsulotlar kanalda: {kanal}\nBuyurtma va savollar: {telegram}",
   "📦 Omborimiz yangilandi — original va sifatli ehtiyot qismlar.\n\nKo'rish uchun kanalimizga kiring: {kanal}\n📞 {telefon}",
   "🔧 Kerakli detalni topolmayapsizmi? Bizga yozing — topib beramiz!\n\n{telegram}\n📞 {telefon}\n\nYangiliklar: {kanal}",
   "✨ {dokon} — ishonchli ehtiyot qismlar va halol narx.\n\nYangi kelganlarni kanalda kuzatib boring: {kanal}",

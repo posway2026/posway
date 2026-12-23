@@ -52,6 +52,16 @@ function fmtDay(v) {
   return `${d}.${m}.${y}`;
 }
 
+// (2026-12-24) Chekdan sonini tanlab qaytarish (server: lib/saleReturn.js bilan bir xil hisob).
+const lineQty = (it) => Number(it.display_quantity ?? it.quantity) || 0;
+const returnQty = (modal, it) => { const v = modal.qty?.[it.id]; return v === undefined ? lineQty(it) : Number(v) || 0; };
+function returnLineValue(modal, it) {
+  const all = Number(it.quantity) || 0;
+  const left = Math.max(0, all - returnQty(modal, it) * (lineQty(it) > 0 ? all / lineQty(it) : 1));
+  const p = Number(it.unit_price) || 0;
+  return Math.round(p * all) - Math.round(p * left);
+}
+
 export default function Reports() {
   const xlHeadRef = useXlHead(); // (2026-12-18) Excel ko'rinishi: qotib turadigan tepa qism
   // (35) Foyda va umumiy hisobot — faqat "hisobot" ruxsati borlarga;
@@ -187,11 +197,16 @@ export default function Reports() {
         conditions[it.id] = 'sellable';
         selected[it.id] = true; // (29) standart bo'yicha hammasi qaytariladi — avvalgi xatti-harakat
       });
-      setReturnModal({ sale: detail.sale, items: detail.items || [], conditions, selected });
+      setReturnModal({ sale: detail.sale, items: detail.items || [], conditions, selected, qty: {} });
       setRefundInput({ naqd: '', karta: '' });
     } catch (e) {
       alert(e.message || "Sotuv ma'lumotini olishda xatolik yuz berdi");
     }
+  }
+
+  function setReturnQty(it, v) {
+    setReturnModal((prev) => prev && { ...prev, qty: { ...prev.qty, [it.id]: v } });
+    setRefundInput({ naqd: '', karta: '' });
   }
 
   function setItemCondition(itemId, condition) {
@@ -207,8 +222,8 @@ export default function Reports() {
   // Yakuniy hisob-kitob va tekshiruv baribir serverda amalga oshadi.
   function computeReturnPreview(modal) {
     if (!modal) return { returnedValue: 0, amountFromDebt: 0, remainderNeedingRefund: 0, anySelected: false };
-    const returnedItems = modal.items.filter((it) => modal.selected[it.id]);
-    const returnedSubtotal = returnedItems.reduce((s, it) => s + Number(it.unit_price || 0) * Number(it.quantity || 0), 0);
+    const returnedItems = modal.items.filter((it) => modal.selected[it.id] && returnQty(modal, it) > 0);
+    const returnedSubtotal = returnedItems.reduce((s, it) => s + returnLineValue(modal, it), 0);
     const subtotal = Number(modal.sale.subtotal_amount || 0);
     const discount = Number(modal.sale.discount_amount || 0);
     const discountShare = subtotal > 0 ? (returnedSubtotal / subtotal) * discount : 0;
@@ -236,12 +251,15 @@ export default function Reports() {
       alert(`Mijozga qaytarilishi kerak bo'lgan summa (${money(preview.remainderNeedingRefund)}) bilan kiritilgan naqd+karta yig'indisi mos kelmayapti.`);
       return;
     }
+    const wrong = returnModal.items.find((it) => returnModal.selected[it.id] && !(returnQty(returnModal, it) > 0 && returnQty(returnModal, it) <= lineQty(it) + 1e-6));
+    if (wrong) { alert(`"${wrong.product_name}": qaytarish soni 1 dan ${lineQty(wrong)} gacha bo'lsin`); return; }
     setReturnBusy(true);
     try {
       const returnItemIds = returnModal.items.filter((it) => returnModal.selected[it.id]).map((it) => it.id);
       const result = await api.deleteSale(returnModal.sale.id, {
         returnItemIds,
         itemConditions: returnModal.conditions,
+        returnQuantities: Object.fromEntries(returnItemIds.map((id) => [id, returnQty(returnModal, returnModal.items.find((x) => x.id === id))])),
         refund: { naqd: refundNaqd, karta: refundKarta },
       });
       // (2026-12-19) Qaytarilgandan keyin alohida "QAYTARISH" cheki emas —
@@ -433,7 +451,7 @@ export default function Reports() {
                 </div>
                 {profitData.losses.openNowCount > 0 && (
                   <div style={{ fontSize: 13, marginTop: 6, color: 'var(--red)', fontWeight: 700 }}>
-                    Hozir topilmagan yo'qolgan tovar (butun davr): {profitData.losses.openNowCount} ta yozuv — {money(profitData.losses.openNowSum)}
+                    Hozir topilmagan yo'qolgan mahsulot (butun davr): {profitData.losses.openNowCount} ta yozuv — {money(profitData.losses.openNowSum)}
                   </div>
                 )}
                 {showLosses && profitData.losses.events.length > 0 && (
@@ -573,6 +591,15 @@ export default function Reports() {
                       </label>
                       <span style={{ color: 'var(--text-dim)' }}>{it.display_quantity ?? it.quantity} {it.display_unit || 'dona'} — {money(it.total_price)}</span>
                     </div>
+                    {returnModal.selected[it.id] && lineQty(it) > 1 && (
+                      <div className="ret-qty">
+                        <b>Nechtasi qaytdi?</b>
+                        <button type="button" className="btn secondary" onClick={() => setReturnQty(it, Math.max(1, returnQty(returnModal, it) - 1))}>−</button>
+                        <input inputMode="decimal" value={returnModal.qty[it.id] ?? lineQty(it)} onFocus={(e) => e.target.select()} onChange={(e) => setReturnQty(it, e.target.value.replace(',', '.'))} />
+                        <button type="button" className="btn secondary" onClick={() => setReturnQty(it, Math.min(lineQty(it), returnQty(returnModal, it) + 1))}>+</button>
+                        <span>{lineQty(it)} {it.display_unit || 'dona'}dan</span>
+                      </div>
+                    )}
                     {returnModal.selected[it.id] && (
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button
@@ -667,7 +694,7 @@ export default function Reports() {
               Jami xarajat — {shownRange[0] === shownRange[1] ? fmtDay(shownRange[0]) : `${fmtDay(shownRange[0])} – ${fmtDay(shownRange[1])}`}
             </h3>
             <div style={{ fontSize: 13, marginBottom: 10 }}>
-              Bu yerda "Kassa harakati"da qo'lda yozilgan chiqimlar (maosh, ijara, kommunal va h.k.). Tovar kirimi uchun to'lovlar xarajat emas — ular tan narx orqali hisoblanadi.
+              Bu yerda "Kassa harakati"da qo'lda yozilgan chiqimlar (maosh, ijara, kommunal va h.k.). Mahsulot kirimi uchun to'lovlar xarajat emas — ular tan narx orqali hisoblanadi.
               Ro'yxatda xarajat bo'lmagan yozuv bo'lsa, uni "Kassa harakati" sahifasidan tuzating.
             </div>
             {(profitData.expenses || []).length === 0 ? (

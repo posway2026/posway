@@ -504,8 +504,8 @@ export default function PrintDesignSettings({ section = 'label' }) {
                   <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>
                     {'{N}'} — tannarx (ming so'mda), {'{NT}'} — teskari, {'{NH}'} — raqamlar orasida harf, {'{H}'} — tasodifiy harf. Qolgan belgilar (001, 002...) o'zgarmay yoziladi. "O" harfi ishlatilmaydi.
                   </div>
-                  <CostTemplateInput label="So'mda olingan tovar (misol: 20 000 so'm)" value={label.costCodeTemplate ?? '001{N}{HHH}'} base={{ usd: false, value: 20 }} onChange={(v) => lb({ costCodeTemplate: v })} />
-                  <CostTemplateInput label="Dollarda olingan tovar (misol: $25)" value={label.costCodeTemplateUsd ?? '002{N}{HHH}'} base={{ usd: true, value: 25 }} onChange={(v) => lb({ costCodeTemplateUsd: v })} />
+                  <CostTemplateInput label="So'mda olingan mahsulot (misol: 20 000 so'm)" value={label.costCodeTemplate ?? '001{N}{HHH}'} base={{ usd: false, value: 20 }} onChange={(v) => lb({ costCodeTemplate: v })} />
+                  <CostTemplateInput label="Dollarda olingan mahsulot (misol: $25)" value={label.costCodeTemplateUsd ?? '002{N}{HHH}'} base={{ usd: true, value: 25 }} onChange={(v) => lb({ costCodeTemplateUsd: v })} />
                 </div>
               </>
             )}

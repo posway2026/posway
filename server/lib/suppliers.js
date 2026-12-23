@@ -10,6 +10,8 @@
 // Telefonlar data.meta.supplier_profiles = { [nom]: { phone } } da.
 // ---------------------------------------------------------------------
 
+import { capFirst } from './textCase.js';
+
 export function cleanSupplierName(name) {
   return String(name || '').replace(/\s+/g, ' ').trim();
 }
@@ -27,6 +29,7 @@ export function existingSupplierNames(data) {
   const names = new Set();
   for (const d of data.supplier_debts || []) if (d.supplier_name) names.add(d.supplier_name);
   for (const p of data.supplier_debt_payments || []) if (p.supplier_name) names.add(p.supplier_name);
+  for (const d of [...(data.opening_docs || []), ...(data.cancelled_kirims || [])]) if (d.supplier_name) names.add(d.supplier_name);
   for (const n of Object.keys((data.meta && data.meta.supplier_profiles) || {})) names.add(n);
   return [...names];
 }
@@ -50,7 +53,7 @@ export function resolveSupplierName(data, name, phone = '') {
   if (!clean) return '';
   const k = key(clean);
   const found = existingSupplierNames(data).find((n) => key(n) === k);
-  return found ? cleanSupplierName(found) : clean;
+  return found ? cleanSupplierName(found) : capFirst(clean);
 }
 
 // Ta'minotchiga telefon yozib qo'yish (bo'sh bo'lsa — yozilmaydi).
@@ -97,6 +100,8 @@ export function normalizeSupplierNames(data) {
   fix(byDate(data.supplier_debts));
   fix(byDate(data.supplier_debt_payments));
   fix(data.kirim_documents);
+  fix(data.opening_docs);
+  fix(data.cancelled_kirims);
   fix(data.stock_movements);
   return changed;
 }

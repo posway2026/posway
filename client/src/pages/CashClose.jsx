@@ -166,7 +166,7 @@ export default function CashClose() {
               <b>Tortmada shuncha bo'lishi kerak:</b>
               {['naqd', 'karta'].filter((m) => expected.away[m] !== 0).map((m) => (
                 <div key={m}>{m === 'naqd' ? '💵' : '💳'} Posway bo'yicha {som(m === 'naqd' ? expected.cashOnHand : expected.cardOnHand)}
-                  {expected.away.trips[m] !== 0 && <> − yukka olingan {som(expected.away.trips[m])}</>}
+                  {expected.away.trips[m] !== 0 && <> − mahsulotga olingan {som(expected.away.trips[m])}</>}
                   {expected.away.advances[m] !== 0 && <> − oldindan to'langan {som(expected.away.advances[m])}</>}
                   {' '}= <b>{som(drawer[m])}</b></div>
               ))}

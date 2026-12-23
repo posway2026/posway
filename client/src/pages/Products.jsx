@@ -11,7 +11,9 @@ import CostInput from '../components/CostInput.jsx';
 import RateReview from '../components/RateReview.jsx';
 import { useLocations, stockAt, defaultKirimLocationId, LocationPicker, StockBreakdown, TransferModal, LocationsModal } from '../components/Locations.jsx';
 import { usePartTypes, partTypeMeta as partTypeMetaFrom, defaultPartTypeKey, reloadPartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
-import { KitPartsEditor, RazborModal, SidesBox, emptyKitRow, kitRowsFromProduct, kitLinesError, saveKitLines } from '../components/KitEditor.jsx';
+import { KitPartsEditor, RazborModal, SidesBox, KitStock, partShort, hasSides, emptyKitRow, kitRowsFromProduct, kitLinesError, saveKitLines } from '../components/KitEditor.jsx';
+import OpeningsModal from '../components/OpeningsModal.jsx';
+import { saysOpening, OPENING_ASK } from '../lib/opening.js';
 import ComboModal from '../components/ComboModal.jsx';
 import { useOem } from '../lib/oem.js';
 import ProductStats from '../components/ProductStats.jsx';
@@ -134,6 +136,23 @@ function localTodayStr() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// (2026-12-24) Tahrirlashda hamma partiya tannarxi: eskisi va hozirgisi.
+function EditLayers({ product, factor }) {
+  const rows = [];
+  for (const l of product?.cost_layers || []) {
+    const last = rows[rows.length - 1];
+    if (last && Math.round(last.c) === Math.round(l.c)) last.q += l.q; else rows.push({ q: l.q, c: l.c });
+  }
+  if (rows.length < 2) return null;
+  return (
+    <div className="span-all edit-layers">
+      <b>Tan narx partiyalari:</b>
+      {rows.map((l, i) => <span key={i}>{i === rows.length - 1 ? '🆕 Hozirgi' : '🕘 Oldingi'}: {Math.round((l.q / factor) * 1000) / 1000} ta × <b>{som(l.c * factor)}</b></span>)}
+      <small>Avval oldingisi sotiladi. Yuqoridagi «Tan narx» faqat hozirgisini o'zgartiradi.</small>
+    </div>
+  );
+}
+
 export default function Products() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState('');
@@ -172,6 +191,8 @@ export default function Products() {
   const [historyDoc, setHistoryDoc] = useState(null);
   // (6) Shtrix-kod / narx yorlig'i chop etish oynasi.
   const [labelProduct, setLabelProduct] = useState(null);
+  const [openingsOpen, setOpeningsOpen] = useState(false);
+  const [kitOpen, setKitOpen] = useState({}); // komplekt qismlari ochilgan qatorlar
   const [labelCopies, setLabelCopies] = useState(1);
   // Dollar kursi va kurs o'zgargandan keyin narxni ko'rib chiqish.
   const [usdRate, setUsdRate] = useState(0);
@@ -495,6 +516,7 @@ export default function Products() {
         const savedOpening = await api.openingStock({
           location_id: bulkLocationId ?? undefined,
           note: bulkDocNote,
+          supplier_name: bulkKirimSupplier.trim() || undefined,
           pending_kirim_id: pendingId ?? undefined,
           items: lines.map((line) => ({
             product_id: line.isNew ? null : line.product_id || null,
@@ -544,6 +566,10 @@ export default function Products() {
       return;
     }
 
+    // Izohda «oldindan bor» deyilgan bo'lsa, to'lov yozilmaydi.
+    const paidOk = saysOpening(bulkDocNote);
+    if (paidOk && !confirm(OPENING_ASK)) return;
+
     const total = bulkKirimDocTotal();
     let payment;
     if (bulkPaymentMode === 'aralash') {
@@ -567,7 +593,7 @@ export default function Products() {
 
     try {
       const saved = await api.addSupplierKirim(bulkKirimSupplier.trim(), {
-        advance_id: goodsLink.advance_id || undefined, trip_id: goodsLink.trip_id || undefined,
+        paid_ok: paidOk || undefined, advance_id: goodsLink.advance_id || undefined, trip_id: goodsLink.trip_id || undefined,
         date: can('orqa_sana') ? bulkDocDate : undefined,
         note: bulkDocNote,
         location_id: bulkLocationId ?? undefined,
@@ -736,6 +762,10 @@ export default function Products() {
     try {
       let savedId = editingId;
       if (editingId) {
+        const was = String(products.find((x) => x.id === editingId)?.brand || '').trim();
+        const now = String(form.brand || '').trim();
+        const others = was && now && was !== now ? products.filter((x) => x.id !== editingId && String(x.brand || '').trim() === was).length : 0;
+        if (others > 0 && confirm(`«${was}» yana ${others} ta mahsulotda bor. Hammasida «${now}» qilinsinmi?`)) payload.rename_brand = true;
         await api.updateProduct(editingId, payload);
       } else {
         const created = await api.createProduct(payload);
@@ -747,6 +777,7 @@ export default function Products() {
           name: String(r.name).trim(),
           qty_per: Number(String(r.qty_per).replace(',', '.')),
           sale_price: Number(r.sale_price || 0),
+          cost_share: r.cost_share || null,
         })));
       }
       closeForm();
@@ -873,6 +904,9 @@ export default function Products() {
     return 0;
   });
 
+  // Hali ochilmagan komplekt qismining tannarxi — komplektdagi ulushi.
+  const partCostOf = (p) => Number(products.find((k) => k.id === p.kit_parent?.id)?.kit_parts_info?.find((x) => x.product_id === p.id)?.allocated_unit_cost) || 0;
+
   // (40) Ekrandagi (filtrlangan) ro'yxatni chop etish / PDF.
   function exportData() {
     const list = visibleProducts.filter((p) => !p.is_deleted);
@@ -902,6 +936,12 @@ export default function Products() {
     return { title: 'Mahsulotlar', subtitle: parts.join(' • '), columns, rows, totals };
   }
 
+  // (2026-12-24) Komplekt bitta qator: qismlari (o'ng/chap) ostida, bosilganda ochiladi.
+  const shownIds = new Set(visibleProducts.map((p) => p.id));
+  const tableRows = visibleProducts.filter((p) => !(p.kit_parent && shownIds.has(p.kit_parent.id))).flatMap((p) => (
+    p.is_kit && kitOpen[p.id] ? [p, ...(p.kit_parts_info || []).map((k) => products.find((x) => x.id === k.product_id)).filter(Boolean).map((x) => ({ ...x, under_kit: true }))] : [p]));
+  let rowNo = 0;
+
   // Brend ustuni — birorta mahsulotda brend yozilgan bo'lsagina.
   const hasBrand = visibleProducts.some((p) => String(p.brand || '').trim());
 
@@ -923,8 +963,9 @@ export default function Products() {
           <ListExportButtons getData={exportData} />
           {canMove && locations.length > 1 && <button className="btn secondary" onClick={() => setTransferModal({ product: null })}>⇄ Ko'chirish</button>}
           <button className="btn secondary" onClick={() => setLocationsModal(true)}>🏬 Joylar</button>
+          {canKirim && <button className="btn secondary" onClick={() => setOpeningsOpen(true)}>📦 Oldindan bor</button>}
           <button className="btn secondary" onClick={() => setLossesOpen(true)}>📦 Yo'qolganlar{openLossCount > 0 ? ` (${openLossCount})` : ''}</button>
-          {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>📥 Yuk kirim</button>}
+          {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>📥 Mahsulot kirim</button>}
           {canKirim && <button className="btn secondary" onClick={() => setImportOpen(true)}>📊 Excel'dan kirim</button>}
           {canEdit && <button className="btn secondary" onClick={() => setComboModal(true)}>🎁 Kombo</button>}
           {canEdit && <button className="btn" onClick={openNew}>+ Yangi</button>}
@@ -989,14 +1030,14 @@ export default function Products() {
             </tr>
           </thead>
           <tbody>
-            {visibleProducts.map((p, rowIdx) => (
-              <tr key={p.id} style={p.is_deleted ? { opacity: 0.5 } : undefined}>
-                <td className="xl-num">{rowIdx + 1}</td>
+            {tableRows.map((p) => (
+              <tr key={p.id} className={p.under_kit ? 'kit-part-row' : undefined} style={p.is_deleted ? { opacity: 0.5 } : undefined}>
+                <td className="xl-num">{p.under_kit ? '↳' : (rowNo += 1)}</td>
                 <td className="stack-title">
                   {p.name}
                   {p.is_deleted && <span className="badge" style={{ fontSize: 10, marginLeft: 6 }}>O'chirilgan</span>}
-                  {p.is_kit && <span className="badge blue" style={{ fontSize: 11, marginLeft: 6 }} title={(p.kit_parts_info || []).map((k) => `${k.name} ×${k.qty_per}`).join(', ')}>🔧 komplekt · {(p.kit_parts_info || []).length} qism</span>}
-                  {p.kit_parent && <div style={{ fontSize: 12, color: 'var(--blue)' }}>🔧 «{p.kit_parent.name}» qismi</div>}
+                  {p.is_kit && <button type="button" className="kit-toggle" onClick={() => setKitOpen((o) => ({ ...o, [p.id]: !o[p.id] }))}>{kitOpen[p.id] ? '▾' : '▸'} {(p.kit_parts_info || []).length <= 3 ? (p.kit_parts_info || []).map((k) => partShort(p.name, k.name)).join(' / ') : `${p.kit_parts_info.length} ta qism`}</button>}
+                  {p.kit_parent && !p.under_kit && <div style={{ fontSize: 12, color: 'var(--blue)' }}>🔧 «{p.kit_parent.name}» qismi</div>}
                   {p.is_combo && <div style={{ fontSize: 12, color: 'var(--blue)' }}>🎁 kombo: {(p.combo_parts_info || []).map((k) => `${k.name} ×${k.qty_per}${k.missing ? " (o'chirilgan!)" : ''}`).join(', ')}</div>}
                   {oem.enabled && p.oem_codes?.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>🔩 {p.oem_codes.join(', ')}</div>}
                   {(p.car_models || p.barcode) && (
@@ -1030,7 +1071,7 @@ export default function Products() {
                 </td>
                 <td data-label="Qoldiq">
                   <span className={`badge ${isLow(p) || (p.is_combo && !(p.kit_sellable_qty > 0)) ? 'red' : 'green'}`}>{Math.round((p.is_combo ? p.kit_sellable_qty || 0 : qtyOf(p)) * 1000) / 1000} {p.unit || 'dona'}</span>
-                  {p.is_combo ? <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>mollari yetgancha</div> : locationFilter
+                  {p.is_combo ? <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>ichidagilari yetgancha</div> : p.is_kit && !locationFilter ? <KitStock product={p} /> : p.kit_parent && !locationFilter && p.kit_sellable_qty > qtyOf(p) ? <div style={{ fontSize: 13, color: 'var(--blue)' }}>+{Math.round((p.kit_sellable_qty - Math.max(0, Number(p.shop_qty ?? qtyOf(p)))) * 1000) / 1000} komplekt ichida</div> : locationFilter
                     ? <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>jami: {p.quantity}</div>
                     : <StockBreakdown product={p} locations={locations} />}
                 </td>
@@ -1049,7 +1090,7 @@ export default function Products() {
                         )}
                         <button className="btn secondary" onClick={() => openHistory(p)}>🕘 Tarix</button>
                         {canAdjust && Number(p.quantity) > 0 && <button className="btn secondary" onClick={() => setAdjustProduct(p)} title="Javondagi haqiqiy son kam bo'lsa — yaroqsiz yoki yo'qolgan deb chiqarish">⚖️ Qoldiq</button>}
-                        {canEdit && <button className="btn secondary" onClick={() => openLabel(p)} title="Narx yorlig'i (shtrix-kod)">🏷️ Etiketka</button>}
+                        {canEdit && <button className="btn secondary" onClick={() => (p.is_kit ? setLabelsItems([{ product_id: p.id, quantity: Math.max(1, Math.round(Number(p.quantity) || 0)), unit_cost: Number(p.costPrice) || 0, title: p.name }]) : openLabel(p.kit_parent && !(Number(p.costPrice) > 0) ? { ...p, costPrice: partCostOf(p), purchase_price: partCostOf(p) } : p))} title="Narx yorlig'i (shtrix-kod)">🏷️ Etiketka</button>}
                         {canEdit && <button className="btn secondary" onClick={() => openEdit(p)}>Tahrirlash</button>}
                         {canDelete && <button className="btn danger" onClick={() => handleDelete(p)}>O'chirish</button>}
                       </>
@@ -1063,7 +1104,8 @@ export default function Products() {
         </table>
       </div>
 
-      {comboModal && <ComboModal combo={comboModal === true ? null : comboModal} products={products} showCost={showCostPrices || user.role === 'admin'} onClose={() => setComboModal(null)} onSaved={() => { setComboModal(null); load(search); }} />}
+      {openingsOpen && <OpeningsModal onClose={() => setOpeningsOpen(false)} />}
+      {comboModal && <ComboModal combo={comboModal === true ? null : comboModal} products={products} showCost={showCostPrices || user.role === 'admin'} onClose={() => setComboModal(null)} onSaved={(saved) => { setComboModal(null); load(search); if (saved?.id) openLabel(saved); }} />}
 
       {modalOpen && (
         // (3/c-fix1) Forma uzun/skroll qilinadigan bo'lgani uchun, tashqariga
@@ -1074,7 +1116,7 @@ export default function Products() {
           <form className="modal modal--wide form-grid2" onClick={(e) => e.stopPropagation()} onSubmit={handleSave}>
             <h3 style={{ marginTop: 0 }}>{editingId ? 'Mahsulotni tahrirlash' : 'Yangi mahsulot'}</h3>
             {restored.form && <div className="span-all" style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan ish — yozganlaringiz saqlangan, davom eting.</div>}
-            <div className="form-row">
+            <div className="form-row c-name">
               <label>Nomi *</label>
               {/* (14b) Mavjud mahsulotlar nomidan tavsiya — xuddi shunga o'xshash
                   nomli mahsulot allaqachon bor bo'lsa (masalan qoldig'i oz qolgan),
@@ -1111,22 +1153,22 @@ export default function Products() {
                           setForm({ ...form, name, dup_ok: nameKey(name) });
                         }}
                       >
-                        ➕ Yo'q, alohida mol
+                        ➕ Yo'q, alohida mahsulot
                       </button>
                     </div>
                   </div>
                 );
               })()}
             </div>
-            <div className="form-row">
+            <div className="form-row c-type">
               <label>Brend</label>
               <BrandInput products={products} value={form.brand} onChange={(v) => setForm({ ...form, brand: v })} placeholder="masalan: Bosch, Chevrolet" />
             </div>
-            <div className="form-row">
+            <div className="form-row c-type">
               <label>Mos mashina modellari</label>
               <ModelInput products={products} value={form.car_models} onChange={(v) => setForm({ ...form, car_models: v })} placeholder="masalan: Nexia, Cobalt, Malibu" />
             </div>
-            <div className="form-row">
+            <div className="form-row c-type">
               <label>Turi</label>
               <TypeSelect types={partTypes} value={validPartType(form.part_type)} onChange={(v) => setForm({ ...form, part_type: v })} />
             </div>
@@ -1192,7 +1234,7 @@ export default function Products() {
                 <input value={form.oem_text ?? (form.oem_codes || []).join(', ')} onChange={(e) => setForm({ ...form, oem_text: e.target.value })} placeholder="bir nechta bo'lsa vergul bilan: 52054251, 96543221" />
               </div>
             )}
-            <div className="span-all" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="span-all c-money" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <CostInput
                 label={form.dual_mode ? `Tan narx — 1 ${form.whole_label || 'butun'} uchun` : 'Tan narx'}
                 currency={form.cost_currency}
@@ -1207,7 +1249,8 @@ export default function Products() {
                 {!form.dual_mode && <MarkupHint cfg={markup} cost={form.costPrice} value={form.sale_price} onUse={(v) => setForm({ ...form, sale_price: v, sale_auto: false })} />}
               </div>
             </div>
-            <div className="span-all" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {editingId && <EditLayers product={products.find((x) => x.id === editingId)} factor={form.dual_mode ? Number(form.whole_size) || 1 : 1} />}
+            <div className="span-all c-stock" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {editingId && form.stockEdit && locations.length > 0 ? (
                 <div className="form-row">
                   <label>Qoldiq ({form.unit || 'dona'}) — joylar bo'yicha</label>
@@ -1380,30 +1423,30 @@ export default function Products() {
       {bulkKirimModal && (
         <div className="modal-overlay">
           <form className="modal modal--wide kirim-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim}>
-            <h3 style={{ marginTop: 0 }}>Yuk kirim qilish</h3>
+            <h3 style={{ marginTop: 0 }}>Mahsulot kirim qilish</h3>
             {restored.bulk && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
             <div className="kf-top">
-            {locations.length > 1 && <LocationPicker locations={locations} value={bulkLocationId} onChange={setBulkLocationId} label="Yuk qayerga tushadi? *" />}
+            {locations.length > 1 && <LocationPicker locations={locations} value={bulkLocationId} onChange={setBulkLocationId} label="Qayerga tushadi? *" className="c-loc" />}
 
             {bulkPaymentMode !== 'boshlangich' ? (
-              <div className="form-row">
+              <div className="form-row c-sup">
                 <label>Ta'minotchi nomi *</label>
                 <input required list="supplier-names-list" value={bulkKirimSupplier} onChange={(e) => setBulkKirimSupplier(e.target.value)} placeholder="masalan: Mavlon aka, Timsoll" />
               </div>
             ) : (
-              <div className="form-row">
-                <label>Ta'minotchi</label>
-                <div style={{ fontWeight: 700 }}>📦 kerak emas — do'konda oldindan bor yuk</div>
+              <div className="form-row c-sup">
+                <label>Ta'minotchi (ixtiyoriy)</label>
+                <input list="supplier-names-list" value={bulkKirimSupplier} onChange={(e) => setBulkKirimSupplier(e.target.value)} placeholder="Yozilsa ham qarzga tegmaydi" />
               </div>
             )}
 
-              <div className="form-row">
+              <div className="form-row c-date">
                 <label>Sana</label>
                 <input type="date" value={bulkDocDate} disabled={!can('orqa_sana')} onChange={(e) => setBulkDocDate(e.target.value)} />
               </div>
-              <div className="form-row">
+              <div className="form-row c-note">
                 <label>Izoh (ixtiyoriy)</label>
-                <input value={bulkDocNote} onChange={(e) => setBulkDocNote(e.target.value)} placeholder="masalan: bozordan olingan yuk" />
+                <input value={bulkDocNote} onChange={(e) => setBulkDocNote(e.target.value)} placeholder="masalan: bozordan olingan mahsulot" />
               </div>
             </div>
 
@@ -1480,9 +1523,6 @@ export default function Products() {
                 {/* (2026-12-21) Do'konda bor mahsulot — «Boriga qo'shish» yoki «Alohida ochish». */}
                 <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} partType={validPartType(line.new_product_part_type)} qty={baseLine(line, prod, usdRate).quantity} supplier={""} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 <WholeSwitch line={line} prod={prod} rate={usdRate} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
-                {line.isNew && !line.new_product_dual_mode && (
-                  <SidesBox name={line.new_product_name} enabled={!!line.kit_enabled} rows={line.kit_rows} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} kitCost={baseCost(line, prod, usdRate)} kitSalePrice={line.new_product_sale_price} showCost />
-                )}
                 <AiCandidatesHint line={dup ? { ...line, ai_candidates: [] } : line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 {prod && (
                   <KirimCostHint compact product={prod} unitCost={baseCost(line, prod, usdRate)} onUseOld={(patch) => updateBulkKirimLine(line.key, patch)} factor={lineFactor(line, prod)} />
@@ -1490,7 +1530,7 @@ export default function Products() {
                 <AiSalePriceRow line={line} note={bulkPaymentMode === 'boshlangich' ? 'saqlaganda qo\'yiladi' : "saqlagach narx-etiketka oynasida qo'yiladi"} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
 
                 <details className="kl-more">
-                  <summary>➕ Qo'shimcha{line.isNew ? ': brend, mashina, birlik, minimal qoldiq, ikki xil rejim' : ''}, kafolat</summary>
+                  <summary>➕ Qo'shimcha{line.isNew ? ': brend, mashina, birlik, minimal qoldiq, ikki xil rejim, o\'ng/chap' : ''}, kafolat{line.kit_enabled && hasSides(line.kit_rows) ? <b className="kl-on"> ↔️ O'ng/chap yoqilgan</b> : null}</summary>
                   <div className="kl-more-body">
                     {line.isNew && (
                       <>
@@ -1548,6 +1588,9 @@ export default function Products() {
                         )}
                       </>
                     )}
+                    {line.isNew && !line.new_product_dual_mode && (
+                      <SidesBox name={line.new_product_name} enabled={!!line.kit_enabled} rows={line.kit_rows} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} kitCost={baseCost(line, prod, usdRate)} kitSalePrice={line.new_product_sale_price} showCost />
+                    )}
                     <WarrantyInput
                       value={line.warranty_days}
                       fallback={line.isNew ? 1 : productWarranty(prod)}
@@ -1566,7 +1609,7 @@ export default function Products() {
             </div>
             {bulkPaymentMode !== 'boshlangich' && <GoodsMoneyLink supplier={bulkKirimSupplier} open={openGoods} value={goodsLink} onChange={setGoodsLink} />}
 
-            <div className="form-row">
+            <div className="form-row c-pay">
               <label>To'lov turi *</label>
               <div className="kf-pay">
                 <button
@@ -1610,7 +1653,7 @@ export default function Products() {
               </div>
               {bulkPaymentMode === 'boshlangich' && (
                 <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
-                  Posway'dan oldin do'konda/omborda bor bo'lgan tovarlar uchun. Qoldiq va tannarx yoziladi, pul hech qayerdan ayirilmaydi.
+                  Posway'dan oldin do'konda/omborda bor bo'lgan mahsulotlar uchun. Qoldiq va tannarx yoziladi, pul hech qayerdan ayirilmaydi.
                 </div>
               )}
 
@@ -1749,7 +1792,7 @@ export default function Products() {
       {historyDoc && <MovementDocModal doc={historyDoc} onClose={() => setHistoryDoc(null)} />}
 
       {(labelsDocId || labelsItems) && (
-        <KirimLabelsModal documentId={labelsDocId} items={labelsItems} priceOverrides={labelPrices} onClose={() => { setLabelsDocId(null); setLabelsItems(null); setLabelPrices(null); }} onDone={() => load(search)} />
+        <KirimLabelsModal documentId={labelsDocId} items={labelsItems} title={labelsItems?.[0]?.title} priceOverrides={labelPrices} onClose={() => { setLabelsDocId(null); setLabelsItems(null); setLabelPrices(null); }} onDone={() => load(search)} />
       )}
       {adjustProduct && (
         <AdjustStockModal

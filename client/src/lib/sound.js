@@ -21,11 +21,11 @@ export const TONES = [
 
 export const KINDS = [
   { key: 'order', name: 'Yangi buyurtma', tone: 'qongiroq' },
-  { key: 'kirim', name: 'Kutilayotgan yuk kirim', tone: 'qongiroq' },
+  { key: 'kirim', name: 'Kutilayotgan mahsulot kirim', tone: 'qongiroq' },
   { key: 'qarz', name: 'Qarz muddati', tone: 'yumshoq' },
   { key: 'printer', name: 'Navbatdagi cheklar', tone: 'tomchi' },
   { key: 'update', name: 'Posway yangilandi', tone: 'yumshoq' },
-  { key: 'xato', name: 'Skanerda mol topilmadi yoki tugagan', tone: 'bip' },
+  { key: 'xato', name: 'Skanerda mahsulot topilmadi yoki tugagan', tone: 'bip' },
 ];
 
 export function getSound() {

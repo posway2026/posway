@@ -71,7 +71,7 @@ export function returnInfoLines(sale) {
     : Number(sale.total_amount || 0) + hist.reduce((s, r) => s + Number(r.returnedValue || 0), 0);
   lines.push(`🧾 Dastlabki chek: ${money(original)}`);
   for (const r of hist) {
-    lines.push(`↩️ ${r.kind === 'close_debt' ? 'Qarz yopildi, mol qaytdi' : r.kind === 'full_return' ? 'To\'liq qaytarildi' : 'Qaytarildi'}: ${when(r.at)}${r.by ? ` (${r.by})` : ''}`);
+    lines.push(`↩️ ${r.kind === 'close_debt' ? 'Qarz yopildi, mahsulot qaytdi' : r.kind === 'full_return' ? 'To\'liq qaytarildi' : 'Qaytarildi'}: ${when(r.at)}${r.by ? ` (${r.by})` : ''}`);
     for (const i of r.items || []) {
       const q = i.display_quantity != null ? i.display_quantity : i.quantity;
       const unit = i.display_unit || 'dona';

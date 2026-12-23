@@ -43,7 +43,7 @@ export function notifyPendingBatch(recs) {
   const total = recs.reduce((s, r) => s + Number(r.total || 0), 0);
   const text = [
     `📥 ${recs.length} ta yangi kutilayotgan kirim (#${recs[0].id}–#${recs[recs.length - 1].id})`,
-    `${recs[0].payment?.mode === 'boshlangich' ? "📦 Do'konda oldindan bor yuk" : `Ta'minotchi: ${recs[0].supplier_name}`}`,
+    `${recs[0].payment?.mode === 'boshlangich' ? "📦 Do'konda oldindan bor mahsulot" : `Ta'minotchi: ${recs[0].supplier_name}`}`,
     `${items} xil mahsulot, jami ${money(total)}`,
     `Yubordi: ${recs[0].source || ''}${recs[0].created_by ? ` (${recs[0].created_by})` : ''}`,
     '',

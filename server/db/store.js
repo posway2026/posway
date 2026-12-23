@@ -6,6 +6,7 @@ import pg from 'pg';
 import { AsyncLocalStorage } from 'async_hooks';
 import { ensureLocations, DEFAULT_LOCATIONS, cleanWarranty } from '../lib/locations.js';
 import { normalizeSupplierNames } from '../lib/suppliers.js';
+import { capExisting } from '../lib/textCase.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -212,6 +213,7 @@ function normalize(data) {
 
   // (2026-12-08) Ta'minotchi nomlari: "Farxod" va "Farxod " bitta bo'ladi.
   normalizeSupplierNames(normalized);
+  if (!normalized.meta?.names_cap) { capExisting(normalized); normalized.meta = { ...(normalized.meta || {}), names_cap: true }; }
   return normalized;
 }
 

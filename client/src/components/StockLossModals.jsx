@@ -93,7 +93,7 @@ export function AdjustStockModal({ product, locations, defaultLocationId, onClos
         )}
         {diff !== null && diff < 0 && (
           <div style={{ color: 'var(--orange, #c2410c)', fontWeight: 700, marginBottom: 10 }}>
-            Sanalgan son Posway'dagidan ko'p. Yo'qolgan tovar topilgan bo'lsa — "📦 Yo'qolganlar"dan "✅ Topildi" ni bosing; yangi kelgan bo'lsa — kirim qiling.
+            Sanalgan son Posway'dagidan ko'p. Yo'qolgan mahsulot topilgan bo'lsa — "📦 Yo'qolganlar"dan "✅ Topildi" ni bosing; yangi kelgan bo'lsa — kirim qiling.
           </div>
         )}
         {diff === 0 && <div style={{ color: 'var(--green)', fontWeight: 700, marginBottom: 10 }}>✅ Farq yo'q — qoldiq to'g'ri.</div>}
@@ -150,7 +150,7 @@ export function LossesModal({ locations, canAdjust, onClose, onChanged }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>📦 Yo'qolgan va yaroqsiz tovarlar</h3>
+        <h3 style={{ marginTop: 0 }}>📦 Yo'qolgan va yaroqsiz mahsulotlar</h3>
         <div className="stat-grid" style={{ marginBottom: 12 }}>
           <div className="stat-card"><div className="label">Yo'qolgan, hali topilmagan</div><div className="value" style={{ color: 'var(--red)' }}>{money(openSum)}</div></div>
           <div className="stat-card"><div className="label">Yaroqsiz chiqarilgan (jami)</div><div className="value">{money(yaroqsizSum)}</div></div>

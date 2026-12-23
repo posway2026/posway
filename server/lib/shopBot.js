@@ -338,7 +338,7 @@ export async function cancelFromPosway(orderId, reason, byName) {
   const r = cancelOrderFull(data, order, reason, byName);
   if (r.error) return { error: r.error };
   writeData(data);
-  notifyOwners(`ℹ️ Buyurtma #${order.id} Posway'dan bekor qilindi (${byName || 'xodim'})${r.restocked ? " — yig'ilgan mol qoldiqqa qaytdi" : ''}.`).catch(() => {});
+  notifyOwners(`ℹ️ Buyurtma #${order.id} Posway'dan bekor qilindi (${byName || 'xodim'})${r.restocked ? " — yig'ilgan mahsulot qoldiqqa qaytdi" : ''}.`).catch(() => {});
   const lines = [`❌ Buyurtma #${order.id} bekor qilindi.`];
   if (order.cancel_reason) lines.push(`Sabab: ${order.cancel_reason}`);
   const cl = contactLine(data);
@@ -411,7 +411,7 @@ async function notifyConfirmed(data, order) {
   for (const n of order.notes || []) lines.push(`ℹ️ ${n}`);
   lines.push('', order.delivery_type === 'dastavka'
     ? "Posway → «🛍 Bot buyurtmalari» → «Kassaga yuklash»."
-    : "Posway → «🛍 Bot buyurtmalari» → «📦 Yig'ib qo'yish» (mol band bo'ladi, to'lov olib ketganda).");
+    : "Posway → «🛍 Bot buyurtmalari» → «📦 Yig'ib qo'yish» (mahsulot band bo'ladi, to'lov olib ketganda).");
   await notifyOwners(lines.join('\n'));
 }
 
@@ -570,7 +570,7 @@ export async function handleCallback(cq) {
     }
     if (action === 'ox') {
       await answerCallbackQuery(cq.id);
-      await sendMessage(chatId, `❓ Buyurtma #${order.id} bekor qilinsinmi?${order.sale_id ? `\n\nYig'ib qo'yilgan mol (Chek #${order.sale_id}) do'kon qoldig'iga qaytadi.` : ''}${order.cancel_request_reason ? `\nMijoz sababi: ${order.cancel_request_reason}` : ''}`, {
+      await sendMessage(chatId, `❓ Buyurtma #${order.id} bekor qilinsinmi?${order.sale_id ? `\n\nYig'ib qo'yilgan mahsulot (Chek #${order.sale_id}) do'kon qoldig'iga qaytadi.` : ''}${order.cancel_request_reason ? `\nMijoz sababi: ${order.cancel_request_reason}` : ''}`, {
         reply_markup: { inline_keyboard: [[{ text: '✅ Ha, bekor qilish', callback_data: `bm:oxy:${order.id}` }, { text: "Yo'q", callback_data: `bm:oxn:${order.id}` }]] },
       });
       return;
@@ -584,7 +584,7 @@ export async function handleCallback(cq) {
     writeData(data);
     await answerCallbackQuery(cq.id, 'Bekor qilindi');
     await editMessageReplyMarkup(chatId, msgId).catch(() => {});
-    await sendMessage(chatId, `✅ Buyurtma #${order.id} bekor qilindi${r.restocked ? " — yig'ilgan mol do'kon qoldig'iga qaytdi" : ''}.`);
+    await sendMessage(chatId, `✅ Buyurtma #${order.id} bekor qilindi${r.restocked ? " — yig'ilgan mahsulot do'kon qoldig'iga qaytdi" : ''}.`);
     const cl = contactLine(data);
     sendMessage(order.chat_id, `❌ Buyurtma #${order.id} bekor qilindi.${order.cancel_reason ? `\nSabab: ${order.cancel_reason}` : ''}${cl ? `\n\n${cl}` : ''}`, customerMenu(order.chat_id)).catch(() => {});
     return;
@@ -802,10 +802,10 @@ export async function placeWebOrder({ chatId, customer, body }) {
   const data = readData();
   const cart = checkCart(data, body.items);
   if (cart.items.length === 0) return { error: "Savat bo'sh", cart };
-  if (cart.removed.length || cart.items.some((x) => x.problem)) return { error: "Savatdagi ba'zi mollar o'zgardi. Tekshirib, qaytadan bosing.", cart };
+  if (cart.removed.length || cart.items.some((x) => x.problem)) return { error: "Savatdagi ba'zi mahsulotlar o'zgardi. Tekshirib, qaytadan bosing.", cart };
   // Mijoz ko'rgan summa bilan hozirgi narx bir xil bo'lishi shart.
   if (!cart.hidden && Number(body.total) !== cart.total) return { error: "Narx o'zgardi. Yangi summani ko'rib, qaytadan bosing.", cart };
-  if (cart.hidden && cart.items.length < cart.min_items) return { error: `Narxi so'raladigan mol bo'lsa, kamida ${cart.min_items} xil mahsulot tanlang (hozir ${cart.items.length}).`, cart };
+  if (cart.hidden && cart.items.length < cart.min_items) return { error: `Narxi so'raladigan mahsulot bo'lsa, kamida ${cart.min_items} xil mahsulot tanlang (hozir ${cart.items.length}).`, cart };
 
   let pickup_at = null;
   const lat = Number(body.lat);
@@ -895,7 +895,7 @@ async function requestCancel(data, order, chatId, reason) {
   await sendMessage(chatId, "So'rovingiz do'konga yuborildi. Tasdiqlangach shu yerga xabar keladi. Rahmat! 🙂", customerMenu(chatId));
   const c = data.customers.find((x) => Number(x.id) === Number(order.customer_id));
   await notifyOwners(
-    `🛑 ${customerLine(c)} buyurtma #${order.id} (${money(order.final_total)}) ni bekor qilmoqchi.\nSabab: ${order.cancel_request_reason}${order.sale_id ? `\n\nMol yig'ib qo'yilgan (Chek #${order.sale_id}) — tasdiqlasangiz qoldiqqa qaytadi.` : ''}\n\nPosway → «🛍 Bot buyurtmalari» yoki shu yerda tasdiqlang:`,
+    `🛑 ${customerLine(c)} buyurtma #${order.id} (${money(order.final_total)}) ni bekor qilmoqchi.\nSabab: ${order.cancel_request_reason}${order.sale_id ? `\n\nMahsulot yig'ib qo'yilgan (Chek #${order.sale_id}) — tasdiqlasangiz qoldiqqa qaytadi.` : ''}\n\nPosway → «🛍 Bot buyurtmalari» yoki shu yerda tasdiqlang:`,
     { reply_markup: { inline_keyboard: [[{ text: '✅ Bekor qilishni tasdiqlash', callback_data: `bm:oxy:${order.id}` }]] } }
   );
 }
@@ -929,7 +929,7 @@ export async function runPickupWatch(nowMs = Date.now()) {
   for (const o of due) {
     const c = data.customers.find((x) => Number(x.id) === Number(o.customer_id));
     await notifyOwners(
-      `⏰ ${customerLine(c)} buyurtma #${o.id} (${money(o.final_total)}) ni ${fmtPickup(o.pickup_at)} da olib ketishi kerak edi — hali kelmadi.${o.sale_id ? `\nMol yig'ib qo'yilgan (Chek #${o.sale_id}).` : ''}\n\nMijozdan botda so'raldi: olib ketadimi yoki bekor qiladimi.`,
+      `⏰ ${customerLine(c)} buyurtma #${o.id} (${money(o.final_total)}) ni ${fmtPickup(o.pickup_at)} da olib ketishi kerak edi — hali kelmadi.${o.sale_id ? `\nMahsulot yig'ib qo'yilgan (Chek #${o.sale_id}).` : ''}\n\nMijozdan botda so'raldi: olib ketadimi yoki bekor qiladimi.`,
       { reply_markup: { inline_keyboard: [[{ text: '❌ Bekor qilish', callback_data: `bm:ox:${o.id}` }]] } }
     ).catch(() => {});
     await sendMessage(
