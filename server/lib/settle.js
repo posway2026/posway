@@ -16,6 +16,7 @@
 
 import { processReturnItems, refreshSaleCost } from './returns.js';
 import { roundQty } from './locations.js';
+import { headPieces, piecesUnit } from './costLayers.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const num = (v) => Number(v || 0) || 0;
@@ -116,6 +117,10 @@ export function applyAdjustment(data, sale, plan, { by, customerName, now }) {
     if (l.quantity <= 0) {
       removeIds.add(Number(l.item.id));
       continue;
+    }
+    if (Array.isArray(l.item.cost_layers) && l.returnedQty > 0) {
+      l.item.cost_layers = headPieces(l.item.cost_layers, l.quantity);
+      l.item.unit_cost = piecesUnit(l.item.cost_layers, l.item.unit_cost);
     }
     l.item.quantity = l.quantity;
     l.item.unit_price = l.unitPrice;

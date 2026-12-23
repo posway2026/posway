@@ -22,6 +22,7 @@ import { nextId } from '../db/store.js';
 import { logStockMovement } from './stockMovements.js';
 import { addStock, getStock, roundQty, resolveLocationId } from './locations.js';
 import { liveProduct } from './productMerge.js';
+import { piecesUnit } from './costLayers.js';
 
 export const LOSS_REASONS = {
   yaroqsiz: 'Yaroqsiz (singan/buzilgan)',
@@ -82,7 +83,8 @@ export function adjustStock(data, { productId, locationId, actualQty, reason, no
   }
   const trimmedNote = String(note || '').trim().slice(0, 300);
   const now = new Date().toISOString();
-  const unitCost = productCost(product);
+  const pieces = addStock(product, loc, -diff);
+  const unitCost = piecesUnit(pieces, productCost(product));
   const id = nextId(data, 'stock_losses');
   const loss = {
     id,
@@ -101,7 +103,6 @@ export function adjustStock(data, { productId, locationId, actualQty, reason, no
     found: [],
   };
   list(data).push(loss);
-  addStock(product, loc, -diff);
   product.updated_at = now;
   logStockMovement(data, {
     product_id: product.id,
@@ -121,21 +122,23 @@ export function adjustStock(data, { productId, locationId, actualQty, reason, no
 
 // (2026-12-21) Filialga jo'natilganda kam kelib, topilmagan mol — shu
 // ro'yxatga yoziladi (keyin topilsa «Topildi» bilan qaytadi).
-export function writeOffLost(data, { product, locationId, quantity, unitCost, note, performedBy, reason = 'yoqolgan' }) {
+export function writeOffLost(data, { product, locationId, quantity, unitCost, note, performedBy, reason = 'yoqolgan', pieces = null }) {
   const now = new Date().toISOString();
   const id = nextId(data, 'stock_losses');
   const system = getStock(product, locationId);
+  // Qaysi partiyadan chiqqan bo'lsa — o'sha tannarx (eski partiya birinchi).
+  unitCost = piecesUnit(addStock(product, locationId, -quantity, { take: { pieces } }), unitCost);
   list(data).push({
     id, product_id: product.id, product_name: product.name, unit: product.unit || 'dona', location_id: locationId,
     reason, quantity, unit_cost: unitCost, system_qty: system, counted_qty: roundQty(system - quantity),
     note, performed_by: performedBy || "Noma'lum", created_at: now, found: [],
   });
-  addStock(product, locationId, -quantity);
   product.updated_at = now;
   logStockMovement(data, {
     product_id: product.id, product_name: product.name, type: reason === 'yaroqsiz' ? 'yaroqsiz' : 'yoqotildi', location_id: locationId, quantity_delta: -quantity, unit_cost: unitCost,
     source_type: 'stock_loss', source_id: id, performed_by: performedBy, note, created_at: now,
   });
+  return unitCost;
 }
 
 // Yo'qolgan tovar topildi — (bir qismi yoki hammasi) qoldiqqa qaytadi.
@@ -158,7 +161,8 @@ export function markFound(data, { lossId, quantity, locationId, note, performedB
   const trimmedNote = String(note || '').trim().slice(0, 300);
   loss.found = loss.found || [];
   loss.found.push({ quantity: qty, location_id: loc, product_id: product.id, note: trimmedNote, performed_by: performedBy || "Noma'lum", created_at: now });
-  addStock(product, loc, qty);
+  // Yo'qolgandagi tannarxi bilan, eski partiya bo'lib qaytadi.
+  addStock(product, loc, qty, { layers: [{ q: qty, c: Number(loss.unit_cost) || 0, at: '' }] });
   product.updated_at = now;
   logStockMovement(data, {
     product_id: product.id,

@@ -19,6 +19,8 @@ export const DEFAULT_LOCATIONS = [
   { id: 2, name: 'Ombor', type: 'ombor', is_archived: false },
 ];
 
+import { piecesUnit, putLayers, syncLayers, takeLayers } from './costLayers.js';
+
 const EPS = 1e-6;
 
 // Kasr miqdorlar (litr, kg) qo'shilib-ayirilganda 0.30000000000000004
@@ -81,11 +83,29 @@ export function syncTotal(product) {
   return product.quantity;
 }
 
-export function addStock(product, locationId, qty) {
+// Partiya tannarxi (costLayers.js): chiqqanda olingan bo'laklar qaytadi.
+//   opts.layers — kirayotgan bo'laklar (qaytgan mol o'z partiyasiga);
+//   opts.cost / usd / ref — yangi partiya (kirim); berilmasa hozirgi tannarx;
+//   opts.take — qaysi partiyadan olinishi (takeLayers opsiyalari);
+//   opts.move — joylararo ko'chirish: partiyaga tegilmaydi.
+export function addStock(product, locationId, qty, opts = {}) {
   if (!product.stock || typeof product.stock !== 'object') product.stock = {};
+  if (!Array.isArray(product.cost_layers)) syncLayers(product);
   const key = String(locationId);
-  product.stock[key] = roundQty((Number(product.stock[key]) || 0) + (Number(qty) || 0));
+  const n = roundQty(qty);
+  product.stock[key] = roundQty((Number(product.stock[key]) || 0) + n);
   syncTotal(product);
+  if (opts.move || n === 0) return [];
+  let out = [];
+  if (n < 0) out = takeLayers(product, -n, opts.take);
+  else {
+    putLayers(product, opts.layers || [{
+      q: n, c: Number(opts.cost ?? product.costPrice ?? product.purchase_price) || 0, at: opts.at || new Date().toISOString(),
+      ...(opts.ref != null ? { ref: opts.ref } : {}), ...(Number(opts.usd) > 0 ? { usd: Number(opts.usd) } : {}),
+    }]);
+  }
+  syncLayers(product);
+  return out;
 }
 
 // Kirim bekor qilinganda / kamaytirilganda: avval kirim tushgan joydan
@@ -93,8 +113,9 @@ export function addStock(product, locationId, qty) {
 // bo'lsa) — qolgani boshqa joylardan. Hech qachon manfiyga tushmaydi
 // (avvalgi `Math.max(0, ...)` xatti-harakati bilan bir xil). Qaysi joydan
 // qancha olinganini qaytaradi — har biri harakatlar jurnaliga alohida yoziladi.
-export function removeStockClamped(product, preferredLocationId, qty) {
+export function removeStockClamped(product, preferredLocationId, qty, take = {}) {
   if (!product.stock || typeof product.stock !== 'object') product.stock = {};
+  if (!Array.isArray(product.cost_layers)) syncLayers(product);
   let remaining = roundQty(qty);
   const portions = [];
   const order = [String(preferredLocationId), ...Object.keys(product.stock)
@@ -104,12 +125,16 @@ export function removeStockClamped(product, preferredLocationId, qty) {
     if (remaining <= EPS) break;
     const have = roundQty(product.stock[key] || 0);
     if (have <= EPS) continue;
-    const take = Math.min(have, remaining);
-    product.stock[key] = roundQty(have - take);
-    remaining = roundQty(remaining - take);
-    portions.push({ location_id: Number(key), quantity: take });
+    const got = Math.min(have, remaining);
+    product.stock[key] = roundQty(have - got);
+    remaining = roundQty(remaining - got);
+    portions.push({ location_id: Number(key), quantity: got });
   }
   syncTotal(product);
+  const total = roundQty(portions.reduce((s, x) => s + x.quantity, 0));
+  // Haqiqatda qaysi tannarxdagi mol chiqqani — jurnal uchun.
+  if (total > 0) portions.unit_cost = piecesUnit(takeLayers(product, total, take));
+  syncLayers(product);
   return portions;
 }
 
@@ -147,7 +172,10 @@ export function ensureLocations(data) {
     data.seq.locations = Math.max(Number(data.seq.locations) || 0, DEFAULT_LOCATIONS.length);
   }
   if (!Array.isArray(data.stock_transfers)) data.stock_transfers = [];
-  for (const p of data.products || []) reconcileProductStock(data, p);
+  for (const p of data.products || []) {
+    reconcileProductStock(data, p);
+    syncLayers(p);
+  }
 }
 
 // (2026-12-07) Kafolat (kun): mahsulotda saqlanadi, belgilanmagan bo'lsa 1 kun.

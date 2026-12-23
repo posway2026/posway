@@ -6,9 +6,8 @@ import { som } from '../lib/som.js';
 //
 // Mavjud mahsulotga kirim qilinayotganda tan narx katagi tagida hozirgi
 // tan narx, sotish narxi va qoldiq ko'rinadi. "Eski narxni qo'yish" — bir
-// bosishda eski narx yoziladi. Yangi narx boshqacha bo'lsa — u ombordagi
-// qoldiqqa ham yozilishi aytiladi (oldin sotilganlar o'zgarmaydi: ularning
-// tannarxi sotilgan paytda qulflangan). 2 barobardan ko'p farq — qizil.
+// bosishda eski narx yoziladi. (2026-12-23) Yangi narx boshqacha bo'lsa — alohida
+// partiya bo'ladi: eskisi o'z tannarxida qoladi va birinchi sotiladi. 2 barobardan ko'p farq — qizil.
 // Ta'minotchilar va Mahsulotlar → "Yuk kirim qilish" — ikkalasida bir xil.
 // ---------------------------------------------------------------------
 
@@ -54,10 +53,11 @@ export default function KirimCostHint({ product, unitCost, onUseOld, compact = f
         {changed ? (
           <span>
             {ratio >= 2 && <b>⚠️ {ratio.toFixed(1)} barobar farq, nolini tekshiring. </b>}
-            Tan narx{product.dual_mode ? ` (1 ${product.unit || 'dona'})` : ''}: {som(oldCost)} → <b>{som(newCost)}</b> (do'kondagi qoldiqqa ham yoziladi)
+            Tan narx{product.dual_mode ? ` (1 ${product.unit || 'dona'})` : ''}: {som(oldCost)} → <b>{som(newCost)}</b> {Number(product.quantity) > 0 ? ` (eski ${Math.round(product.quantity * 1000) / 1000} ${product.unit || 'dona'} o'z tannarxida qoladi va birinchi sotiladi)` : ''}
           </span>
         ) : <span>Hozir{product.dual_mode ? ` (1 ${product.unit || 'dona'})` : ''}: tan narx <b>{oldCost > 0 ? som(oldCost) : '—'}</b>{isUsd ? ` ($${product.cost_usd})` : ''} · sotish <b>{som(product.sale_price)}</b></span>}
         {oldCost > 0 && newCost !== oldCost && <button type="button" className="btn secondary" onClick={useOld}>⤵ Eski narx</button>}
+        {changed && !product.dual_mode && <button type="button" className="btn secondary" onClick={() => onUseOld({ ai_sale_price: String(Math.round(Number(product.sale_price) || 0)) })}>🏷 Sotish narxi {som(product.sale_price)}: o'zgartirish</button>}
       </div>
     );
   }
@@ -81,7 +81,7 @@ export default function KirimCostHint({ product, unitCost, onUseOld, compact = f
       {changed && (
         <div style={{ marginTop: 6, fontSize: 14, fontWeight: 700, color: ratio >= 2 ? 'var(--red)' : '#c2410c' }}>
           {ratio >= 2 ? `⚠️ Eski narxdan ${ratio.toFixed(1)} barobar farq — nol to'g'ri yozilganini tekshiring. ` : ''}
-          Yangi tan narx ({money(newCost)}) hozir ombordagi qoldiqqa ham, yangi kelganiga ham yoziladi. Oldin sotilganlar o'zgarmaydi.
+          Yangi tan narx ({money(newCost)}) faqat yangi kelganiga yoziladi. Eskisi o'z tannarxida qoladi va birinchi sotiladi.
         </div>
       )}
     </div>

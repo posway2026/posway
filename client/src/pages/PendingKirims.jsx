@@ -99,12 +99,14 @@ export default function PendingKirims() {
               {old && <b style={{ color: 'var(--red)' }}> · ⏰ 1 kundan beri kutyapti</b>}
             </div>
             <div style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>To'lov: {payText(p.payment)}</div>
+            <div style={{ fontSize: 15, marginTop: 4 }}>➕ boriga: <b>{p.items.filter((x) => x.status === 'bor').length}</b> · 🆕 yangi: <b>{p.items.filter((x) => x.status === 'yangi').length}</b>{p.items.some((x) => x.status === 'aniqlash') && <> · ❓ aniqlash kerak: <b>{p.items.filter((x) => x.status === 'aniqlash').length}</b></>}</div>
             <ol className="pk-items">
               {p.items.map((it) => (
                 <li key={it.n}>
                   <b>{it.product_name || it.said_name}</b>
-                  <span className={`pk-tag ${it.status}`}>{it.status === 'bor' ? 'bor mahsulot' : it.status === 'yangi' ? 'yangi mahsulot' : 'aniqlash kerak'}</span>
+                  <span className={`pk-tag ${it.status}`}>{it.status === 'bor' ? '➕ boriga' : it.status === 'yangi' ? '🆕 yangi' : '❓ aniqlash kerak'}</span>
                   {' — '}{Number(it.quantity)} {it.unit || 'dona'} × {money(it.unit_cost)} = {money(it.quantity * it.unit_cost)}
+                  {it.stock_now != null && <b className="kl-math" style={{ marginLeft: 6 }}>{it.stock_now} + {Number(it.quantity)} = {Math.round((it.stock_now + Number(it.quantity)) * 1000) / 1000}</b>}
                   {it.sale_price ? <span style={{ color: 'var(--text-dim)' }}> · sotish {money(it.sale_price)}</span> : null}
                   {it.warranty_days !== null && it.warranty_days !== undefined ? <span style={{ color: 'var(--text-dim)' }}> · kafolat {Number(it.warranty_days) === 0 ? "yo'q" : `${it.warranty_days} kun`}</span> : null}
                 </li>

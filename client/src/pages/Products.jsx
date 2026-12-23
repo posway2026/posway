@@ -10,7 +10,7 @@ import WarrantyInput, { warrantyPayload, productWarranty } from '../components/W
 import CostInput from '../components/CostInput.jsx';
 import RateReview from '../components/RateReview.jsx';
 import { useLocations, stockAt, defaultKirimLocationId, LocationPicker, StockBreakdown, TransferModal, LocationsModal } from '../components/Locations.jsx';
-import { usePartTypes, partTypeMeta as partTypeMetaFrom, defaultPartTypeKey, PartTypeFilter } from '../lib/partTypes.jsx';
+import { usePartTypes, partTypeMeta as partTypeMetaFrom, defaultPartTypeKey, reloadPartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
 import { KitPartsEditor, RazborModal, SidesBox, emptyKitRow, kitRowsFromProduct, kitLinesError, saveKitLines } from '../components/KitEditor.jsx';
 import ComboModal from '../components/ComboModal.jsx';
 import { useOem } from '../lib/oem.js';
@@ -20,13 +20,15 @@ import SupplierInput from '../components/SupplierInput.jsx';
 import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
-import ExistingChoice from '../components/KirimExistingChoice.jsx';
+import { nameKey } from '../lib/dupMatch.js';
+import ExistingChoice, { suggestSeparateName, CostLayers, lineDup, dupBlock, isDupOk } from '../components/KirimExistingChoice.jsx';
+import { TypeSelect, BrandInput, ModelInput, keepNewType } from '../components/ProductFields.jsx';
 import { useXlHead } from '../lib/xlHead.js';
 import KirimImport from '../components/KirimImport.jsx';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 import { lineFromAi } from '../lib/aiKirim.js';
-import { lineWhole, lineFactor, baseCost, baseLines, findProd, lineTotal, WholeSwitch } from '../lib/wholeLine.jsx';
+import { lineWhole, lineFactor, baseCost, baseLine, baseLines, findProd, lineTotal, WholeSwitch } from '../lib/wholeLine.jsx';
 import { useMarkup, withMarkup, lineWithMarkup, newPriceForExisting } from '../lib/markup.js';
 import MarkupHint from '../components/MarkupHint.jsx';
 import { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
@@ -213,7 +215,7 @@ export default function Products() {
   const oem = useOem();
   const [comboModal, setComboModal] = useState(null); // true — yangi, {..} — tahrirlash
   const partTypeMeta = (key) => partTypeMetaFrom(partTypes, key);
-  const validPartType = (key) => (partTypes.some((t) => t.key === key) ? key : defaultPartTypeKey(partTypes));
+  const validPartType = (key) => keepNewType(partTypes, key, defaultPartTypeKey(partTypes));
   const qtyOf = (p) => (locationFilter ? stockAt(p, locationFilter) : Number(p.quantity) || 0);
 
   // ---- (2026-12-10) Qoralamalar ----
@@ -381,6 +383,7 @@ export default function Products() {
       new_product_part_type: 'original',
       new_product_car_models: '',
       new_product_barcode: '',
+      new_product_oem: '',
       new_product_sale_price: '',
       new_product_min_quantity: 2,
       warranty_days: '',
@@ -456,6 +459,8 @@ export default function Products() {
     }
 
     // (2026-12-10) Tan narx eskisidan 2 barobardan ko'p farq qilsa — so'raymiz.
+    const dupMsg = dupBlock(bulkKirimLines, products, (l) => validPartType(l.new_product_part_type));
+    if (dupMsg) { alert(dupMsg); return; }
     if (!confirmBigCostChanges(lines, products)) return;
 
     for (const line of lines) {
@@ -494,7 +499,8 @@ export default function Products() {
             new_product_brand: line.isNew ? line.new_product_brand : undefined,
             new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
             new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
-            new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined, new_product_oem: line.isNew ? line.new_product_oem || undefined : undefined,
+            new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined, new_product_oem: line.isNew ? line.new_product_oem || undefined : undefined, dup_ok: line.isNew ? isDupOk(line) || undefined : undefined,
+          ...(line.isNew ? {} : { add_oem: line.new_product_oem || undefined, add_car_models: line.new_product_car_models || undefined, add_brand: line.new_product_brand || undefined }),
             new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
             new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
             new_product_unit: line.isNew ? (line.new_product_unit || 'dona') : undefined,
@@ -510,6 +516,7 @@ export default function Products() {
             note: line.note,
           })),
         });
+        if (lines.some((l) => l.isNew && String(l.new_product_part_type).startsWith('new:'))) reloadPartTypes();
         closeBulk();
         await saveKitLines(lines, savedOpening?.product_ids);
         // Aytilgan yangi sotish narxlari.
@@ -568,7 +575,8 @@ export default function Products() {
           new_product_brand: line.isNew ? line.new_product_brand : undefined,
           new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
           new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
-          new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined, new_product_oem: line.isNew ? line.new_product_oem || undefined : undefined,
+          new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined, new_product_oem: line.isNew ? line.new_product_oem || undefined : undefined, dup_ok: line.isNew ? isDupOk(line) || undefined : undefined,
+          ...(line.isNew ? {} : { add_oem: line.new_product_oem || undefined, add_car_models: line.new_product_car_models || undefined, add_brand: line.new_product_brand || undefined }),
           new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
           new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
           new_product_unit: line.isNew ? (line.new_product_unit || 'dona') : undefined,
@@ -584,6 +592,7 @@ export default function Products() {
           note: line.note,
         })),
       });
+      if (lines.some((l) => l.isNew && String(l.new_product_part_type).startsWith('new:'))) reloadPartTypes();
       closeBulk();
       await saveKitLines(lines, saved?.product_ids);
       load(search);
@@ -676,6 +685,7 @@ export default function Products() {
     delete payload.oem_text;
     payload.oem_codes = form.oem_text ?? form.oem_codes ?? [];
     delete payload.sale_auto;
+    payload.dup_ok = !!form.dup_ok && form.dup_ok === nameKey(form.name);
     delete payload.kit_rows;
     delete payload.kit_enabled;
     delete payload.had_kit;
@@ -818,7 +828,7 @@ export default function Products() {
   const stats = {
     typeCount: scopedProducts.length,
     totalUnits: Math.round(scopedProducts.reduce((s, p) => s + qtyOf(p), 0) * 1000) / 1000,
-    costValue: scopedProducts.reduce((s, p) => s + qtyOf(p) * (Number(p.costPrice ?? p.purchase_price) || 0), 0),
+    costValue: scopedProducts.reduce((s, p) => s + qtyOf(p) * (Number(p.cost_avg ?? p.costPrice) || 0), 0),
     saleValue: scopedProducts.reduce((s, p) => s + qtyOf(p) * (Number(p.sale_price) || 0), 0),
     lowStockCount: activeProducts.filter(isLow).length,
   };
@@ -868,7 +878,7 @@ export default function Products() {
     let units = 0; let sum = 0; let costSum = 0;
     const rows = list.map((p) => {
       const q = qtyOf(p);
-      units += q; sum += q * (Number(p.sale_price) || 0); costSum += q * (Number(p.costPrice) || 0);
+      units += q; sum += q * (Number(p.sale_price) || 0); costSum += q * (Number(p.cost_avg ?? p.costPrice) || 0);
       return [
         p.name, p.brand || '', partTypeMeta(p.part_type).label,
         ...(withCost ? [money(p.costPrice)] : []),
@@ -1000,6 +1010,7 @@ export default function Products() {
                   {showCostPrices && wholeFactor(p) > 1 && (
                     <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>1 {p.whole_label || 'butun'}: {som((Number(p.costPrice) || 0) * wholeFactor(p))}</div>
                   )}
+                  {showCostPrices && <CostLayers product={p} factor={wholeFactor(p)} />}
                   {p.price_review && <div className="badge red" style={{ fontSize: 10, marginTop: 4 }}>narxni ko'ring</div>}
                 </td>
                 <td data-label="Narx" className="xl-r">
@@ -1068,11 +1079,12 @@ export default function Products() {
                   foydalanuvchi qo'lda "Mahsulotlar" ro'yxatidan qidirib
                   topishga majbur edi). */}
               {!editingId && form.name && (() => {
-                const match = activeProducts.find((p) => p.name.toLowerCase() === form.name.trim().toLowerCase());
+                const d = lineDup({ isNew: true, new_product_name: form.name, new_product_brand: form.brand, new_product_oem: form.oem_text, dup_ok: form.dup_ok }, products, validPartType(form.part_type));
+                const match = d && (d.product || d.candidates[0]);
                 if (!match) return null;
                 return (
                   <div style={{ fontSize: 12, color: 'var(--orange, #b8860b)', marginTop: 4 }}>
-                    ⚠️ Bu nomdagi mahsulot ro'yxatda allaqachon bor — yangisini yaratish o'rniga shu mahsulotga kirim qiling.
+                    ⚠️ {d.kind === 'same' ? "Bu mahsulot do'konda bor" : d.note} — bor bo'lsa, shunga kirim qiling: {match.name}, hozir {match.quantity} {match.unit || 'dona'}.
                     <div style={{ marginTop: 6 }}>
                       <button
                         type="button"
@@ -1082,6 +1094,18 @@ export default function Products() {
                       >
                         📥 "{match.name}"ga Kirim qilish
                       </button>
+                      {' '}
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        style={{ fontSize: 12, padding: '4px 10px' }}
+                        onClick={() => {
+                          const name = d.kind === 'same' || d.variant ? suggestSeparateName(match, { products, partTypes, partType: validPartType(form.part_type), brand: form.brand }) : form.name;
+                          setForm({ ...form, name, dup_ok: nameKey(name) });
+                        }}
+                      >
+                        ➕ Yo'q, alohida mol
+                      </button>
                     </div>
                   </div>
                 );
@@ -1089,17 +1113,15 @@ export default function Products() {
             </div>
             <div className="form-row">
               <label>Brend</label>
-              <input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} placeholder="masalan: Bosch, Chevrolet" />
+              <BrandInput products={products} value={form.brand} onChange={(v) => setForm({ ...form, brand: v })} placeholder="masalan: Bosch, Chevrolet" />
             </div>
             <div className="form-row">
               <label>Mos mashina modellari</label>
-              <input value={form.car_models} onChange={(e) => setForm({ ...form, car_models: e.target.value })} placeholder="masalan: Nexia, Cobalt, Malibu" />
+              <ModelInput products={products} value={form.car_models} onChange={(v) => setForm({ ...form, car_models: v })} placeholder="masalan: Nexia, Cobalt, Malibu" />
             </div>
             <div className="form-row">
               <label>Turi</label>
-              <select value={validPartType(form.part_type)} onChange={(e) => setForm({ ...form, part_type: e.target.value })}>
-                {partTypes.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-              </select>
+              <TypeSelect types={partTypes} value={validPartType(form.part_type)} onChange={(v) => setForm({ ...form, part_type: v })} />
             </div>
             {/* (3/c) O'lchov birligi — qoldiq va sotuv shu birlikda hisoblanadi
                 (dona, kg, gramm, metr, litr). */}
@@ -1388,7 +1410,7 @@ export default function Products() {
             </div>
             {bulkKirimLines.map((line, idx) => {
               const prod = !line.isNew && line.product_id ? products.find((x) => String(x.id) === String(line.product_id)) : null;
-              const dup = line.isNew && line.new_product_name && products.find((p) => p.name.toLowerCase() === line.new_product_name.trim().toLowerCase());
+              const dup = lineDup(line, products, validPartType(line.new_product_part_type));
               return (
               <div key={line.key} className="kirim-line kl-row">
                 <div className="kl-main">
@@ -1407,16 +1429,14 @@ export default function Products() {
                       <KirimProductPicker
                         products={products}
                         value={line.product_id}
-                        onSelect={(id) => updateBulkKirimLine(line.key, { product_id: id })}
+                        onSelect={(id) => updateBulkKirimLine(line.key, { product_id: id, new_product_oem: '', new_product_brand: '', new_product_car_models: '' })}
                         onUnknownCode={(code) => updateBulkKirimLine(line.key, { isNew: true, product_id: '', new_product_barcode: code })}
                       />
                     )}
                   </div>
                   <div className="kl-type">
                     {line.isNew ? (
-                      <select value={validPartType(line.new_product_part_type)} onChange={(e) => updateBulkKirimLine(line.key, { new_product_part_type: e.target.value })}>
-                        {partTypes.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-                      </select>
+                      <TypeSelect types={partTypes} value={validPartType(line.new_product_part_type)} onChange={(v) => updateBulkKirimLine(line.key, { new_product_part_type: v })} />
                     ) : <span className="kl-dim">{prod ? (partTypes.find((t) => t.key === prod.part_type)?.label || '') : ''}</span>}
                   </div>
                   <div className="kl-qty">
@@ -1451,12 +1471,12 @@ export default function Products() {
                 </div>
 
                 {/* (2026-12-21) Do'konda bor mahsulot — «Boriga qo'shish» yoki «Alohida ochish». */}
-                <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} supplier={""} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
+                <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} partType={validPartType(line.new_product_part_type)} qty={baseLine(line, prod, usdRate).quantity} supplier={""} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 <WholeSwitch line={line} prod={prod} rate={usdRate} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 {line.isNew && !line.new_product_dual_mode && (
                   <SidesBox name={line.new_product_name} enabled={!!line.kit_enabled} rows={line.kit_rows} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} kitCost={baseCost(line, prod, usdRate)} kitSalePrice={line.new_product_sale_price} showCost />
                 )}
-                <AiCandidatesHint line={line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
+                <AiCandidatesHint line={dup ? { ...line, ai_candidates: [] } : line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 {prod && (
                   <KirimCostHint compact product={prod} unitCost={baseCost(line, prod, usdRate)} onUseOld={(patch) => updateBulkKirimLine(line.key, patch)} factor={lineFactor(line, prod)} />
                 )}
@@ -1470,11 +1490,11 @@ export default function Products() {
                         <div className="kl-grid">
                           <div className="form-row">
                             <label>Brend</label>
-                            <input value={line.new_product_brand} onChange={(e) => updateBulkKirimLine(line.key, { new_product_brand: e.target.value })} />
+                            <BrandInput products={products} value={line.new_product_brand} onChange={(v) => updateBulkKirimLine(line.key, { new_product_brand: v })} />
                           </div>
                           <div className="form-row">
                             <label>Mos mashina modellari</label>
-                            <input value={line.new_product_car_models} onChange={(e) => updateBulkKirimLine(line.key, { new_product_car_models: e.target.value })} placeholder="masalan: Nexia, Cobalt, Malibu" />
+                            <ModelInput products={products} value={line.new_product_car_models} onChange={(v) => updateBulkKirimLine(line.key, { new_product_car_models: v })} placeholder="masalan: Nexia, Cobalt, Malibu" />
                           </div>
                           {oem.enabled && (
                             <div className="form-row">
@@ -1694,7 +1714,7 @@ export default function Products() {
                           ) : null}
                         </td>
                         <td>
-                          {m.balance_after ?? '-'}
+                          {m.type === 'kirim' && m.balance_after != null && m.quantity_delta > 0 ? `${Math.round((m.balance_after - m.quantity_delta) * 1000) / 1000} + ${m.quantity_delta} = ${m.balance_after}` : (m.balance_after ?? '-')}
                           {m.location_balance_after != null && (
                             <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.location_name}da: {m.location_balance_after}</div>
                           )}

@@ -11,6 +11,7 @@
 //   ortiq  → avval ochiq yo'qolganlar "topildi", qolgani tuzatish bilan qo'shiladi;
 //   sanalmagan mol o'zgarmaydi.
 // ---------------------------------------------------------------------
+import { piecesUnit } from './costLayers.js';
 import { nextId } from '../db/store.js';
 import { logStockMovement } from './stockMovements.js';
 import { addStock, getStock, roundQty, resolveLocationId, locationName } from './locations.js';
@@ -106,7 +107,7 @@ function applyRow(data, c, p, row, by) {
     // Sanalgandan keyin sotilib ketgan bo'lsa — manfiyga tushmaydi.
     const lost = Math.min(-diff, Math.max(0, getStock(p, loc)));
     out.applied = -lost;
-    if (lost > EPS) writeOffLost(data, { product: p, locationId: loc, quantity: lost, unitCost: row.cost, reason: out.reason, performedBy: by, note: `${tag}: Posway ${row.system}, sanaldi ${row.counted}` });
+    if (lost > EPS) out.cost = writeOffLost(data, { product: p, locationId: loc, quantity: lost, unitCost: row.cost, reason: out.reason, performedBy: by, note: `${tag}: Posway ${row.system}, sanaldi ${row.counted}` });
   } else if (diff > EPS) {
     let left = diff;
     for (const loss of data.stock_losses || []) {
@@ -126,10 +127,10 @@ function applyRow(data, c, p, row, by) {
 }
 
 function move(data, c, p, qty, { cost, by, note, source = 'stock_count' }) {
-  addStock(p, c.location_id, qty);
+  const out = addStock(p, c.location_id, qty, qty > 0 ? { layers: [{ q: qty, c: cost, at: '' }] } : { take: { cost } });
   p.updated_at = new Date().toISOString();
   logStockMovement(data, {
-    product_id: p.id, product_name: p.name, type: 'tuzatish', location_id: c.location_id, quantity_delta: qty, unit_cost: cost,
+    product_id: p.id, product_name: p.name, type: 'tuzatish', location_id: c.location_id, quantity_delta: qty, unit_cost: qty > 0 ? cost : piecesUnit(out, cost),
     source_type: source, source_id: c.id, performed_by: by, note,
   });
 }

@@ -27,6 +27,7 @@
 import { nextId } from '../db/store.js';
 import { addStock, getStock, roundQty } from './locations.js';
 import { logStockMovement } from './stockMovements.js';
+import { piecesUnit, piecesValue, quoteCost, piecesQty } from './costLayers.js';
 
 function num(x) {
   return Number(x) || 0;
@@ -96,11 +97,11 @@ export function disassembleKit(data, kit, locationId, count, { performed_by = "N
   if (!(n > 0)) return { error: "Razbor soni noto'g'ri" };
   const here = getStock(kit, locationId);
   if (here + 1e-6 < n) return { error: `"${kit.name}" bu joyda yetarli emas (bor: ${here}, kerak: ${n})` };
-  const alloc = allocateKitCost(data, kit);
-  if (alloc.length === 0) return { error: `"${kit.name}" qismlari topilmadi` };
+  if (kitParts(data, kit).length === 0) return { error: `"${kit.name}" qismlari topilmadi` };
 
-  const kitCost = productCost(kit);
-  addStock(kit, locationId, -n);
+  // Komplekt ham eng eski partiyasidan ochiladi, qiymati qismlarga to'liq o'tadi.
+  const kitCost = piecesUnit(addStock(kit, locationId, -n), productCost(kit));
+  const alloc = allocateKitCost(data, kit, kitCost);
   logStockMovement(data, {
     product_id: kit.id,
     product_name: kit.name,
@@ -118,18 +119,14 @@ export function disassembleKit(data, kit, locationId, count, { performed_by = "N
   for (const a of alloc) {
     const part = findProduct(data, a.product_id);
     const addQty = roundQty(a.qty_per * n);
-    // Qismning tannarxi — o'rtacha tortilgan (eski qoldiq + yangi kelgan).
-    // Shunda ombordagi qism qiymati aynan "eski qiymat + ajratilgan ulush"ga
-    // teng bo'ladi.
-    const oldQty = Math.max(0, num(part.quantity));
-    const oldValue = oldQty * productCost(part);
-    const newQty = oldQty + addQty;
-    const newCost = newQty > 0 ? r2((oldValue + a.unit_cost_exact * addQty) / newQty) : r2(a.unit_cost_exact);
+    // Qismlar alohida partiya bo'lib qo'shiladi: ombordagi qiymat aynan
+    // "eski qiymat + ajratilgan ulush"ga teng.
+    const newCost = r2(a.unit_cost_exact);
+    addStock(part, locationId, addQty, { cost: a.unit_cost_exact });
     part.costPrice = newCost;
     part.purchase_price = newCost;
     part.cost_currency = 'UZS';
     part.cost_usd = null;
-    addStock(part, locationId, addQty);
     part.updated_at = new Date().toISOString();
     logStockMovement(data, {
       product_id: part.id,
@@ -200,7 +197,7 @@ export function partCost(data, p) {
 
 // Kombo tannarxi — hozirgi mollar tannarxi yig'indisi.
 export function comboCost(data, combo) {
-  return r2((comboParts(data, combo) || []).reduce((s, kp) => s + partCost(data, kp.product) * kp.qty_per, 0));
+  return r2((comboParts(data, combo) || []).reduce((s, kp) => s + (num(kp.product.quantity) > 0 ? quoteCost(kp.product, kp.qty_per) : partCost(data, kp.product) * kp.qty_per), 0));
 }
 
 export function assembleSet(data, set, locationId, count, { performed_by = "Noma'lum", source_type = 'manual', source_id = null, force = false } = {}) {
@@ -217,11 +214,13 @@ export function assembleSet(data, set, locationId, count, { performed_by = "Noma
   }
   let value = 0;
   const out = [];
+  const taken = [];
   for (const kp of parts) {
     const q = roundQty(num(kp.qty_per) * n);
-    const cost = productCost(kp.product);
-    value += cost * q;
-    addStock(kp.product, locationId, -q);
+    const pieces = addStock(kp.product, locationId, -q);
+    const cost = piecesUnit(pieces, productCost(kp.product));
+    value += piecesValue(pieces);
+    taken.push({ product_id: kp.product.id, pieces });
     kp.product.updated_at = new Date().toISOString();
     logStockMovement(data, {
       product_id: kp.product.id, product_name: kp.product.name, type: 'yigish', location_id: locationId,
@@ -229,8 +228,9 @@ export function assembleSet(data, set, locationId, count, { performed_by = "Noma
     });
     out.push({ product_id: kp.product.id, name: kp.product.name, quantity: -q, unit_cost: cost, total_cost: r2(-cost * q) });
   }
-  const oldQty = Math.max(0, num(set.quantity));
-  const cost = r2((oldQty * productCost(set) + value) / (oldQty + n));
+  // Kombo qaytarilsa, mollari o'zi chiqqan partiyalarga tushishi uchun — parts.
+  addStock(set, locationId, n, { layers: [{ q: n, c: value / n, at: new Date().toISOString(), ...(isCombo(set) ? { parts: taken } : {}) }] });
+  const cost = r2(value / n);
   // Tannarx o'zgarmagan bo'lsa tegilmaydi (dollar bog'lanishi ham qoladi).
   if (Math.abs(cost - productCost(set)) > 0.02) {
     set.costPrice = cost;
@@ -238,7 +238,6 @@ export function assembleSet(data, set, locationId, count, { performed_by = "Noma
     set.cost_currency = 'UZS';
     set.cost_usd = null;
   }
-  addStock(set, locationId, n);
   set.updated_at = new Date().toISOString();
   logStockMovement(data, {
     product_id: set.id, product_name: set.name, type: 'yigish', location_id: locationId,
@@ -255,34 +254,30 @@ export function assembleSet(data, set, locationId, count, { performed_by = "Noma
 
 // Mijoz komboni qaytardi (yoki dastavkada qaytdi): u o'z qoldig'ida turmaydi —
 // darrov mollarga ajraladi. Tannarx mollarning hozirgi tannarxi ulushida bo'linadi.
-export function releaseCombo(data, combo, locationId, count, { performed_by = "Noma'lum", source_type = 'sale', source_id = null, unitCost = null, links = null } = {}) {
+export function releaseCombo(data, combo, locationId, count, { performed_by = "Noma'lum", source_type = 'sale', source_id = null, unitCost = null, links = null, pieces = null } = {}) {
   const n = roundQty(num(count));
   // Sotilgan paytdagi tarkibi bo'yicha: kombo keyin o'zgartirilgan bo'lishi mumkin.
   const follow = (id) => { let p = findProduct(data, id); while (p?.merged_into != null) p = findProduct(data, p.merged_into); return p; };
   const parts = (links || combo.combo_parts || []).map((kp) => ({ qty_per: num(kp.qty_per), product: follow(kp.product_id) })).filter((kp) => kp.product && kp.qty_per > 0);
   if (parts.length === 0 || !(n > 0)) return;
   const cost = unitCost ?? productCost(combo);
-  addStock(combo, locationId, -n);
+  addStock(combo, locationId, -n, { take: { pieces, newest: true } });
   logStockMovement(data, {
     product_id: combo.id, product_name: combo.name, type: 'razbor', location_id: locationId,
     quantity_delta: -n, unit_cost: cost, source_type, source_id, performed_by, note: 'Qaytgan kombo mollarga ajratildi',
   });
+  const layers = (pieces || []).flatMap((x) => (x.parts || []).map((y) => ({ ...y, for: follow(y.product_id)?.id })));
+  const exact = layers.length > 0 && parts.every((kp) => Math.abs(piecesQty(layers.filter((x) => Number(x.for) === Number(kp.product.id)).flatMap((x) => x.pieces)) - roundQty(kp.qty_per * n)) < 1e-3);
   const now = parts.reduce((s, kp) => s + productCost(kp.product) * kp.qty_per, 0);
   const perAll = parts.reduce((s, kp) => s + kp.qty_per, 0);
   for (const kp of parts) kp.back = now > 0 ? productCost(kp.product) * (cost / now) : cost / perAll;
   for (const kp of parts) {
     const q = roundQty(kp.qty_per * n);
-    const old = productCost(kp.product);
-    const back = kp.back;
-    const oldQty = Math.max(0, num(kp.product.quantity));
-    const next = r2((oldQty * old + q * back) / (oldQty + q));
-    if (Math.abs(next - old) > 0.02) {
-      kp.product.costPrice = next;
-      kp.product.purchase_price = next;
-      kp.product.cost_currency = 'UZS';
-      kp.product.cost_usd = null;
-    }
-    addStock(kp.product, locationId, q);
+    // Sotilganda qaysi partiyalardan yig'ilgan bo'lsa — o'shalarga. Eski
+    // cheklarda bu yozilmagan: hozirgi tannarx ulushida bo'linadi.
+    const own = exact ? layers.filter((x) => Number(x.for) === Number(kp.product.id)).flatMap((x) => x.pieces) : null;
+    const back = own ? piecesUnit(own, kp.back) : kp.back;
+    addStock(kp.product, locationId, q, own ? { layers: own } : { layers: [{ q, c: kp.back, at: '' }] });
     kp.product.updated_at = new Date().toISOString();
     logStockMovement(data, {
       product_id: kp.product.id, product_name: kp.product.name, type: 'razbor', location_id: locationId,

@@ -18,6 +18,7 @@ import {
 import { logStockMovement } from './stockMovements.js';
 import { findLocation, getStock, addStock, roundQty, resolveLocationId, saleLocationId, cleanWarranty } from './locations.js';
 import { applyCostFields } from './currency.js';
+import { headPieces, tailPieces, piecesUnit, piecesValue } from './costLayers.js';
 import { writeOffLost } from './stockLosses.js';
 import { liveProduct } from './productMerge.js';
 import { generateBarcode } from '../routes/products.js';
@@ -66,8 +67,8 @@ export function sendTransfer({ fromId, toId, locationId, items, note, by }) {
     sent_by: by || "Noma'lum", sent_at: now, items: [], total_cost: 0,
   };
   for (const [p, q] of need) {
-    const cost = Number(p.costPrice ?? p.purchase_price ?? 0) || 0;
-    addStock(p, loc, -q);
+    const pieces = addStock(p, loc, -q);
+    const cost = piecesUnit(pieces, Number(p.costPrice ?? p.purchase_price ?? 0) || 0);
     logStockMovement(data, {
       product_id: p.id, product_name: p.name, type: 'filialga', location_id: loc, quantity_delta: -q, unit_cost: cost,
       source_type: 'branch_transfer', source_id: t.id, performed_by: by, created_at: now,
@@ -76,7 +77,7 @@ export function sendTransfer({ fromId, toId, locationId, items, note, by }) {
     p.updated_at = now;
     const copy = {};
     for (const k of COPY) if (p[k] !== undefined) copy[k] = p[k];
-    t.items.push({ product_id: p.id, product_name: p.name, unit: unitOf(p), quantity: q, unit_cost: cost, codes: codesOf(p), copy });
+    t.items.push({ product_id: p.id, product_name: p.name, unit: unitOf(p), quantity: q, unit_cost: cost, last_cost: Number(p.costPrice ?? p.purchase_price ?? 0) || 0, cost_layers: pieces, codes: codesOf(p), copy });
   }
   t.total_cost = Math.round(t.items.reduce((s, it) => s + it.quantity * it.unit_cost, 0));
   shared.transfers.push(t);
@@ -86,6 +87,14 @@ export function sendTransfer({ fromId, toId, locationId, items, note, by }) {
 }
 
 export const findTransfer = (id) => sharedData().transfers.find((t) => t.id === Number(id)) || null;
+
+// Hali qaytmagan (yo'lda yoki kam kelgan) qismning partiyalari — oxiridan olinadi.
+function takeOpen(it, qty) {
+  if (!Array.isArray(it.cost_layers)) return [{ q: qty, c: it.unit_cost, at: '' }];
+  const out = tailPieces(it.cost_layers, qty);
+  it.cost_layers = headPieces(it.cost_layers, it.cost_layers.reduce((s, x) => s + x.q, 0) - qty);
+  return out;
+}
 
 function giveBack(t, it, qty, by, note, now, then) {
   runInBranch(t.from_branch_id, () => {
@@ -99,13 +108,14 @@ function giveBack(t, it, qty, by, note, now, then) {
       p.deleted_at = null;
     }
     const loc = resolveLocationId(data, t.from_location_id) ?? saleLocationId(data);
-    addStock(p, loc, qty);
+    const pieces = takeOpen(it, qty);
+    addStock(p, loc, qty, { layers: pieces });
     logStockMovement(data, {
-      product_id: p.id, product_name: p.name, type: 'filialdan', location_id: loc, quantity_delta: qty, unit_cost: it.unit_cost,
+      product_id: p.id, product_name: p.name, type: 'filialdan', location_id: loc, quantity_delta: qty, unit_cost: piecesUnit(pieces, it.unit_cost),
       source_type: 'branch_transfer', source_id: t.id, performed_by: by, created_at: now, note,
     });
     p.updated_at = now;
-    then?.(data, p, loc);
+    then?.(data, p, loc, pieces);
   });
 }
 
@@ -116,7 +126,7 @@ function newProduct(data, it, now) {
   const p = {
     id, brand: '', category: '', car_models: '', ...structuredClone(it.copy || {}), name: it.product_name,
     warranty_days: cleanWarranty(it.copy?.warranty_days, 1),
-    costPrice: it.unit_cost, purchase_price: it.unit_cost,
+    costPrice: it.last_cost ?? it.unit_cost, purchase_price: it.last_cost ?? it.unit_cost,
     sold_count: 0, sales_count: 0, quantity: 0, stock: {},
     // Etiketkasi shu filialda ham skanerlanadi.
     barcode: free[0] || generateBarcode(id), alt_barcodes: free.slice(1),
@@ -167,6 +177,7 @@ export function receiveTransfer(t, { locationId, lines, by }) {
   const now = new Date().toISOString();
   const from = branchName(t.from_branch_id);
   let received = 0;
+  let receivedCost = 0;
   for (const { it, got, target } of plan) {
     it.received = got;
     const short = roundQty(it.quantity - got);
@@ -177,18 +188,22 @@ export function receiveTransfer(t, { locationId, lines, by }) {
     if (!(got > 0)) continue;
     received += got;
     const p = target || newProduct(data, it, now);
+    const pieces = it.cost_layers ? headPieces(it.cost_layers, got) : [{ q: got, c: it.unit_cost }];
+    // Kam kelgan qismi jo'natganda qoladi (keyin topiladi yoki yo'qolgan bo'ladi).
+    if (it.cost_layers) it.cost_layers = tailPieces(it.cost_layers, short);
+    receivedCost += piecesValue(pieces);
     if (target) {
       // Kirimdagi qoida: tannarx oxirgi kelgan molniki bo'ladi.
-      applyCostFields(p, { costPrice: it.unit_cost, cost_currency: it.copy?.cost_currency || 'UZS', cost_usd: it.copy?.cost_usd ?? null });
+      applyCostFields(p, { costPrice: it.last_cost ?? it.unit_cost, cost_currency: it.copy?.cost_currency || 'UZS', cost_usd: it.copy?.cost_usd ?? null });
       const taken = new Set(live(data).flatMap(codesOf));
       const extra = arr(it.codes).filter((c) => !taken.has(c));
       if (extra.length) p.alt_barcodes = [...arr(p.alt_barcodes), ...extra];
     }
-    addStock(p, loc, got);
+    addStock(p, loc, got, { layers: pieces.map((x) => ({ q: x.q, c: x.c, at: now, ...(x.usd ? { usd: x.usd } : {}) })) });
     p.updated_at = now;
     it.to_product_id = p.id;
     logStockMovement(data, {
-      product_id: p.id, product_name: p.name, type: 'filialdan', location_id: loc, quantity_delta: got, unit_cost: it.unit_cost,
+      product_id: p.id, product_name: p.name, type: 'filialdan', location_id: loc, quantity_delta: got, unit_cost: piecesUnit(pieces, it.unit_cost),
       source_type: 'branch_transfer', source_id: t.id, performed_by: by, created_at: now,
       note: `Keldi: ${from} (#${t.id})${t.note ? ` — ${t.note}` : ''}`,
     });
@@ -197,7 +212,7 @@ export function receiveTransfer(t, { locationId, lines, by }) {
   t.received_by = by || "Noma'lum";
   t.received_at = now;
   t.to_location_id = loc;
-  t.received_cost = Math.round(plan.reduce((s, x) => s + x.got * x.it.unit_cost, 0));
+  t.received_cost = Math.round(receivedCost);
   writeShared();
   writeData(data);
   return { transfer: t };
@@ -237,7 +252,7 @@ export function closeShortage(t, { lines, by }) {
     // Avval qoldiqqa qaytadi, keyin yo'qolgan bo'lib chiqadi — jurnalda ikkalasi ham ko'rinadi.
     if (lost > 0) {
       const note = `Filialga jo'natilganda yo'qolgan: ${branchName(t.to_branch_id)} (#${t.id})`;
-      giveBack(t, it, lost, by, `Kam kelgan (jo'natma #${t.id})`, now, (data, product, locationId) => writeOffLost(data, { product, locationId, quantity: lost, unitCost: it.unit_cost, note, performedBy: by }));
+      giveBack(t, it, lost, by, `Kam kelgan (jo'natma #${t.id})`, now, (d, product, locationId, pieces) => writeOffLost(d, { product, locationId, quantity: lost, unitCost: it.unit_cost, pieces, note, performedBy: by }));
     }
     it.short_open = roundQty(it.short_open - found - lost);
     it.found = roundQty((it.found || 0) + found);

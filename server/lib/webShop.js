@@ -18,6 +18,7 @@ import { getShopSettings } from './shopBot.js';
 import { shopName } from './shopInfo.js';
 import { getBotSettings, tashkentToday } from './customerBot.js';
 import { APP_URL } from './tgLink.js';
+import { nextCost } from './costLayers.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 export const MAX_PHOTOS = 5;
@@ -187,7 +188,7 @@ export function adminProducts(data) {
   return arr(data.products).filter((p) => !p.is_deleted).map((p) => ({
     id: p.id, name: p.name, brand: p.brand || '', barcode: p.barcode || '', sale_price: price(p), qty: shopQty(data, p), unit: p.unit || 'dona',
     photos: arr(p.photos), hidden: !!p.web_hidden, price_shown: priceShown(p), alt: arr(p.alt_barcodes), cars: p.car_models || '',
-    sale: saleOf(p), cost: Math.round(Number(p.costPrice ?? p.purchase_price) || 0),
+    sale: saleOf(p), cost: Math.round(nextCost(p)),
     // Nega ko'rinmayotgani.
     visible: listed(p) && (s.show_out || shopQty(data, p) > 0),
     why: p.web_hidden ? 'yashirilgan' : price(p) <= 0 ? "narxi yo'q" : !s.show_out && shopQty(data, p) <= 0 ? 'tugagan' : '',

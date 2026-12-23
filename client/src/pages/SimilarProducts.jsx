@@ -148,13 +148,13 @@ export default function SimilarProducts() {
                   showCost && <div style={{ margin: '10px 0', fontWeight: 800, color: 'var(--green)' }}>✅ Tannarxi bir xil ({money(merge.plan.keep.cost)}) — o'zgarmaydi, ombor qiymati ham o'zgarmaydi.</div>
                 ) : (
                   <div className="form-row" style={{ marginTop: 10 }}>
-                    <label>⚠️ Tannarxlar HAR XIL — qaysi biri qolsin? (o'rtacha olinmaydi)</label>
+                    <label>Tannarxlari har xil: har partiya o'z tannarxida qoladi, eskisi birinchi sotiladi. Narx qo'yishda qaysi biri «oxirgi tannarx» bo'lsin?</label>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       {[['keep', merge.plan.keep, merge.plan.keep_last_kirim_at], ['other', merge.plan.other, merge.plan.other_last_kirim_at]].map(([k, prod, at]) => {
                         const otherAt = k === 'keep' ? merge.plan.other_last_kirim_at : merge.plan.keep_last_kirim_at;
                         const when = at && otherAt ? (at > otherAt ? 'keyin kelgan yuk' : 'oldin kelgan yuk') : '';
                         return (
-                          <button key={k} type="button" className={`btn ${merge.costFrom === k ? '' : 'secondary'}`} onClick={() => preview(merge.pair, merge.keepId, merge.salePriceFrom, k)}>
+                          <button key={k} type="button" className={`btn ${(merge.costFrom || merge.plan.cost_from) === k ? '' : 'secondary'}`} onClick={() => preview(merge.pair, merge.keepId, merge.salePriceFrom, k)}>
                             {showCost ? money(prod.cost) : '•••'} — «{prod.name}»{when ? ` (${when}${at ? `, ${new Date(at).toLocaleDateString('uz-UZ')}` : ''})` : ''}
                           </button>
                         );
@@ -166,7 +166,6 @@ export default function SimilarProducts() {
                         {merge.plan.stock_value_after !== merge.plan.stock_value_before && ` (${merge.plan.stock_value_after > merge.plan.stock_value_before ? '+' : ''}${money(merge.plan.stock_value_after - merge.plan.stock_value_before)})`}
                       </div>
                     )}
-                    {!merge.costFrom && <div style={{ color: 'var(--red)', fontWeight: 800, marginTop: 6 }}>Tannarxni tanlang — tanlanmaguncha qo'shib bo'lmaydi.</div>}
                   </div>
                 )}
                 <div className="form-row" style={{ marginTop: 10 }}>

@@ -10,6 +10,7 @@ import {
 } from '../db/store.js';
 import { computeShopSnapshot, getPeriodRange } from './snapshot.js';
 import { computeProfit } from './profit.js';
+import { layersValue } from './costLayers.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 
@@ -111,7 +112,7 @@ function branchRow(b) {
     month_total: s.monthSales.total, month_count: s.monthSales.count, month_profit: profit,
     cash: s.cashOnHand, card: s.cardOnHand,
     customer_debt: s.totalDebt, supplier_debt: debts - paid,
-    stock_value: Math.round(products.reduce((x, p) => x + (Number(p.quantity) || 0) * (Number(p.costPrice ?? p.purchase_price) || 0), 0)),
+    stock_value: Math.round(products.reduce((x, p) => x + layersValue(p), 0)),
     units: s.productUnitCount, low: s.lowStockCount,
   };
 }

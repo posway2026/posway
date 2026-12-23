@@ -5,6 +5,8 @@
 // va Mahsulotlar sahifasidagi kirim oynalari ikkalasi ham shundan foydalanadi.
 // ---------------------------------------------------------------------
 
+import { nameKey } from './dupMatch.js';
+
 export function lineFromAi(it, base) {
   const existing = it.status === 'bor' && it.product_id != null;
   const s = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
@@ -17,6 +19,9 @@ export function lineFromAi(it, base) {
     new_product_brand: it.brand || '',
     new_product_part_type: it.part_type || base.new_product_part_type,
     new_product_car_models: it.car_models || '',
+    new_product_oem: (it.oem_codes || []).join(', '),
+    // Claude'da «alohida ochilsin» deb aytilgan.
+    ...(it.separate ? { dup_ok: nameKey(it.said_name) } : {}),
     new_product_unit: it.unit || 'dona',
     new_product_sale_price: !existing ? s(it.sale_price) : '',
     sale_auto: !existing && it.sale_price_auto != null,

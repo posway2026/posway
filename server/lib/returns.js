@@ -3,6 +3,7 @@ import { logStockMovement } from './stockMovements.js';
 import { addStock, findLocation, saleLocationId } from './locations.js';
 import { liveProduct } from './productMerge.js';
 import { releaseCombo } from './kits.js';
+import { piecesQty, piecesUnit, piecesValue, tailPieces } from './costLayers.js';
 
 // (2026-12-08) Qaytgan qator chekda qanday ko'rinadi: "1 dona × 700 000".
 function lineDisplay(it, quantity) {
@@ -41,6 +42,13 @@ export function itemUnitCost(it, product) {
   return Number(product?.costPrice ?? product?.purchase_price ?? 0) || 0;
 }
 
+// `it.quantity` ta mol (qaytayotgan qism bo'lishi mumkin) qaysi partiyalardan
+// sotilgan edi: oxirgi chiqqani birinchi qaytadi. Eski cheklarda — yo'q.
+export function itemPieces(it) {
+  const q = Number(it?.quantity || 0);
+  return Array.isArray(it?.cost_layers) && piecesQty(it.cost_layers) >= q - 1e-3 ? tailPieces(it.cost_layers, q) : null;
+}
+
 export function computeItemsValue(data, saleItems) {
   let returnedSubtotal = 0;
   let returnedCost = 0;
@@ -52,7 +60,8 @@ export function computeItemsValue(data, saleItems) {
     const product = liveProduct(data, it.product_id);
     const hasLockedCost = it.unit_cost !== undefined && it.unit_cost !== null;
     if (product || hasLockedCost) {
-      returnedCost += itemUnitCost(it, product) * quantity;
+      const pieces = itemPieces(it);
+      returnedCost += pieces ? piecesValue(pieces) : itemUnitCost(it, product) * quantity;
     }
   }
   return { returnedSubtotal, returnedCost };
@@ -103,14 +112,16 @@ export function processReturnItems(data, {
       continue;
     }
 
-    const unitCost = itemUnitCost(it, product);
-    returnedCost += unitCost * quantity;
+    const pieces = itemPieces(it);
+    const unitCost = pieces ? piecesUnit(pieces, itemUnitCost(it, product)) : itemUnitCost(it, product);
+    returnedCost += pieces ? piecesValue(pieces) : unitCost * quantity;
 
     product.sold_count = Math.max(0, Number(product.sold_count || 0) - quantity);
     product.sales_count = Math.max(0, Number(product.sales_count || 0) - quantity);
 
     if (!isDefective) {
-      addStock(product, restockLocationId, quantity);
+      // Eski chek (partiyasiz) — o'sha paytdagi tannarxda, eng eski partiya bo'lib.
+      addStock(product, restockLocationId, quantity, { layers: pieces || [{ q: quantity, c: unitCost, at: '' }] });
       restockedCount++;
       logStockMovement(data, {
         product_id: product.id,
@@ -118,6 +129,7 @@ export function processReturnItems(data, {
         type: 'qaytarish',
         location_id: restockLocationId,
         quantity_delta: quantity,
+        unit_cost: unitCost,
         unit_price: it.unit_price,
         customer_name: customerName,
         source_type: 'sale',
@@ -125,7 +137,7 @@ export function processReturnItems(data, {
         performed_by: performedBy,
         note: restockNote,
       });
-      if (product.is_combo) releaseCombo(data, product, restockLocationId, quantity, { performed_by: performedBy, source_id: saleId, unitCost, links: it.combo });
+      if (product.is_combo) releaseCombo(data, product, restockLocationId, quantity, { performed_by: performedBy, source_id: saleId, unitCost, links: it.combo, pieces });
     } else {
       const writeoffId = nextId(data, 'stock_writeoffs');
       data.stock_writeoffs.push({
@@ -258,7 +270,7 @@ export function refreshSaleCost(data, sale) {
   if (remaining.length === 0) {
     sale.cost_amount = 0;
   } else if (remaining.every((i) => i.unit_cost !== undefined && i.unit_cost !== null)) {
-    sale.cost_amount = round(remaining.reduce((s, i) => s + (Number(i.unit_cost) || 0) * Number(i.quantity || 0), 0));
+    sale.cost_amount = round(remaining.reduce((s, i) => { const x = itemPieces(i); return s + (x ? piecesValue(x) : (Number(i.unit_cost) || 0) * Number(i.quantity || 0)); }, 0));
   }
   sale.margin = round(Number(sale.total_amount || 0) - Number(sale.cost_amount || 0));
 }

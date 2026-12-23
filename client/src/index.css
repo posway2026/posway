@@ -2491,3 +2491,10 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
   .sret-name { grid-column: 1 / -1; }
   .sret-sum { display: none; }
 }
+
+/* (2026-12-23) Partiya tannarxi va «7 + 10 = 17» */
+.kl-math { font-weight: 700; color: var(--text); background: var(--panel-light); border-radius: 8px; padding: 2px 10px; }
+.kirim-math { font-size: 13px; font-weight: 700; color: var(--text-dim); white-space: nowrap; }
+.cost-layers { font-size: 12px; font-weight: 700; color: #b45309; white-space: nowrap; margin-top: 2px; }
+.near-btn { margin-top: 4px; padding: 3px 10px; min-height: 30px; font-size: 13px; }
+.kirim-modal .kl-more .kl-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }

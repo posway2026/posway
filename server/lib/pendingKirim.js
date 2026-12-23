@@ -19,6 +19,8 @@ import { cleanWarranty, roundQty } from './locations.js';
 import { liveProduct } from './productMerge.js';
 import { getPartTypes } from '../routes/settings.js';
 import { getMarkup, markupPrice } from './markup.js';
+import { findDup } from './dupMatch.js';
+import { cleanOemCodes } from './oem.js';
 
 const VALID_UNITS = ['dona', 'kg', 'gramm', 'metr', 'litr'];
 export const REMIND_AFTER_MS = 24 * 3600 * 1000;
@@ -51,6 +53,7 @@ function productInfo(p) {
     id: p.id,
     name: p.name,
     brand: p.brand || '',
+    part_type: p.part_type || '',
     qty: roundQty(Number(p.quantity) || 0),
     unit: p.unit || 'dona',
     cost: productCost(p),
@@ -91,37 +94,36 @@ function matchProduct(data, item) {
     return { status: 'aniqlash', candidates: [], note: `#${item.product_id} raqamli mahsulot topilmadi` };
   }
   const name = String(item.name || '').trim();
-  // Bo'sh joylar ham hisobga olinmaydi: "6talik" = "6 talik".
-  const n = normalizeText(name).replace(/ /g, '');
-  const sk = skeleton(name).replace(/ /g, '');
-  let exact = n ? live.filter((p) => normalizeText(p.name).replace(/ /g, '') === n || (sk && skeleton(p.name).replace(/ /g, '') === sk)) : [];
-  if (exact.length > 1 && item.brand) {
-    const b = exact.filter((p) => normalizeText(p.brand) === normalizeText(item.brand));
-    if (b.length >= 1) exact = b;
+  // (2026-12-23) Hamma kirim uchun bitta tekshiruv (dupMatch.js): nom, tur,
+  // brend, kod. Turi boshqa mol eskisiga so'ramasdan qo'shilmaydi.
+  const d = findDup(live, { name, brand: item.brand, part_type: item.part_type, oem: item.oem });
+  // Odam bor molni ko'rib «baribir alohida» degan.
+  if (item.separate) return { status: 'yangi', rename: d && (d.kind === 'same' || d.variant) ? (d.product || d.candidates[0]) : null };
+  if (d && d.kind === 'same') {
+    if (item.holat !== 'yangi') return { status: 'bor', product: d.product };
+    return { status: 'aniqlash', candidates: [d.product], note: "«yangi» deyilgan, lekin xuddi shu mahsulot Posway'da bor — shungami yoki alohida ochilsinmi (alohida: true)?" };
   }
-  if (item.holat === 'yangi') {
-    if (exact.length > 0) {
-      return {
-        status: 'aniqlash',
-        candidates: exact.slice(0, 6),
-        note: "«yangi» deyilgan, lekin xuddi shu nomli mahsulot Posway'da bor — o'sha mahsulotmi yoki boshqa yangi mahsulotmi?",
-      };
-    }
-    return { status: 'yangi' };
-  }
-  if (exact.length === 1) return { status: 'bor', product: exact[0] };
-  const cands = exact.length > 1 ? exact : candidatesFor(data, name);
+  if (d) return { status: 'aniqlash', candidates: d.candidates, note: `${d.note} Alohida bo'lsa — alohida: true.` };
+  if (item.holat === 'yangi') return { status: 'yangi' };
+  const cands = candidatesFor(data, name);
   if (cands.length === 0) {
     if (item.holat === 'bor') {
       return { status: 'aniqlash', candidates: [], note: "«do'konda bor edi» deyilgan, lekin Posway'da bunday nomli mahsulot topilmadi — boshqacha nom bilan qidiraymi yoki yangi mahsulot ochilsinmi?" };
     }
     return { status: 'yangi' };
   }
-  return {
-    status: 'aniqlash',
-    candidates: cands.slice(0, 6),
-    note: exact.length > 1 ? 'Bu nomli mahsulot bir nechta — qaysi biri?' : "Posway'da o'xshash mahsulotlar bor — shulardan birimi yoki yangi mahsulotmi?",
-  };
+  return { status: 'aniqlash', candidates: cands.slice(0, 6), note: "Posway'da o'xshash mahsulotlar bor — shulardan birimi yoki yangi mahsulotmi (holat: yangi)?" };
+}
+
+// Alohida ochiladigan mol nomiga farqi qo'shiladi: «Kolodka · OEM XITOY».
+function separateName(data, base, item, other) {
+  const label = item.part_type && item.part_type !== other.part_type
+    ? (item.part_type.startsWith('new:') ? item.part_type.slice(4) : getPartTypes(data).find((t) => t.key === item.part_type)?.label) : '';
+  const taken = (n) => (data.products || []).some((p) => !p.is_deleted && normalizeText(p.name) === normalizeText(n));
+  for (const x of [label, item.brand && normalizeText(item.brand) !== normalizeText(other.brand) ? item.brand : '']) if (x && !taken(`${base} · ${x}`)) return `${base} · ${x}`;
+  let n = 2;
+  while (taken(`${base} [${n}]`)) n += 1;
+  return `${base} [${n}]`;
 }
 
 // ---------- Ta'minotchi ----------
@@ -155,14 +157,15 @@ function matchSupplier(data, said, phone, isNew) {
 function partTypeKey(data, raw) {
   const types = getPartTypes(data);
   const t = normalizeText(raw).replace(/\s/g, '');
-  if (!t) return types[0]?.key || 'original';
+  if (!t) return '';
   const byKey = types.find((x) => normalizeText(x.key).replace(/\s/g, '') === t || normalizeText(x.label).replace(/\s/g, '') === t);
   if (byKey) return byKey.key;
   const syn = { original: ['gm', 'orig', 'original', 'asl'], oem: ['oem', 'xitoy', 'kitay', 'oemxitoy'], ishlatilgan: ['bu', 'ishlatilgan', 'razbor', 'eski'] };
   for (const [key, list] of Object.entries(syn)) {
-    if (list.some((s) => t.includes(s)) && types.some((x) => x.key === key)) return key;
+    if (list.some((s) => t === s || (s.length > 2 && t.includes(s))) && types.some((x) => x.key === key)) return key;
   }
-  return types[0]?.key || 'original';
+  // Ro'yxatda yo'q tur: kirim saqlanganda o'zi qo'shiladi.
+  return `new:${String(raw).trim().slice(0, 30)}`;
 }
 
 // ---------- Kiritilgan ro'yxatni tartibga solish ----------
@@ -193,7 +196,10 @@ export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
     const r = raw && typeof raw === 'object' ? raw : {};
     const said = String(r.nomi ?? r.name ?? '').trim();
     const holat = ['bor', 'yangi'].includes(String(r.holat || '').toLowerCase()) ? String(r.holat).toLowerCase() : '';
-    const m = matchProduct(data, { name: said, brand: r.brend, product_id: r.mahsulot_id, holat });
+    const saidType = partTypeKey(data, r.turi);
+    const oem = cleanOemCodes(r.oem_kodi);
+    const ask = { name: said, brand: String(r.brend || '').trim(), part_type: saidType, oem, product_id: r.mahsulot_id, holat, separate: r.alohida === true };
+    const m = matchProduct(data, ask);
     const qty = num(r.soni);
     const cost = num(r.tan_narx);
     const sale = num(r.sotish_narxi);
@@ -202,7 +208,9 @@ export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
     const label = `${i + 1}) ${said || 'nomsiz'}`;
     const it = {
       n: i + 1,
-      said_name: said,
+      said_name: m.rename ? separateName(data, m.rename.name, ask, m.rename) : said,
+      separate: ask.separate,
+      oem_codes: oem,
       status: m.status,
       note: m.note || '',
       product_id: m.product ? m.product.id : null,
@@ -213,7 +221,7 @@ export function buildKirimDraft(data, input, { needSupplier = true } = {}) {
       sale_price: Number.isFinite(sale) && sale > 0 ? sale : null,
       warranty_days: warranty,
       brand: String(r.brend || '').trim(),
-      part_type: partTypeKey(data, r.turi),
+      part_type: saidType || getPartTypes(data)[0]?.key || 'original',
       car_models: String(r.mashina || '').trim(),
       unit: m.product ? (m.product.unit || 'dona') : unit,
       // (2026-12-21) "ikki dona qolganda ogohlantir" — kam qolgan chegarasi (yangi mahsulotda).
@@ -379,12 +387,15 @@ export function draftShortText(draft, { sent = false, id = null } = {}) {
   const pay = p.mode === 'aralash' ? `aralash (naqd ${money(p.naqd)}, karta ${money(p.karta)}, nasiya ${money(p.nasiya)})` : (p.mode || "to'lov aytilmadi");
   L.push(`${sent ? `✅ Kutilayotgan kirim #${id} yuborildi` : (draft.ready ? '✅ TAYYOR (hali yuborilmadi)' : '⚠️ HALI TAYYOR EMAS')}: ${draft.items.length} xil, ${roundQty(units)} birlik, jami ${money(draft.total)}; ${who}; ${pay}${draft.date ? `; sana ${draft.date}` : ''}.`);
   L.push(`Yangi mahsulot: ${nNew}, bor mahsulotga qo'shiladi: ${nOld}${nAuto ? `; sotish narxi foiz jadvalidan: ${nAuto} ta` : ''}.`);
+  // Boriga qo'shilayotgani ko'rinib tursin: «Kolodka 7+10=17».
+  const adds = draft.items.filter((it) => it.status === 'bor');
+  if (adds.length) L.push(`Boriga: ${adds.slice(0, 10).map((it) => `${it.product.name} ${it.product.qty}+${roundQty(it.quantity)}=${roundQty(it.product.qty + it.quantity)}`).join('; ')}${adds.length > 10 ? ` … yana ${adds.length - 10} ta` : ''}.`);
   const bad = draft.items.filter((it) => it.status === 'aniqlash' || it.errors.length || it.warnings.length);
   if (bad.length) {
     L.push('Aniqlash kerak:');
     for (const it of bad) {
       const parts = [...it.errors, ...it.warnings];
-      if (it.status === 'aniqlash') parts.unshift(`${it.note || "o'xshash mahsulot bor"}: ${it.candidates.map((c) => `id ${c.id} ${c.name} (qoldiq ${roundQty(c.qty)}, tan ${money(c.cost)})`).join('; ') || 'nomzod yo\'q'}`);
+      if (it.status === 'aniqlash') parts.unshift(`${it.note || "o'xshash mahsulot bor"}: ${it.candidates.map((c) => `id ${c.id} ${c.name}${c.brand ? ` ${c.brand}` : ''} (qoldiq ${roundQty(c.qty)}, tan ${money(c.cost)})`).join('; ') || 'nomzod yo\'q'}`);
       L.push(`${it.n}) ${it.said_name || 'nomsiz'} — ${parts.join('; ')}`);
     }
   }
@@ -427,11 +438,13 @@ export function createPendingKirim(data, draft, { source = '', by = '' } = {}) {
       warranty_days: it.warranty_days,
       brand: it.brand,
       part_type: it.part_type,
+      oem_codes: it.oem_codes || [],
+      separate: !!it.separate,
       car_models: it.car_models,
       unit: it.unit,
       min_quantity: it.min_quantity ?? null,
       // (2026-12-20) «aniqlash kerak» qatorda — kirim formasida o'xshashlardan tanlash uchun.
-      ...(it.status === 'aniqlash' ? { note: it.note || '', candidates: (it.candidates || []).map((c) => ({ id: c.id, name: c.name, brand: c.brand || '' })) } : {}),
+      ...(it.status === 'aniqlash' ? { note: it.note || '', candidates: (it.candidates || []).map((c) => ({ id: c.id, name: c.name, brand: c.brand || '', part_type: c.part_type, qty: c.qty })) } : {}),
     })),
     last_reminded_at: null,
   };

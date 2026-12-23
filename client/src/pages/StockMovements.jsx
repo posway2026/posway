@@ -193,7 +193,7 @@ export default function StockMovements() {
                     </td>
                     <td data-label="Qoldiq">
                       <div>
-                      {m.balance_after ?? '-'}
+                      {m.type === 'kirim' && m.balance_after != null && m.quantity_delta > 0 ? `${Math.round((m.balance_after - m.quantity_delta) * 1000) / 1000} + ${m.quantity_delta} = ${m.balance_after}` : (m.balance_after ?? '-')}
                       {m.location_balance_after != null && (
                         <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.location_name}da: {m.location_balance_after}</div>
                       )}

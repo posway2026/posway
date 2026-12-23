@@ -13,6 +13,7 @@ import { manualDebtCollections } from './profit.js';
 import { computeCashPosition, isRefundMovement, refundNetting, movementText } from './cashbook.js';
 import { getPeriodRange } from './snapshot.js';
 import { isLow } from './lowRule.js';
+import { avgCost, layersValue } from './costLayers.js';
 
 const round = (n) => Math.round(Number(n || 0));
 const byDateDesc = (a, b) => new Date(b.date) - new Date(a.date);
@@ -223,7 +224,7 @@ function activeProducts(data) {
 }
 
 function productRow(p) {
-  const cost = Number(p.costPrice ?? p.purchase_price ?? 0) || 0;
+  const cost = Math.round(avgCost(p));
   const price = Number(p.sale_price ?? p.price ?? 0) || 0;
   const qty = Number(p.quantity || 0);
   return {
@@ -234,7 +235,7 @@ function productRow(p) {
     min_quantity: Number(p.min_quantity || 0),
     cost,
     price,
-    cost_value: Math.round(qty * cost),
+    cost_value: Math.round(layersValue(p)),
     price_value: Math.round(qty * price),
   };
 }

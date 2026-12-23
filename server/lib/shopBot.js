@@ -23,6 +23,7 @@ import { getStock, saleLocationId, roundQty } from './locations.js';
 import { webShopOn, shopUrl, checkCart, webPrice } from './webShop.js';
 import { orderPlaced } from './webCustomers.js';
 import { performSaleReturn } from './saleReturn.js';
+import { quoteCost } from './costLayers.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 
 export const MENU_ORDER = '🛍 Buyurtma berish';
@@ -210,7 +211,7 @@ function computeItems(data, order) {
     const qty = Math.min(wanted, have);
     if (qty < wanted) notes.push(`«${p.name}»: ${wanted} ta so'ralgan, do'konda ${q(have)} — ${q(qty)} ta olindi`);
     const price = order.source === 'magazin' ? webPrice(p) : Number(p.sale_price) || 0;
-    const cost = Number(p.costPrice ?? p.purchase_price ?? 0) || 0;
+    const cost = quoteCost(p, qty) / qty;
     items.push({ product_id: pid, product_name: p.name, unit: p.unit || 'dona', qty, unit_price: price, unit_cost: cost });
   }
   const subtotal = items.reduce((s, it) => s + it.qty * it.unit_price, 0);

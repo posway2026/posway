@@ -11,6 +11,9 @@ import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId
 import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
 import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, sellableQty, isCombo, comboCost, partCost } from '../lib/kits.js';
 import { cleanOemCodes, oemMatch } from '../lib/oem.js';
+import { duplicateError, enrichExisting, prepareNew, sameNewIndex } from '../lib/kirimGuard.js';
+import { resolvePartType } from './settings.js';
+import { avgCost, nextCost, recostNewest, rerateLayers } from '../lib/costLayers.js';
 import { saleLocationId, cleanWarranty } from '../lib/locations.js';
 import { adjustStock, markFound, allLosses } from '../lib/stockLosses.js';
 import { findPending } from '../lib/pendingKirim.js';
@@ -94,6 +97,9 @@ function normalizeProduct(product = {}) {
     ...product,
     costPrice,
     purchase_price: costPrice,
+    // Partiya tannarxi: o'rtacha (ombor qiymati) va hozir sotilsa ketadigani.
+    cost_avg: avgCost(product),
+    cost_next: nextCost(product),
     // (3/c) Eski mahsulotlarda bu maydonlar umuman bo'lmasligi mumkin —
     // shuning uchun har doim standart qiymat bilan qaytaramiz, frontend
     // formasi va Sotuv sahifasi hech qachon "undefined" bilan ishlamasin.
@@ -243,7 +249,7 @@ router.get('/', authRequired, (req, res) => {
 function comboView(data, raw, loc) {
   const cost = comboCost(data, raw);
   return {
-    ...normalizeProduct(raw), costPrice: cost, purchase_price: cost, kit_sellable_qty: sellableQty(data, raw, loc),
+    ...normalizeProduct(raw), costPrice: cost, purchase_price: cost, cost_avg: cost, cost_next: cost, kit_sellable_qty: sellableQty(data, raw, loc),
     combo_parts_info: (raw.combo_parts || []).map((kp) => {
       const p = findProduct(data, kp.product_id);
       return { product_id: Number(kp.product_id), qty_per: Number(kp.qty_per), name: p?.name || '?', unit: p?.unit || 'dona', sale_price: Number(p?.sale_price) || 0, cost: p ? partCost(data, p) : 0, missing: !p || !!p.is_deleted };
@@ -456,6 +462,7 @@ router.put('/usd-rate', authRequired, permRequired('mahsulot_tahrir'), (req, res
 
   const changed = [];
   for (const p of data.products) {
+    rerateLayers(p, rate);
     if (p.is_deleted || p.cost_currency !== 'USD' || !(Number(p.cost_usd) > 0)) continue;
     const oldCost = Number(p.costPrice || 0);
     const newCost = Math.round(Number(p.cost_usd) * rate);
@@ -619,14 +626,18 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
     return res.status(400).json({ error: 'Bu shtrix-kod boshqa mahsulotda allaqachon ishlatilgan' });
   }
 
+  const dupErr = duplicateError(data, [{ new_product_name: name, new_product_brand: brand, new_product_part_type: part_type, new_product_oem: req.body.oem_codes, dup_ok: req.body.dup_ok }]);
+  if (dupErr) return res.status(400).json(dupErr);
+  const ready = prepareNew(data, { new_product_name: name, new_product_brand: brand, new_product_part_type: part_type, new_product_car_models: car_models });
+
   const id = nextId(data, 'products');
   const now = new Date().toISOString();
   const newProduct = {
     id,
-    name,
-    brand: brand || '',
+    name: ready.new_product_name,
+    brand: ready.new_product_brand,
     category: category || '',
-    part_type,
+    part_type: ready.new_product_part_type,
     costPrice: normalizedCostPrice,
     purchase_price: normalizedCostPrice,
     cost_currency: resolvedCost.cost_currency,
@@ -637,7 +648,7 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
     quantity: qty,
     stock: { [String(location_id)]: qty },
     min_quantity: parseNumber(min_quantity ?? 2),
-    car_models: car_models || '',
+    car_models: ready.new_product_car_models,
     warranty_days: cleanWarranty(req.body.warranty_days, 1),
     // (6) Tayyor kod bo'lsa o'shani, aks holda o'zimiz yaratgan noyob
     // shtrix-kodni saqlaymiz — hech qanday mahsulot shtrix-kodsiz qolmaydi.
@@ -706,6 +717,7 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
       entry.cash_movement_id = movementId;
     }
     data.supplier_debts.push(entry);
+    newProduct.cost_layers = [{ q: roundQty(qty), c: normalizedCostPrice, at: now, ref: debtId, ...(resolvedCost.cost_usd ? { usd: resolvedCost.cost_usd } : {}) }];
     logStockMovement(data, {
       product_id: id,
       product_name: newProduct.name,
@@ -775,7 +787,7 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
     name,
     brand,
     category,
-    part_type,
+    part_type: resolvePartType(data, part_type),
     costPrice: normalizedCostPrice,
     purchase_price: normalizedCostPrice,
     cost_currency: resolvedCost.cost_currency,
@@ -807,6 +819,7 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
   // Joylar: har bir joy uchun farq ALOHIDA "tuzatish" sifatida yoziladi.
   // Eski sahifa faqat jami `quantity` yuborsa — farq do'konga qo'llanadi.
   const product = data.products[idx];
+  recostNewest(product, oldProduct.costPrice ?? oldProduct.purchase_price, normalizedCostPrice, resolvedCost.cost_usd);
   if (!stockTargets && quantity !== undefined) {
     const shopId = resolveLocationId(data, null);
     const diff = roundQty(parseNumber(quantity) - oldQuantity);
@@ -894,7 +907,7 @@ router.delete('/:id', authRequired, permRequired('mahsulot_ochirish'), (req, res
           source_id: entry.id,
           performed_by: req.user?.full_name,
           note: "Mahsulot o'chirilganda kirim tarixi bekor qilindi",
-        });
+        }, { ref: entry.id, cost: entry.unit_cost, newest: true });
       }
       const relatedIds = new Set(related.map((e) => e.id));
       const touchedDocIds = new Set(related.map((e) => e.kirim_document_id).filter(Boolean));
@@ -972,7 +985,9 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
   const totalAmount = qty * cost;
   const now = new Date().toISOString();
 
-  addStock(data.products[idx], location_id, qty);
+  const stockBefore = roundQty(data.products[idx].quantity);
+  const debtId = isOpening ? null : nextId(data, 'supplier_debts');
+  addStock(data.products[idx], location_id, qty, { cost: cost > 0 ? cost : undefined, usd: resolvedCost.cost_usd, ref: debtId, at: now });
   data.products[idx] = { ...data.products[idx], updated_at: now };
   // Kafolat — kirimda belgilansa, mahsulot uchun eslab qolinadi.
   if (req.body.warranty_days !== undefined) data.products[idx].warranty_days = cleanWarranty(req.body.warranty_days, cleanWarranty(data.products[idx].warranty_days, 1));
@@ -996,7 +1011,6 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
   }
 
   if (!Array.isArray(data.supplier_debts)) data.supplier_debts = [];
-  const debtId = nextId(data, 'supplier_debts');
   const entry = {
     id: debtId,
     supplier_name,
@@ -1011,6 +1025,7 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
     note: note || '',
     cash_movement_id: null,
     location_id,
+    stock_before: stockBefore,
     created_at: now,
   };
 
@@ -1059,8 +1074,10 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
 // qilmaydi. Avval HAMMA satr tekshiriladi, keyin qo'llanadi.
 router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) => {
   const data = readData();
-  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  let items = Array.isArray(req.body?.items) ? req.body.items : [];
   if (items.length === 0) return res.status(400).json({ error: 'Kamida bitta mahsulot kiriting' });
+  const dupErr = duplicateError(data, items);
+  if (dupErr) return res.status(400).json(dupErr);
   const location_id = resolveLocationId(data, req.body?.location_id);
   if (location_id === null) return res.status(400).json({ error: "Joy (do'kon/ombor) noto'g'ri tanlangan" });
 
@@ -1105,8 +1122,12 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
   const now = new Date().toISOString();
   const note = String(req.body?.note || '').trim();
   const productIds = [];
-  for (const row of prepared) {
-    let product = row.product;
+  items = items.map((it) => prepareNew(data, it));
+  for (const [index, row] of prepared.entries()) {
+    row.it = items[index];
+    const twin = sameNewIndex(items, index);
+    let product = row.product || (twin >= 0 ? data.products.find((p) => p.id === productIds[twin]) : null);
+    if (row.product) enrichExisting(data, product, row.it);
     if (!product) {
       const id = nextId(data, 'products');
       product = {
@@ -1134,7 +1155,7 @@ router.post('/opening-stock', authRequired, permRequired('kirim'), (req, res) =>
       };
       data.products.push(product);
     }
-    addStock(product, location_id, row.qty);
+    addStock(product, location_id, row.qty, { cost: row.resolvedCost.costPrice, usd: row.resolvedCost.cost_usd, at: now });
     applyCostFields(product, row.resolvedCost);
     product.warranty_days = cleanWarranty(row.it.warranty_days, cleanWarranty(product.warranty_days, 1));
     product.updated_at = now;

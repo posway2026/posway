@@ -202,7 +202,7 @@ export default function Pos() {
   const markupCfg = useMarkup();
   function isLowPrice(it) {
     const p = products.find((x) => String(x.id) === String(it.product_id));
-    const base = Math.round(Number(p?.costPrice ?? p?.purchase_price ?? 0) || 0);
+    const base = Math.round(Number(p?.cost_next ?? p?.costPrice ?? 0) || 0);
     if (!(base > 0)) return false;
     const min = minMarkupPercent(markupCfg, base); // oraliq 1 birlik tan narxi bo'yicha
     if (min === null) return false;
@@ -214,7 +214,7 @@ export default function Pos() {
   // sotishdan oldin so'raladi. Tan narxning o'zi aytilmaydi.
   function isBelowCost(it) {
     const p = products.find((x) => String(x.id) === String(it.product_id));
-    const base = Number(p?.costPrice ?? p?.purchase_price ?? 0) || 0;
+    const base = Number(p?.cost_next ?? p?.costPrice ?? 0) || 0;
     if (!(base > 0)) return false;
     const cost = base * (it.mode === 'whole' ? Number(it.whole_size) || 1 : 1);
     return Number(it.unit_price) * (subtotal > 0 ? 1 - discountAmount / subtotal : 1) < cost - 0.5;

@@ -25,6 +25,7 @@
 import { cleanOemCodes } from './oem.js';
 import { addStock, getStock, activeLocations, roundQty } from './locations.js';
 import { logStockMovement } from './stockMovements.js';
+import { layersValue, piecesUnit } from './costLayers.js';
 
 const num = (v) => Number(v || 0) || 0;
 
@@ -150,16 +151,13 @@ export function planMerge(data, keepId, mergeId, { salePriceFrom = 'keep', costF
   const other = (data.products || []).find((p) => p.id == mergeId);
   const blocker = mergeBlocker(keep, other);
   if (blocker) return { error: blocker };
-  const qK = num(keep.quantity);
-  const qO = num(other.quantity);
   const cK = num(keep.costPrice ?? keep.purchase_price);
   const cO = num(other.costPrice ?? other.purchase_price);
-  const totalQty = roundQty(qK + qO);
-  const valueBefore = qK * cK + qO * cO;
   const sameCost = Math.abs(cK - cO) < 1;
-  // Tannarx har xil bo'lsa — egasi tanlashi SHART (o'rtacha olinmaydi).
+  // (2026-12-23) Har partiya o'z tannarxida qoladi. «Oxirgi tannarx» (etiketka
+  // va narx uchun) — keyinroq kelgan yuknikidan, xohlasa tanlaydi.
   if (!sameCost && costFrom !== 'keep' && costFrom !== 'other') {
-    return { needCostChoice: true, plan: basePlan(data, keep, other, salePriceFrom, null) };
+    costFrom = String(lastKirimAt(data, other.id) || '') > String(lastKirimAt(data, keep.id) || '') ? 'other' : 'keep';
   }
   const newCost = sameCost ? cK : costFrom === 'other' ? cO : cK;
   return { plan: { ...basePlan(data, keep, other, salePriceFrom, newCost), cost_from: sameCost ? 'same' : costFrom } };
@@ -180,7 +178,7 @@ function basePlan(data, keep, other, salePriceFrom, newCost) {
   const cK = num(keep.costPrice ?? keep.purchase_price);
   const cO = num(other.costPrice ?? other.purchase_price);
   const totalQty = roundQty(qK + qO);
-  const valueBefore = qK * cK + qO * cO;
+  const valueBefore = layersValue(keep) + layersValue(other);
   const newSale = salePriceFrom === 'other' ? num(other.sale_price) : num(keep.sale_price);
   const byLocation = activeLocations(data).map((l) => ({
     id: l.id, name: l.name, keep: getStock(keep, l.id), other: getStock(other, l.id), total: roundQty(getStock(keep, l.id) + getStock(other, l.id)),
@@ -196,7 +194,7 @@ function basePlan(data, keep, other, salePriceFrom, newCost) {
       new_cost: newCost,
       new_sale_price: newSale,
       stock_value_before: Math.round(valueBefore),
-      stock_value_after: newCost == null ? null : Math.round(newCost * totalQty),
+      stock_value_after: Math.round(valueBefore),
       by_location: byLocation,
     },
   };
@@ -214,16 +212,16 @@ export function applyMerge(data, keepId, mergeId, { salePriceFrom = 'keep', cost
   // 1) Qoldiq — har bir joy bo'yicha, ikkala tomonda ham jurnalga yoziladi.
   for (const loc of plan.by_location) {
     if (loc.other > 0) {
-      addStock(other, loc.id, -loc.other);
+      const pieces = addStock(other, loc.id, -loc.other);
       logStockMovement(data, {
         product_id: other.id, product_name: other.name, type: 'birlashtirish', location_id: loc.id,
-        quantity_delta: -loc.other, unit_cost: plan.other.cost, source_type: 'product_merge', source_id: keep.id,
+        quantity_delta: -loc.other, unit_cost: piecesUnit(pieces, plan.other.cost), source_type: 'product_merge', source_id: keep.id,
         performed_by: by, note, created_at: now,
       });
-      addStock(keep, loc.id, loc.other);
+      addStock(keep, loc.id, loc.other, { layers: pieces });
       logStockMovement(data, {
         product_id: keep.id, product_name: keep.name, type: 'birlashtirish', location_id: loc.id,
-        quantity_delta: loc.other, unit_cost: plan.other.cost, source_type: 'product_merge', source_id: other.id,
+        quantity_delta: loc.other, unit_cost: piecesUnit(pieces, plan.other.cost), source_type: 'product_merge', source_id: other.id,
         performed_by: by, note, created_at: now,
       });
     }

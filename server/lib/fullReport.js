@@ -18,6 +18,7 @@ import { saleSplit } from './returns.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeCashPosition, refundNetting, isRefundMovement, movementText } from './cashbook.js';
 import { getStock } from './locations.js';
+import { avgCost, layersValue } from './costLayers.js';
 import { computeProfit } from './profit.js';
 import { allLosses } from './stockLosses.js';
 
@@ -175,8 +176,8 @@ export function buildFullReport(data) {
 
     productRows.push({
       id: p.id, name: p.name || '', brand: p.brand || '', part_type: p.part_type || '', unit: p.unit || 'dona',
-      deleted: !!p.is_deleted, quantity: qty, cost: num(p.costPrice ?? p.purchase_price), price: num(p.sale_price),
-      stockCostValue: qty * num(p.costPrice ?? p.purchase_price), stockSaleValue: qty * num(p.sale_price),
+      deleted: !!p.is_deleted, quantity: qty, cost: Math.round(avgCost(p) * 100) / 100, price: num(p.sale_price),
+      stockCostValue: layersValue(p), avgCost: avgCost(p), stockSaleValue: qty * num(p.sale_price),
       opening, history, totals, breaks, tailDiff: tail,
       // Joylar (do'kon/ombor) bo'yicha hozirgi qoldiq.
       byLocation: reportLocations.map((l) => ({ id: l.id, name: l.name, quantity: getStock(p, l.id) })),
@@ -191,7 +192,7 @@ export function buildFullReport(data) {
     for (const r of activeRows) {
       const q = r.byLocation.find((b) => b.id === l.id)?.quantity || 0;
       if (q > 0) types++;
-      units += q; costValue += q * r.cost; saleValue += q * r.price;
+      units += q; costValue += q * r.avgCost; saleValue += q * r.price;
     }
     return { id: l.id, name: l.name, type: l.type, productTypes: types, unitCount: r6(units), stockCostValue: costValue, stockSaleValue: saleValue };
   });

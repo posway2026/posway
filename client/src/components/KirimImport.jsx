@@ -35,10 +35,11 @@ const HEADERS = {
   sotish_narxi: ['sotishnarxi', 'sotish', 'sotuvnarxi', 'narx', 'narxi', 'цена', 'price'],
   kafolat_kun: ['kafolat', 'kafolatkun', 'гарантия'],
   brend: ['brend', 'brand', 'firma', 'бренд', 'фирма'],
+  oem_kodi: ['oem', 'oemkodi', 'oemkod', 'kod', 'kodi', 'artikul', 'артикул', 'код'],
   kam_qolganda: ['kamqolganda', 'kamqolgan', 'minimal', 'minimum', 'min', 'минимум'],
 };
-const TEMPLATE_HEAD = ['Nomi', 'Mashina', 'Turi (GM/OEM/B/U)', 'Soni', 'Birlik (dona/litr/kg/metr)', 'Tan narx', 'Sotish narxi', 'Kafolat (kun)', 'Brend', 'Kam qolganda'];
-const TEMPLATE_KEYS = ['nomi', 'mashina', 'turi', 'soni', 'birlik', 'tan_narx', 'sotish_narxi', 'kafolat_kun', 'brend', 'kam_qolganda'];
+const TEMPLATE_HEAD = ['Nomi', 'Mashina', 'Turi (GM/OEM/B/U)', 'Soni', 'Birlik (dona/litr/kg/metr)', 'Tan narx', 'Sotish narxi', 'Kafolat (kun)', 'Brend', 'Kam qolganda', 'OEM kodi'];
+const TEMPLATE_KEYS = ['nomi', 'mashina', 'turi', 'soni', 'birlik', 'tan_narx', 'sotish_narxi', 'kafolat_kun', 'brend', 'kam_qolganda', 'oem_kodi'];
 
 function hkey(s) {
   return String(s || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, '').replace(/\(.*?\)/g, '').replace(/[^a-zа-яё0-9-]/gi, '');
@@ -87,6 +88,7 @@ function rowsFromTable(table) {
     if (get('mashina')) it.mashina = get('mashina');
     if (get('turi')) it.turi = get('turi');
     if (get('brend')) it.brend = get('brend');
+    if (get('oem_kodi')) it.oem_kodi = get('oem_kodi');
     const kaf = parseNum(get('kafolat_kun'));
     if (Number.isFinite(kaf) && get('kafolat_kun') !== '') it.kafolat_kun = Math.round(kaf);
     const minq = parseNum(get('kam_qolganda'));
@@ -99,9 +101,9 @@ function rowsFromTable(table) {
 function downloadTemplate() {
   const blob = makeXlsx([
     TEMPLATE_HEAD,
-    ['Moy filtri Nexia', 'Nexia', 'GM', 10, 'dona', 25000, 35000, 30, '', 2],
-    ['Antifriz qizil', '', 'OEM XITOY', 5, 'litr', 20000, '', '', '', 1],
-  ], [34, 14, 14, 8, 12, 12, 13, 12, 12, 13]);
+    ['Moy filtri Nexia', 'Nexia', 'GM', 10, 'dona', 25000, 35000, 30, '', 2, '96879797'],
+    ['Antifriz qizil', '', 'OEM XITOY', 5, 'litr', 20000, '', '', '', 1, ''],
+  ], [34, 14, 14, 8, 12, 12, 13, 12, 12, 13, 14]);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'Posway kirim shabloni.xlsx';
@@ -112,7 +114,7 @@ function downloadTemplate() {
 
 // (2026-12-21) Jadvalda tahrirlanadigan qator — hamma maydon matn ko'rinishida.
 let KEY = 0;
-const EDIT_FIELDS = ['nomi', 'mashina', 'turi', 'soni', 'birlik', 'tan_narx', 'sotish_narxi', 'kafolat_kun', 'kam_qolganda', 'brend'];
+const EDIT_FIELDS = ['nomi', 'mashina', 'turi', 'soni', 'birlik', 'tan_narx', 'sotish_narxi', 'kafolat_kun', 'kam_qolganda', 'brend', 'oem_kodi'];
 function toEdit(r) {
   const e = { _key: (KEY += 1), _src: r._src || '', _errors: r._errors || [], _warns: r._warns || [] };
   for (const f of EDIT_FIELDS) e[f] = r[f] === undefined || r[f] === null || (typeof r[f] === 'number' && r[f] === 0 && f !== 'kafolat_kun') ? '' : String(r[f]);
@@ -128,6 +130,7 @@ function apiRow(r) {
   if (r.mashina.trim()) out.mashina = r.mashina.trim();
   if (r.turi.trim()) out.turi = r.turi.trim();
   if (r.brend.trim()) out.brend = r.brend.trim();
+  if (r.oem_kodi.trim()) out.oem_kodi = r.oem_kodi.trim();
   const kaf = parseNum(r.kafolat_kun);
   if (r.kafolat_kun !== '' && Number.isFinite(kaf)) out.kafolat_kun = Math.round(kaf);
   const min = parseNum(r.kam_qolganda);
@@ -273,7 +276,7 @@ export default function KirimImport({ onClose, onDone }) {
 
             <div className="kimp-hint">
               Do'koningizdagi Excel faylini (.xlsx yoki .csv) yuklang — <b>Nomi, Soni, Tan narx</b> ustunlari bo'lsa yetadi
-              (Mashina, Turi, Birlik, Sotish narxi, Kafolat, Brend — ixtiyoriy). Fayl yo'q bo'lsa — shablonni yuklab, to'ldiring. Keyin jadvalda tuzatish mumkin.
+              (Mashina, Turi, Birlik, Sotish narxi, Kafolat, Brend, OEM kodi — ixtiyoriy). Fayl yo'q bo'lsa — shablonni yuklab, to'ldiring. Keyin jadvalda tuzatish mumkin.
             </div>
             <div className="kimp-actions">
               <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>📂 Faylni tanlash</button>
@@ -330,7 +333,7 @@ export default function KirimImport({ onClose, onDone }) {
                     <label className="kimp-c"><i>Kam qolganda</i>{numCell(r, 'kam_qolganda', '2')}</label>
                     <button type="button" className="kimp-del" title="Qatorni o'chirish" onClick={() => delRow(r._key)}>✕</button>
                     <div className="kimp-info">
-                      {pv ? (pv.status === 'bor' ? <span className="pk-tag bor">Posway'da bor: {pv.product_name}</span>
+                      {pv ? (pv.status === 'bor' ? <span className="pk-tag bor">➕ boriga: {pv.product_name}{pv.stock_now != null && pv.quantity > 0 ? ` (${pv.stock_now} + ${pv.quantity} = ${Math.round((pv.stock_now + pv.quantity) * 1000) / 1000})` : ''}</span>
                         : pv.status === 'yangi' ? <span className="pk-tag yangi">yangi mahsulot</span>
                           : <span className="pk-tag aniqlash">o'xshashi bor: {pv.candidates.slice(0, 3).join(', ')}</span>) : null}
                       {errs.map((x) => <span key={x} className="kimp-bad"> ❌ {x}</span>)}

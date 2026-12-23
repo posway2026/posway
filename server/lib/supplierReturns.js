@@ -119,7 +119,8 @@ export function createReturn(data, { supplier_name, items, refund, note, by }) {
   const id = nextId(data, 'supplier_returns');
   for (const l of lines) {
     const p = l.product;
-    if (l.source === 'stock') addStock(p, l.loc, -l.q);
+    // Shu narxda kelgan partiyadan chiqadi, bo'lmasa eng eskisidan.
+    if (l.source === 'stock') l.pieces = addStock(p, l.loc, -l.q, { take: { cost: l.cost } });
     else l.rec.supplier_returned = roundQty(num(l.rec.supplier_returned) + l.q);
     p.updated_at = now;
     logStockMovement(data, {
@@ -140,7 +141,7 @@ export function createReturn(data, { supplier_name, items, refund, note, by }) {
     debt_before: Math.round(debtBefore), debt_after: Math.round(debtBefore - total + naqd + karta),
     items: lines.map((l) => ({
       product_id: l.product.id, product_name: l.product.name, unit: l.product.unit || 'dona', quantity: l.q, unit_cost: l.cost, amount: l.amount,
-      source: l.source, source_id: l.rec?.id ?? null, location_id: l.loc, location_name: l.loc != null ? locationName(data, l.loc) : '',
+      source: l.source, ...(l.pieces ? { cost_layers: l.pieces } : {}), source_id: l.rec?.id ?? null, location_id: l.loc, location_name: l.loc != null ? locationName(data, l.loc) : '',
     })),
   };
   data.supplier_returns.push(rec);
@@ -161,7 +162,7 @@ export function cancelReturn(data, id, by) {
     }
     if (!p) continue;
     const loc = it.source === 'stock' ? resolveLocationId(data, it.location_id) ?? resolveLocationId(data, null) : null;
-    if (loc !== null) addStock(p, loc, it.quantity);
+    if (loc !== null) addStock(p, loc, it.quantity, { layers: it.cost_layers || [{ q: it.quantity, c: it.unit_cost, at: '' }] });
     p.updated_at = now;
     logStockMovement(data, {
       product_id: p.id, product_name: p.name, type: 'taminotchiga', location_id: loc, quantity_delta: loc !== null ? it.quantity : 0, unit_cost: it.unit_cost,

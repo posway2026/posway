@@ -14,6 +14,8 @@ import { Router } from 'express';
 import { readData, writeData } from '../db/store.js';
 import { authRequired, permRequired } from '../middleware/auth.js';
 import { pendingList, findPending, pendingAlerts, buildKirimDraft, createPendingKirim, MAX_KIRIM_ITEMS } from '../lib/pendingKirim.js';
+import { liveProduct } from '../lib/productMerge.js';
+import { roundQty } from '../lib/locations.js';
 import { notifyPendingBatch } from '../lib/pendingKirimNotify.js';
 
 const router = Router();
@@ -21,7 +23,9 @@ const router = Router();
 router.get('/', authRequired, permRequired('kirim'), (req, res) => {
   const data = readData();
   const list = pendingList(data);
-  const open = list.filter((p) => p.status === 'pending').sort((a, b) => Number(b.id) - Number(a.id));
+  // Hozirgi qoldiq bilan: «7 + 10 = 17» (ro'yxat yuborilgandan keyin sotilgan bo'lishi mumkin).
+  const stock = (it) => { const p = it.status === 'bor' ? liveProduct(data, it.product_id) : null; return p ? { ...it, stock_now: roundQty(p.quantity) } : it; };
+  const open = list.filter((p) => p.status === 'pending').sort((a, b) => Number(b.id) - Number(a.id)).map((p) => ({ ...p, items: p.items.map(stock) }));
   const closed = list.filter((p) => p.status !== 'pending').sort((a, b) => String(b.done_at || b.cancelled_at || '').localeCompare(String(a.done_at || a.cancelled_at || ''))).slice(0, 20);
   res.json({ open, closed });
 });
@@ -85,6 +89,7 @@ function buildImport(data, body) {
         status: it.status,
         note: it.note,
         product_name: it.product?.name || '',
+        stock_now: it.product ? it.product.qty : null,
         candidates: it.candidates.map((c) => c.name),
         quantity: it.quantity,
         unit: it.unit,

@@ -8,18 +8,19 @@ import MoneyInput from '../components/MoneyInput.jsx';
 import WarrantyInput, { warrantyPayload, productWarranty } from '../components/WarrantyInput.jsx';
 import CostInput from '../components/CostInput.jsx';
 import { useLocations, defaultKirimLocationId, LocationPicker } from '../components/Locations.jsx';
-import { usePartTypes, defaultPartTypeKey } from '../lib/partTypes.jsx';
+import { usePartTypes, defaultPartTypeKey, reloadPartTypes } from '../lib/partTypes.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
-import ExistingChoice from '../components/KirimExistingChoice.jsx';
+import ExistingChoice, { lineDup, dupBlock, isDupOk } from '../components/KirimExistingChoice.jsx';
+import { TypeSelect, BrandInput, ModelInput, keepNewType } from '../components/ProductFields.jsx';
 import { KitPartsEditor, SidesBox, emptyKitRow, kitLinesError, saveKitLines } from '../components/KitEditor.jsx';
 import SupplierReturnModal from '../components/SupplierReturnModal.jsx';
 import { useOem } from '../lib/oem.js';
 import KirimCostHint, { confirmBigCostChanges } from '../components/KirimCostHint.jsx';
 import { loadDraft, clearDraft, useDraftAutosave, DRAFT_BANNER_STYLE } from '../lib/drafts.js';
 import { lineFromAi as aiLine } from '../lib/aiKirim.js';
-import { lineWhole, lineFactor, baseCost, baseLines, findProd, lineTotal, WholeSwitch } from '../lib/wholeLine.jsx';
+import { lineWhole, lineFactor, baseCost, baseLine, baseLines, findProd, lineTotal, WholeSwitch } from '../lib/wholeLine.jsx';
 import { useMarkup, lineWithMarkup, newPriceForExisting } from '../lib/markup.js';
 import MarkupHint from '../components/MarkupHint.jsx';
 import { AiCandidatesHint, AiSalePriceRow } from '../components/TezKirimBox.jsx';
@@ -61,6 +62,7 @@ function emptyKirimLine() {
     new_product_part_type: 'original',
     new_product_car_models: '',
     new_product_barcode: '',
+    new_product_oem: '',
     new_product_sale_price: '',
     new_product_min_quantity: 2,
     warranty_days: '',
@@ -98,7 +100,7 @@ export default function SupplierDebts() {
   const canBackdate = can('orqa_sana');
   // Mahsulot turlari Sozlamalardan (GM / OEM XITOY / B/U ...).
   const partTypes = usePartTypes();
-  const validPartType = (key) => (partTypes.some((t) => t.key === key) ? key : defaultPartTypeKey(partTypes));
+  const validPartType = (key) => keepNewType(partTypes, key, defaultPartTypeKey(partTypes));
   // Joylar: yuk qayerga (do'kon/ombor) tushadi.
   const { locations, saleLocationId } = useLocations();
   const [docLocationId, setDocLocationId] = useState(null);
@@ -390,6 +392,8 @@ export default function SupplierDebts() {
 
     // (2026-12-10) Tan narx eskisidan 2 barobardan ko'p farq qilsa — so'raymiz
     // (masalan 10 000 o'rniga 100 000 yozib qo'yilgan bo'lsa).
+    const dupMsg = dupBlock(kirimLines, products, (l) => validPartType(l.new_product_part_type));
+    if (dupMsg) { alert(dupMsg); return; }
     if (!confirmBigCostChanges(lines, products)) return;
     // Razborka qismlari to'g'ri kiritilganmi.
     const kitErr = kitLinesError(lines);
@@ -452,7 +456,8 @@ export default function SupplierDebts() {
           new_product_brand: line.isNew ? line.new_product_brand : undefined,
           new_product_part_type: line.isNew ? validPartType(line.new_product_part_type) : undefined,
           new_product_car_models: line.isNew ? line.new_product_car_models : undefined,
-          new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined, new_product_oem: line.isNew ? line.new_product_oem || undefined : undefined,
+          new_product_barcode: line.isNew ? (line.new_product_barcode || '').trim() || undefined : undefined, new_product_oem: line.isNew ? line.new_product_oem || undefined : undefined, dup_ok: line.isNew ? isDupOk(line) || undefined : undefined,
+          ...(line.isNew ? {} : { add_oem: line.new_product_oem || undefined, add_car_models: line.new_product_car_models || undefined, add_brand: line.new_product_brand || undefined }),
           new_product_sale_price: line.isNew ? +line.new_product_sale_price : undefined,
           new_product_min_quantity: line.isNew ? +line.new_product_min_quantity : undefined,
           new_product_unit: line.isNew ? (line.new_product_unit || 'dona') : undefined,
@@ -468,6 +473,7 @@ export default function SupplierDebts() {
           note: line.note,
         })),
       });
+      if (lines.some((l) => l.isNew && String(l.new_product_part_type).startsWith('new:'))) reloadPartTypes();
       closeKirimModal();
       setKirimLines([emptyKirimLine()]);
       setDocNote('');
@@ -804,7 +810,7 @@ export default function SupplierDebts() {
                       {items.map((it) => (
                         <tr key={it.id}>
                           <td>{it.product_name || <span style={{ color: 'var(--text-dim)' }}>Eski qarz</span>}</td>
-                          <td>{it.quantity != null ? Math.round(Number(it.quantity) * 1000) / 1000 : '-'}</td>
+                          <td>{it.quantity != null ? <>{Math.round(Number(it.quantity) * 1000) / 1000}{it.stock_before != null && <div className="kirim-math">{Math.round(it.stock_before * 1000) / 1000} + {Math.round(Number(it.quantity) * 1000) / 1000} = {Math.round((it.stock_before + Number(it.quantity)) * 1000) / 1000}</div>}{it.stock_before === null && it.product_id && <div className="kirim-math">🆕 yangi mol</div>}</> : '-'}</td>
                           <td>{it.product_id ? som(it.unit_cost || 0) : '-'}</td>
                           <td>{som(it.amount)}</td>
                         </tr>
@@ -901,7 +907,7 @@ export default function SupplierDebts() {
             </div>
             {kirimLines.map((line, idx) => {
               const prod = !line.isNew && line.product_id ? products.find((x) => String(x.id) === String(line.product_id)) : null;
-              const dup = line.isNew && line.new_product_name && products.find((p) => p.name.toLowerCase() === line.new_product_name.trim().toLowerCase());
+              const dup = lineDup(line, products, validPartType(line.new_product_part_type));
               return (
               <div key={line.key} className="kirim-line kl-row">
                 <div className="kl-main">
@@ -920,16 +926,14 @@ export default function SupplierDebts() {
                       <KirimProductPicker
                         products={products}
                         value={line.product_id}
-                        onSelect={(id) => updateKirimLine(line.key, { product_id: id })}
+                        onSelect={(id) => updateKirimLine(line.key, { product_id: id, new_product_oem: '', new_product_brand: '', new_product_car_models: '' })}
                         onUnknownCode={(code) => updateKirimLine(line.key, { isNew: true, product_id: '', new_product_barcode: code })}
                       />
                     )}
                   </div>
                   <div className="kl-type">
                     {line.isNew ? (
-                      <select value={validPartType(line.new_product_part_type)} onChange={(e) => updateKirimLine(line.key, { new_product_part_type: e.target.value })}>
-                        {partTypes.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-                      </select>
+                      <TypeSelect types={partTypes} value={validPartType(line.new_product_part_type)} onChange={(v) => updateKirimLine(line.key, { new_product_part_type: v })} />
                     ) : <span className="kl-dim">{prod ? (partTypes.find((t) => t.key === prod.part_type)?.label || '') : ''}</span>}
                   </div>
                   <div className="kl-qty">
@@ -964,12 +968,12 @@ export default function SupplierDebts() {
                 </div>
 
                 {/* (2026-12-21) Do'konda bor mahsulot — «Boriga qo'shish» yoki «Alohida ochish». */}
-                <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} supplier={detail?.supplier_name} onPatch={(patch) => updateKirimLine(line.key, patch)} />
+                <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} partType={validPartType(line.new_product_part_type)} qty={baseLine(line, prod, usdRate).quantity} supplier={detail?.supplier_name} onPatch={(patch) => updateKirimLine(line.key, patch)} />
                 <WholeSwitch line={line} prod={prod} rate={usdRate} onPatch={(patch) => updateKirimLine(line.key, patch)} />
                 {line.isNew && !line.new_product_dual_mode && (
                   <SidesBox name={line.new_product_name} enabled={!!line.kit_enabled} rows={line.kit_rows} onPatch={(patch) => updateKirimLine(line.key, patch)} kitCost={baseCost(line, prod, usdRate)} kitSalePrice={line.new_product_sale_price} showCost />
                 )}
-                <AiCandidatesHint line={line} onPatch={(patch) => updateKirimLine(line.key, patch)} />
+                <AiCandidatesHint line={dup ? { ...line, ai_candidates: [] } : line} onPatch={(patch) => updateKirimLine(line.key, patch)} />
                 {prod && (
                   <KirimCostHint compact product={prod} unitCost={baseCost(line, prod, usdRate)} onUseOld={(patch) => updateKirimLine(line.key, patch)} factor={lineFactor(line, prod)} />
                 )}
@@ -983,11 +987,11 @@ export default function SupplierDebts() {
                         <div className="kl-grid">
                           <div className="form-row">
                             <label>Brend</label>
-                            <input value={line.new_product_brand} onChange={(e) => updateKirimLine(line.key, { new_product_brand: e.target.value })} />
+                            <BrandInput products={products} value={line.new_product_brand} onChange={(v) => updateKirimLine(line.key, { new_product_brand: v })} />
                           </div>
                           <div className="form-row">
                             <label>Mos mashina modellari</label>
-                            <input value={line.new_product_car_models} onChange={(e) => updateKirimLine(line.key, { new_product_car_models: e.target.value })} placeholder="masalan: Nexia, Cobalt, Malibu" />
+                            <ModelInput products={products} value={line.new_product_car_models} onChange={(v) => updateKirimLine(line.key, { new_product_car_models: v })} placeholder="masalan: Nexia, Cobalt, Malibu" />
                           </div>
                           {oem.enabled && (
                             <div className="form-row">

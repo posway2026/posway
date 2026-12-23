@@ -13,6 +13,8 @@ import { resolveSupplierName, setSupplierPhone, cleanSupplierName, existingSuppl
 import { liveProduct } from '../lib/productMerge.js';
 import { findPending } from '../lib/pendingKirim.js';
 import { cleanOemCodes } from '../lib/oem.js';
+import { duplicateError, enrichExisting, prepareNew, sameNewIndex } from '../lib/kirimGuard.js';
+import { costFromNewest, putLayers, setCost } from '../lib/costLayers.js';
 import { returnable, createReturn, cancelReturn } from '../lib/supplierReturns.js';
 
 const router = Router();
@@ -274,11 +276,17 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
   const qty = Number(quantity) || 0;
   const cost = Number(unit_cost) || 0;
 
+  const debtId = nextId(data, 'supplier_debts');
+  const usd = item.cost_currency === 'USD' ? Number(item.cost_usd) || null : null;
   let product;
+  let stockBefore = null; // yangi mol
   if (product_id) {
     product = data.products.find((p) => p.id == product_id);
     if (!product) return { error: 'Mahsulot topilmadi' };
-    addStock(product, location_id, qty);
+    stockBefore = roundQty(product.quantity);
+    enrichExisting(data, product, item);
+    // Yangi partiya: eskisi o'z tannarxida qoladi va birinchi sotiladi.
+    addStock(product, location_id, qty, { cost, usd, ref: debtId, at: now });
     // Kafolat — kirimda belgilansa, mahsulot uchun eslab qolinadi.
     product.warranty_days = cleanWarranty(item.warranty_days, cleanWarranty(product.warranty_days, 1));
     product.costPrice = cost;
@@ -335,12 +343,12 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
       created_at: now,
       updated_at: now,
     };
+    putLayers(product, [{ q: qty, c: cost, at: now, ref: debtId, ...(usd ? { usd } : {}) }]);
     data.products.push(product);
   }
 
   const totalAmount = item.line_amount ?? qty * cost;
   if (!Array.isArray(data.supplier_debts)) data.supplier_debts = [];
-  const debtId = nextId(data, 'supplier_debts');
   const entry = {
     id: debtId,
     supplier_name,
@@ -355,6 +363,8 @@ function processKirimItem(data, { supplier_name, item, now, performed_by, docume
     note: note || '',
     cash_movement_id: null,
     kirim_document_id: document_id || null,
+    // «7 + 10 = 17»: kirimdan oldin do'konda nechta bor edi (null — yangi mol).
+    stock_before: stockBefore,
     // Joylar: kirim qaysi joyga (do'kon/ombor) tushgani — bekor qilish yoki
     // tahrirlashda qoldiq aynan shu joydan to'g'irlanadi.
     location_id,
@@ -412,7 +422,7 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
   if (location_id === null) return res.status(400).json({ error: "Kirim joyi (do'kon/ombor) noto'g'ri tanlangan" });
 
   const isMultiItem = Array.isArray(req.body.items);
-  const items = isMultiItem ? req.body.items : [req.body];
+  let items = isMultiItem ? req.body.items : [req.body];
   if (items.length === 0) return res.status(400).json({ error: "Kamida bitta mahsulot kiriting" });
 
   // Dollar: dollarda kiritilgan satrlarning so'mdagi tannarxi JORIY kursdan
@@ -456,6 +466,9 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
   // (2026-12-14) Claude/ChatGPT'dan kelgan kutilayotgan kirim tekshirilib
   // saqlanmoqda — u hali ochiq ekanini O'ZGARISHDAN OLDIN tekshiramiz
   // (ikki marta kirim qilinib qolmasin).
+  const dupErr = duplicateError(data, items);
+  if (dupErr) return res.status(400).json(dupErr);
+
   let pending = null;
   if (req.body.pending_kirim_id != null && req.body.pending_kirim_id !== '') {
     pending = findPending(data, req.body.pending_kirim_id);
@@ -469,6 +482,7 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
   const payment = req.body.payment || {};
   const paymentErr = validatePaymentSplit(payment, total);
   if (paymentErr) return res.status(400).json({ error: paymentErr });
+  items = items.map((it) => prepareNew(data, it));
 
   const buckets = [
     { type: 'naqd', remaining: Number(payment.naqd) || 0 },
@@ -513,13 +527,14 @@ router.post('/:supplier_name/kirim', authRequired, permRequired('kirim'), (req, 
   // (2026-12-10) Har bir satr qaysi mahsulotga tushgani (yangi yaratilganlar
   // ham) — sahifa razborka qismlarini shu mahsulotga yozishi uchun.
   const productIds = [];
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     const qty = Number(item.quantity) || 0;
     const cost = Number(item.unit_cost) || 0;
     const itemTotal = qty * cost;
     const pieces = takeFromBuckets(itemTotal);
 
-    let resolvedProductId = item.product_id || null;
+    const twin = sameNewIndex(items, index);
+    let resolvedProductId = item.product_id || (twin >= 0 ? productIds[twin] : null);
     // (2026-12-22) Aralash to'lovda mol to'lovlarga bo'linadi: bo'laklar yig'indisi
     // aynan kelgan son bo'lishi uchun oxirgi bo'lak — qolgani. Summa bo'lakning o'zidan.
     let qtyLeft = qty;
@@ -585,10 +600,18 @@ router.put('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res) =>
     const newCost = unit_cost !== undefined ? Number(unit_cost) || 0 : entry.unit_cost;
     if (product) {
       const oldQty = Number(entry.quantity) || 0;
-      product.costPrice = newCost;
-      product.purchase_price = newCost;
+      // Faqat SHU kirim partiyasi tuzatiladi, boshqalari o'z tannarxida qoladi.
+      // Partiya hisobidan oldingi kirim (ref yo'q) — tannarxi mos kelganidan.
+      const old = Number(entry.unit_cost) || 0;
+      const own = (product.cost_layers || []).filter((l) => Number(l.ref) === Number(entry.id));
+      const same = [...(product.cost_layers || [])].reverse().find((l) => l.ref == null && Math.abs(l.c - old) < 1);
+      const layers = own.length ? own : same ? [same] : [];
+      if (Math.abs(newCost - old) >= 0.005) {
+        for (const l of layers) setCost(l, newCost);
+        costFromNewest(product);
+      }
       product.updated_at = new Date().toISOString();
-      const delta = newQty - oldQty;
+      const delta = roundQty(newQty - oldQty);
       const entryLocationId = kirimLocationId(data, entry);
       const logFields = {
         product_name: product.name,
@@ -601,11 +624,12 @@ router.put('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res) =>
         note: 'Kirim yozuvi tahrirlandi',
       };
       if (delta > 0) {
-        addStock(product, entryLocationId, delta);
+        addStock(product, entryLocationId, delta, { cost: newCost, ref: entry.id, at: layers[0]?.at || entry.created_at });
         logStockMovement(data, { ...logFields, product_id: product.id, location_id: entryLocationId, quantity_delta: delta });
       } else if (delta < 0) {
-        removeStockAndLog(data, product, entryLocationId, -delta, logFields);
+        removeStockAndLog(data, product, entryLocationId, -delta, logFields, { ref: entry.id, cost: newCost, newest: true });
       }
+      costFromNewest(product);
     }
     entry.quantity = newQty;
     entry.unit_cost = newCost;
@@ -678,7 +702,8 @@ router.delete('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res)
         source_id: entry.id,
         performed_by: req.user?.full_name,
         note: "Kirim yozuvi o'chirildi",
-      });
+      }, { ref: entry.id, cost: entry.unit_cost, newest: true });
+      costFromNewest(product);
     }
   }
   if (entry.cash_movement_id) {
@@ -724,7 +749,8 @@ router.delete('/kirim-document/:id', authRequired, permRequired('kirim_bekor'), 
           source_id: docId,
           performed_by: req.user?.full_name,
           note: "Kirim hujjati butunlay o'chirildi",
-        });
+        }, { ref: entry.id, cost: entry.unit_cost, newest: true });
+        costFromNewest(product);
       }
     }
     if (entry.cash_movement_id) {

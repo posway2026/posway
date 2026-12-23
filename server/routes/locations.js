@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
+import { avgCost } from '../lib/costLayers.js';
 import { activeLocations, findLocation, getStock, addStock, roundQty, saleLocationId } from '../lib/locations.js';
 
 // ---------------------------------------------------------------------
@@ -28,7 +29,7 @@ function locationSummary(data, loc) {
     if (q <= 0) continue;
     productCount += 1;
     units += q;
-    costValue += q * (Number(p.costPrice ?? p.purchase_price ?? 0) || 0);
+    costValue += q * avgCost(p);
   }
   return { ...loc, product_count: productCount, total_units: roundQty(units), cost_value: Math.round(costValue) };
 }
@@ -126,7 +127,7 @@ router.post('/transfer', authRequired, permRequired('kochirish'), (req, res) => 
   const lines = [];
   for (const [pid, q] of Object.entries(needed)) {
     const p = data.products.find((pp) => pp.id == pid);
-    addStock(p, from.id, -q);
+    addStock(p, from.id, -q, { move: true });
     logStockMovement(data, {
       product_id: p.id,
       product_name: p.name,
@@ -139,7 +140,7 @@ router.post('/transfer', authRequired, permRequired('kochirish'), (req, res) => 
       note: `${from.name}dan ${to.name}ga${note ? ` (${note})` : ''}`,
       created_at: now,
     });
-    addStock(p, to.id, q);
+    addStock(p, to.id, q, { move: true });
     logStockMovement(data, {
       product_id: p.id,
       product_name: p.name,

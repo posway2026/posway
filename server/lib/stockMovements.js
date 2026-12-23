@@ -78,8 +78,9 @@ export function logStockMovement(data, {
 // harakat sifatida yozadi (shunda har bir joyning tarixi to'liq va aniq
 // bo'ladi). Hech narsa olinmagan bo'lsa ham (qoldiq allaqachon 0) — iz
 // qolishi uchun 0 miqdorli bitta yozuv qoldiriladi.
-export function removeStockAndLog(data, product, preferredLocationId, qty, logFields) {
-  const portions = removeStockClamped(product, preferredLocationId, qty);
+// `take` — qaysi partiyadan olinishi (masalan bekor qilinayotgan kirimniki).
+export function removeStockAndLog(data, product, preferredLocationId, qty, logFields, take = {}) {
+  const portions = removeStockClamped(product, preferredLocationId, qty, take);
   if (portions.length === 0) {
     logStockMovement(data, { ...logFields, product_id: product.id, location_id: preferredLocationId, quantity_delta: 0 });
     return portions;
@@ -87,11 +88,12 @@ export function removeStockAndLog(data, product, preferredLocationId, qty, logFi
   // Har bir bo'lakni KETMA-KET qo'llab, har biridan keyin yozamiz — shunda
   // har bir yozuvdagi balance_after o'sha paytdagi haqiqiy qoldiqni
   // ko'rsatadi (umumiy hisobot shu ketma-ketlikni solishtiradi).
-  for (const portion of portions) addStock(product, portion.location_id, portion.quantity);
+  for (const portion of portions) addStock(product, portion.location_id, portion.quantity, { move: true });
   for (const portion of portions) {
-    addStock(product, portion.location_id, -portion.quantity);
+    addStock(product, portion.location_id, -portion.quantity, { move: true });
     logStockMovement(data, {
       ...logFields,
+      unit_cost: portions.unit_cost ?? logFields.unit_cost,
       product_id: product.id,
       location_id: portion.location_id,
       quantity_delta: -portion.quantity,

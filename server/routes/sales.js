@@ -3,6 +3,7 @@ import { readData, writeData, nextId, whenSaved } from '../db/store.js';
 import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { saleLocationId, getStock, addStock, activeLocations, roundQty, cleanWarranty } from '../lib/locations.js';
+import { piecesUnit, piecesValue } from '../lib/costLayers.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { findOrder as findBotOrder, markSold as markBotOrderSold, markPaid as markBotOrderPaid } from '../lib/shopBot.js';
 import { notifyLater, notifySale, notifyDelivery, notifyDeliveryCancelled, notifyReturn, notifyOwners, fmtDateTime } from '../lib/customerBot.js';
@@ -211,12 +212,8 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   // Chegirma (tovar yoki chek darajasida) total_amount orqali marjaga
   // avtomatik ta'sir qiladi — tan narx (cost_amount) o'zgarmaydi, faqat
   // foyda kamayadi, bu to'g'ri: chegirma foydadan "yeydi", tan narxdan emas.
-  const cost_amount = items.reduce((sum, it) => {
-    const product = data.products.find((pp) => pp.id == it.product_id);
-    const unitCost = Number(product?.costPrice ?? product?.purchase_price ?? 0) || 0;
-    return sum + unitCost * Number(it.quantity || 0);
-  }, 0);
-  const margin = total_amount - cost_amount;
+  // (2026-12-23) Tannarx partiyalardan: pastda har band qoldiqdan chiqqanda
+  // aniqlanadi (eski partiya birinchi) va chekka yoziladi.
 
   const saleId = nextId(data, 'sales');
   data.sales.push({
@@ -242,8 +239,8 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     // belgilash mumkin (keyinroq Mijozlar → Tarix'dan ham o'zgartirish
     // mumkin) — faqat haqiqatan ham qarz qolganda saqlanadi.
     due_date: debt_amount > 0 && due_date ? String(due_date).slice(0, 10) : null,
-    cost_amount,
-    margin,
+    cost_amount: 0,
+    margin: 0,
     payment_type: resolvedPaymentType,
     // Joylar: sotuv qaysi joy qoldig'idan bo'lgani — qaytarishda mol
     // aynan shu joyga qaytadi.
@@ -267,9 +264,13 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
 
   const customerName = customer_id ? data.customers.find((c) => c.id == customer_id)?.full_name || null : null;
 
+  let costTotal = 0;
   for (const it of items) {
     const itemId = nextId(data, 'sale_items');
     const p = data.products.find((pp) => pp.id == it.product_id);
+    const costLayers = addStock(p, locationId, -Number(it.quantity || 0));
+    const unitCost = piecesUnit(costLayers, itemUnitCost({}, p));
+    costTotal += piecesValue(costLayers);
     // (3/c) `quantity`/`unit_price` HAR DOIM mahsulotning ASOSIY o'lchov
     // birligida (masalan litr) — shu orqali ombor, tan narx va qaytarish
     // hisob-kitoblari (returns.js) o'zgarishsiz, to'g'ri ishlayveradi. Ammo
@@ -289,7 +290,9 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       // Tan narx SOTUV PAYTIDA shu bandga qulflab qo'yiladi — mahsulotning
       // keyingi kirim narxi o'zgarsa ham, bu sotuvning tarixiy tan narxi va
       // foydasi o'zgarmaydi (hisobot va qaytarish shundan foydalanadi).
-      unit_cost: itemUnitCost({}, p),
+      unit_cost: unitCost,
+      // Qaysi partiyadan nechta — qaytarilganda mol o'sha partiyaga tushadi.
+      cost_layers: costLayers,
       // (37) "Kafolat" — savatning shu qatoriga qo'yilgan kafolat kun soni
       // (ixtiyoriy, standart 0 = kafolatsiz). Faqat chekda ko'rsatish uchun —
       // moliyaviy hisob-kitoblarga (foyda, qarz va h.k.) ta'sir qilmaydi.
@@ -302,7 +305,6 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       display_unit: it.display_unit || p?.unit || 'dona',
       display_unit_price: it.display_unit_price != null ? Number(it.display_unit_price) : it.unit_price,
     });
-    addStock(p, locationId, -Number(it.quantity || 0));
     p.sold_count = Number(p.sold_count || 0) + Number(it.quantity || 0);
     p.sales_count = Number(p.sales_count || 0) + Number(it.quantity || 0);
     // (27) "Uzoq vaqt sotilmagan" filtri uchun — har bir mahsulot oxirgi
@@ -319,7 +321,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       type: 'sotuv',
       location_id: locationId,
       quantity_delta: -Number(it.quantity || 0),
-      unit_cost: itemUnitCost({}, p),
+      unit_cost: unitCost,
       unit_price: it.unit_price,
       payment_type: resolvedPaymentType,
       customer_name: customerName,
@@ -331,6 +333,10 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       ...(offline ? { note: `Internetsiz sotuv (${offline.ref}), sotilgan vaqti: ${fmtDateTime(soldAt)}` } : {}),
     });
   }
+
+  const saved = data.sales.find((s) => s.id === saleId);
+  saved.cost_amount = Math.round(costTotal * 100) / 100;
+  saved.margin = Math.round((total_amount - saved.cost_amount) * 100) / 100;
 
   if (botOrder) markBotOrderSold(data, botOrder.id, saleId, isPending && delivery?.type === 'olib_ketish');
   writeData(data);

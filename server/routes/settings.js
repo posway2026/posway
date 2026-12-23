@@ -62,6 +62,20 @@ function slugKey(label, taken) {
   return key;
 }
 
+// (2026-12-23) Kirimda aytilgan yangi tur («new:Turkiya») ro'yxatga o'zi qo'shiladi.
+export function resolvePartType(data, value) {
+  const raw = String(value || '').trim();
+  if (!raw.startsWith('new:')) return raw;
+  const label = raw.slice(4).trim().slice(0, 30);
+  const types = getPartTypes(data);
+  const same = types.find((t) => t.label.toLowerCase() === label.toLowerCase());
+  if (same || !label) return (same || types[0]).key;
+  const t = { key: slugKey(label, new Set(types.map((x) => x.key))), label, color: 'gray' };
+  if (!data.meta) data.meta = {};
+  data.meta.part_types = [...types, t];
+  return t.key;
+}
+
 // (2026-12-22) Mahsulot kodi (OEM) — yoqish/o'chirish va nomi.
 router.get('/oem', authRequired, (req, res) => res.json(getOemSettings(readData())));
 router.put('/oem', authRequired, roleRequired('admin'), (req, res) => {
