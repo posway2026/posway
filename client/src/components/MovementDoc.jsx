@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import SaleDeliveryInfo, { ReturnedRows } from './SaleDeliveryInfo.jsx';
-import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, buildKirimReceiptData } from '../lib/receipt.js';
+import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
 import KirimLabelsModal from './KirimLabelsModal.jsx';
+import DocPrint from './DocPrint.jsx';
 import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
@@ -50,9 +51,7 @@ export function MovementDocModal({ doc, onClose }) {
   const paid = (type) => (d?.items || []).reduce((sum, it) => sum + (it.payment_type === type ? Number(it.amount) || 0 : 0), 0);
   const who = d?.created_by || d?.by || '';
   const q3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
-  const receipt = () => (isChek
-    ? buildSaleReceiptData(d.sale, d.items, { customerName: d.sale.customer_name, sellerName: d.sale.seller_name })
-    : buildKirimReceiptData(d));
+  const receipt = () => buildSaleReceiptData(d.sale, d.items, { customerName: d.sale.customer_name, sellerName: d.sale.seller_name });
   const line = (label, value, style) => (
     <div className="doc-line" style={style}><span>{label}</span><span>{value}</span></div>
   );
@@ -132,10 +131,11 @@ export function MovementDocModal({ doc, onClose }) {
         )}
         {labels && <KirimLabelsModal documentId={isOpening ? null : doc.id} items={isOpening ? d.items : null} title={d.supplier_name} onClose={() => setLabels(false)} />}
 
-        {d && !isOpening && (
+        {d && !isChek && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><DocPrint doc={d} style={{ flex: '1 1 200px' }} /></div>}
+        {d && isChek && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn secondary" style={{ flex: '1 1 200px' }} onClick={() => printReceipt(receipt())}>🖨️ Chop etish</button>
-            <button type="button" className="btn secondary" style={{ flex: '1 1 200px' }} onClick={() => downloadReceiptPdf(receipt(), `${isChek ? 'chek' : 'kirim'}-${doc.id}.pdf`)}>⬇️ PDF yuklab olish</button>
+            <button type="button" className="btn secondary" style={{ flex: '1 1 200px' }} onClick={() => downloadReceiptPdf(receipt(), `chek-${doc.id}.pdf`)}>⬇️ PDF yuklab olish</button>
           </div>
         )}
         {d && isChek && can('qaytarish') && !d.sale.is_manual_debt && d.items.length > 0 && (

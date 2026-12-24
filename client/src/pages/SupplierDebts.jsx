@@ -17,6 +17,7 @@ import KirimProductPicker from '../components/KirimProductPicker.jsx';
 import ExistingChoice, { lineDup, dupBlock, isDupOk } from '../components/KirimExistingChoice.jsx';
 import GoodsMoneyLink, { useOpenGoods, GOODS_CHANGED } from '../components/GoodsMoneyLink.jsx';
 import KirimCancelModal from '../components/KirimCancelModal.jsx';
+import DocPrint from '../components/DocPrint.jsx';
 import { OpeningCard } from '../components/OpeningsModal.jsx';
 import { saysOpening, OPENING_ASK } from '../lib/opening.js';
 import { TypeSelect, BrandInput, ModelInput, keepNewType } from '../components/ProductFields.jsx';
@@ -796,7 +797,8 @@ export default function SupplierDebts() {
 
             <h4 style={{ marginBottom: 6 }}>📦 Kelgan mahsulotlar (sana bo'yicha)</h4>
             {docs.length === 0 && !(detail.openings || []).length && <div style={{ color: 'var(--text-dim)', marginBottom: 12 }}>Hali kirim yo'q — "+ Yangi kirim" ni bosing.</div>}
-            {docs.map((doc) => {
+            {[...docs, ...(detail.openings || []).map((o) => ({ ...o, opening: true }))].sort((a, b) => Date.parse(b.created_at || b.date) - Date.parse(a.created_at || a.date)).map((doc) => {
+              if (doc.opening) return <OpeningCard key={`o${doc.id}`} d={doc} />;
               const items = mergeDocItems(doc.items);
               return (
                 <div key={doc.id} className="card" style={{ padding: '10px 12px', marginBottom: 10 }}>
@@ -807,7 +809,8 @@ export default function SupplierDebts() {
                       {doc.labels_printed === false && <span className="badge orange" style={{ marginLeft: 8 }}>🏷 etiketka chiqmagan</span>}
                       {doc.writeoff && <span className="badge red" style={{ marginLeft: 8 }}>🗑 {doc.writeoff.items.map((x) => `${x.product_name} ×${x.quantity}`).join(', ')} yaroqsizga chiqarilgan</span>}
                     </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div className="doc-acts">
+                      <DocPrint doc={doc} />
                       {!doc.is_legacy && <button className="btn secondary" style={{ padding: '6px 10px' }} onClick={() => setLabelsDocId(doc.id)}>🏷 Narx / etiketka</button>}
                       <button className="btn secondary" style={{ padding: '6px 10px' }} onClick={() => openDocView(doc)}>Ko'rish</button>
                     </div>
@@ -830,7 +833,6 @@ export default function SupplierDebts() {
               );
             })}
 
-            {(detail.openings || []).map((o) => <OpeningCard key={o.id} d={o} />)}
             {(detail.cancelled || []).map((c) => (
               <div key={`c${c.id}`} className="card cancelled-doc">
                 <div><b>🛑 {new Date(c.date).toLocaleDateString('uz-UZ')} · bekor qilingan kirim, {som(c.total)}</b> <span className="badge red">{c.reason_label}</span></div>

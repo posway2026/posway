@@ -140,7 +140,7 @@ function apiRow(r) {
 const isBlank = (r) => !r.nomi.trim() && !r.soni && !r.tan_narx;
 
 
-export default function KirimImport({ onClose, onDone }) {
+export default function KirimImport({ tabs = null, onClose, onDone }) {
   const [pay, setPay] = useState('boshlangich');
   const [supplier, setSupplier] = useState('');
   const [phone, setPhone] = useState('');
@@ -251,7 +251,8 @@ export default function KirimImport({ onClose, onDone }) {
   return (
     <div className="modal-overlay" onClick={() => !busy && onClose()}>
       <div className="modal modal--wide kimp-modal" onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>📊 Excel'dan kirim</h3>
+        <h3 style={{ marginTop: 0 }}>Mahsulot kirim</h3>
+        {tabs}
 
         <div className="kimp-pay">
           {PAYS.map(([k, label]) => (

@@ -2653,3 +2653,10 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
   .form-grid2 .modal-actions:has(.form-again) { flex-wrap: wrap; }
   .form-grid2 .modal-actions .form-again { flex: 1 1 100% !important; order: -1; }
 }
+
+/* (2026-12-25) Mahsulot kirim: uch usul bitta oynada; hujjat tugmalari. */
+.kirim-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; padding: 6px; border-radius: 14px; background: var(--panel-light); }
+.kirim-tabs .btn { display: grid; justify-items: center; gap: 1px; padding: 8px 6px; line-height: 1.2; white-space: normal; min-height: 54px; }
+.kirim-tabs small { font-size: 13px; font-weight: 500; opacity: 0.85; }
+@media (max-width: 768px) { .kirim-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kirim-tabs .btn { font-size: 15px; } .kirim-tabs small { font-size: 11px; } }
+.doc-acts { display: flex; flex-wrap: wrap; gap: 6px; } .doc-acts .btn { padding: 6px 10px; min-height: 42px; }

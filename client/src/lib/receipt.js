@@ -713,19 +713,18 @@ export function buildReturnReceiptData({ sale, items, conditions, refund, fromDe
 
 // Bitta kirim hujjati uchun receipt.js formatiga mos ma'lumot tayyorlaydi.
 export function buildKirimReceiptData(doc) {
-  const subtitleLines = [`Ta'minotchi: ${doc.supplier_name || ''}`, new Date(doc.date || doc.created_at).toLocaleDateString('uz-UZ')];
+  const subtitleLines = [...(doc.supplier_name ? [`Ta'minotchi: ${doc.supplier_name}`] : []), new Date(doc.date || doc.created_at).toLocaleDateString('uz-UZ')];
   if (doc.note) subtitleLines.push(`Izoh: ${doc.note}`);
 
-  if (doc.payment) {
-    const parts = [
-      doc.payment.naqd > 0 ? `Naqd ${money(doc.payment.naqd)}` : '',
-      doc.payment.karta > 0 ? `Karta ${money(doc.payment.karta)}` : '',
-      doc.payment.nasiya > 0 ? `Nasiya ${money(doc.payment.nasiya)}` : '',
-    ].filter(Boolean);
-    if (parts.length) subtitleLines.push(`To'lov: ${parts.join(', ')}`);
-  }
+  if (doc.location_name) subtitleLines.push(`Joyi: ${doc.location_name}`);
+  if (doc.created_by || doc.by) subtitleLines.push(`Kiritdi: ${doc.created_by || doc.by}`);
 
   const items = doc.items || [];
+  // To'lov satrlardan yig'iladi: tahrirlangan yoki bir qismi bekor qilingan bo'lsa ham to'g'ri.
+  const paid = (type) => items.reduce((s, it) => s + (it.payment_type === type ? Number(it.amount) || 0 : 0), 0);
+  const parts = [['naqd', 'Naqd'], ['karta', 'Karta'], ['nasiya', 'Nasiya']].filter(([k]) => paid(k) > 0).map(([k, n]) => `${n} ${money(paid(k))}`);
+  if (parts.length) subtitleLines.push(`To'lov: ${parts.join(', ')}`);
+  else if (items.length && items.every((it) => !it.payment_type)) subtitleLines.push("Oldindan bor edi (to'lovsiz)");
   const rows = items.map((it) => [
     it.product_name || 'Eski qarz',
     it.quantity != null ? String(it.quantity) : '-',
@@ -733,10 +732,10 @@ export function buildKirimReceiptData(doc) {
   ]);
   // Har qator ostida: dona narxi va to'lov turi (chek eniga 5 ustun sig'maydi).
   const rowNotes = items.map((it) => {
-    const parts = [];
-    if (it.unit_cost) parts.push(`1 ta: ${money(it.unit_cost)}`);
-    if (it.payment_type) parts.push(it.payment_type);
-    return parts.join(' · ');
+    const bits = [];
+    if (it.unit_cost) bits.push(`1 ta: ${money(it.unit_cost)}`);
+    if (it.payment_type) bits.push(it.payment_type);
+    return bits.join(' · ');
   });
 
   return {

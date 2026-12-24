@@ -23,6 +23,7 @@ import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.j
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
 import { nameKey } from '../lib/dupMatch.js';
+import KirimTabs, { lastKirimWay } from '../components/KirimTabs.jsx';
 import PayPicker from '../components/PayPicker.jsx';
 import { enterNext } from '../lib/enterNext.js';
 import ExistingChoice, { suggestSeparateName, CostLayers, lineDup, dupBlock, isDupOk } from '../components/KirimExistingChoice.jsx';
@@ -675,6 +676,19 @@ export default function Products() {
   }
   const nameRef = useRef(null);
   const dupRef = useRef(null);
+  // Mahsulot qo'shish: bitta tugma, ichida uch usul (ro'yxat, bittalab, Excel).
+  const kirimWays = [...(canKirim ? ['royxat'] : []), ...(canEdit ? ['bitta'] : []), ...(canKirim ? ['excel'] : [])];
+  function openWay(way) {
+    if (way === 'bitta') openNew();
+    else if (way === 'excel') setImportOpen(true);
+    else openBulkKirimModal();
+  }
+  function switchWay(way) {
+    if (modalOpen) { if (!askDiscard(formDirty)) return; closeForm(); }
+    if (bulkKirimModal) { if (!askDiscard(bulkDirty)) return; closeBulk(); }
+    setImportOpen(false);
+    openWay(way);
+  }
   function openNew() {
     setFormDone([]);
     freshSession();
@@ -1074,10 +1088,8 @@ export default function Products() {
           <button className="btn secondary" onClick={() => setLocationsModal(true)}>🏬 Joylar</button>
           {canKirim && <button className="btn secondary" onClick={() => setOpeningsOpen(true)}>📦 Oldindan bor</button>}
           <button className="btn secondary" onClick={() => setLossesOpen(true)}>📦 Yo'qolganlar{openLossCount > 0 ? ` (${openLossCount})` : ''}</button>
-          {canKirim && <button className="btn secondary" onClick={openBulkKirimModal}>📥 Mahsulot kirim</button>}
-          {canKirim && <button className="btn secondary" onClick={() => setImportOpen(true)}>📊 Excel'dan kirim</button>}
           {canEdit && <button className="btn secondary" onClick={() => setComboModal(true)}>🎁 Kombo</button>}
-          {canEdit && <button className="btn" onClick={openNew}>+ Yangi</button>}
+          {kirimWays.length > 0 && <button className="btn" onClick={() => openWay(lastKirimWay(kirimWays))}>📥 Mahsulot kirim</button>}
         </div>
       {/* Qidiruv, turi, joy, saralash — bitta qatorda. */}
       <div className="xl-filters">
@@ -1223,7 +1235,8 @@ export default function Products() {
         // yopilmaydi, faqat "Bekor qilish" tugmasi orqali yopiladi.
         <div className="modal-overlay">
           <form className="modal modal--wide form-grid2" onClick={(e) => e.stopPropagation()} onSubmit={handleSave} onKeyDown={enterNext}>
-            <h3 style={{ marginTop: 0 }}>{editingId ? 'Mahsulotni tahrirlash' : 'Yangi mahsulot'}</h3>
+            <h3 style={{ marginTop: 0 }}>{editingId ? 'Mahsulotni tahrirlash' : 'Mahsulot kirim'}</h3>
+            {!editingId && formDone.length === 0 && <KirimTabs value="bitta" allowed={kirimWays} onChange={switchWay} />}
             {restored.form && <div className="span-all" style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan ish — yozganlaringiz saqlangan, davom eting.</div>}
             {formDone.length > 0 && (
               <div className="span-all form-done">✅ <b>Saqlandi ({formDone.length} ta):</b> {formDone.slice(-4).reverse().join(' · ')}</div>
@@ -1522,11 +1535,12 @@ export default function Products() {
           Mahsulotlar sahifasidan ham ochiladi (ta'minotchi shu yerda
           tanlanadi). Tashqariga bosilganda yopilmaydi — ma'lumot yo'qolib
           qolmasligi uchun. */}
-      {importOpen && <KirimImport onClose={() => setImportOpen(false)} onDone={onImported} />}
+      {importOpen && <KirimImport tabs={<KirimTabs value="excel" allowed={kirimWays} onChange={switchWay} />} onClose={() => setImportOpen(false)} onDone={onImported} />}
       {bulkKirimModal && (
         <div className="modal-overlay">
           <form className="modal modal--wide kirim-modal" onClick={(e) => e.stopPropagation()} onSubmit={handleBulkAddKirim}>
-            <h3 style={{ marginTop: 0 }}>Mahsulot kirim qilish</h3>
+            <h3 style={{ marginTop: 0 }}>Mahsulot kirim</h3>
+            {!bulkPending && <KirimTabs value="royxat" allowed={kirimWays} onChange={switchWay} />}
             {restored.bulk && <div style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan kirim — yozganlaringiz saqlangan, davom eting.</div>}
             <div className="kf-top">
             {locations.length > 1 && <LocationPicker locations={locations} value={bulkLocationId} onChange={setBulkLocationId} label="Qayerga tushadi? *" className="c-loc" />}
