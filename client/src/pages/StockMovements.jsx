@@ -202,8 +202,8 @@ export default function StockMovements() {
                     <td data-label="Kim/Nima">
                       <div>
                       {m.supplier_name || m.customer_name || '-'}
-                      {m.payment_type && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.payment_type}</div>}
-                      {m.note && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.note}</div>}
+                      {m.payment_type && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.payment_type === 'boshlangich' ? '📦 oldindan bor edi' : m.payment_type}</div>}
+                      {m.note && !(m.doc?.kind === 'opening' && /^Boshlang'ich qoldiq/.test(m.note)) && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{m.note}</div>}
                       <MovementDocButton doc={m.doc} onOpen={setOpenDoc} />
                       </div>
                     </td>

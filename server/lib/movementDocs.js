@@ -16,7 +16,14 @@ export function attachMovementDocs(data, rows) {
 
   const chek = (id) => (id == null ? null : { kind: 'chek', id, exists: sales.has(String(id)) });
 
+  const opens = new Set((data.opening_docs || []).map((d) => String(d.id)));
+
   function docOf(m) {
+    // Oldindan bor (to'lovsiz) kirim: o'z ro'yxati, eskilari — shu qatorning o'zidan.
+    if (m.type === 'kirim' && m.payment_type === 'boshlangich') {
+      const own = m.source_type === 'opening_stock' && m.source_id != null && opens.has(String(m.source_id));
+      return { kind: 'opening', id: own ? m.source_id : `t${m.id}`, exists: true };
+    }
     if (m.source_id == null) return null;
     const key = String(m.source_id);
     if (m.source_type === 'sale') return chek(m.source_id);

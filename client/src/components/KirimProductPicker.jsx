@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { oemMatch } from '../lib/oem.js';
+import { searchList } from '../lib/searchText.js';
 
 // ---------------------------------------------------------------------
 // (2026-12-19) YUK KIRIMDA MAHSULOT TANLASH — uzun ro'yxat o'rniga qidiruv.
@@ -10,10 +11,6 @@ import { oemMatch } from '../lib/oem.js';
 // • Skanerlangan kod hech bir mahsulotda bo'lmasa — onUnknownCode(kod)
 //   chaqiriladi (qator «Yangi mahsulot»ga o'tib, kod shu yerga yoziladi).
 // ---------------------------------------------------------------------
-
-function norm(s) {
-  return String(s || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, "'").trim();
-}
 
 function codesOf(p) {
   return [p.barcode, ...(p.alt_barcodes || [])].map((c) => String(c || '').trim()).filter(Boolean);
@@ -32,18 +29,10 @@ export default function KirimProductPicker({ products: all, value, onSelect, onU
   useEffect(() => { if (autoFocus) inputRef.current?.focus(); }, [autoFocus]);
 
   const matches = useMemo(() => {
-    const q = norm(text);
-    if (!q) return products.slice(0, 40);
-    const words = q.split(/\s+/).filter(Boolean);
-    const out = [];
-    for (const p of products) {
-      const codes = codesOf(p);
-      if (codes.some((c) => c === text.trim())) { out.unshift(p); continue; }
-      const hay = norm(`${p.name} ${p.brand || ''} ${p.car_models || ''} ${codes.join(' ')}`);
-      if (words.every((w) => hay.includes(w)) || oemMatch(p.oem_codes, text)) out.push(p);
-      if (out.length >= 60) break;
-    }
-    return out;
+    if (!text.trim()) return products.slice(0, 40);
+    const exact = products.filter((p) => codesOf(p).includes(text.trim()) || oemMatch(p.oem_codes, text));
+    const rest = searchList(products, text, (p) => [p.name, p.brand, p.car_models], codesOf);
+    return [...new Set([...exact, ...rest])].slice(0, 60);
   }, [products, text]);
 
   useEffect(() => { setHi(0); }, [text]);

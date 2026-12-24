@@ -2283,7 +2283,8 @@ th { font-size: 17px; color: #334155; }
   .xl-page .xl-table td.actions-cell { min-width: 300px; }
   .xl-page .xl-table td.stack-title { min-width: 170px; }
   .xl-page .moves-table th, .xl-page .moves-table td { padding-left: 7px; padding-right: 7px; font-size: 15px; }
-  .xl-page .moves-table td { overflow-wrap: anywhere; }
+  .xl-page .moves-table td { overflow-wrap: break-word; }
+  .xl-page .moves-table td > div:has(> .btn) { flex-wrap: wrap; }
 }
 @media (min-width: 1400px) and (max-width: 1700px) { .xl-page .xl-table td.actions-cell { min-width: 385px; } }
 

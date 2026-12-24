@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { searchList } from '../lib/searchText.js';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useScanSearch } from '../lib/scanSearch.js';
@@ -97,8 +98,7 @@ function Detail({ c, onClose, onChanged }) {
   const [text, setText] = useState('');
   const [edit, setEdit] = useState(null); // { id, qty, reason }
   const [busy, setBusy] = useState(false);
-  const words = low(text).split(/\s+/).filter(Boolean);
-  const rows = c.items.filter((i) => (!onlyDiff || i.diff) && words.every((w) => low(i.name).includes(w)));
+  const rows = searchList(c.items.filter((i) => !onlyDiff || i.diff), text, (i) => [i.name]);
   const old = c.items.length < c.counted;
   async function save(i) {
     setBusy(true);
@@ -252,9 +252,8 @@ function Counting({ id, onExit }) {
   const diffs = done.filter((r) => r.diff || r.moved);
   const againRow = again ? done.find((r) => r.id === again) : null;
   const shown = useMemo(() => {
-    const words = low(text).split(/\s+/).filter(Boolean);
     let base = tab === 'qolgan' ? left : tab === 'farq' ? diffs : tab === 'sanalgan' ? done : rows;
-    if (words.length) base = base.filter((r) => { const t = `${low(r.name)} ${low(r.brand)} ${r.codes.join(' ')}`; return words.every((w) => t.includes(w)); });
+    base = searchList(base, text, (r) => [r.name, r.brand], (r) => r.codes);
     // Sanalganlar tepada, birinchi sanalgan vaqti bo'yicha (soni o'zgarsa ham qator joyida qoladi); sanalmaganlar o'z tartibida pastda.
     if (tab !== 'qolgan') base = [...base].sort((a, b) => (b.counted !== null) - (a.counted !== null) || String(b.first_at || '').localeCompare(String(a.first_at || '')));
     return base;

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { searchList } from '../lib/searchText.js';
 import { api } from '../api.js';
 import MoneyInput from './MoneyInput.jsx';
 import { som } from '../lib/som.js';
@@ -6,7 +7,6 @@ import { som } from '../lib/som.js';
 // (2026-12-22) Ta'minotchiga mol qaytarish: mol tanlanadi → qarzdan ayriladi;
 // puli to'langan qismi bo'lsa, pul qaytdimi yoki keyingi yukdan ushlab qolinadimi so'raladi.
 const idOf = (r) => `${r.source}-${r.source_id || r.product_id}-${r.location_id || 0}`;
-const norm = (s) => String(s || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, "'");
 const num = (v) => Number(String(v ?? '').replace(',', '.')) || 0;
 
 export default function SupplierReturnModal({ supplier, balance, start = null, onClose, onSaved }) {
@@ -29,10 +29,8 @@ export default function SupplierReturnModal({ supplier, balance, start = null, o
   }).catch((e) => { alert(e.message); onClose(); }); }, [supplier]);
 
   const shown = useMemo(() => {
-    const t = norm(text).trim();
-    const words = t.split(/\s+/).filter(Boolean);
     const chosen = new Set(picked.map((p) => p.id));
-    return (rows || []).filter((r) => !chosen.has(idOf(r)) && (words.length ? r.codes.includes(t) || words.every((w) => norm(`${r.name} ${r.brand}`).includes(w)) : r.from_supplier)).slice(0, 40);
+    return (text.trim() ? searchList(rows || [], text, (r) => [r.name, r.brand], (r) => r.codes) : (rows || []).filter((r) => r.from_supplier)).filter((r) => !chosen.has(idOf(r))).slice(0, 40);
   }, [rows, text, picked]);
 
   const total = picked.reduce((s, p) => s + Math.round(num(p.quantity) * num(p.unit_cost)), 0);

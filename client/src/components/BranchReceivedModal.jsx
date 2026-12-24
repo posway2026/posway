@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { searchList } from '../lib/searchText.js';
 import { api } from '../api.js';
 import { som } from '../lib/som.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
@@ -22,9 +23,7 @@ export default function BranchReceivedModal({ onClose }) {
   const [to, setTo] = useState('');
   useEffect(() => { api.branchReceived().then(setRows).catch((e) => setError(e.message)); }, []);
 
-  const s = q.trim().toLowerCase();
-  const list = (rows || []).filter((t) => (!s || t.from.toLowerCase().includes(s) || `#${t.id}` === s || t.items.some((it) => it.name.toLowerCase().includes(s)))
-    && (!from || day(t.received_at) >= from) && (!to || day(t.received_at) <= to));
+  const list = (/^#?\d+$/.test(q.trim()) && (rows || []).some((t) => String(t.id) === q.trim().replace('#', '')) ? rows.filter((t) => String(t.id) === q.trim().replace('#', '')) : searchList(rows || [], q, (t) => [t.from, ...t.items.map((it) => it.name)])).filter((t) => (!from || day(t.received_at) >= from) && (!to || day(t.received_at) <= to));
   const withCost = list.some((t) => t.received_cost != null);
   const total = list.reduce((x, t) => x + (t.received_cost || 0), 0);
   const columns = ['№', 'Kelgan vaqti', 'Qaysi filialdan', 'Mahsulotlar', 'Kam', ...(withCost ? ['Jami (tannarxda)'] : []), 'Qabul qildi'];

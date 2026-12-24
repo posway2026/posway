@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { searchList } from '../lib/searchText.js';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
@@ -85,19 +86,15 @@ function Goods({ d, setD, run }) {
   const scanRef = useScanSearch((code) => { setFilter('all'); setQ(code); });
   const change = (ids, patch) => run(api.webShopProducts({ ids, ...patch }));
   const list = useMemo(() => {
-    const text = q.trim().toLowerCase();
-    const words = text.split(/\s+/).filter(Boolean);
-    return d.products.filter((p) => {
+    return searchList(d.products.filter((p) => {
       if (filter === 'nophoto' && p.photos.length) return false;
       if (filter === 'visible' && !p.visible) return false;
       if (filter === 'hidden' && p.visible) return false;
       if (filter === 'price' && !p.price_shown) return false;
       if (filter === 'sale' && !p.sale) return false;
       if (filter === 'online' && !p.online_price) return false;
-      if (text && (p.barcode === text || p.alt.some((b) => String(b) === text))) return true;
-      const t = `${p.name} ${p.brand} ${p.cars} ${p.barcode}`.toLowerCase();
-      return words.every((w) => t.includes(w));
-    });
+      return true;
+    }), q, (p) => [p.name, p.brand, p.cars], (p) => [p.barcode, ...p.alt]);
   }, [d.products, q, filter]);
   const photoProduct = d.products.find((p) => p.id === photoId);
   const saleProduct = d.products.find((p) => p.id === saleId);
@@ -230,7 +227,7 @@ function Banners({ d, run }) {
   const [bad, setBad] = useState('');
   const save = (next) => run(api.saveBanners(next.map((b) => ({ id: b.id, active: b.active !== false }))));
   const move = (i, by) => { const n = [...list]; [n[i], n[i + by]] = [n[i + by], n[i]]; save(n); };
-  const found = f.kind === 'product' && f.q ? d.products.filter((p) => p.name.toLowerCase().includes(f.q.toLowerCase()) || p.barcode === f.q).slice(0, 6) : [];
+  const found = f.kind === 'product' && f.q ? searchList(d.products, f.q, (p) => [p.name, p.brand], (p) => [p.barcode]).slice(0, 6) : [];
   function reset() { setF(EMPTY); setPic(null); setCrop(NO_CROP); setTouched(false); setEdit(null); setBad(''); }
   async function openImage(blob, start, fresh) {
     const url = URL.createObjectURL(blob);

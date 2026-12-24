@@ -56,7 +56,7 @@ export default function SupplierInput({ name, phone, onName, onPhone, suppliers 
 
   return (
     <div className="form-row">
-      <label>Ta'minotchi {required ? '*' : ''}</label>
+      <label>Ta'minotchi {required ? '*' : '(ixtiyoriy)'}</label>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: 8 }}>
         <input
           required={required}

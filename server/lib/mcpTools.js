@@ -13,6 +13,7 @@ import { computeProfit } from './profit.js';
 import { movementText } from './cashbook.js';
 import { debtorRows, buildDebtorDetail } from './ownerBot.js';
 import { buildLowListText } from './lowStock.js';
+import { searchList } from './searchText.js';
 import { buildSearchText } from './productSearch.js';
 import { money, fmtDateTime } from './customerBot.js';
 import { customerProfitList } from '../routes/customerProfit.js';
@@ -40,17 +41,11 @@ function dayRange(from, to) {
     end: new Date(new Date(`${b}T23:59:59.999Z`).getTime() - TASHKENT_OFFSET_MS),
   };
 }
-function norm(s) {
-  return String(s || '').toLowerCase().replace(/[ʻʼ'`‘’]/g, "'").replace(/\s+/g, ' ').trim();
-}
 function findCustomers(data, query) {
-  const q = norm(query);
-  const digits = String(query || '').replace(/\D/g, '');
-  return (data.customers || []).filter((c) => {
-    if (q && norm(c.full_name).includes(q)) return true;
-    if (digits.length >= 4 && String(c.phone || '').replace(/\D/g, '').includes(digits)) return true;
-    return false;
-  });
+  if (!String(query || '').trim()) return [];
+  const digits = /[a-zа-я]/i.test(query) ? '' : String(query).replace(/\D/g, '');
+  if (digits.length >= 4) return (data.customers || []).filter((c) => String(c.phone || '').replace(/\D/g, '').includes(digits));
+  return searchList(data.customers || [], query, (c) => [c.full_name]);
 }
 
 const DATE_PROPS = {

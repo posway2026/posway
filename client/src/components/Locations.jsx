@@ -1,4 +1,5 @@
 import { useScanSearch } from '../lib/scanSearch.js';
+import { searchList } from '../lib/searchText.js';
 import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
@@ -164,7 +165,7 @@ export function TransferModal({ products, locations, initialProduct, onClose, on
   const fromName = locations.find((l) => l.id === fromId)?.name || '';
   const toName = locations.find((l) => l.id === toId)?.name || '';
   const searchResults = search.trim()
-    ? available.filter((p) => `${p.name} ${p.brand || ''} ${p.barcode || ''}`.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 8)
+    ? searchList(available, search, (p) => [p.name, p.brand, p.car_models], (p) => [p.barcode, ...(p.alt_barcodes || [])]).slice(0, 8)
     : [];
 
   return (

@@ -141,11 +141,12 @@ export function openings(data) {
   for (const m of arr(data.stock_movements)) {
     if (m.type !== 'kirim' || m.payment_type !== 'boshlangich' || (m.source_type === 'opening_stock' && known.has(m.source_id))) continue;
     const key = `${String(m.created_at).slice(0, 19)}|${m.performed_by || ''}`;
-    if (!old.has(key)) old.set(key, { id: `t${m.id}`, supplier_name: m.supplier_name || '', items: [], total: 0, location_id: m.location_id ?? null, note: m.note || '', by: m.performed_by || '', created_at: m.created_at });
+    if (!old.has(key)) old.set(key, { id: `t${m.id}`, supplier_name: m.supplier_name || '', items: [], total: 0, moves: [], location_id: m.location_id ?? null, note: m.note || '', by: m.performed_by || '', created_at: m.created_at });
     const d = old.get(key);
     const amount = Math.round(num(m.quantity_delta) * num(m.unit_cost));
     d.items.push({ product_id: m.product_id, product_name: m.product_name, quantity: num(m.quantity_delta), unit_cost: num(m.unit_cost), amount });
     d.total += amount;
+    d.moves.push(m.id);
   }
   return [...docs, ...old.values()].map((d) => ({ ...d, location_name: d.location_id != null ? locationName(data, d.location_id) : '' })).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }

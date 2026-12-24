@@ -262,6 +262,7 @@ export const api = {
   deleteSupplierDebtEntry: (id, body) => request(`/supplier-debts/debt/${id}`, { method: 'DELETE', body: JSON.stringify(body || {}) }),
   getKirimDocument: (id) => request(`/supplier-debts/kirim-document/${id}`),
   deleteKirimDocument: (id, body) => request(`/supplier-debts/kirim-document/${id}`, { method: 'DELETE', body: JSON.stringify(body || {}) }),
+  opening: (id) => request(`/supplier-debts/openings/${id}`),
   openings: () => request('/supplier-debts/openings'),
   exchanges: () => request('/supplier-debts/exchanges'),
   settleExchange: (id, how) => request(`/supplier-debts/returns/${id}/settle`, { method: 'POST', body: JSON.stringify({ how }) }),

@@ -1,4 +1,5 @@
 import { oemMatch } from './oem.js';
+import { searchList } from './searchText.js';
 import { BASE, isOnline, checkNow, onNetChange } from './net.js';
 import { cacheGet } from './offlineCache.js';
 import { branchId } from './branch.js';
@@ -165,10 +166,9 @@ export async function offlineProducts(search = '') {
     } else if (p.kit_parts_info?.length) p.kit_sellable_qty = r6(own(p) + sets(p.kit_parts_info));
     else if (p.combo_parts_info?.length) p.kit_sellable_qty = sets(p.combo_parts_info);
   }
-  const s = String(search || '').toLowerCase();
-  if (!s) return rows;
-  const has = (v) => String(v || '').toLowerCase().includes(s);
-  return rows.filter((p) => has(p.name) || has(p.brand) || has(p.car_models) || has(p.barcode) || (p.alt_barcodes || []).some(has) || oemMatch(p.oem_codes, s));
+  if (!String(search || '').trim()) return rows;
+  const hit = new Set(searchList(rows, search, (p) => [p.name, p.brand, p.car_models], (p) => [p.barcode, ...(p.alt_barcodes || [])]));
+  return rows.filter((p) => hit.has(p) || oemMatch(p.oem_codes, search));
 }
 
 export async function offlineByBarcode(code) {

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { readData } from '../db/store.js';
 import { authRequired } from '../middleware/auth.js';
+import { searchList } from '../lib/searchText.js';
 import { dayOf } from '../lib/staffLog.js';
 import { attachMovementDocs } from '../lib/movementDocs.js';
 
@@ -29,17 +30,10 @@ router.get('/', authRequired, (req, res) => {
   // Joylar: faqat tanlangan joydagi harakatlar.
   if (location_id) rows = rows.filter((m) => m.location_id == location_id);
   if (q) {
-    const s = q.toLowerCase();
     // Skanerlangan shtrix-kod — shu mahsulotning tarixi.
     const byCode = new Set((data.products || []).filter((p) => String(p.barcode || '') === q.trim() || (p.alt_barcodes || []).some((b) => String(b) === q.trim())).map((p) => Number(p.id)));
-    rows = rows.filter(
-      (m) =>
-        (m.product_name || '').toLowerCase().includes(s) ||
-        (m.supplier_name || '').toLowerCase().includes(s) ||
-        (m.customer_name || '').toLowerCase().includes(s) ||
-        (m.note || '').toLowerCase().includes(s) ||
-        byCode.has(Number(m.product_id))
-    );
+    const hit = new Set(searchList(rows, q, (m) => [m.product_name, m.supplier_name, m.customer_name, m.note]));
+    rows = rows.filter((m) => (byCode.size ? byCode.has(Number(m.product_id)) : hit.has(m)));
   }
   if (!(from && to)) rows = rows.slice(0, 300);
 

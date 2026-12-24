@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId, isMultiBranch, branchName } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
-import { resolveLocationId, addStock, kirimLocationId, cleanWarranty, roundQty } from '../lib/locations.js';
+import { resolveLocationId, addStock, kirimLocationId, cleanWarranty, roundQty, locationName } from '../lib/locations.js';
 import { resolveCost } from '../lib/currency.js';
 // (3/c-fix3) Yangi mahsulot shu yerning o'zida yaratilganda ham
 // Mahsulotlar sahifasidagi bilan BIR XIL o'lchov birligi/ikki xil rejim
@@ -183,6 +183,13 @@ router.post('/returns/:id/settle', authRequired, permRequired('kirim'), (req, re
 });
 // Oldindan bor (to'lovsiz) kiritilgan mahsulotlar ro'yxati.
 router.get('/openings', authRequired, permRequired('kirim'), (req, res) => res.json(openings(readData())));
+// Bitta «oldindan bor» kirim batafsil. «t123» — eski yozuv, tarixdagi 123-qator orqali.
+router.get('/openings/:id', authRequired, anyPerm([...SUPPLIERS, 'kirim', 'mahsulot_tahrir']), (req, res) => {
+  const id = String(req.params.id);
+  const d = openings(readData()).find((o) => (id[0] === 't' ? (o.moves || []).includes(Number(id.slice(1))) : String(o.id) === id));
+  if (!d) return res.status(404).json({ error: 'Kirim topilmadi' });
+  res.json(d);
+});
 router.post('/returns/:id/cancel', authRequired, permRequired('kirim_bekor'), (req, res) => {
   const data = readData();
   const r = cancelReturn(data, req.params.id, req.user?.full_name);
@@ -212,7 +219,8 @@ router.get('/kirim-document/:id', authRequired, anyPerm([...SUPPLIERS, 'kassa_ha
     items = debts.filter((d) => d.kirim_document_id === docId);
   }
   const total = items.reduce((s, d) => s + Number(d.amount || 0), 0);
-  res.json({ ...doc, items, total });
+  const unitOf = new Map((data.products || []).map((p) => [Number(p.id), p.unit || 'dona']));
+  res.json({ ...doc, location_name: doc.location_id != null ? locationName(data, doc.location_id) : '', items: items.map((d) => ({ ...d, unit: unitOf.get(Number(d.product_id)) || 'dona' })), total });
 });
 
 // (14/31) Ta'minotchi sahifasidan to'g'ridan-to'g'ri kirim qo'shish —

@@ -377,7 +377,8 @@ export default function Products() {
     try {
       // Butun (komplekt) bo'yicha kiritilgan bo'lsa — asosiy birlikka o'giramiz.
       const f = kirimForm.by_whole ? wholeFactor(kirimProduct) : 1;
-      await api.stockIn(kirimProduct.id, {
+      freshSession();
+      const res = await api.stockIn(kirimProduct.id, {
         quantity: Number(kirimForm.quantity || 0) * f,
         unit_cost: Number(kirimForm.unit_cost || 0) / f,
         cost_currency: kirimForm.cost_currency || 'UZS',
@@ -389,8 +390,10 @@ export default function Products() {
         warranty_days: warrantyPayload(kirimForm.warranty_days),
         location_id: kirimLocationId ?? undefined,
       });
+      noteKirim(res, kirimProduct.id, Number(kirimForm.quantity || 0) * f, Number(kirimForm.unit_cost || 0) / f);
       closeKirim();
       load(search);
+      askLabels();
     } catch (err) {
       alert(err.message || 'Kirim qilishda xatolik yuz berdi');
     }
@@ -652,10 +655,29 @@ export default function Products() {
 
   // Shu oynada ketma-ket kiritilganlar (yangi yoki boriga qo'shilgan).
   const [formDone, setFormDone] = useState([]);
+  // Shu oynadagi kirimlar: ta'minotchida bitta ro'yxat bo'lib turadi, etiketkasi oxirida bir yo'la so'raladi.
+  const kirimSession = useRef({ opening_id: null, document_id: null, items: [] });
+  const freshSession = () => { kirimSession.current = { opening_id: null, document_id: null, items: [] }; };
+  const sessionIds = () => ({ opening_id: kirimSession.current.opening_id ?? undefined, document_id: kirimSession.current.document_id ?? undefined });
+  function noteKirim(res, product_id, quantity, unit_cost) {
+    const k = kirimSession.current;
+    if (res?.opening_id) k.opening_id = res.opening_id;
+    if (res?.document_id) { if (k.document_id && k.document_id !== res.document_id) k.many = true; k.document_id = res.document_id; }
+    if (Number(quantity) > 0) k.items.push({ product_id, quantity: Number(quantity), unit_cost: Number(unit_cost) || 0 });
+  }
+  function askLabels() {
+    const { items, document_id, opening_id, many } = kirimSession.current;
+    freshSession();
+    if (!items.length || !canEdit) return;
+    setLabelPrices(null);
+    if (document_id && !opening_id && !many) setLabelsDocId(document_id);
+    else setLabelsItems(items);
+  }
   const nameRef = useRef(null);
   const dupRef = useRef(null);
   function openNew() {
     setFormDone([]);
+    freshSession();
     setRestored((r) => ({ ...r, form: false }));
     setForm({ ...empty, part_type: defaultPartTypeKey(partTypes), kit_enabled: false, kit_rows: [emptyKitRow()] });
     setFormLocationId(defaultKirimLocationId(locations, saleLocationId));
@@ -665,6 +687,7 @@ export default function Products() {
 
   function openEdit(p) {
     setFormDone([]);
+    freshSession();
     if (p.is_combo) { setComboModal(p); return; }
     // Joylar: tahrirlashda qoldiq har bir joy uchun alohida ko'rsatiladi.
     const stockEdit = {};
@@ -713,7 +736,8 @@ export default function Products() {
     const cost = Number(form.costPrice ?? form.purchase_price ?? 0) || 0;
     if (!(qty > 0)) { alert("Nechta qo'shilishini yozing (Qoldiq soni)"); return false; }
     if (!(cost > 0)) { alert('Tan narxni yozing'); return false; }
-    await api.stockIn(joinProd.id, {
+    const res = await api.stockIn(joinProd.id, {
+      ...sessionIds(),
       quantity: qty,
       unit_cost: cost,
       cost_currency: form.cost_currency === 'USD' ? 'USD' : 'UZS',
@@ -723,6 +747,7 @@ export default function Products() {
       supplier_phone: form.supplier_phone || undefined,
       location_id: formLocationId ?? undefined,
     });
+    noteKirim(res, joinProd.id, qty, form.cost_currency === 'USD' ? Math.round((Number(form.cost_usd) || 0) * usdRate) : cost);
     const price = Number(form.sale_price || 0);
     const old = Number(joinProd.sale_price) || 0;
     if (price > 0 && price !== old && confirm(`Sotish narxi ${money(old)} edi. ${money(price)} qilinsinmi?`)) {
@@ -735,7 +760,7 @@ export default function Products() {
   // Joyi, to'lov turi, ta'minotchi va turi qoladi — qayta tanlash shart emas.
   function afterSave(again, text) {
     load(search);
-    if (!again) { closeForm(); return; }
+    if (!again) { closeForm(); askLabels(); return; }
     clearDraft(DRAFT_FORM);
     setRestored((r) => ({ ...r, form: false }));
     setFormDone((l) => [...l, text]);
@@ -852,8 +877,9 @@ export default function Products() {
         if (others > 0 && confirm(`«${was}» yana ${others} ta mahsulotda bor. Hammasida «${now}» qilinsinmi?`)) payload.rename_brand = true;
         await api.updateProduct(editingId, payload);
       } else {
-        const created = await api.createProduct(payload);
+        const created = await api.createProduct({ ...payload, ...sessionIds() });
         savedId = created?.id;
+        noteKirim(created, savedId, payload.quantity, payload.cost_currency === 'USD' ? Math.round((payload.cost_usd || 0) * usdRate) : payload.costPrice);
       }
       if (savedId && (form.kit_enabled || form.had_kit)) {
         await api.saveProductKit(savedId, kitRows.map((r) => ({
@@ -1375,8 +1401,8 @@ export default function Products() {
             {!editingId && Number(form.quantity) > 0 && Number(form.costPrice ?? form.purchase_price ?? 0) > 0 && (
               <>
                 <PayPicker className="span-all" value={form.payment_type} onChange={(v) => setForm({ ...form, payment_type: v })} />
-                {form.payment_type !== 'boshlangich' && (
-                  <SupplierInput
+                <SupplierInput
+                    required={form.payment_type !== 'boshlangich'}
                     name={form.supplier_name}
                     phone={form.supplier_phone || ''}
                     onName={(v) => setForm((f) => ({ ...f, supplier_name: v }))}
@@ -1384,7 +1410,6 @@ export default function Products() {
                     suppliers={supplierRows}
                     listId="supplier-list-new-product"
                   />
-                )}
                 <div className="span-all" style={{ fontWeight: 700, marginBottom: 4, color: 'var(--text-dim)', fontSize: 13 }}>
                   {form.payment_type === 'boshlangich' ? "Ombor qiymati (tannarxda, to'lovsiz)" : 'Jami'}: {money(Number(form.quantity || 0) * Number(form.costPrice ?? form.purchase_price ?? 0) / (form.dual_mode && Number(form.whole_size) > 0 ? Number(form.whole_size) : 1))}
                 </div>
@@ -1414,7 +1439,7 @@ export default function Products() {
               />
             )}
             <div className="span-all modal-actions" style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => { if (askDiscard(formDirty && editingId == null)) closeForm(); }}>{formDone.length > 0 ? 'Yopish' : 'Bekor qilish'}</button>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => { if (askDiscard(formDirty && editingId == null)) { closeForm(); askLabels(); } }}>{formDone.length > 0 ? 'Yopish' : 'Bekor qilish'}</button>
               {!editingId && <button className="btn secondary form-again" style={{ flex: 1 }} value="yana">➕ Saqlash va yana qo'shish</button>}
               <button className="btn" style={{ flex: 1 }}>Saqlash</button>
             </div>
@@ -1463,8 +1488,8 @@ export default function Products() {
               />
             </div>
             <PayPicker value={kirimForm.payment_type} onChange={(v) => setKirimForm({ ...kirimForm, payment_type: v })} />
-            {kirimForm.payment_type !== 'boshlangich' && (
-              <SupplierInput
+            <SupplierInput
+                    required={kirimForm.payment_type !== 'boshlangich'}
                 name={kirimForm.supplier_name}
                 phone={kirimForm.supplier_phone || ''}
                 onName={(v) => setKirimForm((f) => ({ ...f, supplier_name: v }))}
@@ -1472,7 +1497,6 @@ export default function Products() {
                 suppliers={supplierRows}
                 listId="supplier-list-kirim"
               />
-            )}
             <WarrantyInput
               value={kirimForm.warranty_days}
               fallback={productWarranty(kirimProduct)}

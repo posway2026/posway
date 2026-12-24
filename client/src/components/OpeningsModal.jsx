@@ -1,16 +1,20 @@
 import React, { useEffect, useState } from 'react';
+import { searchList } from '../lib/searchText.js';
 import { api } from '../api.js';
+import KirimLabelsModal from './KirimLabelsModal.jsx';
 import { som } from '../lib/som.js';
 
 const q3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 export function OpeningCard({ d }) {
+  const [labels, setLabels] = useState(false);
   return (
     <div className="card opening-card">
-      <div className="opening-top"><b>📦 {new Date(d.created_at).toLocaleDateString('uz-UZ')} · oldindan bor edi, to'lovsiz</b><span>{d.supplier_name ? `🏭 ${d.supplier_name} · ` : ''}{d.location_name ? `📍 ${d.location_name} · ` : ''}{d.by}</span></div>
+      <div className="opening-top"><b>📦 {new Date(d.created_at).toLocaleString('uz-UZ')} · oldindan bor edi, to'lovsiz</b><span>{d.supplier_name ? `🏭 ${d.supplier_name} · ` : ''}{d.location_name ? `📍 ${d.location_name} · ` : ''}{d.by}</span><button type="button" className="btn secondary" style={{ padding: '6px 10px' }} onClick={() => setLabels(true)}>🏷 Narx / etiketka</button></div>
       <table className="xl-table xl-flat">
         <thead><tr><th>Mahsulot</th><th className="xl-r">Soni</th><th className="xl-r">Tan narx</th><th className="xl-r">Qiymati</th></tr></thead>
         <tbody>{d.items.map((i, k) => <tr key={k}><td>{i.product_name}</td><td className="xl-r">{q3(i.quantity)}</td><td className="xl-r">{som(i.unit_cost)}</td><td className="xl-r">{som(i.amount)}</td></tr>)}</tbody>
       </table>
+      {labels && <KirimLabelsModal items={d.items} title={d.supplier_name} onClose={() => setLabels(false)} />}
     </div>
   );
 }
@@ -20,8 +24,7 @@ export default function OpeningsModal({ onClose }) {
   const [list, setList] = useState(null);
   const [text, setText] = useState('');
   useEffect(() => { api.openings().then(setList).catch((e) => { alert(e.message); onClose(); }); }, []);
-  const t = text.trim().toLowerCase();
-  const shown = (list || []).filter((d) => !t || `${d.supplier_name} ${d.items.map((i) => i.product_name).join(' ')}`.toLowerCase().includes(t));
+  const shown = searchList(list || [], text, (d) => [d.supplier_name, ...d.items.map((i) => i.product_name)]);
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal--wide" onClick={(e) => e.stopPropagation()}>

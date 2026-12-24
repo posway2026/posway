@@ -1,4 +1,5 @@
 import { paymentLines, saleItemName } from '../lib/salePayment.js';
+import { textScore } from '../lib/searchText.js';
 import { useScanSearch } from '../lib/scanSearch.js';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -317,7 +318,7 @@ export default function Reports() {
   const lq = listQuery.trim().toLowerCase().replace(/^#/, '');
   const lqDigits = lq.replace(/\s/g, '');
   const shownSales = sales.filter((s) => (!onlyNoCustomer || noCustomer(s)) && (!lq
-    || (s.customer_name || '').toLowerCase().includes(lq) || (s.seller_name || '').toLowerCase().includes(lq)
+    || (!/^\d+$/.test(lqDigits) && textScore(lq, [s.customer_name, s.seller_name])?.weak === false)
     || (/^\d+$/.test(lqDigits) && (String(s.id) === lqDigits || String(Math.round(s.total_amount)).startsWith(lqDigits)))));
 
   const maxDaily = Math.max(1, ...daily.map((d) => d.total));

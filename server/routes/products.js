@@ -1,7 +1,9 @@
 import { getCbuRate, lastCbuRate } from '../lib/cbuRate.js';
 import { capFirst } from '../lib/textCase.js';
 import { saveOpening } from '../lib/kirimCancel.js';
+import { joinKirimDoc, joinOpening } from '../lib/kirimSession.js';
 import { Router } from 'express';
+import { searchList } from '../lib/searchText.js';
 import { cleanSupplierName, resolveSupplierName, setSupplierPhone } from '../lib/suppliers.js';
 import { findSimilarProducts, dismissPair, planMerge, applyMerge } from '../lib/productMerge.js';
 import { readData, writeData, nextId } from '../db/store.js';
@@ -204,20 +206,10 @@ router.get('/', authRequired, (req, res) => {
   let rows = data.products.map(normalizeProduct);
   if (!includeDeleted) rows = rows.filter((p) => !p.is_deleted);
   if (search) {
-    const s = search.toLowerCase();
-    rows = rows.filter(
-      (p) =>
-        (p.name || '').toLowerCase().includes(s) ||
-        (p.brand || '').toLowerCase().includes(s) ||
-        (p.car_models || '').toLowerCase().includes(s) ||
-        // (6) Shtrix-kod skaneri qidiruv maydoniga to'g'ridan-to'g'ri
-        // raqamlarni "yozadi" — shuning uchun oddiy qidiruv ham shtrix-kod
-        // bo'yicha moslikni topishi kerak (skaner uchun aniq mos yozuv
-        // Pos.jsx'da alohida /products/barcode/:code orqali tekshiriladi).
-        String(p.barcode || '').toLowerCase().includes(s) ||
-        (p.alt_barcodes || []).some((b) => String(b).toLowerCase().includes(s)) ||
-        oemMatch(p.oem_codes, search)
-    );
+    // Skaner raqamlari ham shu yerga tushadi: kodlar alohida solishtiriladi.
+    const byOem = new Set(rows.filter((p) => oemMatch(p.oem_codes, search)));
+    const hit = new Set(searchList(rows, search, (p) => [p.name, p.brand, p.car_models], (p) => [p.barcode, ...(p.alt_barcodes || [])]));
+    rows = rows.filter((p) => hit.has(p) || byOem.has(p));
   }
   // Razborka: komplektga qismlari va tannarx bo'linishi, qismga esa
   // komplekti va kassada sotsa bo'ladigan miqdor (o'zi + komplektdan).
@@ -700,7 +692,10 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   };
   data.products.push(newProduct);
 
+  let opening_id = null;
+  let document_id = null;
   if (qty > 0 && isOpening) {
+    opening_id = joinOpening(data, req.body.opening_id, { item: { product_id: id, product_name: newProduct.name, quantity: qty, unit_cost: normalizedCostPrice }, supplier_name, location_id, note, by: req.user?.full_name, at: now });
     logStockMovement(data, {
       product_id: id,
       product_name: newProduct.name,
@@ -709,7 +704,9 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
       quantity_delta: qty,
       unit_cost: normalizedCostPrice,
       payment_type: 'boshlangich',
+      supplier_name: supplier_name || undefined,
       source_type: 'opening_stock',
+      source_id: opening_id,
       performed_by: req.user?.full_name,
       note: note || "Boshlang'ich qoldiq (oldindan bor edi, to'lovsiz)",
     });
@@ -750,6 +747,7 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
       entry.cash_movement_id = movementId;
     }
     data.supplier_debts.push(entry);
+    document_id = joinKirimDoc(data, req.body.document_id, entry, req.user?.full_name);
     newProduct.cost_layers = [{ q: roundQty(qty), c: normalizedCostPrice, at: now, ref: debtId, ...(resolvedCost.cost_usd ? { usd: resolvedCost.cost_usd } : {}) }];
     logStockMovement(data, {
       product_id: id,
@@ -768,7 +766,7 @@ router.post('/', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
   }
 
   writeData(data);
-  res.json({ id, barcode: newProduct.barcode });
+  res.json({ id, barcode: newProduct.barcode, opening_id, document_id });
 });
 
 router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
@@ -1033,6 +1031,7 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
   if (cost > 0) applyCostFields(data.products[idx], resolvedCost);
 
   if (isOpening) {
+    const opening_id = joinOpening(data, req.body.opening_id, { item: { product_id: data.products[idx].id, product_name: data.products[idx].name, quantity: qty, unit_cost: cost }, supplier_name, location_id, note, by: req.user?.full_name, at: now });
     logStockMovement(data, {
       product_id: data.products[idx].id,
       product_name: data.products[idx].name,
@@ -1041,12 +1040,14 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
       quantity_delta: qty,
       unit_cost: cost,
       payment_type: 'boshlangich',
+      supplier_name: supplier_name || undefined,
       source_type: 'opening_stock',
+      source_id: opening_id,
       performed_by: req.user?.full_name,
       note: note || "Boshlang'ich qoldiq (oldindan bor edi, to'lovsiz)",
     });
     writeData(data);
-    return res.json({ success: true, product: normalizeProduct(data.products[idx]) });
+    return res.json({ success: true, opening_id, product: normalizeProduct(data.products[idx]) });
   }
 
   if (!Array.isArray(data.supplier_debts)) data.supplier_debts = [];
@@ -1087,6 +1088,7 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
     entry.cash_movement_id = movementId;
   }
   data.supplier_debts.push(entry);
+  const document_id = joinKirimDoc(data, req.body.document_id, entry, req.user?.full_name);
   logStockMovement(data, {
     product_id: data.products[idx].id,
     product_name: data.products[idx].name,
@@ -1103,7 +1105,7 @@ router.post('/:id/kirim', authRequired, permRequired('kirim'), (req, res) => {
   });
 
   writeData(data);
-  res.json({ success: true, product: normalizeProduct(data.products[idx]) });
+  res.json({ success: true, document_id, product: normalizeProduct(data.products[idx]) });
 });
 
 // ---------- BOSHLANG'ICH QOLDIQ: BIR NECHTA MAHSULOTNI BIR YO'LA ----------

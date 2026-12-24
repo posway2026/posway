@@ -298,11 +298,12 @@ export default function Customers() {
     const qDigits = q.replace(/[^0-9]/g, '');
     let list = customers;
     if (q) {
+      const sure = customers.some((c) => personMatch(search, c.full_name, c.phone) >= 1); // xato yozilgani faqat aniqrog'i bo'lmasa
       list = list.filter((c) => {
         const m = personMatch(search, c.full_name, c.phone);
         found.set(c.id, m);
         const debtMatch = qDigits.length > 0 && String(Math.round(Number(c.current_debt || 0))).includes(qDigits);
-        return m > 0 || debtMatch;
+        return m >= 1 || (!sure && m > 0) || debtMatch;
       });
     }
     // Ba'zi tanlovlar ro'yxatni ham toraytiradi: "qarzi yo'qlar" faqat

@@ -11,7 +11,7 @@ import { currentBot, servedBranchIds } from './telegram.js';
 // ---------------------------------------------------------------------
 
 import { money, fmtDateTime, tashkentToday, isLinked } from './customerBot.js';
-import { normalizeText, skeleton } from './productSearch.js';
+import { normalizeText, searchList } from './searchText.js';
 
 export const OWNER_HOLAT = '📊 Holat';
 export const OWNER_DEBTORS = '🧾 Qarzdorlar';
@@ -237,13 +237,8 @@ export function findMessageCustomers(data, query = '', limit = 20) {
     list = all.filter(isLinked);
   } else {
     const digits = String(query).replace(/\D/g, '');
-    const words = q.split(' ').filter(Boolean);
-    list = all.filter((c) => {
-      if (digits.length >= 3 && String(c.phone || '').replace(/\D/g, '').includes(digits)) return true;
-      const n = normalizeText(c.full_name);
-      const sk = skeleton(c.full_name);
-      return words.every((w) => n.includes(w) || (skeleton(w).length > 1 && sk.includes(skeleton(w))));
-    });
+    const names = new Set(searchList(all, query, (c) => [c.full_name]));
+    list = all.filter((c) => names.has(c) || (digits.length >= 3 && String(c.phone || '').replace(/\D/g, '').includes(digits)));
   }
   const rank = (c) => {
     const d = debts.get(Number(c.id));

@@ -795,7 +795,7 @@ export default function SupplierDebts() {
             </div>
 
             <h4 style={{ marginBottom: 6 }}>📦 Kelgan mahsulotlar (sana bo'yicha)</h4>
-            {docs.length === 0 && <div style={{ color: 'var(--text-dim)', marginBottom: 12 }}>Hali kirim yo'q — "+ Yangi kirim" ni bosing.</div>}
+            {docs.length === 0 && !(detail.openings || []).length && <div style={{ color: 'var(--text-dim)', marginBottom: 12 }}>Hali kirim yo'q — "+ Yangi kirim" ni bosing.</div>}
             {docs.map((doc) => {
               const items = mergeDocItems(doc.items);
               return (

@@ -1,4 +1,5 @@
 import { useScanSearch } from '../lib/scanSearch.js';
+import { searchList } from '../lib/searchText.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
@@ -159,11 +160,8 @@ function SendModal({ targets, onClose, onDone }) {
   const left = (p) => stockAt(p, from);
 
   const found = useMemo(() => {
-    const s = search.trim().toLowerCase();
-    if (!s) return [];
-    const has = (v) => String(v || '').toLowerCase().includes(s);
-    return products.filter((p) => stockAt(p, from) > 0
-      && (has(p.name) || has(p.brand) || has(p.car_models) || has(p.barcode) || (p.alt_barcodes || []).some(has))).slice(0, 12);
+    if (!search.trim()) return [];
+    return searchList(products.filter((p) => stockAt(p, from) > 0), search, (p) => [p.name, p.brand, p.car_models], (p) => [p.barcode, ...(p.alt_barcodes || []), ...(p.oem_codes || [])]).slice(0, 12);
   }, [search, products, from]);
 
   // Ro'yxatda bor mol yana qo'shilsa yoki skanerlansa — soni 1 taga oshadi.
