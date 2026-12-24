@@ -17,6 +17,8 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { readData, writeData, runInBranch, activeBranches, isMultiBranch, branchName, MAIN_BRANCH } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
+import { clientIp, waitMinutes, waitText, failed, passed, tooOften } from '../lib/loginGuard.js';
+import { alarm } from '../lib/passwordReset.js';
 import { TOOLS, runTool } from '../lib/mcpTools.js';
 
 const router = Router();
@@ -112,7 +114,7 @@ router.get('/.well-known/openid-configuration', authServer);
 // ---------------- Dasturni ro'yxatdan o'tkazish (DCR) ----------------
 router.post('/oauth/register', (req, res) => {
   const body = req.body || {};
-  const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris.map(String).filter(Boolean).slice(0, 10) : [];
+  const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris.map(String).filter((x) => x && x.length <= 500).slice(0, 10) : [];
   if (uris.length === 0) return res.status(400).json({ error: 'invalid_redirect_uri', error_description: 'redirect_uris kerak' });
   for (const u of uris) {
     try {
@@ -123,14 +125,13 @@ router.post('/oauth/register', (req, res) => {
       return res.status(400).json({ error: 'invalid_redirect_uri', error_description: `Noto'g'ri manzil: ${u}` });
     }
   }
+  if (tooOften(`reg|${clientIp(req)}`, 15, 3600000) || tooOften('reg', 200, 3600000)) return res.status(429).json({ error: 'temporarily_unavailable' });
   const data = readData();
   const m = meta(data);
-  // Juda ko'p yozuv yig'ilib qolmasin.
-  const ids = Object.keys(m.mcp_clients);
-  if (ids.length > 200) {
-    ids.sort((a, b) => String(m.mcp_clients[a].created_at).localeCompare(String(m.mcp_clients[b].created_at)));
-    for (const id of ids.slice(0, ids.length - 150)) delete m.mcp_clients[id];
-  }
+  // Ulanmay qolgan ortiqcha yozuv yig'ilib qolmasin; ulangan dasturga tegilmaydi.
+  const used = new Set(m.mcp_tokens.filter((t) => !t.revoked).map((t) => t.client_id));
+  const idle = Object.keys(m.mcp_clients).filter((id) => !used.has(id)).sort((a, b) => String(m.mcp_clients[a].created_at).localeCompare(String(m.mcp_clients[b].created_at)));
+  for (const id of idle.slice(0, Math.max(0, idle.length - 60))) delete m.mcp_clients[id];
   const clientId = `pw_${rand(12)}`;
   const client = {
     client_name: String(body.client_name || '').slice(0, 80),
@@ -217,7 +218,6 @@ router.get('/oauth/authorize', (req, res) => {
   res.type('html').send(authorizePage({ params: p, label: clientLabel(chk.client, p.redirect_uri) }));
 });
 
-const loginFails = new Map(); // ip → { n, until }
 router.post('/oauth/authorize', urlencoded, (req, res) => {
   const p = readAuthParams(req.body || {});
   const chk = checkAuthParams(p);
@@ -226,25 +226,22 @@ router.post('/oauth/authorize', urlencoded, (req, res) => {
   const label = clientLabel(chk.client, p.redirect_uri);
   if (req.body?.action === 'deny') return redirectWith(res, p.redirect_uri, { error: 'access_denied', state: p.state });
 
-  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
-  const f = loginFails.get(ip) || { n: 0, until: 0 };
-  if (f.until > Date.now()) {
-    return res.status(429).type('html').send(authorizePage({ params: p, label, error: "Ko'p marta noto'g'ri kiritildi — 5 daqiqadan keyin urinib ko'ring" }));
-  }
+  const ip = clientIp(req);
+  const wait = waitMinutes(ip, req.body?.username);
+  if (wait) return res.status(429).type('html').send(authorizePage({ params: p, label, error: waitText(wait) }));
   const data = readData();
   const username = String(req.body?.username || '').trim().toLowerCase();
   const u = (data.users || []).find((x) => String(x.username || '').toLowerCase() === username);
   const ok = u && u.active !== false && bcrypt.compareSync(String(req.body?.password || ''), u.password_hash || '');
   if (!ok) {
-    f.n += 1;
-    if (f.n >= 5) { f.n = 0; f.until = Date.now() + 5 * 60000; }
-    loginFails.set(ip, f);
+    if (failed(ip, username) && u) alarm(`🚨 Posway: «${u.username}» loginiga kimdir parol teryapti (Claude/ChatGPT ulanish oynasida). Notanish qurilmalar vaqtincha to'xtatildi.`);
     return res.status(400).type('html').send(authorizePage({ params: p, label, error: "Login yoki parol noto'g'ri" }));
   }
-  loginFails.delete(ip);
+  passed(ip, username);
   if (u.role !== 'admin') {
     return res.status(403).type('html').send(authorizePage({ params: p, label, error: "Faqat do'kon egasi (admin) ruxsat bera oladi" }));
   }
+  alarm(`🤖 Posway'ga ${label} ulandi (login: ${u.username}).\n\nBu siz bo'lmasangiz: Sozlamalar → «Claude va ChatGPT» dan uzing va parolni almashtiring.`);
   const code = rand(24);
   codes.set(code, {
     client_id: p.client_id,

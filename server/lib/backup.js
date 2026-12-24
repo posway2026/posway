@@ -60,7 +60,7 @@ export function buildBackup(data, { forFile = false, created_at = new Date().toI
   const info = describeData(data);
   const id = currentBranchId();
   // Asosiy filial nusxasida filiallar ro'yxati va jo'natmalar ham bor.
-  const shared = id === MAIN_BRANCH && allBranches().length > 1 ? { ...sharedData(), bots: undefined } : undefined; // bot tokeni nusxaga kirmaydi
+  const shared = id === MAIN_BRANCH && allBranches().length > 1 ? { ...sharedData(), bots: undefined, jwt_secret: undefined } : undefined; // bot tokeni nusxaga kirmaydi
   const buffer = zlib.gzipSync(JSON.stringify({ format: FORMAT, version: VERSION, created_at, info, branch: { id, name: branchName(id) }, shared, sha256: sha(payload), payload }));
   return { buffer, info, created_at };
 }

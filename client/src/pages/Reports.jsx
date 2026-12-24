@@ -135,7 +135,7 @@ export default function Reports() {
 
   function refreshReports() {
     load();
-    api.dailyReport().then(setDaily);
+    if (canProfit) api.dailyReport().then(setDaily).catch(() => {});
   }
 
   useEffect(() => {
@@ -353,7 +353,7 @@ export default function Reports() {
         </button>
       </div>}
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      {canProfit && <div className="card" style={{ marginBottom: 16 }}>
         <h4 style={{ marginTop: 0 }}>Oxirgi 14 kunlik savdo</h4>
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 140 }}>
           {daily.map((d) => (
@@ -372,7 +372,7 @@ export default function Reports() {
           ))}
           {daily.length === 0 && <div style={{ color: 'var(--text-dim)' }}>Ma'lumot yo'q</div>}
         </div>
-      </div>
+      </div>}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="form-row" style={{ marginBottom: 0 }}>
@@ -514,17 +514,18 @@ export default function Reports() {
         )}
       </div>}
 
-      <div className="stat-grid">
+      {canProfit && <div className="stat-grid">
         <div className="stat-card"><div className="label">Jami savdo</div><div className="value">{money(total)}</div></div>
         <div className="stat-card"><div className="label">Naqd</div><div className="value">{money(cashTotal)}</div></div>
         <div className="stat-card"><div className="label">Karta</div><div className="value">{money(cardTotal)}</div></div>
         <div className="stat-card"><div className="label">Qarzga berilgan</div><div className="value" style={{ color: 'var(--red)' }}>{money(debtTotal)}</div></div>
-      </div>
+      </div>}
+      {!canProfit && <p style={{ color: 'var(--text-dim)' }}>Sizga oxirgi 31 kunning cheklari ko'rinadi. Eskirog'ini raqami yoki shtrix-kodi bilan toping.</p>}
 
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
           <h3 style={{ margin: 0 }}>🧾 Cheklar — {from === to ? fmtDay(from) : `${fmtDay(from)} – ${fmtDay(to)}`} ({sales.length} ta)</h3>
-          <ListExportButtons
+          {canProfit && <ListExportButtons
             getData={() => ({
               title: 'Sotuvlar (cheklar)',
               subtitle: `Naqd: ${money(cashTotal)} • Karta: ${money(cardTotal)} • Qarzga: ${money(debtTotal)}`,
@@ -536,7 +537,7 @@ export default function Reports() {
               ]),
               totals: ['Jami', '', '', '', '', '', money(total)],
             })}
-          />
+          />}
         </div>
         <div className="chek-filter">
           <input type="search" placeholder="🔍 Mijoz, sotuvchi, chek raqami yoki summa" value={listQuery} onChange={(e) => setListQuery(e.target.value)} />

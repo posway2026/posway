@@ -1,3 +1,4 @@
+import { anyPerm, CASH } from '../lib/safety.js';
 import { Router } from 'express';
 import { readData, writeData, nextId, currentBranchId } from '../db/store.js';
 import { canEnter } from '../lib/branches.js';
@@ -48,7 +49,7 @@ function parseDateTime(value) {
   return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
 }
 
-router.get('/', authRequired, (req, res) => {
+router.get('/', authRequired, anyPerm(CASH), (req, res) => {
   const data = readData();
   const rows = [...(data.cash_movements || [])].sort((a, b) => new Date(b.date_time) - new Date(a.date_time));
   const saleIds = new Set((data.sales || []).map((s) => String(s.id)));
@@ -65,7 +66,7 @@ router.get('/', authRequired, (req, res) => {
   }));
 });
 
-router.get('/people', authRequired, (req, res) => res.json(peopleNames(readData())));
+router.get('/people', authRequired, anyPerm(CASH), (req, res) => res.json(peopleNames(readData())));
 
 router.post('/', authRequired, permRequired('kassa_harakat'), (req, res) => {
   const { amount, category, description, date_time, payment_method } = req.body;

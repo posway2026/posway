@@ -5,6 +5,8 @@ import { openTransfersOf } from '../lib/branches.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { isConfigured } from '../lib/telegram.js';
 import { buildBackup, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup, startFromZero, removeBackup } from '../lib/backup.js';
+import { clientIp, waitMinutes, waitText, failed, passed } from '../lib/loginGuard.js';
+import { alarm } from '../lib/passwordReset.js';
 import { photoState, photoPart, sendPhotosToOwners, restorePhotos } from '../lib/photoBackup.js';
 
 // (2026-12-15) Zaxira nusxa — faqat do'kon egasi (admin). Tiklash uchun
@@ -19,7 +21,11 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
 
 function passwordOk(req, res) {
   const u = readData().users.find((x) => Number(x.id) === Number(req.user.id));
-  if (u && bcrypt.compareSync(String(req.body?.password || ''), u.password_hash)) return true;
+  const ip = clientIp(req);
+  const wait = waitMinutes(ip, u?.username, true);
+  if (wait) { res.status(429).json({ error: waitText(wait) }); return false; }
+  if (u && bcrypt.compareSync(String(req.body?.password || ''), u.password_hash)) { passed(ip, u.username); return true; }
+  failed(ip, u?.username);
   res.status(400).json({ error: "Parol noto'g'ri" });
   return false;
 }
@@ -87,7 +93,10 @@ router.delete('/:id', wrap(async (req, res) => {
   res.status(status || 200).json(r);
 }));
 
-router.get('/file', wrap(async (req, res) => {
+// (2026-12-24) Butun do'kon bitta faylda — parolsiz berilmaydi va egasiga xabar boradi.
+router.post('/file', wrap(async (req, res) => {
+  if (!passwordOk(req, res)) return;
+  alarm(`💾 Posway zaxira nusxasi yuklab olindi (${req.user.full_name}).\n\nBu siz bo'lmasangiz, parolni darhol almashtiring: botda /parol.`);
   const b = buildBackup(readData(), { forFile: true });
   res.json({ name: backupFileName(b.created_at), file: b.buffer.toString('base64') });
 }));
@@ -100,7 +109,9 @@ router.post('/check', wrap(async (req, res) => {
 router.post('/restore', wrap(async (req, res) => {
   if (!passwordOk(req, res) || !transfersClosed(res)) return;
   const p = await pick(req, res);
-  if (p) res.json({ success: true, ...(await restoreBackup(p, req.user.id)) });
+  if (!p) return;
+  res.json({ success: true, ...(await restoreBackup(p, req.user.id)) });
+  alarm(`↩️ Posway nusxadan tiklandi (${req.user.full_name}). Oldingi holat ham saqlab qo'yildi.`);
 }));
 
 // (2026-12-15) Noldan boshlash: parol + "NOLDAN" so'zi.

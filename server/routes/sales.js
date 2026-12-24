@@ -1,3 +1,4 @@
+import { anyPerm, CUSTOMERS, seesTotals } from '../lib/safety.js';
 import { Router } from 'express';
 import { readData, writeData, nextId, whenSaved } from '../db/store.js';
 import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
@@ -356,7 +357,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   if (customer_id && isPending) notifyLater(() => notifyDelivery(saleId, 'sent'));
 });
 
-router.get('/', authRequired, (req, res) => {
+router.get('/', authRequired, anyPerm(CUSTOMERS), (req, res) => {
   const { from, to, pending } = req.query;
   const data = readData();
   let rows = data.sales;
@@ -371,6 +372,8 @@ router.get('/', authRequired, (req, res) => {
       return day >= from && day <= to;
     });
   }
+  // Umumiy hisobot ruxsati yo'q xodim — faqat oxirgi 31 kun (qaytarish uchun yetadi).
+  if (!seesTotals(req.user) && !pending) rows = rows.filter((s) => Date.now() - Date.parse(s.created_at) < 31 * 86400000);
   rows = [...rows].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   if (!(from && to) && !pending) rows = rows.slice(0, 200);
 
@@ -391,7 +394,7 @@ router.get('/offline/:code', authRequired, (req, res) => {
   res.json({ id: sale.id });
 });
 
-router.get('/:id', authRequired, (req, res) => {
+router.get('/:id', authRequired, anyPerm([...CUSTOMERS, 'kirim', 'mahsulot_tahrir', 'kassa_harakat', 'qoldiq_tuzatish']), (req, res) => {
   const data = readData();
   const sale = data.sales.find((s) => s.id == req.params.id);
   if (!sale) return res.status(404).json({ error: 'Topilmadi' });

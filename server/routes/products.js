@@ -15,6 +15,7 @@ import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, sellable
 import { cleanOemCodes, oemMatch } from '../lib/oem.js';
 import { duplicateError, enrichExisting, prepareNew, sameNewIndex } from '../lib/kirimGuard.js';
 import { resolvePartType } from './settings.js';
+import { getMarkup, minPercent } from '../lib/markup.js';
 import { avgCost, nextCost, recostNewest, rerateLayers } from '../lib/costLayers.js';
 import { saleLocationId, cleanWarranty } from '../lib/locations.js';
 import { adjustStock, markFound, allLosses } from '../lib/stockLosses.js';
@@ -26,6 +27,21 @@ const router = Router();
 // (2026-12-10) Qoldiqni tuzatish: yaroqsiz / yo'qolgan / topildi
 // (lib/stockLosses.js). Savdo, kassa va foydaga ta'sir qilmaydi — faqat
 // qoldiq (va shu bilan ombor qiymati) kamayadi.
+// (2026-12-24) Tannarxni ko'rmaydigan kassir uchun: narx pastmi — server o'zi aytadi, tannarx chiqmaydi.
+router.post('/price-check', authRequired, permRequired('sotuv'), (req, res) => {
+  const data = readData();
+  const cfg = getMarkup(data);
+  const out = (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, 200).map((it) => {
+    const p = data.products.find((x) => Number(x.id) === Number(it?.product_id));
+    const base = p ? Math.round(nextCost(p)) : 0;
+    const net = Number(it?.net);
+    if (!(base > 0) || !Number.isFinite(net)) return { low: false, below: false };
+    const min = minPercent(cfg, base);
+    return { low: min !== null && net < base * (1 + min / 100) - 0.5, below: net < base - 0.5 };
+  });
+  res.json(out);
+});
+
 router.get('/losses', authRequired, (req, res) => {
   const data = readData();
   res.json(allLosses(data));
@@ -180,7 +196,8 @@ function kirimSummaryFor(data, productId) {
 }
 
 router.get('/', authRequired, (req, res) => {
-  const { search, includeDeleted } = req.query;
+  const { includeDeleted } = req.query;
+  const search = String(req.query.search || '');
   const data = readData();
   let rows = data.products.map(normalizeProduct);
   if (!includeDeleted) rows = rows.filter((p) => !p.is_deleted);

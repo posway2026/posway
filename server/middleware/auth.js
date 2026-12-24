@@ -1,9 +1,17 @@
 import jwt from 'jsonwebtoken';
 import { readData, runInBranch, MAIN_BRANCH } from '../db/store.js';
 import { resolveBranch, userBranchIds } from '../lib/branches.js';
+import { getSecret } from '../lib/secret.js';
 import { userPermissions, hasPerm, isOtherDay, NO_PERM_ERROR } from '../lib/permissions.js';
 
-const SECRET = process.env.JWT_SECRET || 'posway-maxfiy-kalit-buni-ozgartiring';
+// Kalit haqiqiymi (hali parol so'ralmagan joylar uchun: katta fayl qabul qilish).
+export function tokenUser(req) {
+  try {
+    const p = jwt.verify(String(req.headers.authorization || '').split(' ')[1] || '', getSecret());
+    const u = (readData().users || []).find((x) => x.id == p.id);
+    return u && u.active !== false && (u.token_version || 0) === (p.tv || 0) ? u : null;
+  } catch { return null; }
+}
 
 // (2026-12-21) Har so'rov o'z filiali ichida ishlaydi. Filial `X-Filial`
 // sarlavhasida keladi; u xodimga ruxsat etilganmi — SHU YERDA tekshiriladi.
@@ -14,7 +22,7 @@ export function branchContext(req, res, next) {
   const token = String(req.headers.authorization || '').split(' ')[1];
   if (token) {
     let payload = null;
-    try { payload = jwt.verify(token, SECRET); } catch { /* authRequired javob beradi */ }
+    try { payload = jwt.verify(token, getSecret()); } catch { /* authRequired javob beradi */ }
     const u = payload && (readData().users || []).find((x) => x.id == payload.id);
     if (u) {
       const own = resolveBranch(u, req.headers['x-filial']);
@@ -36,7 +44,7 @@ export function authRequired(req, res, next) {
   const token = header.split(' ')[1];
   let payload;
   try {
-    payload = jwt.verify(token, SECRET);
+    payload = jwt.verify(token, getSecret());
   } catch {
     return res.status(401).json({ error: 'Token yaroqsiz yoki muddati tugagan' });
   }
@@ -106,7 +114,7 @@ export function ensureDateAllowed(req, res, value) {
 export function signToken(user) {
   return jwt.sign(
     { id: user.id, username: user.username, role: user.role, full_name: user.full_name, tv: user.token_version || 0 },
-    SECRET,
+    getSecret(),
     { expiresIn: '7d' }
   );
 }

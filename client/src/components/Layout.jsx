@@ -1,3 +1,4 @@
+import { SEES } from '../lib/sees.js';
 import React, { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
@@ -39,14 +40,14 @@ const sections = [
       { to: '/bot-buyurtmalar', icon: '🛍', label: 'Bot buyurtmalari', perm: 'sotuv' },
       { to: '/navbatdagi-cheklar', icon: '🖨️', label: 'Navbatdagi cheklar' },
       { to: '/onlayn-magazin', icon: '🌐', label: 'Onlayn magazin', perm: 'mahsulot_tahrir' },
-      { to: '/mijozlar', icon: '👥', label: 'Mijozlar / Qarz' },
+      { to: '/mijozlar', icon: '👥', label: 'Mijozlar / Qarz', perm: SEES.customers },
     ],
   },
   {
     title: 'Ombor',
     links: [
       { to: '/mahsulotlar', icon: '📦', label: 'Mahsulotlar' },
-      { to: '/taminotchilar', icon: '🏭', label: "Ta'minotchilar" },
+      { to: '/taminotchilar', icon: '🏭', label: "Ta'minotchilar", perm: SEES.suppliers },
       // (2026-12-14) Telefondan Claude/ChatGPT orqali yuborilgan kirimlar.
       { to: '/kutilayotgan-kirimlar', icon: '📥', label: 'Kutilayotgan kirimlar', perm: 'kirim' },
       { to: '/harakatlar-tarixi', icon: '🕘', label: 'Mahsulotlar tarixi' },
@@ -66,7 +67,7 @@ const sections = [
   {
     title: 'Moliya',
     links: [
-      { to: '/kassa-harakatlari', icon: '💸', label: 'Kassa harakati' },
+      { to: '/kassa-harakatlari', icon: '💸', label: 'Kassa harakati', perm: SEES.cash },
       // (2026-12-23) Yukka olingan pul va oldindan to'lovlar.
       { to: '/yuk-puli', icon: '🚚', label: 'Mahsulot puli', perm: 'kassa_harakat' },
       { to: '/kassa-yopish', icon: '🔒', label: 'Kunlik kassa yopish', perm: 'kassa_yopish' },
@@ -417,6 +418,7 @@ export default function Layout() {
           {sections.map((sec) => {
             if (sec.adminOnly && user?.role !== 'admin') return null;
             if (sec.multi && (!user?.multi_branch || !sec.links.some((l) => (l.adminOnly ? user?.role === 'admin' : [].concat(l.perm).some((k) => can(k)))))) return null;
+            if (!sec.links.some((l) => (l.adminOnly ? user?.role === 'admin' : !l.perm || [].concat(l.perm).some((k) => can(k))))) return null; // ichi bo'sh sarlavha chiqmasin
             // (2026-12-10) Telegram Mini App — faqat telefon uchun bo'limlar.
             if (isMiniApp() && !sec.links.some((l) => MINI_APP_PATHS.includes(l.to))) return null;
             return (

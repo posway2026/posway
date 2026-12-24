@@ -6,7 +6,11 @@ import { signToken, authRequired, roleRequired } from '../middleware/auth.js';
 import { userPermissions, cleanPermissions, PERMISSION_GROUPS, ROLE_PRESETS } from '../lib/permissions.js';
 import { passwordProblem, MIN_PASSWORD_LENGTH, applyPassword, openPassword } from '../lib/passwords.js';
 import { createLinkCode, verifyInitData } from '../lib/tgLink.js';
-import { requestReset, checkReset, consumeReset, notifyResetDone } from '../lib/passwordReset.js';
+import { requestReset, checkReset, consumeReset, notifyResetDone, alarm } from '../lib/passwordReset.js';
+import { clientIp, deviceHash, knownDevice, waitMinutes, waitText, failed, passed, forgive, tooOften } from '../lib/loginGuard.js';
+import { fmtDateTime } from '../lib/customerBot.js';
+
+const NOBODY = bcrypt.hashSync('hech-kim', 10); // yo'q loginga ham bir xil vaqtda javob beriladi
 
 const router = Router();
 const ROLES = ['admin', 'kassir', 'omborchi'];
@@ -38,20 +42,41 @@ function sessionUser(u, wanted) {
   return { ...publicUser(u), filial: list.find((b) => b.id === id) || null, filiallar: list, multi_branch: isMultiBranch() };
 }
 
+function deviceName(req) {
+  const ua = String(req.headers['user-agent'] || '');
+  const os = /Android/i.test(ua) ? 'Android telefon' : /iPhone|iPad/i.test(ua) ? 'iPhone' : /Windows/i.test(ua) ? 'Windows kompyuter' : /Mac/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : "noma'lum";
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return br ? `${os}, ${br}` : os;
+}
+
 function activeAdmins(data) {
   return data.users.filter((u) => u.role === 'admin' && u.active !== false);
 }
 
 router.post('/login', (req, res) => {
-  const { username, password } = req.body;
+  const { username, password, device } = req.body;
   const data = readData();
   const user = data.users.find((u) => u.username === String(username || '').trim());
-  if (!user) return res.status(400).json({ error: 'Login yoki parol xato' });
+  const ip = clientIp(req);
+  const dev = deviceHash(device);
+  const known = knownDevice(user, dev);
+  const wait = waitMinutes(ip, username, known);
+  if (wait) return res.status(429).json({ error: waitText(wait) });
 
-  const ok = bcrypt.compareSync(String(password || ''), user.password_hash);
-  if (!ok) return res.status(400).json({ error: 'Login yoki parol xato' });
+  const ok = bcrypt.compareSync(String(password || ''), user?.password_hash || NOBODY) && !!user;
+  if (!ok) {
+    if (failed(ip, username) && user) alarm(`🚨 Posway: «${user.username}» loginiga kimdir parol teryapti.\n\nNotanish qurilmalar vaqtincha to'xtatildi, oldin kirgan qurilmalar ishlayveradi. Parolingiz oddiy bo'lsa, almashtiring.`);
+    return res.status(400).json({ error: 'Login yoki parol xato' });
+  }
+  passed(ip, username);
   if (user.active === false) return res.status(403).json({ error: "Bu xodim bloklangan. Do'kon egasiga murojaat qiling." });
 
+  // Admin yangi qurilmadan kirsa — egasiga xabar. Birinchi qurilma — xabarsiz.
+  if (dev && !known) {
+    if (user.role === 'admin' && user.devices?.length) alarm(`🔐 Posway'ga yangi qurilmadan kirildi.\n\nLogin: ${user.username}\nVaqti: ${fmtDateTime(new Date().toISOString())}\nQurilma: ${deviceName(req)}\n\nBu siz bo'lmasangiz, botda /parol deb yozib parolni darhol almashtiring.`);
+    user.devices = [...(user.devices || []), { h: dev, at: new Date().toISOString() }].slice(-30);
+    writeData(data);
+  }
   const token = signToken(user);
   const is_default_password = user.username === 'admin' && String(password) === 'admin123';
   res.json({ token, user: { ...sessionUser(user, req.headers['x-filial']), is_default_password } });
@@ -61,12 +86,14 @@ router.post('/login', (req, res) => {
 router.post('/forgot', (req, res) => {
   const username = String(req.body?.username || '').trim();
   if (!username) return res.status(400).json({ error: 'Loginingizni yozing' });
+  if (tooOften(`forgot|${clientIp(req)}`, 10, 3600000)) return res.status(429).json({ error: "Juda ko'p so'raldi. Bir soatdan keyin urinib ko'ring." });
   requestReset(readData().users.find((u) => u.username === username));
   res.json({ message: "Bu login Telegram'ga ulangan bo'lsa, kod botga yuborildi. Kod kelmasa: do'kon egasi botda /parol deb yozsin, xodim esa egasidan so'rasin." });
 });
 
 router.post('/reset', (req, res) => {
   const { username, code, new_password } = req.body || {};
+  if (tooOften(`reset|${clientIp(req)}`, 30, 3600000)) return res.status(429).json({ error: "Juda ko'p urinildi. Bir soatdan keyin urinib ko'ring." });
   const data = readData();
   const u = data.users.find((x) => x.username === String(username || '').trim());
   // Avval parol tekshiriladi — oddiy parol yozilgani uchun kod urinishi kuymasin.
@@ -76,6 +103,9 @@ router.post('/reset', (req, res) => {
     return res.status(400).json({ error: "Kod noto'g'ri yoki eskirgan. Tekshirib yozing yoki yangi kod so'rang." });
   }
   consumeReset(u);
+  forgive(u.username);
+  passed(clientIp(req), u.username);
+  u.devices = []; // parol tiklandi — hamma qurilma qaytadan taniladi
   applyPassword(u, new_password, bcrypt);
   u.token_version = (u.token_version || 0) + 1;
   u.must_change_password = false;

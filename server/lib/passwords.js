@@ -9,6 +9,7 @@
 // (user.must_change_password, middleware/auth.js tekshiradi).
 
 import crypto from 'crypto';
+import { getSecret, OLD_PUBLIC } from './secret.js';
 
 export const MIN_PASSWORD_LENGTH = 6;
 
@@ -52,8 +53,7 @@ export function generateTempPassword() {
 // qo'shimcha ravishda egasi ko'rishi uchun shifrlangan holda saqlanadi
 // (AES-256-GCM, kalit — serverdagi JWT_SECRET'dan). Bazani o'g'irlagan
 // odam kalitsiz o'qiy olmaydi. Faqat admin bo'lmagan xodimlar uchun.
-function vaultKey() {
-  const secret = process.env.JWT_SECRET || 'posway-maxfiy-kalit-buni-ozgartiring';
+function vaultKey(secret = getSecret()) {
   return crypto.createHash('sha256').update('posway-pw-vault:' + secret).digest();
 }
 
@@ -64,10 +64,21 @@ export function sealPassword(password) {
   return [iv, cipher.getAuthTag(), enc].map((b) => b.toString('base64')).join('.');
 }
 
-export function openPassword(sealed) {
+// (2026-12-24) Eski ochiq kalit bilan yopilganlar yangi kalitga o'tkaziladi.
+export function resealVaults(users) {
+  let n = 0;
+  for (const u of users || []) {
+    if (!u.password_vault || openPassword(u.password_vault) !== null) continue;
+    const pw = openPassword(u.password_vault, OLD_PUBLIC);
+    if (pw !== null) { u.password_vault = sealPassword(pw); n += 1; }
+  }
+  return n;
+}
+
+export function openPassword(sealed, secret) {
   try {
     const [iv, tag, enc] = String(sealed || '').split('.').map((s) => Buffer.from(s, 'base64'));
-    const decipher = crypto.createDecipheriv('aes-256-gcm', vaultKey(), iv);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', vaultKey(secret), iv);
     decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
   } catch {

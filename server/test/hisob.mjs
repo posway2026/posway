@@ -7,7 +7,7 @@ const S=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),DIR=path
 http.createServer((q,r)=>{q.resume();q.on('end',()=>{r.setHeader('content-type','application/json');r.end(JSON.stringify({ok:true,result:{message_id:1,username:'b',url:''}}))})}).listen(5993);
 fs.rmSync(DIR,{recursive:true,force:true});
 const srv=fork('index.js',[],{cwd:S,execArgv:['--import',pathToFileURL(S+'/test/faketime.mjs').href],env:{...process.env,PORT:P,DATA_DIR:DIR,DATABASE_URL:'',TELEGRAM_BOT_TOKEN:'1:t',TELEGRAM_OWNER_IDS:'77',TELEGRAM_API_BASE:'http://127.0.0.1:5993',PUBLIC_URL:'http://x'},stdio:['ignore','ignore','inherit','ipc']});
-let rs=SEED*7919;const rnd=()=>{rs=(rs*1103515245+12345)&0x7fffffff;return rs/0x7fffffff};const ri=(a,b)=>a+Math.floor(rnd()*(b-a+1));const pick=a=>a[Math.floor(rnd()*a.length)];const chance=p=>rnd()<p;
+process.on('exit',()=>srv.kill());let rs=SEED*7919;const rnd=()=>{rs=(rs*1103515245+12345)&0x7fffffff;return rs/0x7fffffff};const ri=(a,b)=>a+Math.floor(rnd()*(b-a+1));const pick=a=>a[Math.floor(rnd()*a.length)];const chance=p=>rnd()<p;
 let off=0;const setTime=ms=>new Promise(r=>{off=ms-Date.now();srv.once('message',r);srv.send({off})});const now=()=>Date.now()+off;
 for(let i=0;i<60;i++){try{await fetch(`http://127.0.0.1:${P}/api/health`);break}catch{await new Promise(r=>setTimeout(r,150))}}
 let tok;const raw=async(f,m,p,b)=>{const r=await fetch(`http://127.0.0.1:${P}/api${p}`,{method:m,headers:{'content-type':'application/json',...(tok?{authorization:'Bearer '+tok}:{}),'x-filial':String(f)},body:b?JSON.stringify(b):undefined});return{s:r.status,j:await r.json().catch(()=>({}))}};

@@ -199,7 +199,7 @@ export default function Pos() {
     const key = String(productId);
     if (costCodeCache.current.has(key)) return costCodeCache.current.get(key);
     const p = products.find((x) => String(x.id) === key);
-    if (!p) return '';
+    if (!p || !seesCost) return '';
     const code = buildCostCode(p);
     costCodeCache.current.set(key, code);
     return code;
@@ -209,6 +209,7 @@ export default function Pos() {
   // hisobga olinadi. Foizi yozilmaydi — ekranni mijoz ham ko'rishi mumkin.
   const markupCfg = useMarkup();
   function isLowPrice(it) {
+    if (!seesCost) return !!flagOf(it)?.low;
     const p = products.find((x) => String(x.id) === String(it.product_id));
     const base = Math.round(Number(p?.cost_next ?? p?.costPrice ?? 0) || 0);
     if (!(base > 0)) return false;
@@ -221,6 +222,7 @@ export default function Pos() {
   // (2026-12-22) Tan narxidan ham past (masalan 130 000 o'rniga 130 yozilgan) —
   // sotishdan oldin so'raladi. Tan narxning o'zi aytilmaydi.
   function isBelowCost(it) {
+    if (!seesCost) return !!flagOf(it)?.below;
     const p = products.find((x) => String(x.id) === String(it.product_id));
     const base = Number(p?.cost_next ?? p?.costPrice ?? 0) || 0;
     if (!(base > 0)) return false;
@@ -835,6 +837,21 @@ export default function Pos() {
         : 0
     )
   );
+  // (2026-12-24) Tannarxni ko'rishga ruxsati yo'q kassirga tannarx serverdan kelmaydi:
+  // narx pastmi — server o'zi aytadi.
+  const seesCost = can('hisobot') || can('kirim') || can('kirim_bekor') || can('mahsulot_tahrir');
+  const [priceFlags, setPriceFlags] = useState({});
+  const netOf = (it) => (Number(it.unit_price) * (subtotal > 0 ? 1 - discountAmount / subtotal : 1)) / (it.mode === 'whole' ? Number(it.whole_size) || 1 : 1);
+  const checkKey = seesCost ? '' : JSON.stringify(cart.map((it) => [it.product_id, Math.round(netOf(it) * 100) / 100]));
+  useEffect(() => {
+    if (!checkKey || checkKey === '[]') return undefined;
+    const t = setTimeout(() => {
+      const items = JSON.parse(checkKey);
+      api.priceCheck(items.map(([product_id, net]) => ({ product_id, net }))).then((r) => setPriceFlags(Object.fromEntries(items.map((x, i) => [x.join(), r[i]])))).catch(() => {});
+    }, 200);
+    return () => clearTimeout(t);
+  }, [checkKey]);
+  const flagOf = (it) => priceFlags[[it.product_id, Math.round(netOf(it) * 100) / 100].join()];
   const total = subtotal - discountAmount;
 
   const filteredCustomers = useMemo(() => {

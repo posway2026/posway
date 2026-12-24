@@ -12,7 +12,8 @@ const router = Router();
 // so'rov parametrlari qabul qilinadi. Sana oralig'i berilmasa, eng
 // so'nggi 300 tasi qaytariladi (sales.js'dagi bilan bir xil pattern).
 router.get('/', authRequired, (req, res) => {
-  const { from, to, type, product_id, q, location_id } = req.query;
+  const { from, to, type, product_id, location_id } = req.query;
+  const q = String(req.query.q || '');
   const data = readData();
   let rows = [...(data.stock_movements || [])].sort((a, b) => (new Date(b.created_at) - new Date(a.created_at)) || ((b.id || 0) - (a.id || 0)));
 

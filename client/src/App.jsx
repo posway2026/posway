@@ -1,3 +1,4 @@
+import { SEES } from './lib/sees.js';
 import React, { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { api } from './api.js';
@@ -135,9 +136,9 @@ export default function App() {
           <Route path="onlayn-magazin" element={<PermRoute perm="mahsulot_tahrir"><WebShop /></PermRoute>} />
           <Route path="navbatdagi-cheklar" element={<PrintQueue />} />
           <Route path="mahsulotlar" element={<Products />} />
-          <Route path="kassa-harakatlari" element={<CashMovements />} />
-          <Route path="mijozlar" element={<Customers />} />
-          <Route path="taminotchilar" element={<SupplierDebts />} />
+          <Route path="kassa-harakatlari" element={<PermRoute perm={SEES.cash}><CashMovements /></PermRoute>} />
+          <Route path="mijozlar" element={<PermRoute perm={SEES.customers}><Customers /></PermRoute>} />
+          <Route path="taminotchilar" element={<PermRoute perm={SEES.suppliers}><SupplierDebts /></PermRoute>} />
           <Route path="kutilayotgan-kirimlar" element={<PermRoute perm="kirim"><PendingKirims /></PermRoute>} />
           <Route path="filiallar" element={<AdminRoute><BranchTotals /></AdminRoute>} />
           <Route path="filialga-jonatish" element={<PermRoute perm={['kochirish', 'kirim']}><BranchTransfers /></PermRoute>} />

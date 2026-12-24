@@ -88,27 +88,29 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="dash-section-title">💵 Kassa va bugungi savdo</div>
+      {data.todaySales && <div className="dash-section-title">💵 Kassa va bugungi savdo</div>}
       <div className="stat-grid stat-grid--big">
-        <Card to="naqd" icon="💰" tint="green" label="Kassada naqd" value={money(data.cashOnHand)} color={data.cashOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />
-        <Card to="karta" icon="💳" tint="blue" label="Kassada karta" value={money(data.cardOnHand)} color={data.cardOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />
-        <Card to="bugun" icon="🧾" tint="violet" label="Bugungi savdo" value={money(data.todaySales.total)} sub={`${data.todaySales.count} ta chek`} />
+        {data.cashOnHand !== undefined && <Card to="naqd" icon="💰" tint="green" label="Kassada naqd" value={money(data.cashOnHand)} color={data.cashOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />}
+        {data.cardOnHand !== undefined && <Card to="karta" icon="💳" tint="blue" label="Kassada karta" value={money(data.cardOnHand)} color={data.cardOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />}
+        {data.todaySales && <Card to="bugun" icon="🧾" tint="violet" label="Bugungi savdo" value={money(data.todaySales.total)} sub={`${data.todaySales.count} ta chek`} />}
       </div>
 
       <div className="dash-section-title">📈 Tahlil</div>
       <div className="stat-grid stat-grid--big">
+        {data.todayBreakdown && <>
         <Card to="bugun" icon="💵" tint="green" label="Bugungi naqd" value={money(data.todayBreakdown?.naqd)} color="var(--green)" />
         <Card to="bugun" icon="💳" tint="green" label="Bugungi karta" value={money(data.todayBreakdown?.karta)} color="var(--green)" />
         <Card to="qarz" icon="📒" tint="red" label="Bugun qarzga" value={money(data.todayBreakdown?.qarz)} color="var(--red)" />
-        <Card to="oy" icon="📅" tint="blue" label="Shu oylik savdo" value={money(data.monthSales.total)} sub={`${data.monthSales.count} ta chek`} />
-        <Card to="qarz" icon="👥" tint="red" label="Umumiy qarzdorlik" value={money(data.totalDebt)} color="var(--red)" />
+        </>}
+        {data.monthSales && <Card to="oy" icon="📅" tint="blue" label="Shu oylik savdo" value={money(data.monthSales.total)} sub={`${data.monthSales.count} ta chek`} />}
+        {data.totalDebt !== undefined && <Card to="qarz" icon="👥" tint="red" label="Umumiy qarzdorlik" value={money(data.totalDebt)} color="var(--red)" />}
         <Card to="mahsulotlar" icon="📦" tint="blue" label="Mahsulot turi" value={data.productTypeCount} />
         <Card to="mahsulotlar" icon="🔢" tint="violet" label="Mahsulotlar soni" value={data.productUnitCount} />
         <Card to="kam" icon="⚠️" tint="orange" label="Kam qolgan" open value={data.lowStockCount} color={data.lowStockCount > 0 ? '#c2410c' : 'var(--green)'} />
       </div>
 
       <div className="dash-panels">
-        <div className="card">
+        {data.monthSales && <div className="card">
           <h3 style={{ marginTop: 0 }}>🔥 Eng ko'p sotilgan</h3>
           <table>
             <thead><tr><th>Mahsulot</th><th>Soni</th><th>Summa</th></tr></thead>
@@ -124,7 +126,7 @@ export default function Dashboard() {
             </tbody>
           </table>
           {data.topProducts.length > 0 && <Link to="/bosh/top" className="btn" style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: 12 }}>Hammasini ko'rish</Link>}
-        </div>
+        </div>}
 
         <div className="card">
           <h3 style={{ marginTop: 0 }}>⚠️ Kam qolgan mahsulotlar</h3>

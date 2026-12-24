@@ -23,6 +23,12 @@ export function getMarkup(data) {
   return { low, mode: m.mode === 'table' ? 'table' : 'manual', rows: Array.isArray(m.rows) ? m.rows : [], round: ROUND_OPTIONS.includes(m.round) ? m.round : 1000 };
 }
 
+// «Narx past» chegarasi, foizda (client/src/lib/markup.js: minMarkupPercent bilan bir xil).
+export function minPercent(cfg, cost) {
+  if (!cfg.low.on || !(cost > 0)) return null;
+  return cfg.low.rows.find((r) => cost >= r.from && (r.to === null || cost < r.to))?.percent ?? null;
+}
+
 function cleanRows(input) {
   const list = Array.isArray(input) ? input : [];
   if (list.length > MAX_ROWS) return { error: `Ko'pi bilan ${MAX_ROWS} ta qator bo'lishi mumkin` };

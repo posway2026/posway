@@ -13,6 +13,7 @@
 // Kirish: admin + PIN. PIN to'g'ri bo'lsa 30 daqiqalik ruxsat (token)
 // beriladi; har so'rovda X-Vip-Token sarlavhasida yuboriladi.
 // ---------------------------------------------------------------------
+import { getSecret } from '../lib/secret.js';
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
@@ -21,7 +22,7 @@ import { authRequired, roleRequired } from '../middleware/auth.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 
 const router = Router();
-const SECRET = (process.env.JWT_SECRET || 'posway-maxfiy-kalit-buni-ozgartiring') + ':vip';
+const vipSecret = () => `${getSecret()}:vip`;
 const TOKEN_MIN = 30;
 
 const num = (v) => Number(v || 0) || 0;
@@ -42,7 +43,7 @@ function vipRequired(req, res, next) {
   const tok = req.headers['x-vip-token'];
   if (!tok) return res.status(403).json({ error: 'PIN kiriting', vip_locked: true });
   try {
-    const p = jwt.verify(String(tok), SECRET);
+    const p = jwt.verify(String(tok), vipSecret());
     if (p.uid != req.user.id) throw new Error('boshqa xodim');
     const data = readData();
     // PIN almashtirilsa — eski ruxsatlar bekor.
@@ -54,7 +55,7 @@ function vipRequired(req, res, next) {
 }
 
 function issueToken(data, userId) {
-  return jwt.sign({ uid: userId, pv: data.meta?.vip_pin_version || 0 }, SECRET, { expiresIn: `${TOKEN_MIN}m` });
+  return jwt.sign({ uid: userId, pv: data.meta?.vip_pin_version || 0 }, vipSecret(), { expiresIn: `${TOKEN_MIN}m` });
 }
 
 router.use(authRequired, roleRequired('admin'));

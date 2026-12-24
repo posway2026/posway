@@ -1,3 +1,4 @@
+import { anyPerm, SUPPLIERS } from '../lib/safety.js';
 import { Router } from 'express';
 import { readData, writeData, nextId, isMultiBranch, branchName } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
@@ -63,7 +64,7 @@ export function summarize(data) {
   }).sort((a, b) => a.supplier_name.localeCompare(b.supplier_name));
 }
 
-router.get('/', authRequired, (req, res) => {
+router.get('/', authRequired, anyPerm(SUPPLIERS), (req, res) => {
   const data = readData();
   res.json(summarize(data));
 });
@@ -143,7 +144,7 @@ router.put('/:supplier_name/profile', authRequired, permRequired('kirim'), (req,
   res.json({ success: true, supplier_name: name });
 });
 
-router.get('/:supplier_name/entries', authRequired, (req, res) => {
+router.get('/:supplier_name/entries', authRequired, anyPerm(SUPPLIERS), (req, res) => {
   const data = readData();
   const name = decodeURIComponent(req.params.supplier_name);
   const debts = (data.supplier_debts || [])
@@ -172,7 +173,7 @@ router.post('/:supplier_name/return', authRequired, permRequired('kirim'), (req,
   res.json(r.record);
 });
 // (2026-12-24) Almashtirishga ketgan, hali kelmagan mahsulotlar.
-router.get('/exchanges', authRequired, (req, res) => res.json(waitingExchanges(readData())));
+router.get('/exchanges', authRequired, anyPerm(SUPPLIERS), (req, res) => res.json(waitingExchanges(readData())));
 router.post('/returns/:id/settle', authRequired, permRequired('kirim'), (req, res) => {
   const data = readData();
   const r = settleExchange(data, req.params.id, req.body?.how, req.user?.full_name);
@@ -192,7 +193,7 @@ router.post('/returns/:id/cancel', authRequired, permRequired('kirim_bekor'), (r
 
 // (14) Bitta kirim hujjatini (barcha satrlari bilan) chek/invoys
 // ko'rinishida ko'rsatish/chop etish uchun.
-router.get('/kirim-document/:id', authRequired, (req, res) => {
+router.get('/kirim-document/:id', authRequired, anyPerm([...SUPPLIERS, 'kassa_harakat']), (req, res) => {
   const data = readData();
   const idParam = req.params.id;
   const isLegacy = idParam.startsWith('legacy-');

@@ -1,3 +1,4 @@
+import { anyPerm, CASH } from '../lib/safety.js';
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
@@ -31,12 +32,12 @@ function computeExpected(data) {
 
 // Hozirgi vaqtda "bo'lishi kerak" bo'lgan summa — yopish oynasini
 // ochganda oldindan ko'rsatish uchun (hali saqlanmagan holatda).
-router.get('/expected', authRequired, (req, res) => {
+router.get('/expected', authRequired, anyPerm(CASH), (req, res) => {
   const data = readData();
   res.json(computeExpected(data));
 });
 
-router.get('/', authRequired, (req, res) => {
+router.get('/', authRequired, anyPerm(CASH), (req, res) => {
   const data = readData();
   const rows = [...(data.cash_closes || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   res.json(rows);
@@ -115,7 +116,7 @@ router.delete('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) =
 // qancha sanaldi va nima uchun. Bu foyda ham, xarajat ham emas; faqat kassa
 // qoldig'ini haqiqatga tenglaydi va umumiy hisobotda alohida ko'rinadi.
 // ---------------------------------------------------------------------
-router.get('/adjustments', authRequired, (req, res) => {
+router.get('/adjustments', authRequired, anyPerm(CASH), (req, res) => {
   const data = readData();
   const rows = [...(data.cash_adjustments || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   res.json(rows);

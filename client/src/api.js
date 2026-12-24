@@ -1,3 +1,4 @@
+import { deviceId } from './lib/device.js';
 import { BASE, isOnline, markOnline, checkNow, markOffline } from './lib/net.js';
 import { branchHeader, leaveBranch } from './lib/branch.js';
 import { cacheGet, cachePut } from './lib/offlineCache.js';
@@ -111,7 +112,7 @@ export const api = {
   forgotPassword: (username) => request('/auth/forgot', { method: 'POST', body: JSON.stringify({ username }) }),
   resetPassword: (body) => request('/auth/reset', { method: 'POST', body: JSON.stringify(body) }),
   login: (username, password) =>
-    request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+    request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password, device: deviceId() }) }),
   me: () => request('/auth/me'),
   // (2026-12-16) Xodimlar: keldi, ketdi, nima qildi.
   staffPing: (out = false) => request('/staff/ping', { method: 'POST', body: JSON.stringify({ out }), keepalive: true, timeoutMs: 8000 }),
@@ -169,6 +170,7 @@ export const api = {
   generateProductBarcode: (id) => request(`/products/${id}/generate-barcode`, { method: 'POST' }),
   // (2026-12-10) Qoldiqni tuzatish: yaroqsiz / yo'qolgan / topildi.
   adjustProductStock: (id, payload) => request(`/products/${id}/adjust-stock`, { method: 'POST', body: JSON.stringify(payload) }),
+  priceCheck: (items) => request('/products/price-check', { method: 'POST', body: JSON.stringify({ items }), timeoutMs: 6000 }),
   listStockLosses: () => request('/products/losses'),
   markStockLossFound: (lossId, payload) => request(`/products/losses/${lossId}/found`, { method: 'POST', body: JSON.stringify(payload || {}) }),
   // (2026-12-22) Kombo, mahsulot kodi, ta'minotchiga qaytarish.
@@ -213,7 +215,7 @@ export const api = {
   backupList: () => request('/backup'),
   backupCreate: () => request('/backup', { method: 'POST', body: '{}' }),
   backupSend: () => request('/backup/send', { method: 'POST', body: '{}' }),
-  backupFile: () => request('/backup/file'),
+  backupFile: (password) => request('/backup/file', { method: 'POST', body: JSON.stringify({ password }) }),
   backupDelete: (id) => request(`/backup/${id}`, { method: 'DELETE' }),
   backupCheck: (source) => request('/backup/check', { method: 'POST', body: JSON.stringify(source) }),
   backupRestore: (source, password) => request('/backup/restore', { method: 'POST', body: JSON.stringify({ ...source, password }) }),

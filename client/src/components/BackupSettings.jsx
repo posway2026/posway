@@ -69,8 +69,13 @@ export default function BackupSettings() {
     setBusy('');
   }
 
-  async function download() {
-    saveFile(await api.backupFile());
+  // (2026-12-24) Butun do'kon bitta faylda — parol qayta so'raladi.
+  const [ask, setAsk] = useState(null);
+  async function download(e) {
+    e.preventDefault();
+    setBusy('file');
+    try { saveFile(await api.backupFile(ask.password)); setAsk(null); } catch (err) { setAsk({ ...ask, error: err.message }); }
+    setBusy('');
   }
   function saveFile(r) {
     const bytes = Uint8Array.from(atob(r.file), (c) => c.charCodeAt(0));
@@ -205,7 +210,7 @@ export default function BackupSettings() {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="btn" disabled={!!busy} onClick={() => run('create', api.backupCreate, 'Nusxa olindi')}>{busy === 'create' ? '⏳ Olinmoqda...' : '💾 Hozir nusxa olish'}</button>
           <button type="button" className="btn secondary" disabled={!!busy || !data?.bot} onClick={() => run('send', api.backupSend, 'Botingizga yuborildi')}>{busy === 'send' ? '⏳ Yuborilmoqda...' : '📨 Botga yuborish'}</button>
-          <button type="button" className="btn secondary" disabled={!!busy} onClick={() => run('file', download)}>{busy === 'file' ? '⏳ Tayyorlanmoqda...' : '⬇️ Kompyuterga yuklash'}</button>
+          <button type="button" className="btn secondary" disabled={!!busy} onClick={() => setAsk({ password: '' })}>⬇️ Kompyuterga yuklash</button>
         </div>
       </div>
 
@@ -284,6 +289,20 @@ export default function BackupSettings() {
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} disabled={busy === 'restore'} onClick={() => setPlan(null)}>Bekor qilish</button>
               <button className="btn danger" style={{ flex: 1 }} disabled={busy === 'restore' || !password}>{busy === 'restore' ? '⏳ Tiklanmoqda...' : 'Tiklash'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {ask && (
+        <div className="modal-overlay">
+          <form className="modal" onSubmit={download} style={{ maxWidth: 460 }}>
+            <h3 style={{ marginTop: 0 }}>⬇️ Nusxani yuklab olish</h3>
+            <p>Faylda butun do'kon bor: mijozlar, qarzlar, savdo. Uni hech kimga bermang.</p>
+            <div className="form-row"><label>Parolingiz</label><input type="password" autoFocus autoComplete="current-password" required value={ask.password} onChange={(e) => setAsk({ password: e.target.value })} /></div>
+            {ask.error && <div style={{ color: 'var(--red)', fontWeight: 700, marginBottom: 10 }}>❌ {ask.error}</div>}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setAsk(null)}>Yopish</button>
+              <button className="btn" style={{ flex: 1 }} disabled={busy === 'file' || !ask.password}>{busy === 'file' ? 'Tayyorlanmoqda...' : 'Yuklab olish'}</button>
             </div>
           </form>
         </div>

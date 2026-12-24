@@ -1,3 +1,4 @@
+import { limitDashboard, detailAllowed } from '../lib/safety.js';
 import { Router } from 'express';
 import { readData } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
@@ -13,11 +14,12 @@ const router = Router();
 // (Telegram bot bilan umumiy) Hisob-kitob lib/snapshot.js'ga ko'chirildi —
 // bot ham, bu sahifa ham aynan bir xil funksiyadan foydalanadi.
 router.get('/dashboard', authRequired, (req, res) => {
-  res.json(computeShopSnapshot(readData()));
+  res.json(limitDashboard(computeShopSnapshot(readData()), req.user));
 });
 
 // Bosh sahifa kartalari bosilganda — raqam nimadan tashkil topgani.
 router.get('/dashboard-detail/:kind', authRequired, (req, res) => {
+  if (!detailAllowed(req.params.kind, req.user)) return res.status(403).json({ error: "Bu bo'limni ko'rishga ruxsatingiz yo'q" });
   const detail = computeDashboardDetail(readData(), req.params.kind);
   if (!detail) return res.status(404).json({ error: "Bunday bo'lim yo'q" });
   res.json(detail);
@@ -38,7 +40,7 @@ router.get('/full-pdf', authRequired, permRequired('hisobot'), async (req, res) 
   }
 });
 
-router.get('/daily', authRequired, (req, res) => {
+router.get('/daily', authRequired, permRequired('hisobot'), (req, res) => {
   const data = readData();
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - 14);

@@ -1,3 +1,4 @@
+import { anyPerm, CUSTOMERS } from '../lib/safety.js';
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { capFirst } from '../lib/textCase.js';
@@ -80,7 +81,7 @@ function withDebt(data, c) {
   };
 }
 
-router.get('/', authRequired, (req, res) => {
+router.get('/', authRequired, anyPerm(CUSTOMERS), (req, res) => {
   const data = readData();
   ensureShopAccess(data);
   // (yangi) "O'chirilgan" (is_deleted) mijozlar ham ro'yxatda ko'rsatiladi
@@ -109,7 +110,7 @@ router.put('/:id/shop', authRequired, permRequired('mijoz_tahrir'), async (req, 
   return res.json({ success: true, open: c.shop_open, sent });
 });
 
-router.get('/:id', authRequired, (req, res) => {
+router.get('/:id', authRequired, anyPerm(CUSTOMERS), (req, res) => {
   const data = readData();
   const customer = data.customers.find((c) => c.id == req.params.id);
   if (!customer) return res.status(404).json({ error: 'Topilmadi' });

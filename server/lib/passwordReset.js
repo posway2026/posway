@@ -13,7 +13,7 @@ import { allBots, runWithBot, sendMessage, getOwnerIds } from './telegram.js';
 import { outsideBranch } from '../db/store.js';
 
 // Odam qaysi botga /start bosgani noma'lum — birinchi yetib borgani yetarli.
-async function sendAny(id, text) {
+export async function sendAny(id, text) {
   let last = new Error("bot ulanmagan");
   for (const bot of allBots()) {
     try {
@@ -64,6 +64,12 @@ export function checkReset(u, code) {
   if (c.expires < Date.now() || c.tries >= MAX_TRIES) { codes.delete(u.id); return false; }
   c.tries += 1;
   return crypto.timingSafeEqual(c.hash, hash(u.id, String(code || '')));
+}
+
+// (2026-12-24) Xavfsizlik xabari — egasining botiga.
+export function alarm(text) {
+  if (!isConfigured()) return;
+  for (const id of getOwnerIds()) sendAny(id, text).catch((e) => console.log(`⚠️ Xavfsizlik xabari yuborilmadi: ${e.message}`));
 }
 
 export function consumeReset(u) { codes.delete(u.id); }

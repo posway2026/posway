@@ -27,7 +27,10 @@ import serverPaymentRoutes from './routes/serverPayment.js';
 import branchRoutes from './routes/branches.js';
 import shopRoutes from './routes/shop.js';
 import webShopRoutes from './routes/webShop.js';
-import { branchContext } from './middleware/auth.js';
+import { branchContext, tokenUser } from './middleware/auth.js';
+import { headers, flood, hideCost, onError } from './lib/safety.js';
+import { resealVaults } from './lib/passwords.js';
+import { readData, writeData } from './db/store.js';
 import { runInBranch, MAIN_BRANCH } from './db/store.js';
 import { staffLogger } from './lib/staffLog.js';
 import goodsMoneyRoutes from './routes/goodsMoney.js';
@@ -43,14 +46,20 @@ import { startPendingKirimWatch } from './lib/pendingKirimNotify.js';
 dotenv.config();
 
 const app = express();
+app.disable('x-powered-by');
+app.use(headers);
 app.use(cors());
-// Standart limit (100kb) logotip, QR rasm va zaxira nusxa fayli uchun kichik.
-app.use(express.json({ limit: '20mb' }));
+app.use(flood);
+// (2026-12-24) Katta so'rov (logotip, rasm, zaxira nusxa) faqat kirgan xodimdan qabul qilinadi.
+const big = express.json({ limit: '20mb' });
+const small = express.json({ limit: '300kb' });
+app.use((req, res, next) => (Number(req.headers['content-length']) > 300 * 1024 && tokenUser(req) ? big : small)(req, res, next));
 
 // (2026-12-12) Claude/ChatGPT ulanishi (MCP + OAuth): /mcp, /oauth/..., /.well-known/...
 app.use(mcpRoutes);
 // (2026-12-16) Kim nima qilgani (Xodimlar → Ish vaqti) — hamma yo'llardan oldin.
 app.use('/api', branchContext); // (2026-12-21) filiallar
+app.use('/api', hideCost); // tannarx va foyda faqat ruxsati borga
 app.use('/api', staffLogger);
 app.use('/api/branches', branchRoutes);
 // (2026-12-22) Onlayn magazin: /shop — mijozlarga ochiq, /web-shop — boshqaruv.
@@ -88,9 +97,15 @@ app.use('/api/server-payment', (req, res, next) => runInBranch(MAIN_BRANCH, () =
 // yangi sahifa eski serverga duch kelib qolishi mumkin).
 app.get('/api/health', (req, res) => res.json({ status: 'ok', offline: 1 }));
 
+app.use('/api', (req, res) => res.status(404).json({ error: 'Topilmadi' }));
+app.use(onError);
+// Bitta xato so'rov butun serverni o'chirib qo'ymasin.
+process.on('unhandledRejection', (err) => console.error('❌ Ushlanmagan xato:', err));
+
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`✅ Posway server ${PORT}-portda ishga tushdi`);
+  if (resealVaults(readData().users)) writeData(readData());
   // Telegram bot (TELEGRAM_BOT_TOKEN berilgan bo'lsagina) — webhook'ni
   // o'zi ro'yxatdan o'tkazadi. Xato bo'lsa ham server ishlashda davom etadi.
   setupAllBots().catch((err) => console.log(`❌ Telegram bot: ${err.message}`));
