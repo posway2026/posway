@@ -32,6 +32,7 @@ import { headers, flood, hideCost, onError } from './lib/safety.js';
 import { resealVaults } from './lib/passwords.js';
 import { readData, writeData } from './db/store.js';
 import { runInBranch, MAIN_BRANCH } from './db/store.js';
+import { shopVisitor, editorOf } from './lib/shopEditor.js';
 import { staffLogger } from './lib/staffLog.js';
 import goodsMoneyRoutes from './routes/goodsMoney.js';
 import { startGoodsMoneyWatch } from './lib/goodsMoneyWatch.js';
@@ -51,9 +52,10 @@ app.use(headers);
 app.use(cors());
 app.use(flood);
 // (2026-12-24) Katta so'rov (logotip, rasm, zaxira nusxa) faqat kirgan xodimdan qabul qilinadi.
+const shopEditor = (req) => { try { return runInBranch(Number(req.query.filial) || MAIN_BRANCH, () => editorOf(shopVisitor(req))); } catch { return null; } };
 const big = express.json({ limit: '20mb' });
 const small = express.json({ limit: '300kb' });
-app.use((req, res, next) => (Number(req.headers['content-length']) > 300 * 1024 && tokenUser(req) ? big : small)(req, res, next));
+app.use((req, res, next) => (Number(req.headers['content-length']) > 300 * 1024 && (tokenUser(req) || (req.path.startsWith('/api/shop/edit/') && shopEditor(req))) ? big : small)(req, res, next));
 
 // (2026-12-12) Claude/ChatGPT ulanishi (MCP + OAuth): /mcp, /oauth/..., /.well-known/...
 app.use(mcpRoutes);

@@ -60,6 +60,7 @@ export default function Profile({ home, go, likes }) {
   return (
     <main className="narrow">
       <div className="who"><h1>{p.name || 'Mijoz'}</h1><p>{p.phone || "Telefon raqamingiz birinchi buyurtmada so'raladi"}</p></div>
+      {home.me?.edit && <div className="menu"><button type="button" onClick={() => go({ name: 'manage' })}><span>📦 Mahsulotlarim (tahrirlash)</span><Arrow /></button></div>}
       <div className="menu">
         {row('orders', 'Buyurtmalarim')}
         {row('buys', 'Xaridlarim')}

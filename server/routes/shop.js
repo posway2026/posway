@@ -2,13 +2,15 @@
 // Telegram imzosi (initData yoki bot tugmasidagi kalit) va shu mijozga
 // ruxsat (customers[].shop_open) tekshiriladi. Oddiy havola ochilmaydi.
 import { Router } from 'express';
-import { readData, runInBranch, activeBranches, branchData, readPhoto, MAIN_BRANCH } from '../db/store.js';
-import { onSale, listed, publicProduct, getWebShop, shopHome, shopProducts, checkCart } from '../lib/webShop.js';
+import { readData, writeData, runInBranch, activeBranches, branchData, readPhoto, MAIN_BRANCH } from '../db/store.js';
+import { shopVisitor, editorOf } from '../lib/shopEditor.js';
+import { addPhoto, setPhotos, saveEdit, find } from '../lib/webEdit.js';
+import { learnWord } from '../lib/webCategory.js';
+import { productPage, editList, editInfo, onSale, listed, publicProduct, getWebShop, shopHome, shopProducts, checkCart } from '../lib/webShop.js';
 import { customersForChat, shopOpenFor, getBotSettings } from '../lib/customerBot.js';
 import { placeWebOrder, customerOrders, cancelByCustomer, pickupChoices } from '../lib/shopBot.js';
-import { verifyInitData } from '../lib/tgLink.js';
 import { webCustomer, saveState, saveProfile, profile } from '../lib/webCustomers.js';
-import { botUsername, isConfigured, isOwner, readShopKey } from '../lib/telegram.js';
+import { botUsername, isConfigured, isOwner } from '../lib/telegram.js';
 
 const router = Router();
 
@@ -44,15 +46,17 @@ const canOpen = (id, user) => runInBranch(id, () => isOwner(user.id) || shopOpen
 router.use((req, res, next) => {
   const all = shops();
   const wanted = Number(req.query.filial) || MAIN_BRANCH;
-  if (!all.length) return res.status(404).json({ error: 'Magazin hozircha yopiq', closed: true });
-  const user = verifyInitData(req.headers['x-tg-init']) || readShopKey(req.headers['x-shop-key']);
-  const open = user ? all.filter((x) => canOpen(x.id, user)) : [];
+  const user = shopVisitor(req);
+  // Egasi yopiq magazinni ham ochib, tayyorlab qo'ya oladi.
+  const edits = (id) => runInBranch(id, () => editorOf(user));
+  const open = user ? activeBranches().filter((x) => edits(x.id) || (all.some((y) => y.id === x.id) && canOpen(x.id, user))) : [];
+  if (!all.length && !open.length) return res.status(404).json({ error: 'Magazin hozircha yopiq', closed: true });
   const b = open.find((x) => x.id === wanted) || (req.query.filial ? null : open[0]);
   if (b) {
     return runInBranch(b.id, () => {
       req.shopBranch = b;
       req.shopBranches = open;
-      req.me = { user, customers: customersForChat(readData(), user.id) };
+      req.me = { user, customers: customersForChat(readData(), user.id), editor: editorOf(user) };
       next();
     });
   }
@@ -80,8 +84,32 @@ router.get('/home', (req, res) => {
     filial: req.shopBranch.id,
     filiallar: req.shopBranches.map((b) => ({ id: b.id, name: b.name })),
     bot: isConfigured() ? botUsername() : '',
-    me: { linked: me.customers.length > 0, name: me.customers[0]?.full_name || '' },
+    me: { linked: me.customers.length > 0, name: me.customers[0]?.full_name || '', ...(me.editor ? { edit: true, shut: !getWebShop(data).enabled } : {}) },
   });
+});
+router.get('/product/:id(\\d+)', (req, res) => {
+  const r = productPage(readData(), req.params.id);
+  return r ? res.json(r) : res.status(404).json({ error: 'Bu mahsulot magazindan olingan' });
+});
+
+// ---------- (2026-12-25) ✏️ Tahrirlash (egasi va ruxsati bor xodim) ----------
+router.use('/edit', (req, res, next) => (req.me.editor ? next() : res.status(403).json({ error: "Tahrirlashga ruxsat yo'q" })));
+const reply = (res, r) => (r.error ? res.status(r.status || 400).json({ error: r.error, ask: r.ask }) : res.json(r));
+const info = (id) => { const data = readData(); const p = find(data, id); return p ? editInfo(data, p) : null; };
+router.get('/edit/list', (req, res) => res.json({ items: editList(readData()) }));
+router.get('/edit/:id(\\d+)', (req, res) => { const r = info(req.params.id); return r ? res.json(r) : res.status(404).json({ error: 'Mahsulot topilmadi' }); });
+router.post('/edit/:id(\\d+)', (req, res) => {
+  const r = saveEdit(req.params.id, req.body || {});
+  return r.error ? reply(res, r) : res.json({ ...info(req.params.id), learn: r.learn });
+});
+router.post('/edit/:id(\\d+)/photo', async (req, res) => reply(res, await addPhoto(req.params.id, req.body)));
+router.post('/edit/:id(\\d+)/photos', async (req, res) => reply(res, await setPhotos(req.params.id, req.body?.photos)));
+router.post('/edit/learn', (req, res) => {
+  const data = readData();
+  const r = learnWord(data, req.body?.word, req.body?.category);
+  if (r.error) return res.status(400).json(r);
+  writeData(data);
+  return res.json({ ok: true });
 });
 router.get('/products', (req, res) => res.json(shopProducts(readData(), req.query)));
 // Yoqtirganlar ro'yxati (tugaganlari ham ko'rinadi).

@@ -5,4 +5,5 @@ export const CartIcon = () => <I><path d="M3 4h2.2l2.3 11h10l2.2-8H6.2" /><circl
 export const UserIcon = () => <I><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.8-4 3.700-5.600 7.500-5.600s6.700 1.600 7.500 5.600" /></I>;
 export const HeartIcon = ({ on }) => <I fill={on ? 'currentColor' : 'none'}><path d="M12 20S4 15.300 4 9.300A4.300 4.300 0 0 1 12 7.100a4.300 4.300 0 0 1 8 2.200C20 15.300 12 20 12 20z" /></I>;
 export const SearchIcon = () => <I><circle cx="11" cy="11" r="6.500" /><path d="m16 16 4.500 4.500" /></I>;
+export const PenIcon = () => <I><path d="m4 20 1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.500.500a2.100 2.100 0 0 1 0 3L8.500 19z" /><path d="m14.500 6 3.500 3.500" /></I>;
 export const Arrow = () => <I><path d="m9 5 7 7-7 7" /></I>;

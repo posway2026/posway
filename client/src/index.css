@@ -2677,3 +2677,5 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .batch-row label { font-weight: 700; } .batch-row label input { width: 100%; margin-top: 4px; }
 .batch-btns { display: flex; flex-wrap: wrap; gap: 8px; } .batch-btns .btn { flex: 1 1 150px; }
 .batch-eye { border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 700; padding: 6px 12px; cursor: pointer; }
+.ws-cat { display: grid; grid-template-columns: 230px 60px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); } .ws-cat textarea { width: 100%; }
+@media (max-width: 760px) { .ws-cat { grid-template-columns: 1fr auto; } .ws-cat textarea, .ws-cat em { grid-column: 1 / -1; } .ws-cat .btn { justify-self: start; } }

@@ -32,7 +32,7 @@ const unitOf = (p) => p.unit || 'dona';
 const live = (data) => arr(data.products).filter((p) => !p.is_deleted);
 
 // Qabul qilinganda mol qaysi mahsulot bo'lib ochilishi — jo'natilgan paytdagi nusxa.
-const COPY = ['name', 'brand', 'category', 'part_type', 'sale_price', 'min_quantity', 'car_models', 'warranty_days', 'unit', 'dual_mode', 'whole_size', 'whole_price', 'whole_label', 'cost_currency', 'cost_usd', 'photos'];
+const COPY = ['name', 'brand', 'category', 'part_type', 'sale_price', 'min_quantity', 'car_models', 'warranty_days', 'unit', 'dual_mode', 'whole_size', 'whole_price', 'whole_label', 'cost_currency', 'cost_usd', 'photos', 'web_text', 'web_category'];
 
 export function sendTransfer({ fromId, toId, locationId, items, note, by }) {
   if (Number(toId) === Number(fromId)) return { error: "Boshqa filialni tanlang" };

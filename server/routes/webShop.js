@@ -2,14 +2,16 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { authRequired, roleRequired, permRequired } from '../middleware/auth.js';
-import { readData, writeData, savePhoto, deletePhoto, allBranches, branchData } from '../db/store.js';
-import { onlinePrice, getWebShop, saveWebShop, adminProducts, shopUrl, photoUsedIn, MAX_PHOTOS } from '../lib/webShop.js';
-import { tashkentToday } from '../lib/customerBot.js';
+import { readData, writeData, savePhoto, deletePhoto } from '../db/store.js';
+import { getWebShop, saveWebShop, adminProducts, shopUrl } from '../lib/webShop.js';
+import { getCategories, saveCategories, learnWord } from '../lib/webCategory.js';
+import { jpeg, find, addPhoto, setPhotos, saveInfo, saveSale, setBase } from '../lib/webEdit.js';
 import { listCarts, remindNow } from '../lib/webCustomers.js';
 import { getShopSettings } from '../lib/shopBot.js';
 import { botUsername, isConfigured } from '../lib/telegram.js';
 
 const router = Router();
+const reply = (res, r) => (r.error ? res.status(r.status || 400).json({ error: r.error, ask: r.ask }) : res.json(r));
 const canEdit = [authRequired, permRequired('mahsulot_tahrir')];
 
 const state = (data) => ({ settings: { ...getWebShop(data), min_items: getShopSettings(data).min_items }, url: shopUrl(), bot: isConfigured() ? botUsername() : '' });
@@ -111,7 +113,7 @@ router.put('/products/:id(\\d+)/price', canEdit, (req, res) => {
   if (!p) return res.status(404).json({ error: 'Mahsulot topilmadi' });
   const v = Math.round(Number(req.body?.price) || 0);
   if (v < 0) return res.status(400).json({ error: "Narx noto'g'ri" });
-  if (v && v !== Math.round(Number(p.sale_price) || 0)) p.web_own_price = v; else delete p.web_own_price;
+  setBase(p, v);
   writeData(data);
   return res.json({ products: adminProducts(data) });
 });
@@ -121,14 +123,8 @@ router.put('/products/:id(\\d+)/sale', canEdit, (req, res) => {
   const data = readData();
   const p = find(data, req.params.id);
   if (!p) return res.status(404).json({ error: 'Mahsulot topilmadi' });
-  const v = Math.round(Number(req.body?.price) || 0);
-  const until = String(req.body?.until || '');
-  if (!v) p.web_sale = null;
-  else {
-    if (v >= (onlinePrice(p) ?? Number(p.sale_price))) return res.status(400).json({ error: "Aksiya narxi hozirgi narxdan past bo'lishi kerak" });
-    if (until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < tashkentToday())) return res.status(400).json({ error: "Tugash sanasi o'tib ketgan" });
-    p.web_sale = { price: v, until: until || null };
-  }
+  const r = saveSale(p, req.body || {});
+  if (r.error) return res.status(400).json(r);
   writeData(data);
   return res.json({ products: adminProducts(data) });
 });
@@ -154,47 +150,30 @@ router.put('/products', canEdit, (req, res) => {
   return res.json({ products: adminProducts(data) });
 });
 
-const jpeg = (s, max) => {
-  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(s || ''));
-  if (!m) return null;
-  const b = Buffer.from(m[1], 'base64');
-  return b.length > 100 && b.length <= max && b[0] === 0xff && b[1] === 0xd8 ? b : null;
-};
-const find = (data, id) => data.products.find((p) => Number(p.id) === Number(id) && !p.is_deleted);
-
-router.post('/products/:id(\\d+)/photos', canEdit, async (req, res) => {
-  const full = jpeg(req.body?.image, 1500 * 1024);
-  const small = jpeg(req.body?.thumb, 200 * 1024);
-  if (!full || !small) return res.status(400).json({ error: "Rasm o'qilmadi. Boshqa rasm tanlang" });
-  if (!find(readData(), req.params.id)) return res.status(404).json({ error: 'Mahsulot topilmadi' });
-  if ((find(readData(), req.params.id).photos || []).length >= MAX_PHOTOS) return res.status(400).json({ error: `Bitta mahsulotga ko'pi bilan ${MAX_PHOTOS} ta rasm` });
-  const key = crypto.randomBytes(10).toString('hex');
-  try {
-    await savePhoto(key, full, small);
-  } catch (err) {
-    console.log(`❌ Rasm saqlanmadi: ${err.message}`);
-    return res.status(500).json({ error: "Rasm saqlanmadi, qaytadan urinib ko'ring" });
-  }
-  const data = readData();
-  const p = find(data, req.params.id);
-  if (!p) return res.status(404).json({ error: 'Mahsulot topilmadi' });
-  p.photos = [...(p.photos || []), key].slice(0, MAX_PHOTOS);
-  writeData(data);
-  return res.json({ photos: p.photos });
-});
-
+router.post('/products/:id(\\d+)/photos', canEdit, async (req, res) => reply(res, await addPhoto(req.params.id, req.body)));
 // Tartib (birinchisi — asosiy) yoki o'chirish: { photos: [qolgan kalitlar] }
-router.put('/products/:id(\\d+)/photos', canEdit, async (req, res) => {
+router.put('/products/:id(\\d+)/photos', canEdit, async (req, res) => reply(res, await setPhotos(req.params.id, req.body?.photos)));
+
+// (2026-12-25) Tavsif va kategoriya
+router.put('/products/:id(\\d+)/info', canEdit, (req, res) => {
+  const { text, car_models, category } = req.body || {};
+  const r = saveInfo(req.params.id, { text, car_models, category });
+  return r.error ? reply(res, r) : res.json({ products: adminProducts(readData()), learn: r.learn });
+});
+router.get('/categories', canEdit, (req, res) => res.json({ categories: getCategories(readData()) }));
+router.put('/categories', canEdit, (req, res) => {
   const data = readData();
-  const p = find(data, req.params.id);
-  if (!p) return res.status(404).json({ error: 'Mahsulot topilmadi' });
-  const old = p.photos || [];
-  const next = [...new Set(Array.isArray(req.body?.photos) ? req.body.photos : old)].filter((k) => old.includes(k));
-  p.photos = next;
+  const r = saveCategories(data, req.body?.categories);
+  if (r.error) return res.status(400).json(r);
   writeData(data);
-  const datas = allBranches().map((b) => branchData(b.id));
-  for (const k of old) if (!next.includes(k) && !photoUsedIn(datas, k)) await deletePhoto(k).catch(() => {});
-  return res.json({ photos: next });
+  return res.json({ ...r, products: adminProducts(data) });
+});
+router.post('/learn', canEdit, (req, res) => {
+  const data = readData();
+  const r = learnWord(data, req.body?.word, req.body?.category);
+  if (r.error) return res.status(400).json(r);
+  writeData(data);
+  return res.json({ products: adminProducts(data) });
 });
 
 export default router;

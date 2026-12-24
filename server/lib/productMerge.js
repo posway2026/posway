@@ -252,6 +252,8 @@ export function applyMerge(data, keepId, mergeId, { salePriceFrom = 'keep', cost
   const oem = cleanOemCodes([...(keep.oem_codes || []), ...(other.oem_codes || [])]);
   if (oem.length) keep.oem_codes = oem;
   if (!keep.photos?.length && other.photos?.length) keep.photos = [...other.photos];
+  if (!keep.web_text && other.web_text) keep.web_text = other.web_text;
+  if (!keep.web_category && other.web_category) keep.web_category = other.web_category;
 
   // Kombo ichida ikkinchisi bo'lsa — o'rniga asosiysi turadi.
   for (const c of data.products) {

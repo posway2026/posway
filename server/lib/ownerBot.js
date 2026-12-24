@@ -1,4 +1,5 @@
 import { webAppButton } from './tgLink.js';
+import { shopUrl } from './webShop.js';
 import { isVendor } from './license.js';
 import { isMultiBranch, MAIN_BRANCH } from '../db/store.js';
 import { currentBot, servedBranchIds } from './telegram.js';
@@ -72,7 +73,7 @@ export function ownerMenu(full = false) {
         [{ text: OWNER_MSG }],
         ...(isVendor() ? [[{ text: OWNER_KOD }]] : []),
         // (2026-12-10) Telegram Mini App — Posway telefonda.
-        [webAppButton()],
+        [{ text: '📦 Mahsulotlarim', web_app: { url: shopUrl('ochish=mahsulotlarim') } }, webAppButton()],
       ],
       resize_keyboard: true,
       is_persistent: false,

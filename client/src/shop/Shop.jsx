@@ -4,6 +4,9 @@ import { HomeIcon, GridIcon, CartIcon, UserIcon, HeartIcon, SearchIcon, Arrow } 
 import { NO_PHOTO, POSWAY_BANNER } from '../lib/brand.js';
 import Cart from './Cart.jsx';
 import Profile from './Profile.jsx';
+import ProductPage from './Product.jsx';
+import Edit from './Edit.jsx';
+import Manage from './Manage.jsx';
 
 const fix = (n) => Math.round(n * 1000) / 1000;
 const TABS = [['home', 'Asosiy', HomeIcon], ['catalog', 'Katalog', GridIcon], ['cart', 'Savat', CartIcon], ['profile', 'Profil', UserIcon]];
@@ -75,6 +78,7 @@ export default function Shop() {
       }
       if (first && startAt === 'savat') setNav([{ name: 'cart' }]);
       else if (first && startAt === 'like') { window.history.pushState({ n: 1 }, ''); setNav([{ name: 'home' }, { name: 'likes' }]); }
+      else if (first && startAt === 'mahsulotlarim' && h.me.edit) setNav([{ name: 'manage' }]);
       const keep = early.current;
       early.current = false;
       setCart((cur) => (keep ? [...c.filter((x) => !cur.some((y) => y.id === x.id)), ...cur] : c));
@@ -117,9 +121,10 @@ export default function Shop() {
     scroll.current.push(window.scrollY);
     window.history.pushState({ n: nav.length }, '');
     setNav([...nav, screen]);
-    if (screen.name !== 'product') window.scrollTo(0, 0);
+    window.scrollTo(0, 0);
   }
   const back = () => window.history.back();
+  const swap = (screen) => { setNav((n) => [...n.slice(0, -1), screen]); window.scrollTo(0, 0); };
   useEffect(() => {
     const pop = () => setNav((n) => {
       if (n.length < 2) return n;
@@ -165,16 +170,20 @@ export default function Shop() {
     else if (b.kind === 'search') go({ name: 'list', title: b.value, filter: { q: b.value } });
     else if (['car', 'brand', 'type'].includes(b.kind)) go({ name: 'list', title: b.value, filter: { [b.kind]: b.value } });
   }
-  const ctx = { home, cart, likes, setQty, like, go, back, tab, live, openBanner };
-  // Mahsulot oynasi ostida oldingi sahifa ko'rinib turadi.
-  const under = nav.filter((x) => x.name !== 'product').pop();
+  // Tahrirlangandan keyin bosh sahifadagi kartalar ham yangilanadi.
+  const refresh = () => call('/home').then((h) => { setHome((o) => ({ ...h, me: { ...h.me, linked: h.me.linked || o?.me?.linked } })); cacheHome(h); }).catch(() => {});
+  const ctx = { home, cart, likes, setQty, like, go, back, swap, tab, live, openBanner, refresh };
+  const under = top;
   const root = nav[0].name;
   return (
     <>
       <div hidden={under.name !== 'home'}><Home {...ctx} onBranch={(id) => { ready.current = false; setFilial(id); setLive(false); setHome(null); tab('home'); loadHome(false); }} /></div>
-      {under.name === 'catalog' && <Catalog {...ctx} />}
-      {under.name === 'list' && <ListPage key={JSON.stringify(under.filter)} {...ctx} title={under.title} filter={under.filter} focus={under.focus} />}
-      {under.name === 'likes' && <Likes {...ctx} />}
+      {nav[0].name === 'catalog' && <div hidden={under.name !== 'catalog'}><Catalog {...ctx} /></div>}
+      {/* Ustma-ust sahifalar yopilmaydi: orqaga qaytganda qidiruv va joyi o'zi turadi. */}
+      {nav.map((x, i) => {
+        const Page = { list: ListPage, likes: Likes, product: ProductPage, edit: Edit, manage: Manage }[x.name];
+        return Page && <div key={`${i}|${x.name}|${x.p?.id || x.id || ''}`} hidden={x !== top}><Page {...ctx} {...x} shown={x === top} /></div>;
+      })}
       {under.name === 'cart' && <Cart {...ctx} replace={setCart} onDone={(r) => { setCart([]); pending.current = null; setHome({ ...home, me: { ...home.me, linked: true } }); setNav([{ name: 'done', r }]); window.scrollTo(0, 0); }} />}
       {under.name === 'profile' && <Profile {...ctx} />}
       {under.name === 'done' && (
@@ -185,8 +194,7 @@ export default function Shop() {
           <button type="button" className="b b--plain" onClick={() => tab('home')}>Magazinga qaytish</button>
         </main>
       )}
-      {top.name === 'product' && <Sheet p={top.p} {...ctx} />}
-      <nav className="tabs" aria-label="Bo'limlar">
+      <nav className="tabs" hidden={['product', 'edit'].includes(top.name)} aria-label="Bo'limlar">
         {TABS.map(([k, t, Icon]) => (
           <button key={k} type="button" className={root === k ? 'on' : ''} aria-current={root === k ? 'page' : undefined} onClick={() => tab(k)}>
             <span className="ti"><Icon />{k === 'cart' && cart.length > 0 && <b>{cart.length}</b>}</span>{t}
@@ -197,7 +205,7 @@ export default function Shop() {
   );
 }
 
-function Card({ p, cart, likes, setQty, like, go }) {
+export function Card({ p, cart, likes, setQty, like, go }) {
   const qty = cart.find((x) => x.id === p.id)?.qty;
   const on = likes.includes(p.id);
   return (
@@ -208,7 +216,7 @@ function Card({ p, cart, likes, setQty, like, go }) {
         <span className="nm">{p.name}</span>
         <span className="sub">{[p.type, p.brand].filter(Boolean).join(' · ')}</span>
       </button>
-      {p.sale > 0 && <span className="pct">−{p.sale}%</span>}
+      {p.sale > 0 && <span className="pct">{p.sale_label ? `${p.sale_label} ` : ''}−{p.sale}%</span>}
       <button type="button" className={`heart${on ? ' on' : ''}`} aria-pressed={on} aria-label={on ? 'Yoqtirganlardan olish' : "Yoqtirganlarga qo'shish"} onClick={() => like(p.id)}><HeartIcon on={on} /></button>
       {!p.in_stock ? <span className="out">Tugagan</span>
         : qty ? <Qty item={p} qty={qty} onChange={(n) => setQty(p.id, n)} />
@@ -216,7 +224,7 @@ function Card({ p, cart, likes, setQty, like, go }) {
     </article>
   );
 }
-const Grid = ({ items, ...ctx }) => <div className="grid">{items.map((p) => <Card key={p.id} p={p} {...ctx} />)}</div>;
+export const Grid = ({ items, ...ctx }) => <div className="grid">{items.map((p) => <Card key={p.id} p={p} {...ctx} />)}</div>;
 
 // (2026-12-22) Bannerlar har 3 soniyada sekin, ketma-ket aylanadi. Barmoq
 // tekkanda kutib turadi, qo'yib yuborilsa davom etadi. Oxirida birinchisining
@@ -294,17 +302,18 @@ function Banners({ list, onOpen }) {
 
 // (2026-12-24) Kod bo'yicha: ro'yxat uzun bo'ladi, shuning uchun darrov qidiruv ochiladi.
 const openOem = (home, go) => go({ name: 'list', title: `${home.oem.label} bo'yicha`, filter: { oem: '1' }, focus: true });
-const groups = (home) => [['car', "Model bo'yicha", home.cars], ['type', "Turi bo'yicha", home.types], ['brand', "Brend bo'yicha", home.brands]].filter((g) => g[2].length > 0);
+const groups = (home) => [['cat', 'Kategoriyalar', home.categories || []], ['car', "Model bo'yicha", home.cars], ['type', "Turi bo'yicha", home.types], ['brand', "Brend bo'yicha", home.brands]].filter((g) => g[2].length > 0);
 
 function Home(ctx) {
   const { home, likes, go, onBranch, openBanner } = ctx;
   const [more, setMore] = useState({ items: [], page: 0, more: null });
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState('');
-  const parts = groups(home);
+  const parts = groups(home).filter((g) => g[0] !== 'cat');
+  const cats = home.categories || [];
   const banners = POSWAY_BANNER ? [POSWAY_BANNER, ...home.banners] : home.banners;
   const shown = parts.find((g) => g[0] === open);
-  useEffect(() => { setMore({ items: [], page: 0, more: null }); }, [home.products]);
+  useEffect(() => { setMore({ items: [], page: 0, more: null }); }, [home.products.items.map((x) => x.id).join()]);
   async function next() {
     setBusy(true);
     try {
@@ -328,7 +337,9 @@ function Home(ctx) {
           <button type="button" className="round" aria-label={`Yoqtirganlar: ${likes.length}`} onClick={() => go({ name: 'likes' })}><HeartIcon on={likes.length > 0} />{likes.length > 0 && <b>{likes.length}</b>}</button>
         </div>
       </header>
+      {home.me?.shut && <p className="near shut">Magazin hozir mijozlarga yopiq. Faqat siz ko'ryapsiz.</p>}
       {banners.length > 0 && <Banners list={banners} onOpen={openBanner} />}
+      {cats.length > 0 && <section><div className="chips">{cats.map((c) => <button key={c.name} type="button" onClick={() => go({ name: 'list', title: c.name, filter: { cat: c.name } })}>{c.name}</button>)}</div></section>}
       {(parts.length > 0 || home.oem) && (
         <section>
           <div className="segs">{parts.map(([k, t]) => <button key={k} type="button" className={open === k ? 'on' : ''} aria-expanded={open === k} onClick={() => setOpen(open === k ? '' : k)}>{t}</button>)}{home.oem && <button type="button" onClick={() => openOem(home, go)}>{home.oem.label}</button>}</div>
@@ -433,39 +444,5 @@ function Likes(ctx) {
       {add.length > 1 && <button type="button" className="b more" style={{ marginBottom: 14 }} onClick={() => add.forEach((p) => setQty(p.id, 1))}>Hammasini savatga ({add.length})</button>}
       <Grid items={items} {...ctx} />
     </main>
-  );
-}
-
-function Sheet({ p, home, cart, likes, setQty, like, back, tab }) {
-  const qty = cart.find((x) => x.id === p.id)?.qty || 0;
-  const on = likes.includes(p.id);
-  useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') back(); };
-    window.addEventListener('keydown', k);
-    document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; };
-  }, []);
-  return (
-    <div className="shade" onClick={back}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={p.name} onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="x" aria-label="Yopish" onClick={back}>×</button>
-        <div className="slides">{p.photos.length ? p.photos.map((k) => <Photo key={k} keys={[k]} alt={p.name} />) : <Photo keys={[]} />}</div>
-        {p.photos.length > 1 && <p className="sub">{p.photos.length} ta rasm: yon tomonga suring</p>}
-        <div className="sheet-h"><h2>{p.name}</h2><button type="button" className={`heart heart--in${on ? ' on' : ''}`} aria-pressed={on} aria-label={on ? 'Yoqtirganlardan olish' : "Yoqtirganlarga qo'shish"} onClick={() => like(p.id)}><HeartIcon on={on} /></button></div>
-        <dl>
-          {p.type && <><dt>Turi</dt><dd>{p.type}</dd></>}
-          {p.brand && <><dt>Brend</dt><dd>{p.brand}</dd></>}
-          {p.cars && <><dt>Mashina</dt><dd>{p.cars}</dd></>}
-          {p.oem?.length > 0 && <><dt>{home.oem?.label || 'OEM kodi'}</dt><dd>{p.oem.join(', ')}</dd></>}
-          <dt>Holati</dt><dd>{p.in_stock ? "Do'konda bor" : 'Tugagan'}</dd>
-          {p.sale > 0 && <><dt>Chegirma</dt><dd className="hot">−{p.sale}%</dd></>}
-        </dl>
-        <div className="buy">
-          <Price p={p} />
-          {p.in_stock && (qty > 0 ? <Qty item={p} qty={qty} onChange={(n) => setQty(p.id, n)} /> : <button type="button" className="b" onClick={() => setQty(p.id, 1)}>Savatga</button>)}
-        </div>
-        {qty > 0 && <button type="button" className="b" onClick={() => tab('cart')}>Savatni ochish</button>}
-      </div>
-    </div>
   );
 }
