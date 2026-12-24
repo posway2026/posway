@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
-import { readData, runInBranch, MAIN_BRANCH } from '../db/store.js';
+import { readData, writeData, runInBranch, MAIN_BRANCH } from '../db/store.js';
 import { resolveBranch, userBranchIds } from '../lib/branches.js';
+import { sessionOk, touch, LIFE_DAYS } from '../lib/sessions.js';
 import { getSecret } from '../lib/secret.js';
 import { userPermissions, hasPerm, isOtherDay, NO_PERM_ERROR } from '../lib/permissions.js';
 
@@ -9,7 +10,7 @@ export function tokenUser(req) {
   try {
     const p = jwt.verify(String(req.headers.authorization || '').split(' ')[1] || '', getSecret());
     const u = (readData().users || []).find((x) => x.id == p.id);
-    return u && u.active !== false && (u.token_version || 0) === (p.tv || 0) ? u : null;
+    return u && u.active !== false && (u.token_version || 0) === (p.tv || 0) && sessionOk(u, p.s) ? u : null;
   } catch { return null; }
 }
 
@@ -56,6 +57,8 @@ export function authRequired(req, res, next) {
   if ((u.token_version || 0) !== (payload.tv || 0)) {
     return res.status(401).json({ error: 'Sessiya tugagan, qaytadan kiring' });
   }
+  if (!sessionOk(u, payload.s)) return res.status(401).json({ error: 'Bu qurilma Posway\'dan chiqarilgan. Qaytadan kiring.' });
+  if (touch(u, payload.s, req)) writeData(data);
   // Vaqtinchalik parol bilan kirgan — yangi parol o'ylab topmaguncha faqat
   // o'z ma'lumotini ko'rish va parolni almashtirish mumkin.
   if (u.must_change_password && !String(req.originalUrl || '').startsWith('/api/auth/me')) {
@@ -70,6 +73,7 @@ export function authRequired(req, res, next) {
     });
   }
   req.tokenNew = payload.d === 1;
+  req.sessionId = payload.s || null;
   req.user = {
     id: u.id,
     username: u.username,
@@ -112,10 +116,10 @@ export function ensureDateAllowed(req, res, value) {
   return false;
 }
 
-export function signToken(user) {
+export function signToken(user, sessionId) {
   return jwt.sign(
-    { id: user.id, username: user.username, role: user.role, full_name: user.full_name, tv: user.token_version || 0, d: 1 },
+    { id: user.id, username: user.username, role: user.role, full_name: user.full_name, tv: user.token_version || 0, d: 1, ...(sessionId ? { s: sessionId } : {}) },
     getSecret(),
-    { expiresIn: '7d' }
+    { expiresIn: `${LIFE_DAYS}d` }
   );
 }

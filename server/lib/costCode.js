@@ -8,9 +8,15 @@ function num(v) {
   const dots = a.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return b ? `${dots},${b}` : dots;
 }
+// Bo'lingan tannarx (92 857) kodda mingga yaxlitlanadi: 93. Oddiy narx (12 500 → 12,5) o'zgarmaydi.
+function codeSom(v) {
+  const n = Number(v) || 0;
+  return n >= 10000 && Math.abs(n / 10 - Math.round(n / 10)) > 1e-6 ? Math.round(n / 1000) * 1000 : n;
+}
+
 export function costCode(product, design) {
   const usd = product?.cost_currency === 'USD' && Number(product.cost_usd) > 0;
-  const v = usd ? Number(product.cost_usd) : (Number(product?.costPrice ?? product?.purchase_price ?? 0) || 0) / 1000;
+  const v = usd ? Number(product.cost_usd) : codeSom(product?.code_cost ?? product?.costPrice ?? product?.purchase_price) / 1000;
   if (!(v > 0)) return '';
   const text = num(v);
   const tpl = String((usd ? design?.costCodeTemplateUsd : design?.costCodeTemplate) || '').trim() || (usd ? '002{N}{HHH}' : '001{N}{HHH}');

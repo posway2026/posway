@@ -497,6 +497,8 @@ async function handleCallback(cq) {
     // xodim esa shu parol bilan ishlayveradi (egasi uni biladi).
     u.must_change_password = u.role === 'admin';
     u.token_version = (u.token_version || 0) + 1;
+    u.devices = []; // tiklangan parol bilan ham har qurilma botdan kod so'raydi
+    u.sessions = [];
     u.password_reset_at = new Date().toISOString();
     u.password_reset_by = 'Telegram bot (egasi)';
     writeData(db);

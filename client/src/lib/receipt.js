@@ -816,7 +816,9 @@ export function applyCostTemplate(template, numberText) {
 // Mahsulotning tannarx asosi: { usd, value } yoki null.
 export function costBaseOf(product) {
   if (product?.cost_currency === 'USD' && Number(product.cost_usd) > 0) return { usd: true, value: Number(product.cost_usd) };
-  const cost = Number(product?.costPrice ?? product?.purchase_price ?? 0) || 0;
+  let cost = Number(product?.code_cost ?? product?.costPrice ?? product?.purchase_price ?? 0) || 0;
+  // Bo'lingan tannarx (92 857) kodda mingga yaxlitlanadi: 93. Oddiy narx (12 500 → 12,5) o'zgarmaydi.
+  if (cost >= 10000 && Math.abs(cost / 10 - Math.round(cost / 10)) > 1e-6) cost = Math.round(cost / 1000) * 1000;
   return cost > 0 ? { usd: false, value: cost / 1000 } : null;
 }
 

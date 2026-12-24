@@ -53,7 +53,8 @@ export function AuthProvider({ children }) {
   const refreshUser = useCallback(async () => {
     if (!localStorage.getItem('posway_token')) return;
     try {
-      const fresh = await api.me();
+      const { token, ...fresh } = await api.me();
+      if (token) localStorage.setItem('posway_token', token); // eski kirish «Qurilmalar»ga yozildi
       localStorage.setItem('posway_user', JSON.stringify(fresh));
       if (followServer(fresh.filial)) return;
       setUser(fresh);

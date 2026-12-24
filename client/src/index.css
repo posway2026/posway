@@ -2604,3 +2604,8 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .price-kind { font-size: 13px; font-weight: 700; color: #0f766e; }
 .cust-move { min-height: 34px; padding: 3px 12px; border: 1px dashed var(--accent); border-radius: 9px; background: transparent; color: var(--accent); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .cust-move--edit { margin-left: 8px; padding: 3px 8px; border-color: transparent; opacity: 0.6; } .cust-move--edit:hover, .cust-move--edit:focus-visible { opacity: 1; border-color: var(--accent); }
+
+/* (2026-12-24) Ulangan qurilmalar. */
+.devices { max-width: 760px; } .devices .card { margin-bottom: 14px; } .devices h3 { margin: 0 0 6px; } .devices h3 small { font-weight: 600; font-size: 14px; color: var(--text-dim); }
+.dev-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); } .dev-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dev-ic { font-size: 26px; } .dev-dim { color: var(--text-dim); font-size: 14px; } .dev-now { margin-left: 8px; color: var(--green-fg, var(--green)); font-weight: 700; } .dev-all { width: 100%; margin-top: 8px; }

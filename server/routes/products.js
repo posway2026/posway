@@ -11,7 +11,7 @@ import { attachMovementDocs } from '../lib/movementDocs.js';
 import { isLow } from '../lib/lowRule.js';
 import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId, roundQty } from '../lib/locations.js';
 import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
-import { isKit, kitParts, allocateKitCost, disassembleKit, findProduct, sellableQty, isCombo, comboCost, partCost } from '../lib/kits.js';
+import { isKit, kitParts, allocateKitCost, partCostNow, disassembleKit, findProduct, sellableQty, isCombo, comboCost, partCost } from '../lib/kits.js';
 import { cleanOemCodes, oemMatch } from '../lib/oem.js';
 import { duplicateError, enrichExisting, prepareNew, sameNewIndex } from '../lib/kirimGuard.js';
 import { resolvePartType } from './settings.js';
@@ -35,7 +35,7 @@ router.post('/price-check', authRequired, permRequired('sotuv'), (req, res) => {
   const cfg = getMarkup(data);
   const out = (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, 200).map((it) => {
     const p = data.products.find((x) => Number(x.id) === Number(it?.product_id));
-    const base = p ? Math.round(nextCost(p)) : 0;
+    const base = p ? Math.round(partCostNow(data, p, saleLocationId(data)).next) : 0;
     const net = Number(it?.net);
     if (!(base > 0) || !Number.isFinite(net)) return { low: false, below: false };
     const min = minPercent(cfg, base);
@@ -253,8 +253,11 @@ router.get('/', authRequired, (req, res) => {
       const kit = findProduct(data, raw.kit_parent_id);
       if (isKit(kit)) {
         const link = kit.kit_parts.find((kp) => Number(kp.product_id) === Number(raw.id));
+        const now = partCostNow(data, raw, shopLoc);
         return {
           ...p,
+          cost_next: now.next,
+          code_cost: now.last,
           kit_parent: { id: kit.id, name: kit.name, quantity: Number(kit.quantity || 0), stock: kit.stock || {}, qty_per: Number(link?.qty_per || 0) },
           kit_sellable_qty: sellableQty(data, raw, shopLoc),
         };
@@ -561,6 +564,7 @@ router.get('/barcode/:code', authRequired, (req, res) => {
   // Qism, komplekt yoki kombo — kassada sotsa bo'ladigan miqdor ham.
   if (isCombo(product)) return res.json(withCode(req, data, comboView(data, product, saleLocationId(data))));
   if (product.kit_parent_id != null || isKit(product)) out.kit_sellable_qty = sellableQty(data, product, saleLocationId(data));
+  if (product.kit_parent_id != null) { const now = partCostNow(data, product, saleLocationId(data)); out.cost_next = now.next; out.code_cost = now.last; }
   if (isKit(product)) out.is_kit = true;
   res.json(withCode(req, data, out));
 });

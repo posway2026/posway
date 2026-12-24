@@ -9,6 +9,7 @@ import { createLinkCode, verifyInitData } from '../lib/tgLink.js';
 import { requestReset, checkReset, consumeReset, notifyResetDone, alarm } from '../lib/passwordReset.js';
 import { codeNeeded, sendLoginCode, checkLoginCode } from '../lib/loginCode.js';
 import { clientIp, deviceHash, knownDevice, waitMinutes, waitText, failed, passed, forgive, tooOften } from '../lib/loginGuard.js';
+import { deviceName, openSession, listSessions, closeSession, closeOthers } from '../lib/sessions.js';
 import { fmtDateTime } from '../lib/customerBot.js';
 
 const NOBODY = bcrypt.hashSync('hech-kim', 10); // yo'q loginga ham bir xil vaqtda javob beriladi
@@ -41,13 +42,6 @@ function sessionUser(u, wanted) {
   const list = branchesFor(u);
   const id = resolveBranch(u, wanted) ?? list[0]?.id ?? null;
   return { ...publicUser(u), filial: list.find((b) => b.id === id) || null, filiallar: list, multi_branch: isMultiBranch() };
-}
-
-function deviceName(req) {
-  const ua = String(req.headers['user-agent'] || '');
-  const os = /Android/i.test(ua) ? 'Android telefon' : /iPhone|iPad/i.test(ua) ? 'iPhone' : /Windows/i.test(ua) ? 'Windows kompyuter' : /Mac/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : "noma'lum";
-  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
-  return br ? `${os}, ${br}` : os;
 }
 
 function activeAdmins(data) {
@@ -84,9 +78,9 @@ router.post('/login', async (req, res) => {
   if (dev && !known) {
     if (user.role === 'admin' && user.devices?.length) alarm(`🔐 Posway'ga yangi qurilmadan kirildi.\n\nLogin: ${user.username}\nVaqti: ${fmtDateTime(new Date().toISOString())}\nQurilma: ${deviceName(req)}\n\nBu siz bo'lmasangiz, botda /parol deb yozib parolni darhol almashtiring.`);
     addDevice(user, dev);
-    writeData(data);
   }
-  const token = signToken(user);
+  const token = signToken(user, openSession(user, req, { dev }));
+  writeData(data);
   const is_default_password = user.username === 'admin' && String(password) === 'admin123';
   res.json({ token, user: { ...sessionUser(user, req.headers['x-filial']), is_default_password } });
 });
@@ -96,9 +90,11 @@ function finishLogin(req, res) {
   const data = readData();
   const r = checkLoginCode(data.users, req.body.ticket, req.body.code, 'login');
   if (r.error) return res.status(400).json(r);
-  addDevice(r.user, deviceHash(req.body.device));
+  const dev = deviceHash(req.body.device);
+  addDevice(r.user, dev);
+  const sid = openSession(r.user, req, { dev });
   writeData(data);
-  return res.json({ token: signToken(r.user), user: { ...sessionUser(r.user, req.headers['x-filial']), is_default_password: r.user.username === 'admin' && bcrypt.compareSync('admin123', r.user.password_hash) } });
+  return res.json({ token: signToken(r.user, sid), user: { ...sessionUser(r.user, req.headers['x-filial']), is_default_password: r.user.username === 'admin' && bcrypt.compareSync('admin123', r.user.password_hash) } });
 }
 
 // (2026-12-21) Parolni unutdingizmi: kod Telegram'ga boradi (lib/passwordReset.js).
@@ -144,7 +140,9 @@ router.post('/telegram', (req, res) => {
   const user = data.users.find((u) => String(u.telegram_id || '') === String(tg.id));
   if (!user) return res.status(403).json({ error: "Bu Telegram akkaunt Posway'ga ulanmagan", need_link: true });
   if (user.active === false) return res.status(403).json({ error: "Bu xodim bloklangan. Do'kon egasiga murojaat qiling." });
-  res.json({ token: signToken(user), user: sessionUser(user, req.headers['x-filial']) });
+  const sid = openSession(user, req, { kind: 'tg' });
+  writeData(data);
+  res.json({ token: signToken(user, sid), user: sessionUser(user, req.headers['x-filial']) });
 });
 
 // Bog'lash kodi — kompyuterdagi Posway'da olinadi, botga yuboriladi.
@@ -171,7 +169,10 @@ router.get('/me', authRequired, (req, res) => {
   // (eski kalitda `d` belgisi yo'q va u 7 kunda tugaydi).
   const dev = deviceHash(req.headers['x-qurilma']);
   if (dev && !req.tokenNew && !knownDevice(u, dev)) { addDevice(u, dev); writeData(data); }
-  res.json({ ...sessionUser(u, req.headers['x-filial']), is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
+  // Ro'yxatga tushmagan eski kirish — yozib, yangi kalit beriladi.
+  let token;
+  if (!req.sessionId && dev) { token = signToken(u, openSession(u, req, { dev })); writeData(data); }
+  res.json({ ...(token ? { token } : {}), ...sessionUser(u, req.headers['x-filial']), is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
 });
 
 // (2026-12-22) Xodimning o'z mavzusi: rang, shrift, yozuv kattaligi.
@@ -203,9 +204,34 @@ router.post('/me/password', authRequired, (req, res) => {
   u.token_version = (u.token_version || 0) + 1;
   u.must_change_password = false;
   u.devices = []; // boshqa qurilmalar qaytadan kod so'raydi
-  addDevice(u, deviceHash(req.body?.device));
+  const dev = deviceHash(req.body?.device);
+  addDevice(u, dev);
+  const sid = openSession(u, req, { dev });
   writeData(data);
-  res.json({ token: signToken(u), user: sessionUser(u, currentBranchId()) });
+  res.json({ token: signToken(u, sid), user: sessionUser(u, currentBranchId()) });
+});
+
+// (2026-12-24) Ulangan qurilmalar: har kim o'zinikini, admin hammanikini ko'radi va chiqaradi.
+router.get('/devices', authRequired, (req, res) => {
+  const users = readData().users.filter((u) => u.id === req.user.id || req.user.role === 'admin');
+  res.json(users.map((u) => ({ id: u.id, full_name: u.full_name, username: u.username, devices: listSessions(u, u.id === req.user.id ? req.sessionId : null) }))
+    .sort((a, b) => Number(b.id === req.user.id) - Number(a.id === req.user.id) || b.devices.length - a.devices.length));
+});
+router.delete('/devices/:userId(\\d+)/:sid', authRequired, (req, res) => {
+  const data = readData();
+  const u = data.users.find((x) => Number(x.id) === Number(req.params.userId));
+  if (!u || (u.id !== req.user.id && req.user.role !== 'admin')) return res.status(403).json({ error: 'Ruxsat yo\'q' });
+  if (!closeSession(u, req.params.sid)) return res.status(404).json({ error: 'Bu qurilma allaqachon chiqarilgan' });
+  writeData(data);
+  res.json({ success: true });
+});
+router.post('/devices/close-others', authRequired, (req, res) => {
+  const data = readData();
+  const u = data.users.find((x) => x.id === req.user.id);
+  const sid = req.sessionId || openSession(u, req, { dev: deviceHash(req.headers['x-qurilma']) });
+  const closed = closeOthers(u, sid);
+  writeData(data);
+  res.json({ closed, token: signToken(u, sid), user: sessionUser(u, req.headers['x-filial']) });
 });
 
 router.get('/permissions', authRequired, roleRequired('admin'), (req, res) => {
@@ -327,9 +353,10 @@ router.put('/users/:id', authRequired, roleRequired('admin'), (req, res) => {
   if (bump) u.token_version = (u.token_version || 0) + 1;
   u.updated_at = new Date().toISOString();
   u.updated_by = req.user.full_name;
+  const token = isSelf && bump ? signToken(u, openSession(u, req, { dev: deviceHash(req.headers['x-qurilma']) })) : undefined;
   writeData(data);
   // O'z parolini shu yerdan almashtirgan admin chiqib ketmasligi uchun.
-  res.json({ ...(isSelf ? sessionUser(u, currentBranchId()) : publicUser(u)), token: isSelf && bump ? signToken(u) : undefined });
+  res.json({ ...(isSelf ? sessionUser(u, currentBranchId()) : publicUser(u)), token });
 });
 
 export default router;

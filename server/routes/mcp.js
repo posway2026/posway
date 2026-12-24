@@ -18,6 +18,7 @@ import bcrypt from 'bcryptjs';
 import { readData, writeData, runInBranch, activeBranches, isMultiBranch, branchName, MAIN_BRANCH } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { clientIp, waitMinutes, waitText, failed, passed, tooOften } from '../lib/loginGuard.js';
+import { APP_URL } from '../lib/tgLink.js';
 import { alarm } from '../lib/passwordReset.js';
 import { codeNeeded, sendLoginCode, checkLoginCode } from '../lib/loginCode.js';
 import { TOOLS, runTool } from '../lib/mcpTools.js';
@@ -475,7 +476,8 @@ router.post('/mcp', (req, res) => {
   res.json(out);
 });
 
-router.get('/mcp', (req, res) => res.status(405).set('Allow', 'POST').json({ error: 'Faqat POST' }));
+// Odam bu manzilni brauzerda ochib qo'ysa — Posway'ning o'ziga o'tadi.
+router.get('/mcp', (req, res) => (String(req.headers.accept || '').includes('text/html') ? res.redirect(APP_URL) : res.status(405).set('Allow', 'POST').json({ error: 'Faqat POST' })));
 router.delete('/mcp', (req, res) => res.status(200).json({}));
 
 // ---------------- Sozlamalar (Posway ichidan, admin) ----------------

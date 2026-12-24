@@ -27,7 +27,7 @@
 import { nextId } from '../db/store.js';
 import { addStock, getStock, roundQty } from './locations.js';
 import { logStockMovement } from './stockMovements.js';
-import { piecesUnit, piecesValue, quoteCost, piecesQty } from './costLayers.js';
+import { piecesUnit, piecesValue, quoteCost, piecesQty, nextCost } from './costLayers.js';
 
 function num(x) {
   return Number(x) || 0;
@@ -89,6 +89,15 @@ export function allocateKitCost(data, kit, kitCost = productCost(kit)) {
       unit_cost_exact: total / num(kp.qty_per),
     };
   });
+}
+
+// (2026-12-24) Qism HOZIR sotilsa qaysi tannarxdan ketadi: o'zi alohida turgan
+// bo'lsa — o'ziniki, bo'lmasa komplekt ulushidan (sotuvda komplekt ochiladi).
+export function partCostNow(data, part, locationId) {
+  const kit = part?.kit_parent_id != null ? findProduct(data, part.kit_parent_id) : null;
+  if (!isKit(kit) || getStock(part, locationId) > 1e-6) return { next: nextCost(part), last: productCost(part) };
+  const share = (cost) => allocateKitCost(data, kit, cost).find((a) => Number(a.product_id) === Number(part.id))?.unit_cost_exact || 0;
+  return { next: share(nextCost(kit)) || nextCost(part), last: share(productCost(kit)) || productCost(part) };
 }
 
 // N ta komplektni shu joyda qismlarga ajratadi. Avval tekshiradi, keyin

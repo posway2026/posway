@@ -113,6 +113,9 @@ export const api = {
   resetPassword: (body) => request('/auth/reset', { method: 'POST', body: JSON.stringify({ ...body, device: deviceId() }) }),
   login: (username, password) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password, device: deviceId() }) }),
+  devices: () => request('/auth/devices'),
+  closeDevice: (userId, id) => request(`/auth/devices/${userId}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  closeOtherDevices: () => request('/auth/devices/close-others', { method: 'POST', headers: { 'X-Qurilma': deviceId() } }),
   loginCode: (ticket, code) => request('/auth/login', { method: 'POST', body: JSON.stringify({ ticket, code, device: deviceId() }) }),
   me: () => request('/auth/me', { headers: { 'X-Qurilma': deviceId() } }),
   // (2026-12-16) Xodimlar: keldi, ketdi, nima qildi.
@@ -127,7 +130,7 @@ export const api = {
   serverCardSeen: () => request('/server-payment/card-seen', { method: 'POST' }),
   createUser: (payload) => request('/auth/users', { method: 'POST', body: JSON.stringify(payload) }),
   listUsers: () => request('/auth/users'),
-  updateUser: (id, payload) => request(`/auth/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  updateUser: (id, payload) => request(`/auth/users/${id}`, { method: 'PUT', headers: { 'X-Qurilma': deviceId() }, body: JSON.stringify(payload) }),
   permissionsMeta: () => request('/auth/permissions'),
   getUserPassword: (id) => request(`/auth/users/${id}/password`),
   changeMyPassword: (old_password, new_password) =>
