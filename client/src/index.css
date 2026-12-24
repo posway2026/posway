@@ -2666,3 +2666,8 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .newask-row.has-like { border-color: #f59e0b; background: #fff7e6; color: #6b3d00; }
 .newask-row > b { font-size: 18px; } .newask-row > div { margin: 6px 0; font-weight: 700; }
 .newask-row .btn { display: block; width: 100%; margin-top: 6px; white-space: normal; text-align: left; }
+
+.pay-mix { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.doc-acts { margin-left: auto; justify-content: flex-end; }
+.sup-stats { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)) !important; gap: 8px !important; }
+.sup-stats .stat-card { padding: 10px 12px !important; } .sup-stats .label { font-size: 14px !important; } .sup-stats .value { font-size: 20px !important; white-space: nowrap; }

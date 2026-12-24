@@ -18,6 +18,7 @@ import ExistingChoice, { lineDup, dupBlock, isDupOk, joinPatch } from '../compon
 import GoodsMoneyLink, { useOpenGoods, GOODS_CHANGED } from '../components/GoodsMoneyLink.jsx';
 import KirimCancelModal from '../components/KirimCancelModal.jsx';
 import { useNewConfirm } from '../components/NewConfirm.jsx';
+import DocPayBadges from '../components/DocPayBadges.jsx';
 import DocPrint from '../components/DocPrint.jsx';
 import { OpeningCard } from '../components/OpeningsModal.jsx';
 import { saysOpening, OPENING_ASK } from '../lib/opening.js';
@@ -683,9 +684,9 @@ export default function SupplierDebts() {
               const sum = (k) => suppliers.reduce((t, x) => t + Number(x[k] || 0), 0);
               return {
                 title: "Ta'minotchilarga qarzim",
-                columns: [{ label: "Ta'minotchi" }, { label: 'Jami olingan', align: 'right' }, { label: 'Qarz', align: 'right' }, { label: "To'langan", align: 'right' }, { label: 'Qoldiq qarz', align: 'right' }],
-                rows: suppliers.map((x) => [x.supplier_name, money(x.total_net), money(x.total_debt), money(x.total_paid), money(x.balance)]),
-                totals: ['Jami', money(sum('total_net')), money(sum('total_debt')), money(sum('total_paid')), money(sum('balance'))],
+                columns: [{ label: "Ta'minotchi" }, ...['Jami olingan', "Darhol to'langan", 'Qarzga olingan', "Qarzdan to'langan", 'Qaytarilgan', 'Qoldiq qarz'].map((label) => ({ label, align: 'right' }))],
+                rows: suppliers.map((x) => [x.supplier_name, ...['total_purchased', 'total_cash', 'total_debt', 'total_paid', 'total_returned', 'balance'].map((k) => money(x[k]))]),
+                totals: ['Jami', ...['total_purchased', 'total_cash', 'total_debt', 'total_paid', 'total_returned', 'balance'].map((k) => money(sum(k)))],
               };
             }}
           />
@@ -705,15 +706,20 @@ export default function SupplierDebts() {
 
       <div className="card">
         <table className="stack-table xl-table">
-          <thead><tr><th className="xl-grow">Ta'minotchi</th><th>Telefon</th><th>Jami olingan</th><th>Qarz</th><th>To'langan</th><th>Qoldiq qarz</th><th></th></tr></thead>
+          <thead><tr><th className="xl-grow">Ta'minotchi</th><th>Telefon</th><th>Jami olingan</th><th>Darhol to'langan</th><th>Qarzga olingan</th><th>Qarzdan to'langan</th><th>Qaytarilgan</th><th>Qoldiq qarz</th><th></th></tr></thead>
           <tbody>
             {findPeople(suppliers, supplierSearch, (s) => s.supplier_name).map((s) => (
               <tr key={s.supplier_name} className="row-click" style={{ cursor: 'pointer' }} onClick={() => openDetail(s)} title="Bosing — ichkariga kirish">
                 <td className="stack-title" style={{ fontWeight: 800, fontSize: 17, color: 'var(--accent)' }}>{s.supplier_name} <span style={{ fontSize: 20 }}>›</span></td>
                 <td data-label="Telefon">{s.phone || <span style={{ color: 'var(--text-dim)' }}>—</span>}</td>
-                <td data-label="Jami olingan">{som(s.total_net)}</td>
-                <td data-label="Qarz">{som(s.total_debt)}</td>
-                <td data-label="To'langan">{som(s.total_paid)}</td>
+                <td data-label="Jami olingan">{som(s.total_purchased)}</td>
+                <td data-label="Darhol to'langan">{som(s.total_cash)}</td>
+                <td data-label="Qarzga olingan">{som(s.total_debt)}</td>
+                <td data-label="Qarzdan to'langan">{Number(s.total_paid) > 0 ? <>−{som(s.total_paid)}</> : 0}</td>
+                <td data-label="Qaytarilgan">
+                  {Number(s.total_returned) > 0 ? <>−{som(s.total_returned)}</> : Number(s.total_goods_back) > 0 ? '' : 0}
+                  {Number(s.total_goods_back) - Number(s.total_returned) > 0.5 && <div className="dim-line">puli qaytgan: {som(s.total_goods_back - s.total_returned)}</div>}
+                </td>
                 <td data-label="Qoldiq qarz">
                   <span className={`badge ${s.balance > 0 ? 'red' : 'green'}`}>{som(s.balance)}</span>
                 </td>
@@ -723,7 +729,7 @@ export default function SupplierDebts() {
                 </div></td>
               </tr>
             ))}
-            {suppliers.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--text-dim)' }}>Ta'minotchi yo'q — "+ Yangi ta'minotchi" ni bosing</td></tr>}
+            {suppliers.length === 0 && <tr><td colSpan={9} style={{ color: 'var(--text-dim)' }}>Ta'minotchi yo'q — "+ Yangi ta'minotchi" ni bosing</td></tr>}
           </tbody>
         </table>
       </div>
@@ -799,12 +805,14 @@ export default function SupplierDebts() {
             {/* (2026-12-08) Ta'minotchi telefoni — ikki marta yozilib qolmasligi uchun. */}
             <SupplierPhoneRow name={detail.supplier_name} initial={sum.phone || ''} canEdit={canKirim} onSaved={load} />
 
-            <div className="stat-grid" style={{ marginBottom: 14 }}>
+            <div className="stat-grid sup-stats" style={{ marginBottom: 14 }}>
               <div className="stat-card"><div className="label">Kirimlar soni</div><div className="value">{docs.length} ta</div></div>
-              <div className="stat-card"><div className="label">Jami olingan</div><div className="value">{money(sum.total_net)}</div>{Number(sum.total_goods_back) > 0 && <small>{som(sum.total_purchased)} − qaytarilgan {som(sum.total_goods_back)}</small>}</div>
-              <div className="stat-card"><div className="label">To'langan (qarzdan)</div><div className="value">{money(sum.total_paid)}</div></div>
-              {Number(sum.total_goods_back) > 0 && <div className="stat-card"><div className="label">Qaytarilgan mahsulot</div><div className="value">{money(sum.total_goods_back)}</div></div>}
-              <div className="stat-card"><div className="label">{Number(sum.balance) < 0 ? 'Bizga qarzi (keyingi mahsulotdan ushlanadi)' : 'Qoldiq qarzim'}</div><div className="value" style={{ color: Number(sum.balance) > 0 ? 'var(--red)' : 'var(--green)' }}>{money(Math.abs(Number(sum.balance) || 0))}</div></div>
+              <div className="stat-card"><div className="label">Jami olingan</div><div className="value">{som(sum.total_purchased)}</div>{Number(sum.total_goods_back) > 0 && <small>qaytarilgani ayrilsa: {som(sum.total_net)}</small>}</div>
+              <div className="stat-card"><div className="label">Darhol to'langan (naqd, karta)</div><div className="value">{som(sum.total_cash)}</div></div>
+              <div className="stat-card"><div className="label">Qarzga olingan</div><div className="value">{som(sum.total_debt)}</div></div>
+              <div className="stat-card"><div className="label">Qarzdan to'langan</div><div className="value">{Number(sum.total_paid) > 0 ? '−' : ''}{som(sum.total_paid)}</div></div>
+              {Number(sum.total_goods_back) > 0 && <div className="stat-card"><div className="label">Qaytarilgan mahsulot</div><div className="value">{Number(sum.total_returned) > 0 ? '−' : ''}{som(sum.total_returned > 0 ? sum.total_returned : sum.total_goods_back)}</div>{Number(sum.total_goods_back) - Number(sum.total_returned) > 0.5 && <small>{Number(sum.total_returned) > 0 ? `yana ${som(sum.total_goods_back - sum.total_returned)} puli qaytgan` : 'puli qaytgan, qarzga tegmagan'}</small>}</div>}
+              <div className="stat-card"><div className="label">{Number(sum.balance) < 0 ? 'Bizga qarzi (keyingi mahsulotdan ushlanadi)' : 'Qoldiq qarzim'}</div><div className="value" style={{ color: Number(sum.balance) > 0 ? 'var(--red)' : 'var(--green)' }}>{som(Math.abs(Number(sum.balance) || 0))}</div></div>
             </div>
 
             <h4 style={{ marginBottom: 6 }}>📦 Kelgan mahsulotlar (sana bo'yicha)</h4>
@@ -818,6 +826,7 @@ export default function SupplierDebts() {
                     <div style={{ fontWeight: 800, fontSize: 17 }}>
                       📅 {new Date(doc.date).toLocaleDateString('uz-UZ')}
                       <span style={{ fontWeight: 600, color: 'var(--text-dim)', fontSize: 14 }}> • {items.length} xil mahsulot • {money(doc.total)}</span>
+                      {' '}<DocPayBadges items={doc.items} />
                       {doc.labels_printed === false && <span className="badge orange" style={{ marginLeft: 8 }}>🏷 etiketka chiqmagan</span>}
                       {doc.writeoff && <span className="badge red" style={{ marginLeft: 8 }}>🗑 {doc.writeoff.items.map((x) => `${x.product_name} ×${x.quantity}`).join(', ')} yaroqsizga chiqarilgan</span>}
                     </div>

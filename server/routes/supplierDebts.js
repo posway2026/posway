@@ -56,6 +56,8 @@ export function summarize(data) {
       total_goods_back: goodsBack,
       phone: (data.meta?.supplier_profiles?.[name]?.phone) || '',
       total_purchased: totalPurchased,
+      // Olinganda darhol to'langani. Tekshiruv: total_purchased = total_cash + total_debt.
+      total_cash: totalPurchased - totalDebt,
       total_debt: totalDebt,
       total_paid: totalPaid,
       total_returned: totalReturned,

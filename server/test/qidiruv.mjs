@@ -30,7 +30,7 @@ const f=await kir(b.id,{supplier_name:'Aziz',payment_type:'nasiya',quantity:3,un
 s=await sup('Aziz');const doc=s.documents?.[0];ok("ta'minotchida 1 hujjat, 2 qator, 350 000",s.documents?.length===1&&doc.items.length===2&&doc.total===350000&&!doc.is_legacy,s.documents);
 d=await api('GET',`/supplier-debts/kirim-document/${e.document_id}`);ok("to'lovi: naqd 200 000 + nasiya 150 000",d.payment.naqd===200000&&d.payment.nasiya===150000&&d.location_name,d);
 const list=(await api('GET','/supplier-debts')).find(x=>x.supplier_name==='Aziz');ok('qarz 150 000, jami 350 000',list.balance===150000&&list.total_purchased===350000,list);
-const cash=await api('GET','/cash-movements');ok('kassadan faqat 200 000',cash.length===1&&cash[0].amount===200000,cash);
+ok('jami = darhol + qarz; qoldiq = qarz − to\'langan − qaytgan',list.total_purchased===list.total_cash+list.total_debt&&list.total_cash===200000&&list.balance===list.total_debt-list.total_paid-list.total_returned,list);const cash=await api('GET','/cash-movements');ok('kassadan faqat 200 000',cash.length===1&&cash[0].amount===200000,cash);
 const del=await api('DELETE',`/supplier-debts/kirim-document/${e.document_id}`,{reason:'xato'});s=await sup('Aziz');ok("bekor qilinsa ikkalasi ham qaytadi",!del.error&&s.documents.length===0&&(await api('GET','/cash-movements')).length===0,del);
 console.log('\n— Tarixda batafsil');
 const mv=await api('GET','/stock-movements?q='+encodeURIComponent('  nex btlka'));ok('tarixda ham «nex btlka» topiladi, hammasida batafsil',mv.length===2&&mv.every(m=>m.doc?.kind==='opening'&&m.doc.exists),mv);
