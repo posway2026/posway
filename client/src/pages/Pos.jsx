@@ -5,6 +5,8 @@ import { api } from '../api.js';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode, buildCostCode } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import { useLocations, stockAt } from '../components/Locations.jsx';
+import WeatherStrip from '../components/WeatherStrip.jsx';
+import SaleMoveModal from '../components/SaleMoveModal.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import { usePartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
 import { saleItemName } from '../lib/salePayment.js';
@@ -167,6 +169,7 @@ export default function Pos() {
   // Bugungi cheklar — kassa qidiruv ostidagi tugma bilan oynada ochiladi (qaytarish uchun tez topish).
   const [todaySales, setTodaySales] = useState([]);
   const [showTodaySales, setShowTodaySales] = useState(false);
+  const [moveSale, setMoveSale] = useState(null); // (2026-12-24) chekni mijozga o'tkazish
   function loadTodaySales() {
     const day = localDayStr();
     api.listSales(day, day).then(setTodaySales).catch(() => {});
@@ -1066,6 +1069,7 @@ export default function Pos() {
           tepada qotib turadi. */}
       <div className="topbar pos-topbar">
         <h2 style={{ margin: 0 }}>Sotuv (kassa)</h2>
+        <WeatherStrip busy={cart.length > 0} />
         {/* (2026-12-20) «Internet yo'q» belgisi shu yerga chiqadi (OfflineBar). */}
         <div id="pos-net-slot" className="pos-net-slot" />
         {shopTitle ? <div className="pos-shop-name" title={shopTitle}>{shopTitle}</div> : <div className="pos-shop-name-gap" />}
@@ -1775,6 +1779,7 @@ export default function Pos() {
                     <button type="button" className="btn secondary" style={{ marginRight: 6 }} onClick={() => reprintSale(s)} title="Chekni qayta chop etish">
                       🖨️ Chek
                     </button>
+                    {s.can_move && <button type="button" className="btn secondary" style={{ marginRight: 6 }} title="Chekni mijozga o'tkazish" onClick={() => setMoveSale(s)}>👤 {s.customer_name ? 'Boshqa mijozga' : 'Mijozga'}</button>}
                     {canOpenSale && (
                       <button type="button" className="btn secondary" onClick={() => navigate(`/hisobotlar?chek=${s.id}`)}>
                         Ko'rish / qaytarish
@@ -1789,6 +1794,8 @@ export default function Pos() {
           </div>
         </div>
       )}
+
+      {moveSale && <SaleMoveModal sale={moveSale} onClose={() => setMoveSale(null)} onDone={() => { setMoveSale(null); loadTodaySales(); }} />}
 
       {/* (20) Mobilda savatni ochish uchun pastda suzuvchi tugma. Katta
           ekranda CSS orqali yashiriladi (savat allaqachon ko'rinib turadi). */}

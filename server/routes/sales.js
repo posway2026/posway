@@ -6,11 +6,12 @@ import { saleLocationId, getStock, addStock, activeLocations, roundQty, cleanWar
 import { piecesUnit, piecesValue } from '../lib/costLayers.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { findOrder as findBotOrder, markSold as markBotOrderSold, markPaid as markBotOrderPaid } from '../lib/shopBot.js';
-import { notifyLater, notifySale, notifyDelivery, notifyDeliveryCancelled, notifyReturn, notifyOwners, fmtDateTime } from '../lib/customerBot.js';
+import { notifyLater, notifySale, notifySaleMovedAway, notifyDelivery, notifyDeliveryCancelled, notifyReturn, notifyOwners, fmtDateTime } from '../lib/customerBot.js';
 import { cleanUid, readOffline, findOfflineSale, saleResult } from '../lib/offlineSale.js';
 import { liveProduct } from '../lib/productMerge.js';
 import { debtPaymentEvents } from '../lib/profit.js';
 import { settleSale } from '../lib/settle.js';
+import { moveSale, moveBlock } from '../lib/saleMove.js';
 import { performSaleReturn } from '../lib/saleReturn.js';
 import { planSets, runSetPlan, isCombo, comboParts } from '../lib/kits.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost, saleSplit } from '../lib/returns.js';
@@ -376,6 +377,7 @@ router.get('/', authRequired, (req, res) => {
   const withNames = rows.map((s) => ({
     ...s,
     split: saleSplit(s),
+    can_move: !moveBlock(s),
     customer_name: data.customers.find((c) => c.id == s.customer_id)?.full_name || null,
     seller_name: data.users.find((u) => u.id == s.user_id)?.full_name || '',
   }));
@@ -404,6 +406,7 @@ router.get('/:id', authRequired, (req, res) => {
       ...sale,
       customer_name: sale.customer_id ? data.customers.find((c) => c.id == sale.customer_id)?.full_name || null : null,
       seller_name: data.users.find((u) => u.id == sale.user_id)?.full_name || '',
+      move_block: moveBlock(sale),
       ...(lastPay ? { debt_paid_at: lastPay } : {}),
     },
     items,
@@ -494,6 +497,17 @@ router.post('/:id/settle', authRequired, permRequired('sotuv'), (req, res) => {
   res.json({ success: true, sale: result.sale });
   // Dastavka yetkazildi va to'lov belgilandi — mijozga yakuniy hisob.
   if (result.sale.customer_id) notifyLater(() => notifyDelivery(result.sale.id, 'settled'));
+});
+
+// (2026-12-24) Chekni mijozga o'tkazish: sotilganda yozilmagan yoki adashib boshqasiga yozilgan.
+router.post('/:id(\\d+)/customer', authRequired, permRequired('sotuv'), (req, res) => {
+  const data = readData();
+  const r = moveSale(data, req.params.id, req.body?.customer_id, req.user?.full_name || "Noma'lum");
+  if (r.error) return res.status(r.status || 400).json({ error: r.error });
+  writeData(data);
+  res.json({ success: true, customer_name: r.to.full_name });
+  notifyLater(() => notifySale(r.sale.id, { moved: true }));
+  if (r.from) notifyLater(() => notifySaleMovedAway(r.sale.id, r.from.id));
 });
 
 router.post('/:id/close-debt', authRequired, permRequired('qarz_yopish'), (req, res) => {

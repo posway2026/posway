@@ -2338,7 +2338,7 @@ th { font-size: 17px; color: #334155; }
 .ws-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .ws-warn { background: #fff4d6; border-radius: 8px; padding: 10px 14px; }
 .ws-sum { color: var(--text-dim); font-size: 15px; margin: 0 0 12px; }
-.webshop .ws-row { grid-template-columns: 64px minmax(0, 1fr) auto auto 120px; }
+.webshop .ws-row { grid-template-columns: 64px minmax(0, 1fr) auto auto 160px 120px; }
 .webshop .ws-row--banner { grid-template-columns: 110px minmax(0, 1fr) auto auto; }
 .ws-row--banner .ws-pic { width: 110px; display: grid; place-items: center; }
 .ws-banner-form { display: grid; grid-template-columns: minmax(220px, 380px) minmax(0, 1fr); gap: 18px; }
@@ -2572,3 +2572,35 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .cart-one { font-size: 12px; color: var(--text-dim); font-weight: 600; white-space: nowrap; }
 .cart-combo { font-size: 13px; font-weight: 600; color: var(--blue); margin-top: 2px; }
 .stat-card small { color: var(--text-dim); font-weight: 600; }
+
+/* (2026-12-24) Chekni mijozga o'tkazish. */
+.sale-move { max-width: 560px; }
+.sale-move h3 { margin: 0; } .sale-move .sm-sub { margin: 4px 0 12px; color: var(--text-dim); }
+.sale-move > input, .sale-move form input { width: 100%; } .sale-move form label { display: block; margin-bottom: 10px; font-weight: 700; }
+.sm-list { max-height: 44vh; overflow: auto; margin: 10px 0; display: grid; gap: 4px; align-content: start; }
+.sm-list button { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 48px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sm-list button:hover { border-color: var(--accent); } .sm-list button.is-on { border: 2px solid var(--accent); }
+.sm-list span { color: var(--text-dim); white-space: nowrap; }
+.sm-new { width: 100%; } .sm-note { margin: 12px 0 0; font-weight: 600; }
+.sm-foot { display: flex; gap: 10px; margin-top: 14px; } .sm-foot .btn { flex: 1; }
+.chek-filter { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; } .chek-filter input { flex: 1 1 260px; }
+.chek-no { font-size: 12px; color: var(--text-dim); } .move-why { margin: 8px 0 0; color: var(--text-dim); font-weight: 600; }
+
+/* (2026-12-24) Kassa tepasidagi ob-havo. */
+.pos-topbar[data-sky] { position: relative; overflow: hidden; }
+.pos-topbar > .sky { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity 0.5s; }
+.pos-topbar > .sky.is-busy { opacity: 0.35; }
+.pos-topbar[data-sky] > :not(.sky) { position: relative; z-index: 1; }
+.sky-t { display: grid; justify-items: center; line-height: 1.15; padding: 4px 12px; border-radius: 12px; background: color-mix(in srgb, var(--panel) 72%, transparent); white-space: nowrap; }
+.sky-t b { font-size: 24px; } .sky-t span { font-size: 13px; color: var(--text-dim); font-weight: 700; }
+@media (min-width: 769px) {
+  .main-content .topbar.pos-topbar[data-sky] { position: sticky; }
+  .main-content .topbar.pos-topbar[data-sky='ochiq'] { background: linear-gradient(#bfe0fb, #eaf5fe); }
+  .main-content .topbar.pos-topbar[data-sky='bulut'] { background: linear-gradient(#c3d0e1, #e4ebf4); }
+  .main-content .topbar.pos-topbar[data-sky='kecha'] { background: linear-gradient(#8fa3cf, #c5d0e8); }
+  .main-content .topbar.pos-topbar[data-sky='qora'] { background: linear-gradient(#0b1430, #1d2a4a); }
+}
+.ws-name .ws-online { color: #0f766e; font-weight: 700; }
+.price-kind { font-size: 13px; font-weight: 700; color: #0f766e; }
+.cust-move { min-height: 34px; padding: 3px 12px; border: 1px dashed var(--accent); border-radius: 9px; background: transparent; color: var(--accent); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.cust-move--edit { margin-left: 8px; padding: 3px 8px; border-color: transparent; opacity: 0.6; } .cust-move--edit:hover, .cust-move--edit:focus-visible { opacity: 1; border-color: var(--accent); }

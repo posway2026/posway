@@ -129,3 +129,7 @@ a.b { display: grid; place-items: center; text-decoration: none; }
 .acc svg { rotate: 90deg; transition: rotate .2s; } .acc.on svg { rotate: -90deg; } .acc.on { background: #eaf0ff; color: var(--blue); }
 .menu .sub-i { padding-left: 26px; } .menu .sub-i > span:first-child { font-weight: 500; }
 .ban { user-select: none; }
+
+/* (2026-12-24) */
+.near { margin: 0 0 12px; color: var(--dim); }
+.codes { margin-bottom: 18px; } .codes h2 { font-size: 18px; margin: 0 0 8px; letter-spacing: 0.4px; }

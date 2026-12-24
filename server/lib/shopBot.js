@@ -20,7 +20,7 @@ import {
   getBotSettings, customersForChat, customerMenu, askPhoneKeyboard, shopOpenFor, notifyOwners, money, fmtDateTime,
 } from './customerBot.js';
 import { getStock, saleLocationId, roundQty } from './locations.js';
-import { webShopOn, shopUrl, checkCart, webPrice } from './webShop.js';
+import { webShopOn, shopUrl, checkCart, webPrice, priceKind } from './webShop.js';
 import { orderPlaced } from './webCustomers.js';
 import { performSaleReturn } from './saleReturn.js';
 import { quoteCost } from './costLayers.js';
@@ -212,11 +212,15 @@ function computeItems(data, order) {
     if (qty < wanted) notes.push(`«${p.name}»: ${wanted} ta so'ralgan, do'konda ${q(have)} — ${q(qty)} ta olindi`);
     const price = order.source === 'magazin' ? webPrice(p) : Number(p.sale_price) || 0;
     const cost = quoteCost(p, qty) / qty;
-    items.push({ product_id: pid, product_name: p.name, unit: p.unit || 'dona', qty, unit_price: price, unit_cost: cost });
+    const why = order.source === 'magazin' ? priceKind(p) : null;
+    items.push({ product_id: pid, product_name: p.name, unit: p.unit || 'dona', qty, unit_price: price, unit_cost: cost, ...(why ? { price_kind: why, shop_price: Number(p.sale_price) || 0 } : {}) });
   }
   const subtotal = items.reduce((s, it) => s + it.qty * it.unit_price, 0);
   return { items, subtotal: Math.round(subtotal), notes };
 }
+
+// (2026-12-24) Narx kassadagidan farq qilsa, egaga aytiladi.
+const onlineNote = (it) => `   ${it.price_kind === 'aksiya' ? '🔥 aksiya narxida' : '🌐 onlayn narxda'}, do'konda ${money(it.shop_price)}`;
 
 function ownerPricingText(data, order) {
   const c = data.customers.find((x) => Number(x.id) === Number(order.customer_id));
@@ -225,6 +229,7 @@ function ownerPricingText(data, order) {
   order.items.forEach((it, i) => {
     cost += it.qty * it.unit_cost;
     lines.push(`${i + 1}. ${it.product_name} — ${q(it.qty)} ${it.unit} × ${money(it.unit_price)} = ${money(it.qty * it.unit_price)}`);
+    if (it.price_kind) lines.push(onlineNote(it));
   });
   lines.push('', `Jami (narx bo'yicha): ${money(order.subtotal)}`);
   if (cost > 0) lines.push(`Tan narx: ${money(cost)} • foyda: ${money(order.subtotal - cost)}`);
@@ -405,7 +410,10 @@ export function cancelOrderFull(data, order, reason, byName) {
 async function notifyConfirmed(data, order) {
   const c = data.customers.find((x) => Number(x.id) === Number(order.customer_id));
   const lines = [`✅ YANGI BUYURTMA #${order.id}`, `👤 ${customerLine(c)}`, ''];
-  order.items.forEach((it, i) => lines.push(`${i + 1}. ${it.product_name} — ${q(it.qty)} ${it.unit}`));
+  order.items.forEach((it, i) => {
+    lines.push(`${i + 1}. ${it.product_name} — ${q(it.qty)} ${it.unit}`);
+    if (it.price_kind) lines.push(`   ${money(it.unit_price)}: ${onlineNote(it).trim()}`);
+  });
   lines.push('', `Summa: ${money(order.final_total)}${order.discount > 0 ? ` (chegirma ${money(order.discount)})` : ''}`);
   lines.push(order.delivery_type === 'dastavka' ? `🚚 Dastavka: ${order.address || '—'}` : `🏪 O'zi olib ketadi — ${fmtPickup(order.pickup_at)} da tayyor tursin`);
   for (const n of order.notes || []) lines.push(`ℹ️ ${n}`);

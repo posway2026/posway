@@ -4,6 +4,7 @@
 // Buyurtmalarning o'zi Telegram bot orqali yaratiladi (lib/shopBot.js).
 // ---------------------------------------------------------------------
 
+import { webPrice } from '../lib/webShop.js';
 import { webShopEvents } from '../lib/webCustomers.js';
 import { Router } from 'express';
 import { readData, writeData } from '../db/store.js';
@@ -62,7 +63,7 @@ function enrich(data, o, canCost = false) {
         // Tan narx faqat ruxsati borlarga (egasi / hisobot ko'ruvchi).
         ...(canCost ? { unit_cost } : {}),
         shop_qty: p ? getStock(p, loc) : 0,
-        current_price: p ? Number(p.sale_price) || 0 : null,
+        current_price: p ? (o.source === 'magazin' ? webPrice(p) : Number(p.sale_price) || 0) : null,
         warranty_days: p?.warranty_days ?? 1,
         deleted: !p || !!p.is_deleted,
       };

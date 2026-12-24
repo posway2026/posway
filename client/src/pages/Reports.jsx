@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
 import { parseOfflineBarcode } from '../lib/offlineSales.js';
 import MoneyInput from '../components/MoneyInput.jsx';
+import SaleMoveModal from '../components/SaleMoveModal.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import SaleDeliveryInfo, { ReturnedRows } from '../components/SaleDeliveryInfo.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
@@ -68,6 +69,7 @@ export default function Reports() {
   // qaytarish tugmasi — "qaytarish" ruxsati borlarga.
   const { can, user } = useAuth();
   const canProfit = can('hisobot');
+  const canMove = can('sotuv');
   const canReturn = can('qaytarish');
   const [from, setFrom] = useState(todayStr());
   const [to, setTo] = useState(todayStr());
@@ -91,6 +93,10 @@ export default function Reports() {
 
   // (29) Chek tafsiloti — faqat ko'rish uchun (hech narsani o'zgartirmaydi).
   const [viewModal, setViewModal] = useState(null);
+  // (2026-12-24) Chekni mijozga o'tkazish; ro'yxatni mijozsizlarga va qidiruvga toraytirish.
+  const [moveSale, setMoveSale] = useState(null);
+  const [onlyNoCustomer, setOnlyNoCustomer] = useState(false);
+  const [listQuery, setListQuery] = useState('');
   // (Dastavka) To'lovni belgilash oynasi.
   const [settleSale, setSettleSale] = useState(null);
   // Umumiy (to'liq) hisobot PDF — Posway ishlatila boshlangan kundan bugungacha.
@@ -306,6 +312,13 @@ export default function Reports() {
   const cashTotal = sales.reduce((s, x) => s + Number(x.split?.naqd ?? x.paid_naqd ?? 0), 0);
   const cardTotal = sales.reduce((s, x) => s + Number(x.split?.karta ?? x.paid_karta ?? 0), 0);
   const debtTotal = sales.filter((x) => !x.is_manual_debt).reduce((s, x) => s + Number(x.split?.qarz ?? x.debt_amount ?? 0), 0);
+
+  const noCustomer = (s) => !s.customer_name && s.can_move;
+  const lq = listQuery.trim().toLowerCase().replace(/^#/, '');
+  const lqDigits = lq.replace(/\s/g, '');
+  const shownSales = sales.filter((s) => (!onlyNoCustomer || noCustomer(s)) && (!lq
+    || (s.customer_name || '').toLowerCase().includes(lq) || (s.seller_name || '').toLowerCase().includes(lq)
+    || (/^\d+$/.test(lqDigits) && (String(s.id) === lqDigits || String(Math.round(s.total_amount)).startsWith(lqDigits)))));
 
   const maxDaily = Math.max(1, ...daily.map((d) => d.total));
 
@@ -525,13 +538,17 @@ export default function Reports() {
             })}
           />
         </div>
+        <div className="chek-filter">
+          <input type="search" placeholder="🔍 Mijoz, sotuvchi, chek raqami yoki summa" value={listQuery} onChange={(e) => setListQuery(e.target.value)} />
+          <button type="button" className={`btn ${onlyNoCustomer ? '' : 'secondary'}`} aria-pressed={onlyNoCustomer} onClick={() => setOnlyNoCustomer((v) => !v)}>👤 Mijozsiz cheklar ({sales.filter(noCustomer).length})</button>
+        </div>
         <table className="xl-table">
           <thead><tr><th>Sana</th><th className="xl-grow">Mijoz</th><th>Sotuvchi</th><th>To'lov turi</th><th className="xl-r">Jami</th><th></th></tr></thead>
           <tbody>
-            {sales.map((s) => (
+            {shownSales.map((s) => (
               <tr key={s.id}>
-                <td>{new Date(s.created_at).toLocaleString('uz-UZ')}</td>
-                <td>{s.customer_name || '—'}</td>
+                <td>{new Date(s.created_at).toLocaleString('uz-UZ')}<div className="chek-no">#{s.id}</div></td>
+                <td>{s.customer_name || (canMove && s.can_move ? '' : '—')}{canMove && s.can_move && <button type="button" className={`cust-move${s.customer_name ? ' cust-move--edit' : ''}`} title={s.customer_name ? "Boshqa mijozga o'tkazish" : "Chekni mijozga o'tkazish"} aria-label={s.customer_name ? "Boshqa mijozga o'tkazish" : undefined} onClick={() => setMoveSale(s)}>{s.customer_name ? '✏️' : "👤 Mijozga o'tkazish"}</button>}</td>
                 <td>{s.seller_name}</td>
                 <td>
                   <span className={`badge ${s.payment_type === 'qarz' ? 'red' : s.payment_type === 'aralash' ? 'orange' : s.payment_type === 'kutilmoqda' ? 'blue' : 'green'}`}>
@@ -564,6 +581,7 @@ export default function Reports() {
                 </td>
               </tr>
             ))}
+            {sales.length > 0 && shownSales.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>{onlyNoCustomer ? "Bu davrda mijozsiz chek yo'q" : 'Bunday chek topilmadi'}</td></tr>}
             {sales.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--text-dim)' }}>Bu davrda chek yo'q — yuqoridagi «Kecha», «Shu oy» yoki «Shu yil» tugmasini bosing yoki sanani tanlang</td></tr>}
           </tbody>
         </table>
@@ -815,6 +833,12 @@ export default function Reports() {
                 ⬇️ PDF yuklab olish
               </button>
             </div>
+            {canMove && !viewModal.sale.move_block && (
+              <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => { setMoveSale(viewModal.sale); setViewModal(null); }}>
+                👤 {viewModal.sale.customer_name ? "Boshqa mijozga o'tkazish" : "Mijozga o'tkazish"}
+              </button>
+            )}
+            {canMove && viewModal.sale.move_block && viewModal.sale.customer_name && Number(viewModal.sale.debt_amount) > 0 && <p className="move-why">👤 Mijozini o'zgartirib bo'lmaydi: {viewModal.sale.move_block}</p>}
             {canReturn && !isFullyReturned(viewModal.sale) && !viewModal.sale.is_manual_debt && viewModal.items.length > 0 && (
               <button
                 type="button"
@@ -829,6 +853,7 @@ export default function Reports() {
           </div>
         </div>
       )}
+      {moveSale && <SaleMoveModal sale={moveSale} onClose={() => setMoveSale(null)} onDone={() => { const id = moveSale.id; setMoveSale(null); refreshReports(); openViewModal({ id }); }} />}
       {settleSale && (
         <SettleDeliveryModal
           sale={settleSale}

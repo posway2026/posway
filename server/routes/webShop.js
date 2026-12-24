@@ -3,7 +3,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import { authRequired, roleRequired, permRequired } from '../middleware/auth.js';
 import { readData, writeData, savePhoto, deletePhoto, allBranches, branchData } from '../db/store.js';
-import { getWebShop, saveWebShop, adminProducts, shopUrl, photoUsedIn, MAX_PHOTOS } from '../lib/webShop.js';
+import { onlinePrice, getWebShop, saveWebShop, adminProducts, shopUrl, photoUsedIn, MAX_PHOTOS } from '../lib/webShop.js';
 import { tashkentToday } from '../lib/customerBot.js';
 import { listCarts, remindNow } from '../lib/webCustomers.js';
 import { getShopSettings } from '../lib/shopBot.js';
@@ -104,6 +104,18 @@ router.put('/banners', canEdit, async (req, res) => {
   return res.json(state(data));
 });
 
+// ---------- (2026-12-24) Onlayn narx (kassadagi narx o'zgarmaydi) ----------
+router.put('/products/:id(\\d+)/price', canEdit, (req, res) => {
+  const data = readData();
+  const p = find(data, req.params.id);
+  if (!p) return res.status(404).json({ error: 'Mahsulot topilmadi' });
+  const v = Math.round(Number(req.body?.price) || 0);
+  if (v < 0) return res.status(400).json({ error: "Narx noto'g'ri" });
+  if (v && v !== Math.round(Number(p.sale_price) || 0)) p.web_own_price = v; else delete p.web_own_price;
+  writeData(data);
+  return res.json({ products: adminProducts(data) });
+});
+
 // ---------- Aksiya narxi ----------
 router.put('/products/:id(\\d+)/sale', canEdit, (req, res) => {
   const data = readData();
@@ -113,7 +125,7 @@ router.put('/products/:id(\\d+)/sale', canEdit, (req, res) => {
   const until = String(req.body?.until || '');
   if (!v) p.web_sale = null;
   else {
-    if (v >= Number(p.sale_price)) return res.status(400).json({ error: "Aksiya narxi hozirgi narxdan past bo'lishi kerak" });
+    if (v >= (onlinePrice(p) ?? Number(p.sale_price))) return res.status(400).json({ error: "Aksiya narxi hozirgi narxdan past bo'lishi kerak" });
     if (until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < tashkentToday())) return res.status(400).json({ error: "Tugash sanasi o'tib ketgan" });
     p.web_sale = { price: v, until: until || null };
   }

@@ -151,7 +151,8 @@ export default function SaleDeliveryInfo({ sale }) {
   // (2026-12-19) Qaytarish tafsiloti endi uzun matn emas — ReturnSummary
   // (qisqa hisob) + jadvalda chizilgan qatorlar (ReturnedRows).
   const offline = sale?.offline?.ref ? [`📴 Internetsiz sotilgan (${sale.offline.ref})`] : [];
-  const lines = [...offline, ...deliveryInfoLines(sale)];
+  const moves = (sale?.customer_moves || []).map((m) => `👤 ${m.from_name || 'Mijozsiz'} → ${m.to_name}: ${when(m.at)} (${m.by})`);
+  const lines = [...offline, ...deliveryInfoLines(sale), ...moves];
   return (
     <>
       {lines.length > 0 && (

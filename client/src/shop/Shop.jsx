@@ -292,6 +292,8 @@ function Banners({ list, onOpen }) {
   );
 }
 
+// (2026-12-24) Kod bo'yicha: ro'yxat uzun bo'ladi, shuning uchun darrov qidiruv ochiladi.
+const openOem = (home, go) => go({ name: 'list', title: `${home.oem.label} bo'yicha`, filter: { oem: '1' }, focus: true });
 const groups = (home) => [['car', "Model bo'yicha", home.cars], ['type', "Turi bo'yicha", home.types], ['brand', "Brend bo'yicha", home.brands]].filter((g) => g[2].length > 0);
 
 function Home(ctx) {
@@ -327,9 +329,9 @@ function Home(ctx) {
         </div>
       </header>
       {banners.length > 0 && <Banners list={banners} onOpen={openBanner} />}
-      {parts.length > 0 && (
+      {(parts.length > 0 || home.oem) && (
         <section>
-          <div className="segs">{parts.map(([k, t]) => <button key={k} type="button" className={open === k ? 'on' : ''} aria-expanded={open === k} onClick={() => setOpen(open === k ? '' : k)}>{t}</button>)}</div>
+          <div className="segs">{parts.map(([k, t]) => <button key={k} type="button" className={open === k ? 'on' : ''} aria-expanded={open === k} onClick={() => setOpen(open === k ? '' : k)}>{t}</button>)}{home.oem && <button type="button" onClick={() => openOem(home, go)}>{home.oem.label}</button>}</div>
           {shown && <div className="chips chips--wrap">{shown[2].map((x) => <button key={x.name} type="button" onClick={() => go({ name: 'list', title: x.name, filter: { [shown[0]]: x.name } })}>{x.name}</button>)}</div>}
         </section>
       )}
@@ -364,8 +366,15 @@ function Catalog({ home, go }) {
           {open === k && list.map((x) => <button key={x.name} type="button" className="sub-i" onClick={() => go({ name: 'list', title: x.name, filter: { [k]: x.name } })}><span>{x.name}</span><span className="side">{x.n}</span><Arrow /></button>)}
         </div>
       ))}
+      {home.oem && <div className="menu"><button type="button" onClick={() => openOem(home, go)}><span>{home.oem.label} bo'yicha</span><span className="side">{home.oem.n}</span><Arrow /></button></div>}
     </main>
   );
+}
+
+function byCode(items) {
+  const m = new Map();
+  for (const p of items) { const k = p.group.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!m.has(k)) m.set(k, [p.group, []]); m.get(k)[1].push(p); }
+  return [...m.values()];
 }
 
 function ListPage({ title, filter, focus, ...ctx }) {
@@ -395,13 +404,14 @@ function ListPage({ title, filter, focus, ...ctx }) {
     <main>
       <div className="bar">
         <button type="button" className="back" aria-label="Orqaga" onClick={ctx.back}><Arrow /></button>
-        <input type="search" autoFocus={focus} value={q} onChange={(e) => setQ(e.target.value)} placeholder={title === 'Qidirish' ? 'Qism nomi yoki mashina' : `${title}: qidirish`} aria-label="Qidirish" enterKeyHint="search" onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <input type="search" autoFocus={focus} value={q} onChange={(e) => setQ(e.target.value)} placeholder={filter.oem ? 'Kodni yozing' : title === 'Qidirish' ? 'Nomi, kodi yoki narxi (200000)' : `${title}: qidirish`} aria-label="Qidirish" enterKeyHint="search" onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </div>
       {title !== 'Qidirish' && <h1>{title}</h1>}
       {error && <p className="err">{error} <button type="button" className="link" onClick={() => load(false)}>Qaytadan</button></p>}
       {data && data.items.length === 0 && !busy && <p className="empty">Bunday mahsulot topilmadi. Boshqacha yozib ko'ring.</p>}
       {!data && !error && <p className="empty">Yuklanmoqda…</p>}
-      {data && <Grid items={data.items} {...ctx} />}
+      {data?.near && <p className="near">{som(data.near)} atrofidagi narxlar</p>}
+      {data && (filter.oem ? byCode(data.items).map(([code, items]) => <section key={code} className="codes"><h2>{code}</h2><Grid items={items} {...ctx} /></section>) : <Grid items={data.items} {...ctx} />)}
       {data?.more && <button type="button" className="b b--plain more" disabled={busy} onClick={() => load(true)}>{busy ? 'Yuklanmoqda…' : "Yana ko'rsatish"}</button>}
     </main>
   );
@@ -426,7 +436,7 @@ function Likes(ctx) {
   );
 }
 
-function Sheet({ p, cart, likes, setQty, like, back, tab }) {
+function Sheet({ p, home, cart, likes, setQty, like, back, tab }) {
   const qty = cart.find((x) => x.id === p.id)?.qty || 0;
   const on = likes.includes(p.id);
   useEffect(() => {
@@ -446,6 +456,7 @@ function Sheet({ p, cart, likes, setQty, like, back, tab }) {
           {p.type && <><dt>Turi</dt><dd>{p.type}</dd></>}
           {p.brand && <><dt>Brend</dt><dd>{p.brand}</dd></>}
           {p.cars && <><dt>Mashina</dt><dd>{p.cars}</dd></>}
+          {p.oem?.length > 0 && <><dt>{home.oem?.label || 'OEM kodi'}</dt><dd>{p.oem.join(', ')}</dd></>}
           <dt>Holati</dt><dd>{p.in_stock ? "Do'konda bor" : 'Tugagan'}</dd>
           {p.sale > 0 && <><dt>Chegirma</dt><dd className="hot">−{p.sale}%</dd></>}
         </dl>

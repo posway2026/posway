@@ -493,6 +493,7 @@ export default function BotOrders() {
                       <td data-label="Mahsulot">
                         {it.product_name}
                         {it.deleted && <span className="badge red" style={{ marginLeft: 6 }}>o'chirilgan</span>}
+                        {it.price_kind && <div className="price-kind">{it.price_kind === 'aksiya' ? '🔥 Aksiya narxida' : it.unit_price < it.shop_price ? '🌐 Onlayn narxda (arzonlashtirilgan)' : '🌐 Onlayn narxda'}, do'konda {som(it.shop_price)}</div>}
                         {!it.deleted && it.current_price != null && Math.abs(it.current_price - it.unit_price) > 0.5 && (
                           <div style={{ fontSize: 13, color: '#c2410c' }}>Hozirgi narx: {som(it.current_price)}</div>
                         )}

@@ -18,6 +18,7 @@ import MarkupSettings from '../components/MarkupSettings.jsx';
 import OemSettings from '../components/OemSettings.jsx';
 import RateSettings from '../components/RateSettings.jsx';
 import ServerPaymentSettings from '../components/ServerPaymentSettings.jsx';
+import WeatherSettings from '../components/WeatherSettings.jsx';
 import SoundSettings from '../components/SoundSettings.jsx';
 import ThemeSettings from '../components/ThemeSettings.jsx';
 import Users from './Users.jsx';
@@ -145,6 +146,7 @@ export default function Settings() {
     { title: "Ko'rinish va ovoz", items: [
       { key: 'mavzu', icon: '🎨', title: 'Mavzular', hint: "Rang, shrift va yozuv kattaligi" },
       { key: 'ovoz', icon: '🔔', title: 'Ovozlar', hint: "Bildirishnoma ovozi: balandligi va turi" },
+      { key: 'obhavo', icon: '❄️', title: 'Ob-havo', hint: "Kassa tepasidagi qor, yomg'ir, quyosh va do'kon shahri" },
     ] },
     { title: 'Posway xizmati', items: [
       { key: 'server', icon: '🌐', title: "Server to'lovi", hint: "Posway ishlab turishi uchun to'lov: sana, karta muddati va eslatma", admin: true },
@@ -213,6 +215,7 @@ export default function Settings() {
       {isAdmin && section === 'server' && <ServerPaymentSettings />}
       {section === 'mavzu' && <ThemeSettings />}
       {section === 'ovoz' && <SoundSettings />}
+      {section === 'obhavo' && <WeatherSettings />}
 
       {section === 'password' && (
         <div className="card" style={{ maxWidth: 720, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

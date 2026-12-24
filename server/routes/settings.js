@@ -13,6 +13,7 @@ import { readData, writeData, mainData } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { ensureLicense, licenseState, checkUnlockCode } from '../lib/license.js';
 import { getMarkup, cleanMarkup } from '../lib/markup.js';
+import { CITIES, getWeather, saveCity } from '../lib/weather.js';
 import { publicShop, fullShop, saveShop } from '../lib/shopInfo.js';
 
 import { botStatus, saveBotToken, removeBot, createBotCode, removeOwner, unlinkGroup } from '../lib/botSetup.js';
@@ -36,6 +37,16 @@ router.delete('/bot', botAdmin, reply(() => removeBot()));
 router.post('/bot/code', botAdmin, reply((req) => createBotCode(req.body?.kind === 'guruh' ? 'guruh' : 'ega')));
 router.delete('/bot/owners/:id', botAdmin, reply((req) => removeOwner(req.params.id)));
 router.delete('/bot/group', botAdmin, reply(() => unlinkGroup()));
+
+// (2026-12-24) Kassa tepasidagi ob-havo: har filialning shahri alohida.
+router.get('/weather', authRequired, async (req, res) => res.json(await getWeather(readData())));
+router.get('/weather/cities', authRequired, (req, res) => res.json(CITIES.map(({ key, name }) => ({ key, name }))));
+router.put('/weather', botAdmin, async (req, res) => {
+  const data = readData();
+  if (!saveCity(data, req.body?.city)) return res.status(400).json({ error: "Shaharni ro'yxatdan tanlang" });
+  writeData(data);
+  return res.json(await getWeather(data));
+});
 
 export const DEFAULT_PART_TYPES = [
   { key: 'original', label: 'GM', color: 'green' },

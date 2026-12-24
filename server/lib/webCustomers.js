@@ -3,14 +3,15 @@
 //
 // Savat belgilangan muddat (odatda 24 soat) qolib ketsa:
 //   - do'konga: Posway'da va botda «falonchi shularni savatga yig'di»;
-//   - mijozga: botdan iliq eslatma — BITTA savatga bir marta, faqat 9:00–20:00.
+//   - mijozga: botdan iliq eslatma — BITTA savatga bir marta, faqat 12:00–20:00,
+//     kuniga ko'pi bilan bitta xabar (boshqa magazin xabarlari bilan birga).
 // Yoqtirgan moliga aksiya qo'yilsa — mijozga bir marta xabar (kuniga ko'pi bilan bitta).
 // ---------------------------------------------------------------------
 
 import { readData, writeData, forEachBranch } from '../db/store.js';
 import { sendMessage } from './telegram.js';
 import { notifyOwners, customersForChat, shopOpenFor, tashkentToday, fmtDateTime } from './customerBot.js';
-import { getWebShop, listed, saleOf, shopUrl, MAX_CART } from './webShop.js';
+import { getWebShop, listed, saleOf, webPrice, shopUrl, MAX_CART } from './webShop.js';
 import { getStock, saleLocationId, roundQty } from './locations.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -147,7 +148,7 @@ const product = (data, id) => data.products.find((p) => Number(p.id) === Number(
 function describe(data, w) {
   const c = customersForChat(data, w.chat_id)[0];
   const items = arr(w.items).map((x) => ({ p: product(data, x.id), qty: x.qty })).filter((x) => x.p)
-    .map(({ p, qty }) => ({ id: p.id, name: p.name, qty, unit: p.unit || 'dona', price: saleOf(p)?.price ?? Math.round(Number(p.sale_price) || 0), in_stock: getStock(p, saleLocationId(data)) > 0 }));
+    .map(({ p, qty }) => ({ id: p.id, name: p.name, qty, unit: p.unit || 'dona', price: webPrice(p), in_stock: getStock(p, saleLocationId(data)) > 0 }));
   return {
     chat_id: w.chat_id, customer_id: c?.id || null, name: c?.full_name || w.tg_name || 'Telegram mijozi', phone: c?.phone || '', username: w.username || '',
     items, total: Math.round(items.reduce((x, it) => x + it.price * it.qty, 0)),
@@ -171,13 +172,6 @@ export function webShopEvents(data, since) {
   return out;
 }
 
-const TEXTS = [
-  '🛒 Savatingizdagi mahsulotlar zerikib qoldi 😄 Sizni kutib turishibdi:',
-  "👋 Yaxshimisiz? Tanlagan mahsulotlaringiz savatda turibdi, uyiga ketgisi kelyapti:",
-  "🚗 Mashinangiz yangi qismlarni kutyapti! Savatingizda:",
-  "😊 Savatingizni unutib qoldirdingiz shekilli. Ichida nima borligini eslatamiz:",
-  '🔧 Usta tayyor, mashina tayyor, faqat savatdagi mahsulotlar yo\'lda emas:',
-];
 const shopButton = (text, extra = '') => [{ text, web_app: { url: shopUrl(extra) } }];
 async function writeToCustomer(data, w) {
   const d = describe(data, w);
@@ -185,11 +179,12 @@ async function writeToCustomer(data, w) {
   if (!items.length) return { error: "Savatidagi mahsulotlar do'konda qolmagan" };
   const list = items.slice(0, 10).map((x) => `🔹 ${x.name} — ${x.qty} ${x.unit}`).join('\n') + (items.length > 10 ? `\n… yana ${items.length - 10} xil` : '');
   try {
-    await sendMessage(w.chat_id, `${TEXTS[Math.floor(Math.random() * TEXTS.length)]}\n\n${list}`, { reply_markup: { inline_keyboard: [shopButton('🛒 Savatni ochish', 'ochish=savat'), [{ text: '🔕 Eslatma kerak emas', callback_data: 'ws:mute' }]] } });
+    await sendMessage(w.chat_id, `🛒 Savatingizda ${items.length} ta mahsulot kutib turibdi. Buyurtma berasizmi?\n\n${list}`, { reply_markup: { inline_keyboard: [shopButton('🛒 Savatni ochish', 'ochish=savat'), [{ text: '🔕 Eslatma kerak emas', callback_data: 'ws:mute' }]] } });
   } catch (err) {
     return { error: /blocked|deactivated|chat not found/i.test(err.message) ? 'Mijoz botni bloklagan. Telefon qiling.' : 'Xabar yetmadi. Birozdan keyin urinib ko\'ring.' };
   }
   w.customer_reminded_at = new Date().toISOString();
+  w.sale_day = tashkentToday();
   writeData(data);
   return { ok: true };
 }
@@ -198,6 +193,7 @@ export async function remindNow(data, chatId) {
   if (!w) return { error: 'Topilmadi' };
   if (!shopOpenFor(data, customersForChat(data, chatId))) return { error: 'Bu mijozga magazin yopiq. Ochish: Mijozlar bo\'limida' };
   if (w.muted) return { error: "Mijoz eslatmani o'chirib qo'ygan. Telefon qilsangiz bo'ladi." };
+  if (w.sale_day === tashkentToday()) return { error: 'Unga bugun magazindan xabar borgan. Ertaga yuborsangiz bo\'ladi.' };
   if (w.customer_reminded_at && Date.now() - Date.parse(w.customer_reminded_at) < 12 * HOUR) return { error: 'Unga yaqinda eslatma yuborilgan (12 soat ichida)' };
   return writeToCustomer(data, w);
 }
@@ -206,14 +202,15 @@ export async function runWebShopWatch(nowMs = Date.now()) {
   const data = readData();
   const s = getWebShop(data);
   const hour = new Date(nowMs + 5 * HOUR).getUTCHours();
-  if (!s.enabled || hour < 9 || hour >= 20) return 0;
+  if (!s.enabled || hour < 12 || hour >= 20) return 0;
   const stamp = new Date(nowMs).toISOString();
-  const today = tashkentToday();
+  const today = new Date(nowMs + 5 * HOUR).toISOString().slice(0, 10);
   const old = (at) => at && nowMs - Date.parse(at) >= s.remind_hours * HOUR;
   const jobs = [];
   for (const w of arr(data.web_customers)) {
     if (!shopOpenFor(data, customersForChat(data, w.chat_id))) continue; // magazin unga yopiq
-    const cart = !w.cart_reminded_at && old(w.cart_at) && describe(data, w).items.length > 0;
+    // Bugun boshqa xabar borgan bo'lsa — savat eslatmasi ertaga.
+    const cart = w.sale_day !== today && !w.cart_reminded_at && old(w.cart_at) && describe(data, w).items.length > 0;
     const likes = !w.likes_told_at && old(w.likes_at) && describe(data, w).likes.length > 0;
     // Yoqtirgan moliga yangi aksiya qo'yildi.
     if (!w.sale_told) w.sale_told = {};

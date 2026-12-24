@@ -546,7 +546,7 @@ export function notifyLater(fn) {
   });
 }
 
-export async function notifySale(saleId) {
+export async function notifySale(saleId, { moved = false } = {}) {
   const data = readData();
   const settings = getBotSettings(data);
   if (!settings.notify_sales) return;
@@ -557,6 +557,7 @@ export async function notifySale(saleId) {
 
   const items = (data.sale_items || []).filter((it) => Number(it.sale_id) === Number(sale.id));
   const lines = [`🛒 ${settings.shop_name} — xaridingiz uchun rahmat!`, '', `Chek #${sale.id}, ${fmtDateTime(sale.created_at)}`];
+  if (moved) lines.push("Bu chek sizning xaridlaringizga qo'shildi.");
   for (const it of items) lines.push(...itemLines(it, isBotSale(sale)));
   lines.push('');
   if (Number(sale.discount_amount || 0) > 0) lines.push(`Chegirma: ${money(sale.discount_amount)}`);
@@ -573,6 +574,19 @@ export async function notifySale(saleId) {
 
   const ctx = `Chek #${sale.id} (${money(sale.total_amount)}${Number(sale.debt_amount || 0) > 0 ? `, nasiya ${money(sale.debt_amount)}` : ''})`;
   const ok = await sendToCustomer(customer, clip(lines.join('\n')), menuFor(customer), ctx);
+  if (!ok) writeData(data);
+}
+
+// (2026-12-24) Chek adashib shu mijozga yozilgan edi — boshqasiga o'tdi. Kimga o'tgani aytilmaydi.
+export async function notifySaleMovedAway(saleId, customerId) {
+  const data = readData();
+  const settings = getBotSettings(data);
+  if (!settings.notify_sales) return;
+  const sale = data.sales.find((s) => Number(s.id) === Number(saleId));
+  const customer = data.customers.find((c) => Number(c.id) === Number(customerId));
+  if (!sale || !isLinked(customer)) return;
+  const text = `✏️ ${settings.shop_name} — tuzatish\n\nChek #${sale.id} (${fmtDateTime(sale.created_at)}, ${money(sale.total_amount)}) sizga adashib yozilgan ekan, xaridlaringizdan olib tashlandi. Uzr so'raymiz.`;
+  const ok = await sendToCustomer(customer, text, menuFor(customer), `tuzatish — Chek #${sale.id}`);
   if (!ok) writeData(data);
 }
 

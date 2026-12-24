@@ -10,7 +10,7 @@ import { useScanSearch } from '../lib/scanSearch.js';
 import { som } from '../lib/som.js';
 
 // (2026-12-22) ONLAYN MAGAZIN boshqaruvi.
-const FILTERS = [['all', 'Hammasi'], ['nophoto', "Rasmi yo'q"], ['visible', "Ko'rinyapti"], ['hidden', "Ko'rinmayapti"], ['price', 'Narxi ochiq'], ['sale', 'Aksiyada']];
+const FILTERS = [['all', 'Hammasi'], ['nophoto', "Rasmi yo'q"], ['visible', "Ko'rinyapti"], ['hidden', "Ko'rinmayapti"], ['price', 'Narxi ochiq'], ['online', 'Onlayn narxli'], ['sale', 'Aksiyada']];
 const day = (iso) => (iso ? new Date(iso).toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 
 export default function WebShop() {
@@ -70,7 +70,7 @@ function ShopSettings({ d, admin, run }) {
         </label>
       </div>
       <label className="ws-check"><input type="checkbox" disabled={!admin} checked={s.remind} onChange={(e) => set({ remind: e.target.checked })} /> Mijozga ham botdan eslatma borsin</label>
-      <p style={{ color: 'var(--text-dim)', fontSize: 14, marginBottom: 0 }}>Eslatma bitta savatga bir marta, faqat 9:00–20:00 orasida boradi. Sizga Posway'da va botda mijoz ismi, raqami va mahsulotlari chiqadi.</p>
+      <p style={{ color: 'var(--text-dim)', fontSize: 14, marginBottom: 0 }}>Eslatma bitta savatga bir marta, kunduzi 12:00–20:00 orasida boradi. Bitta mijozga magazindan kuniga bittadan ortiq xabar bormaydi. Sizga Posway'da va botda mijoz ismi, raqami va mahsulotlari chiqadi.</p>
     </div>
   );
 }
@@ -81,6 +81,7 @@ function Goods({ d, setD, run }) {
   const [limit, setLimit] = useState(60);
   const [photoId, setPhotoId] = useState(null);
   const [saleId, setSaleId] = useState(null);
+  const [priceId, setPriceId] = useState(null);
   const scanRef = useScanSearch((code) => { setFilter('all'); setQ(code); });
   const change = (ids, patch) => run(api.webShopProducts({ ids, ...patch }));
   const list = useMemo(() => {
@@ -92,6 +93,7 @@ function Goods({ d, setD, run }) {
       if (filter === 'hidden' && p.visible) return false;
       if (filter === 'price' && !p.price_shown) return false;
       if (filter === 'sale' && !p.sale) return false;
+      if (filter === 'online' && !p.online_price) return false;
       if (text && (p.barcode === text || p.alt.some((b) => String(b) === text))) return true;
       const t = `${p.name} ${p.brand} ${p.cars} ${p.barcode}`.toLowerCase();
       return words.every((w) => t.includes(w));
@@ -99,6 +101,7 @@ function Goods({ d, setD, run }) {
   }, [d.products, q, filter]);
   const photoProduct = d.products.find((p) => p.id === photoId);
   const saleProduct = d.products.find((p) => p.id === saleId);
+  const priceProduct = d.products.find((p) => p.id === priceId);
   const all = !q && filter === 'all';
   const ids = list.map((p) => p.id);
   const sure = (t) => confirm(`${all ? 'HAMMA' : `Topilgan ${list.length} ta`} mahsulot: ${t}?`);
@@ -123,9 +126,10 @@ function Goods({ d, setD, run }) {
       {list.slice(0, limit).map((p) => (
         <div className={`ws-row${p.visible ? '' : ' ws-row--off'}`} key={p.id}>
           <button type="button" className="ws-pic" onClick={() => setPhotoId(p.id)} title="Rasmlar"><img src={p.photos.length ? photoUrl(p.photos[0], true) : NO_PHOTO} alt="" loading="lazy" />{!p.photos.length && <i>📷 +</i>}</button>
-          <div className="ws-name"><b>{p.name}</b><span>{[p.brand, som(p.sale_price), `${p.qty} ${p.unit}`].filter(Boolean).join(' · ')}{p.why && <em> — {p.why}</em>}</span></div>
+          <div className="ws-name"><b>{p.name}</b><span>{[p.brand, som(p.sale_price), `${p.qty} ${p.unit}`].filter(Boolean).join(' · ')}{p.why && <em> — {p.why}</em>}</span>{p.online_price && <span className="ws-online">🌐 onlayn: {som(p.online_price)}</span>}</div>
           <label className="ws-check"><input type="checkbox" checked={!p.hidden} onChange={(e) => change([p.id], { hidden: !e.target.checked })} /> Magazinda</label>
           <label className="ws-check"><input type="checkbox" checked={p.price_shown} onChange={(e) => change([p.id], { show_price: e.target.checked })} /> Narxi</label>
+          <button type="button" className="btn secondary" onClick={() => setPriceId(p.id)}>🌐 Onlayn narx</button>
           <button type="button" className={`btn ${p.sale ? '' : 'secondary'}`} onClick={() => setSaleId(p.id)}>{p.sale ? `🔥 −${p.sale.percent}%` : 'Aksiya'}</button>
         </div>
       ))}
@@ -139,12 +143,45 @@ function Goods({ d, setD, run }) {
           </div>
         </div>
       )}
+      {priceProduct && <PriceModal p={priceProduct} onClose={() => setPriceId(null)} run={run} />}
       {saleProduct && <SaleModal p={saleProduct} onClose={() => setSaleId(null)} run={run} />}
     </>
   );
 }
 
+// (2026-12-24) Onlayn narx: faqat magazinda, kassadagi narxga tegmaydi.
+function PriceModal({ p, onClose, run }) {
+  const [price, setPrice] = useState(p.online_price ? String(p.online_price) : '');
+  const [busy, setBusy] = useState(false);
+  const v = Number(price) || 0;
+  const diff = v - p.sale_price;
+  async function save(n) {
+    setBusy(true);
+    if (await run(api.saveOnlinePrice(p.id, n))) onClose();
+    setBusy(false);
+  }
+  return (
+    <div className="modal-overlay">
+      <form className="modal" onSubmit={(e) => { e.preventDefault(); save(v); }}>
+        <h3 style={{ marginTop: 0 }}>🌐 Onlayn narx: {p.name}</h3>
+        <p>Do'kondagi narxi: <b>{som(p.sale_price)}</b></p>
+        <div className="form-row"><label>Onlayn narxi</label><MoneyInput required value={price} onChange={setPrice} /></div>
+        {v > 0 && diff !== 0 && <p><b>Do'kondagidan {som(Math.abs(diff))} {diff < 0 ? 'arzon' : 'qimmat'}</b></p>}
+        {v > 0 && v < p.cost && <p style={{ color: 'var(--red)' }}>⚠️ Bu tannarxdan past: zarar qilasiz.</p>}
+        {p.sale && v > 0 && <p>🔥 Aksiya narxi {som(p.sale.price)}: {p.sale.price < v ? 'aksiya tugaguncha mijoz shuni oladi.' : 'onlayn narxdan past bo\'lmagani uchun aksiya ishlamaydi.'}</p>}
+        <p style={{ color: 'var(--text-dim)', fontSize: 14 }}>Faqat onlayn magazinda ishlaydi. Kassadagi narx o'zgarmaydi. Do'kondagi narxni keyin o'zgartirsangiz, onlayn narx shundayligicha turadi.{p.price_shown ? '' : " Hozir narxi mijozga yashirin."}</p>
+        <div className="modal-actions" style={{ display: 'flex', gap: 10 }}>
+          <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={onClose}>Yopish</button>
+          {p.online_price && <button type="button" className="btn danger" style={{ flex: 1 }} disabled={busy} onClick={() => save(0)}>Olib tashlash</button>}
+          <button className="btn" style={{ flex: 1 }} disabled={busy || !(v > 0)}>Saqlash</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function SaleModal({ p, onClose, run }) {
+  const base = p.online_price || p.sale_price;
   const [price, setPrice] = useState(p.sale ? String(p.sale.price) : '');
   const [until, setUntil] = useState(p.sale?.until || '');
   const [busy, setBusy] = useState(false);
@@ -158,9 +195,9 @@ function SaleModal({ p, onClose, run }) {
     <div className="modal-overlay">
       <form className="modal" onSubmit={(e) => { e.preventDefault(); save({ price: v, until }); }}>
         <h3 style={{ marginTop: 0 }}>🔥 Aksiya: {p.name}</h3>
-        <p>Hozirgi narxi: <b>{som(p.sale_price)}</b></p>
+        <p>{p.online_price ? 'Onlayn' : 'Hozirgi'} narxi: <b>{som(base)}</b></p>
         <div className="form-row"><label>Aksiya narxi</label><MoneyInput required value={price} onChange={setPrice} /></div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>{[5, 10, 15, 20].map((n) => <button key={n} type="button" className="btn secondary" onClick={() => setPrice(String(Math.round((p.sale_price * (100 - n)) / 100 / 1000) * 1000 || Math.round((p.sale_price * (100 - n)) / 100)))}>−{n}%</button>)}</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>{[5, 10, 15, 20].map((n) => <button key={n} type="button" className="btn secondary" onClick={() => setPrice(String(Math.round((base * (100 - n)) / 100 / 1000) * 1000 || Math.round((base * (100 - n)) / 100)))}>−{n}%</button>)}</div>
         <div className="form-row"><label>Qachongacha (bo'sh qolsa, o'zingiz to'xtatguncha)</label><input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></div>
         {v > 0 && v < p.cost && <p style={{ color: 'var(--red)' }}>⚠️ Bu tannarxdan past: zarar qilasiz.</p>}
         <p style={{ color: 'var(--text-dim)', fontSize: 14 }}>{p.price_shown ? 'Mijoz eski va yangi narxni ko\'radi.' : "Narxi yashirin, mijoz faqat foizini ko'radi (masalan −10%)."} Aksiya narxi onlayn magazin uchun, kassadagi narx o'zgarmaydi.</p>

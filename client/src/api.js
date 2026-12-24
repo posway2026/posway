@@ -307,6 +307,7 @@ export const api = {
   rejectBotOrder: (id) => request(`/bot-orders/${id}/reject`, { method: 'POST', body: '{}' }),
   cancelBotOrder: (id, reason) => request(`/bot-orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   settleSale: (id, payload) => request(`/sales/${id}/settle`, { method: 'POST', body: JSON.stringify(payload) }),
+  moveSale: (id, customer_id) => request(`/sales/${id}/customer`, { method: 'POST', body: JSON.stringify({ customer_id }) }),
   closeSaleDebt: (id, payload) => request(`/sales/${id}/close-debt`, { method: 'POST', body: JSON.stringify(payload || {}) }),
 
   listCashMovements: () => request('/cash-movements'),
@@ -399,6 +400,10 @@ export const api = {
   // (2026-12-22) Onlayn magazin va mahsulot rasmlari.
   webShop: () => request('/web-shop'),
   saveWebShop: (patch) => request('/web-shop/settings', { method: 'PUT', body: JSON.stringify(patch) }),
+  weather: () => request('/settings/weather'),
+  weatherCities: () => request('/settings/weather/cities'),
+  saveWeatherCity: (city) => request('/settings/weather', { method: 'PUT', body: JSON.stringify({ city }) }),
+  saveOnlinePrice: (id, price) => request(`/web-shop/products/${id}/price`, { method: 'PUT', body: JSON.stringify({ price }) }),
   webShopProducts: (payload) => request('/web-shop/products', { method: 'PUT', body: JSON.stringify(payload) }),
   addProductPhoto: (id, payload) => request(`/web-shop/products/${id}/photos`, { method: 'POST', body: JSON.stringify(payload) }),
   saveProductSale: (id, payload) => request(`/web-shop/products/${id}/sale`, { method: 'PUT', body: JSON.stringify(payload) }),

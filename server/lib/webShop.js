@@ -19,6 +19,7 @@ import { shopName } from './shopInfo.js';
 import { getBotSettings, tashkentToday } from './customerBot.js';
 import { APP_URL } from './tgLink.js';
 import { nextCost } from './costLayers.js';
+import { getOemSettings, oemKey } from './oem.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
 export const MAX_PHOTOS = 5;
@@ -56,7 +57,13 @@ export function shopUrl(extra = '') {
 
 // (2026-12-22) Narx faqat belgi qo'yilgan mahsulotda chiqadi; yangi mahsulotda — yashirin.
 export const priceShown = (p) => p.web_price === 'show';
-const price = (p) => Math.round(Number(p.sale_price) || 0);
+// (2026-12-24) Onlayn narx: alohida qo'yilsa — magazinda shu (kassadagidan arzon yoki
+// qimmat bo'lishi mumkin), qo'yilmasa — kassadagi narx.
+const shopPrice = (p) => Math.round(Number(p.sale_price) || 0);
+export const onlinePrice = (p) => Math.round(Number(p.web_own_price) || 0) || null;
+const price = (p) => onlinePrice(p) ?? shopPrice(p);
+// Buyurtmada: narx kassadagidan nega farq qiladi ('aksiya' | 'onlayn' | null).
+export const priceKind = (p) => (webPrice(p) === shopPrice(p) ? null : saleOf(p) ? 'aksiya' : 'onlayn');
 // Aksiya: { price, until: 'YYYY-MM-DD' | null }. Muddati o'tsa o'zi tugaydi.
 export function saleOf(p) {
   const s = p.web_sale;
@@ -87,6 +94,7 @@ export function publicProduct(data, p) {
     old_price: shown && sale ? price(p) : null, sale: sale ? sale.percent : 0,
     in_stock: shopQty(data, p) > 0,
     photos: arr(p.photos),
+    ...(arr(p.oem_codes).length && getOemSettings(data).enabled ? { oem: p.oem_codes } : {}),
   };
 }
 
@@ -114,6 +122,7 @@ export function shopHome(data) {
     types: count(list.map((p) => typeLabel(data, p.part_type)).filter(Boolean)),
     cars: count(list.flatMap(cars).filter((x) => !ANY_CAR.test(x)).map(nice)).slice(0, 60),
     brands: count(list.map((p) => String(p.brand || '').trim()).filter((x) => x.length > 1).map(nice)).slice(0, 60),
+    oem: getOemSettings(data).enabled && list.some((p) => arr(p.oem_codes).length) ? { label: getOemSettings(data).label, n: list.filter((p) => arr(p.oem_codes).length).length } : null,
     banners: s.banners.filter((x) => x.active !== false).map(({ id, photo, title, text, kind, value }) => ({ id, photo, title, text, kind, value })),
     total: list.length,
   };
@@ -123,14 +132,53 @@ const PAGE = 24;
 export const onSale = (data, max = 12) => visible(data, getWebShop(data)).filter((p) => saleOf(p) && shopQty(data, p) > 0)
   .sort((a, b) => saleOf(b).percent - saleOf(a).percent).slice(0, max).map((p) => publicProduct(data, p));
 
-export function shopProducts(data, { q, type, car, brand, sale, page }) {
+// (2026-12-24) «200000», «200 000», «200 ming», «1,5 mln» — taxminiy narx.
+export function askedPrice(q) {
+  const m = /^\s*(\d[\d\s.,']*)\s*(ming|mln|million|so'?m|sum)?\s*(so'?m|sum)?\s*$/i.exec(String(q || ''));
+  if (!m) return null;
+  const unit = (m[2] || '').toLowerCase();
+  const n = unit === 'ming' || unit.startsWith('m') ? Number(m[1].replace(/[\s']/g, '').replace(',', '.')) * (unit === 'ming' ? 1000 : 1000000) : Number(m[1].replace(/[\s.,']/g, ''));
+  return n >= 1000 && n <= 1e9 ? Math.round(n) : null;
+}
+// Bir xil kodlilar yonma-yon tursin: har mahsulotga eng ko'p uchraydigan kodi olinadi.
+function oemGroups(list, q) {
+  const key = oemKey(q);
+  const n = new Map();
+  for (const p of list) for (const k of new Set(p.oem_codes.map(oemKey))) n.set(k, (n.get(k) || 0) + 1);
+  const rows = [];
+  for (const p of list) {
+    const codes = p.oem_codes.filter((c) => !key || oemKey(c).includes(key));
+    if (!codes.length) continue;
+    const code = codes.reduce((a, b) => (n.get(oemKey(b)) > n.get(oemKey(a)) ? b : a));
+    rows.push({ p, code });
+  }
+  return rows.sort((a, b) => oemKey(a.code).localeCompare(oemKey(b.code), 'en', { numeric: true }) || String(a.p.name).localeCompare(String(b.p.name)));
+}
+
+export function shopProducts(data, { q, type, car, brand, sale, oem, page }) {
   const s = getWebShop(data);
   const query = String(q || '').trim().slice(0, 80);
   let list = visible(data, s);
+  const n = Math.max(0, Math.floor(Number(page) || 0));
+  if (oem === '1' && getOemSettings(data).enabled) {
+    const rows = oemGroups(list.filter((p) => arr(p.oem_codes).length), query);
+    return { total: rows.length, more: rows.length > (n + 1) * PAGE, items: rows.slice(n * PAGE, (n + 1) * PAGE).map(({ p, code }) => ({ ...publicProduct(data, p), group: code })) };
+  }
+  let near = null;
   if (query) {
     const ok = new Set(list);
-    const found = searchProducts(data, query, 400).results.map((r) => r.p).filter((p) => ok.has(p));
-    list = found;
+    const { results } = searchProducts(data, query, 400);
+    const found = results.filter((r) => ok.has(r.p));
+    list = found.map((r) => r.p);
+    // Narxi yashirin mahsulot narx bo'yicha chiqmaydi (narxi bilinib qolmasin). Shtrix-kod yoki OEM topilsa — narx qidirilmaydi.
+    const ask = found.some((r) => r.s < 0) ? null : askedPrice(query);
+    if (ask) {
+      const has = new Set(list);
+      const far = (p) => Math.abs(webPrice(p) - ask);
+      const add = [...ok].filter((p) => !has.has(p) && priceShown(p) && far(p) <= ask * 0.15).sort((a, b) => far(a) - far(b));
+      if (add.length) near = ask;
+      list = [...list, ...add];
+    }
   }
   if (type) list = list.filter((p) => typeLabel(data, p.part_type) === type);
   if (car) list = list.filter((p) => cars(p).some((c) => ANY_CAR.test(c) || c.toLowerCase() === String(car).toLowerCase()));
@@ -141,8 +189,7 @@ export function shopProducts(data, { q, type, car, brand, sale, page }) {
     const rank = (p) => (shopQty(data, p) > 0 ? 0 : 2) + (arr(p.photos).length ? 0 : 1);
     list = [...list].sort((a, b) => rank(a) - rank(b) || (Number(b.sold_count) || 0) - (Number(a.sold_count) || 0) || String(a.name).localeCompare(String(b.name)));
   }
-  const n = Math.max(0, Math.floor(Number(page) || 0));
-  return { total: list.length, items: list.slice(n * PAGE, (n + 1) * PAGE).map((p) => publicProduct(data, p)), more: list.length > (n + 1) * PAGE };
+  return { total: list.length, near, items: list.slice(n * PAGE, (n + 1) * PAGE).map((p) => publicProduct(data, p)), more: list.length > (n + 1) * PAGE };
 }
 
 // Savatni tekshiradi: narx va borligi HOZIRGI holatdan olinadi.
@@ -186,7 +233,7 @@ export function photoUsedIn(datas, key) {
 export function adminProducts(data) {
   const s = getWebShop(data);
   return arr(data.products).filter((p) => !p.is_deleted).map((p) => ({
-    id: p.id, name: p.name, brand: p.brand || '', barcode: p.barcode || '', sale_price: price(p), qty: shopQty(data, p), unit: p.unit || 'dona',
+    id: p.id, name: p.name, brand: p.brand || '', barcode: p.barcode || '', sale_price: shopPrice(p), online_price: onlinePrice(p), qty: shopQty(data, p), unit: p.unit || 'dona',
     photos: arr(p.photos), hidden: !!p.web_hidden, price_shown: priceShown(p), alt: arr(p.alt_barcodes), cars: p.car_models || '',
     sale: saleOf(p), cost: Math.round(nextCost(p)),
     // Nega ko'rinmayotgani.
