@@ -2,6 +2,7 @@ import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
+import { findPeople } from '../lib/personSearch.js';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode, buildCostCode } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import { useLocations, stockAt } from '../components/Locations.jsx';
@@ -855,9 +856,7 @@ export default function Pos() {
   const total = subtotal - discountAmount;
 
   const filteredCustomers = useMemo(() => {
-    const q = activeCart.customerSearch.trim().toLowerCase();
-    if (!q) return customers;
-    return customers.filter((c) => (c.full_name || '').toLowerCase().includes(q) || (c.phone || '').toLowerCase().includes(q));
+    return findPeople(customers, activeCart.customerSearch);
   }, [customers, activeCart.customerSearch]);
 
   function selectCustomer(c) {

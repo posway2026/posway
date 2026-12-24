@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import { findPeople } from '../lib/personSearch.js';
 import MoneyInput from './MoneyInput.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { som } from '../lib/som.js';
@@ -119,9 +120,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
   }, [fullMode, pending]);
 
   const filteredCustomers = useMemo(() => {
-    const q = customerSearch.trim().toLowerCase();
-    if (!q) return customers.slice(0, 8);
-    return customers.filter((c) => `${c.full_name} ${c.phone || ''}`.toLowerCase().includes(q)).slice(0, 8);
+    return findPeople(customers, customerSearch).slice(0, 8);
   }, [customers, customerSearch]);
 
   function setAll(kind) {

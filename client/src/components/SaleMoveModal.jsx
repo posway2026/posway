@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import { findPeople } from '../lib/personSearch.js';
 import { useAuth } from '../AuthContext.jsx';
 import { som } from '../lib/som.js';
 
@@ -14,9 +15,7 @@ export default function SaleMoveModal({ sale, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { api.listCustomers().then((l) => setCustomers(l.filter((c) => !c.is_deleted && c.id !== sale.customer_id))).catch((e) => { alert(e.message); onClose(); }); }, []);
   const found = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const digits = s.replace(/\D/g, '');
-    return (customers || []).filter((c) => !s || (c.full_name || '').toLowerCase().includes(s) || (digits.length > 2 && String(c.phone || '').replace(/\D/g, '').includes(digits))).slice(0, 40);
+    return findPeople(customers || [], q).slice(0, 40);
   }, [customers, q]);
 
   async function run(fn) {

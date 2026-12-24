@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { findPeople } from '../lib/personSearch.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { useXlHead } from '../lib/xlHead.js';
 import { som } from '../lib/som.js';
@@ -290,8 +291,7 @@ export default function CustomerProfit() {
 
   const rows = useMemo(() => {
     if (!data) return [];
-    const q = search.trim().toLowerCase();
-    let list = data.customers.filter((c) => !q || c.name.toLowerCase().includes(q) || String(c.phone).replace(/\D/g, '').includes(q.replace(/\D/g, '') || '\u0000'));
+    let list = findPeople(data.customers, search, (c) => c.name);
     const by = {
       profit: (a, b) => b.profit - a.profit,
       revenue: (a, b) => b.revenue - a.revenue,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { findPeople } from '../lib/personSearch.js';
 import SupplierInput from '../components/SupplierInput.jsx';
 import { downloadReceiptPdf, buildKirimReceiptData, printReceipt } from '../lib/receipt.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
@@ -692,11 +693,7 @@ export default function SupplierDebts() {
         <table className="stack-table xl-table">
           <thead><tr><th className="xl-grow">Ta'minotchi</th><th>Telefon</th><th>Jami olingan</th><th>Qarz</th><th>To'langan</th><th>Qoldiq qarz</th><th></th></tr></thead>
           <tbody>
-            {suppliers.filter((s) => {
-              const q = supplierSearch.trim().toLowerCase();
-              if (!q) return true;
-              return s.supplier_name.toLowerCase().includes(q) || String(s.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§');
-            }).map((s) => (
+            {findPeople(suppliers, supplierSearch, (s) => s.supplier_name).map((s) => (
               <tr key={s.supplier_name} className="row-click" style={{ cursor: 'pointer' }} onClick={() => openDetail(s)} title="Bosing — ichkariga kirish">
                 <td className="stack-title" style={{ fontWeight: 800, fontSize: 17, color: 'var(--accent)' }}>{s.supplier_name} <span style={{ fontSize: 20 }}>›</span></td>
                 <td data-label="Telefon">{s.phone || <span style={{ color: 'var(--text-dim)' }}>—</span>}</td>

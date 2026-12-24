@@ -1,6 +1,7 @@
 import { paymentLines, saleItemName } from '../lib/salePayment.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import { personMatch } from '../lib/personSearch.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
@@ -292,14 +293,15 @@ export default function Customers() {
   // ro'yxatiga qo'llanadi, o'chirilgan mijozlar har doim oxirida qoladi.
   function visibleCustomers() {
     const q = search.trim().toLowerCase();
+    const found = new Map(); // telefoni aynan shu raqam bilan tugagani birinchi chiqadi
     const qDigits = q.replace(/[^0-9]/g, '');
     let list = customers;
     if (q) {
       list = list.filter((c) => {
-        const nameMatch = c.full_name?.toLowerCase().includes(q);
-        const phoneMatch = c.phone?.toLowerCase().includes(q);
+        const m = personMatch(search, c.full_name, c.phone);
+        found.set(c.id, m);
         const debtMatch = qDigits.length > 0 && String(Math.round(Number(c.current_debt || 0))).includes(qDigits);
-        return nameMatch || phoneMatch || debtMatch;
+        return m > 0 || debtMatch;
       });
     }
     // Ba'zi tanlovlar ro'yxatni ham toraytiradi: "qarzi yo'qlar" faqat
@@ -310,6 +312,7 @@ export default function Customers() {
     const time = (v) => (v ? new Date(v).getTime() : 0);
     return [...list].sort((a, b) => {
       if (!!a.is_deleted !== !!b.is_deleted) return a.is_deleted ? 1 : -1;
+      if ((found.get(a.id) === 2) !== (found.get(b.id) === 2)) return found.get(a.id) === 2 ? -1 : 1;
       if (sortBy === 'debt_asc') return debtOf(a) - debtOf(b);
       if (sortBy === 'oldest_debt') return time(a.oldest_debt_at) - time(b.oldest_debt_at);
       if (sortBy === 'last_purchase') return time(b.last_purchase_at) - time(a.last_purchase_at);
