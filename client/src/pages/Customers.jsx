@@ -1,5 +1,6 @@
 import { paymentLines, saleItemName } from '../lib/salePayment.js';
 import React, { useEffect, useMemo, useState } from 'react';
+import PayPicker from '../components/PayPicker.jsx';
 import { api } from '../api.js';
 import { personMatch } from '../lib/personSearch.js';
 import { ListExportButtons } from '../lib/listExport.jsx';
@@ -567,13 +568,7 @@ export default function Customers() {
                 <button type="button" className="btn secondary" onClick={() => setPayAmount(String(payModal.current_debt))}>Jami (to'liq)</button>
               </div>
             </div>
-            <div className="form-row">
-              <label>Qanday to'landi?</label>
-              <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
-                <option value="naqd">💵 Naqd</option>
-                <option value="karta">💳 Karta</option>
-              </select>
-            </div>
+            <PayPicker label="Qanday to'landi?" value={payMethod} onChange={setPayMethod} only={['naqd', 'karta']} hints={false} />
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setPayModal(null)}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }}>Tasdiqlash</button>

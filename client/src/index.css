@@ -2558,7 +2558,7 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .modal .form-row.c-date { background: #f0fbfd; }
 .modal .form-row.c-note > label { background: #e8ebf0 !important; color: #39424f !important; }
 .modal .form-row.c-type > label, .modal .kl-head > span:nth-child(4) { background: #ece4ff !important; color: #4b2a96 !important; }
-.modal .c-money .form-row:nth-child(1) > label, .modal .kl-head > span:nth-child(6) { background: #ffe0dc !important; color: #8d2013 !important; }
+.modal .c-money > .form-row:nth-child(1) > label, .modal .kl-head > span:nth-child(6) { background: #ffe0dc !important; color: #8d2013 !important; }
 .modal .c-money .form-row:nth-child(2) > label, .modal .kl-head > span:nth-child(7) { background: #d3f3dc !important; color: #12612c !important; }
 .modal .c-stock .form-row > label, .modal .kl-head > span:nth-child(5) { background: #ffeec2 !important; color: #6d4a00 !important; }
 .modal .kl-head > span:nth-child(8) { background: #dfe7f6 !important; }
@@ -2630,3 +2630,25 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .devices { max-width: 760px; } .devices .card { margin-bottom: 14px; } .devices h3 { margin: 0 0 6px; } .devices h3 small { font-weight: 600; font-size: 14px; color: var(--text-dim); }
 .dev-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); } .dev-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dev-ic { font-size: 26px; } .dev-dim { color: var(--text-dim); font-size: 14px; } .dev-now { margin-left: 8px; color: var(--green-fg, var(--green)); font-weight: 700; } .dev-all { width: 100%; margin-top: 8px; }
+
+/* (2026-12-24) Yangi mahsulot / tahrirlash: ikki mustaqil ustun, to'lov tugmalari, «do'konda bor» tanlovi. */
+.pf-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; align-items: start; }
+@media (max-width: 768px) { .pf-cols { grid-template-columns: minmax(0, 1fr); } }
+.pay-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.pay-pick .btn { display: grid; justify-items: center; gap: 2px; padding: 8px 10px; white-space: normal; line-height: 1.2; min-height: 58px; }
+.pay-pick small { font-size: 13px; font-weight: 500; opacity: 0.85; }
+@media (max-width: 768px) { .pay-pick { grid-template-columns: 1fr 1fr; } }
+.form-dup { padding: 12px 14px; margin-bottom: 10px; border: 2px solid #f59e0b; border-radius: 12px; background: #fff7e6; color: #6b3d00; font-size: 17px; }
+.form-dup > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.form-dup .btn { white-space: normal; text-align: left; }
+.form-dup.is-join, .form-done { border: 2px solid #22a45a; background: #e9f9ee; color: #12612c; }
+.form-done { padding: 10px 14px; margin-bottom: 10px; border-radius: 12px; }
+.form-dup.is-shake { animation: dupShake .45s; }
+@keyframes dupShake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+.modal .c-stock .form-row { background: #fffaeb; }
+.modal .btn.form-again { border: 2px solid var(--accent); color: var(--accent); }
+@media (max-width: 768px) {
+  .modal.form-grid2 { grid-template-columns: minmax(0, 1fr); }
+  .form-grid2 .modal-actions:has(.form-again) { flex-wrap: wrap; }
+  .form-grid2 .modal-actions .form-again { flex: 1 1 100% !important; order: -1; }
+}

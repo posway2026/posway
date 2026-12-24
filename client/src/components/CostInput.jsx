@@ -30,8 +30,8 @@ export default function CostInput({ label, currency = 'UZS', value, usd, rate, o
       <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <span>{label}</span>
         <span style={{ display: 'inline-flex', gap: 4 }}>
-          <button type="button" className={`btn ${!isUsd ? '' : 'secondary'}`} style={{ minHeight: 0, padding: '2px 10px', fontSize: 13 }} onClick={() => setCurrency('UZS')}>so'm</button>
-          <button type="button" className={`btn ${isUsd ? '' : 'secondary'}`} style={{ minHeight: 0, padding: '2px 10px', fontSize: 13 }} onClick={() => setCurrency('USD')}>$</button>
+          <button type="button" tabIndex={-1} className={`btn ${!isUsd ? '' : 'secondary'}`} style={{ minHeight: 0, padding: '2px 10px', fontSize: 13 }} onClick={() => setCurrency('UZS')}>so'm</button>
+          <button type="button" tabIndex={-1} className={`btn ${isUsd ? '' : 'secondary'}`} style={{ minHeight: 0, padding: '2px 10px', fontSize: 13 }} onClick={() => setCurrency('USD')}>$</button>
         </span>
       </label>
       {isUsd ? (

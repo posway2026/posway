@@ -23,6 +23,8 @@ import { MovementDocButton, MovementDocModal } from '../components/MovementDoc.j
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
 import { nameKey } from '../lib/dupMatch.js';
+import PayPicker from '../components/PayPicker.jsx';
+import { enterNext } from '../lib/enterNext.js';
 import ExistingChoice, { suggestSeparateName, CostLayers, lineDup, dupBlock, isDupOk } from '../components/KirimExistingChoice.jsx';
 import GoodsMoneyLink, { useOpenGoods, GOODS_CHANGED } from '../components/GoodsMoneyLink.jsx';
 import { TypeSelect, BrandInput, ModelInput, keepNewType } from '../components/ProductFields.jsx';
@@ -102,14 +104,7 @@ function round2(x) {
 }
 
 // (42) Harakat turlari — mahsulot tarixida o'qish oson bo'lishi uchun.
-// Kirim to'lov turlari. "Oldindan bor edi" — Posway'dan oldin do'konda
-// bor bo'lgan tovar: kassaga ham, ta'minotchiga ham ta'sir qilmaydi.
-const KIRIM_PAYMENT_OPTIONS = [
-  { value: 'naqd', label: "💵 Naqd (kassadan ayiriladi)" },
-  { value: 'karta', label: "💳 Karta (kassadan ayiriladi)" },
-  { value: 'nasiya', label: "📒 Nasiya (ta'minotchiga qarz yoziladi)" },
-  { value: 'boshlangich', label: "📦 Oldindan bor edi (to'lovsiz — kassaga ta'sir qilmaydi)" },
-];
+const qty3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 
 const MOVEMENT_LABELS = {
   kirim: { label: '📥 Kirim', color: 'green' },
@@ -154,9 +149,12 @@ function EditLayers({ product, factor }) {
 }
 
 export default function Products() {
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState([]); // ekrandagi ro'yxat: qidiruv yozilsa — faqat topilganlari
+  // (2026-12-24) Hamma mahsulot. Oynalar (yangi, kirim, kombo) shundan foydalanadi:
+  // qidiruv yozib qo'yilgan bo'lsa ham do'konda bor mahsulot topiladi.
+  const [goods, setGoods] = useState([]);
   const [search, setSearch] = useState('');
-  const scanRef = useScanSearch((code) => { setSearch(code); load(code); });
+  const scanRef = useScanSearch((code) => { setSearch(code); load(code, true); });
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const [editingId, setEditingId] = useState(null);
@@ -254,7 +252,7 @@ export default function Products() {
   });
   const draftsChecked = useRef(false);
   useEffect(() => {
-    if (draftsChecked.current || products.length === 0) return;
+    if (draftsChecked.current || goods.length === 0) return;
     draftsChecked.current = true;
     const f = loadDraft(DRAFT_FORM);
     if (f && f.form) {
@@ -284,7 +282,7 @@ export default function Products() {
     }
     const k = loadDraft(DRAFT_KIRIM);
     if (k && k.productId != null) {
-      const p = products.find((x) => String(x.id) === String(k.productId));
+      const p = goods.find((x) => String(x.id) === String(k.productId));
       if (p) {
         setKirimProduct(p);
         setKirimForm(k.kirimForm || {});
@@ -292,7 +290,7 @@ export default function Products() {
         setRestored((r) => ({ ...r, kirim: true }));
       } else clearDraft(DRAFT_KIRIM);
     }
-  }, [products]);
+  }, [goods]);
   function closeForm() { clearDraft(DRAFT_FORM); setRestored((r) => ({ ...r, form: false })); setModalOpen(false); }
   function closeKirim() { clearDraft(DRAFT_KIRIM); setRestored((r) => ({ ...r, kirim: false })); setKirimProduct(null); }
   function closeBulk() { clearDraft(DRAFT_BULK); setRestored((r) => ({ ...r, bulk: false })); setBulkKirimModal(false); setBulkPending(null); }
@@ -334,10 +332,16 @@ export default function Products() {
 
   const askDiscard = (dirty) => !dirty || confirm("Yozilganlar o'chib ketadi. Bekor qilinsinmi?");
 
-  function load(s) {
+  const loadNo = useRef(0);
+  function load(s, typing = false) {
     // (yangi) O'chirilgan mahsulotlar ham ko'rinsin (xiraroq) — shu bilan
     // xato bosilgan o'chirishni "Tiklash" orqali qaytarish mumkin bo'ladi.
-    api.listProducts(s, true).then((rows) => setProducts(rows.map(normalizeProduct))).catch(() => {});
+    loadNo.current += 1;
+    const no = loadNo.current; // sekin kelgan eski javob yangisining ustiga tushmasin
+    const get = (q, set) => api.listProducts(q, true).then((rows) => { if (no === loadNo.current) set(rows.map(normalizeProduct)); }).catch(() => {});
+    const all = (rows) => { setGoods(rows); if (!s) setProducts(rows); };
+    if (s) get(s, setProducts);
+    if (!s || !typing) api.listProducts('', true).then((rows) => { const l = rows.map(normalizeProduct); if (no === loadNo.current) all(l); else setGoods(l); }).catch(() => {});
   }
 
   useEffect(() => { load(); loadUsdRate(); }, []);
@@ -453,15 +457,15 @@ export default function Products() {
   }
 
   function bulkLineUnit(line) {
-    const w = lineWhole(line, findProd(line, products));
+    const w = lineWhole(line, findProd(line, goods));
     if (w && line.by_whole) return w.label;
     if (line.isNew) return line.new_product_unit || 'dona';
-    const p = products.find((pp) => pp.id == line.product_id);
+    const p = goods.find((pp) => pp.id == line.product_id);
     return p?.unit || 'dona';
   }
 
   function bulkKirimDocTotal() {
-    return bulkKirimLines.reduce((s, l) => s + lineTotal(l, findProd(l, products), usdRate), 0);
+    return bulkKirimLines.reduce((s, l) => s + lineTotal(l, findProd(l, goods), usdRate), 0);
   }
 
   function addBulkKirimLine() {
@@ -475,7 +479,7 @@ export default function Products() {
   async function handleBulkAddKirim(e) {
     e.preventDefault();
     // Ikki xil rejimdagi qatorlar 1 asosiy birlikka (dona, litr) o'tkaziladi.
-    const lines = baseLines(bulkKirimLines, products, usdRate);
+    const lines = baseLines(bulkKirimLines, goods, usdRate);
     const isOpening = bulkPaymentMode === 'boshlangich';
     if (!isOpening && !bulkKirimSupplier.trim()) {
       alert("Ta'minotchi nomini kiriting");
@@ -483,9 +487,9 @@ export default function Products() {
     }
 
     // (2026-12-10) Tan narx eskisidan 2 barobardan ko'p farq qilsa — so'raymiz.
-    const dupMsg = dupBlock(bulkKirimLines, products, (l) => validPartType(l.new_product_part_type));
+    const dupMsg = dupBlock(bulkKirimLines, goods, (l) => validPartType(l.new_product_part_type));
     if (dupMsg) { alert(dupMsg); return; }
-    if (!confirmBigCostChanges(lines, products)) return;
+    if (!confirmBigCostChanges(lines, goods)) return;
 
     for (const line of lines) {
       const salePrice = Number(line.new_product_sale_price) || 0;
@@ -635,7 +639,7 @@ export default function Products() {
         const pid = saved && Array.isArray(saved.product_ids) ? saved.product_ids[i] : null;
         // Aytilgan narx bo'lmasa va tan narx o'zgargan bo'lsa — foiz jadvalidagi yangi narx.
         const l = lines[i];
-        const price = said || (l && !l.isNew ? newPriceForExisting(markup, products.find((x) => String(x.id) === String(l.product_id)), l.unit_cost) : null);
+        const price = said || (l && !l.isNew ? newPriceForExisting(markup, goods.find((x) => String(x.id) === String(l.product_id)), l.unit_cost) : null);
         if (price && pid != null) overrides[String(pid)] = price;
       });
       setLabelPrices(Object.keys(overrides).length ? overrides : null);
@@ -646,7 +650,12 @@ export default function Products() {
     }
   }
 
+  // Shu oynada ketma-ket kiritilganlar (yangi yoki boriga qo'shilgan).
+  const [formDone, setFormDone] = useState([]);
+  const nameRef = useRef(null);
+  const dupRef = useRef(null);
   function openNew() {
+    setFormDone([]);
     setRestored((r) => ({ ...r, form: false }));
     setForm({ ...empty, part_type: defaultPartTypeKey(partTypes), kit_enabled: false, kit_rows: [emptyKitRow()] });
     setFormLocationId(defaultKirimLocationId(locations, saleLocationId));
@@ -655,6 +664,7 @@ export default function Products() {
   }
 
   function openEdit(p) {
+    setFormDone([]);
     if (p.is_combo) { setComboModal(p); return; }
     // Joylar: tahrirlashda qoldiq har bir joy uchun alohida ko'rsatiladi.
     const stockEdit = {};
@@ -681,8 +691,81 @@ export default function Products() {
     setModalOpen(true);
   }
 
+  // Yangi mahsulot oynasida: do'konda bormi? (nomi, turi, brendi, OEM va shtrix-kodi bo'yicha)
+  const joinProd = !editingId && form.join_id ? goods.find((x) => x.id === form.join_id && !x.is_deleted) : null;
+  const formDup = modalOpen && !editingId && !joinProd
+    ? lineDup({ isNew: true, new_product_name: form.name, new_product_brand: form.brand, new_product_oem: form.oem_text, new_product_barcode: form.barcode, dup_ok: form.dup_ok }, goods, validPartType(form.part_type))
+    : null;
+
+  function pickJoin(p) {
+    const cost = Number(p.costPrice) || 0;
+    const wrote = Number(form.costPrice ?? form.purchase_price ?? 0) > 0;
+    setForm({
+      ...form, join_id: p.id, dup_ok: '', unit: p.unit || 'dona', dual_mode: false, kit_enabled: false,
+      ...(wrote || !(cost > 0) ? {} : { costPrice: cost, purchase_price: cost, cost_currency: 'UZS', cost_usd: '' }),
+      ...(Number(form.sale_price) > 0 ? {} : { sale_price: Number(p.sale_price) || 0 }),
+    });
+  }
+
+  // Do'konda bor mahsulotga shu oynaning o'zidan kirim.
+  async function saveJoin() {
+    const qty = Number(form.quantity || 0);
+    const cost = Number(form.costPrice ?? form.purchase_price ?? 0) || 0;
+    if (!(qty > 0)) { alert("Nechta qo'shilishini yozing (Qoldiq soni)"); return false; }
+    if (!(cost > 0)) { alert('Tan narxni yozing'); return false; }
+    await api.stockIn(joinProd.id, {
+      quantity: qty,
+      unit_cost: cost,
+      cost_currency: form.cost_currency === 'USD' ? 'USD' : 'UZS',
+      cost_usd: form.cost_currency === 'USD' ? Number(form.cost_usd) || 0 : undefined,
+      payment_type: form.payment_type,
+      supplier_name: form.supplier_name,
+      supplier_phone: form.supplier_phone || undefined,
+      location_id: formLocationId ?? undefined,
+    });
+    const price = Number(form.sale_price || 0);
+    const old = Number(joinProd.sale_price) || 0;
+    if (price > 0 && price !== old && confirm(`Sotish narxi ${money(old)} edi. ${money(price)} qilinsinmi?`)) {
+      await api.markPriceReviewed(joinProd.id, { sale_price: price }).catch((err) => alert(`Kirim saqlandi, lekin narx o'zgarmadi: ${err.message}`));
+    }
+    return true;
+  }
+
+  // Saqlangandan keyin: oyna yopiladi yoki keyingi mahsulot uchun tozalanadi.
+  // Joyi, to'lov turi, ta'minotchi va turi qoladi — qayta tanlash shart emas.
+  function afterSave(again, text) {
+    load(search);
+    if (!again) { closeForm(); return; }
+    clearDraft(DRAFT_FORM);
+    setRestored((r) => ({ ...r, form: false }));
+    setFormDone((l) => [...l, text]);
+    setForm({
+      ...empty, part_type: validPartType(form.part_type), kit_enabled: false, kit_rows: [emptyKitRow()],
+      payment_type: form.payment_type, supplier_name: form.supplier_name, supplier_phone: form.supplier_phone, cost_currency: form.cost_currency,
+    });
+    setTimeout(() => { nameRef.current?.focus(); nameRef.current?.closest('.modal')?.scrollTo({ top: 0 }); }, 0);
+  }
+
+  const savingRef = useRef(false);
   async function handleSave(e) {
     e.preventDefault();
+    if (savingRef.current) return; // ikki marta bosilsa ikki marta yozilmasin
+    savingRef.current = true;
+    try { await saveForm(e.nativeEvent?.submitter?.value === 'yana'); } finally { savingRef.current = false; }
+  }
+
+  async function saveForm(again) {
+    if (formDup) {
+      dupRef.current?.scrollIntoView({ block: 'center' });
+      dupRef.current?.classList.remove('is-shake'); void dupRef.current?.offsetWidth; dupRef.current?.classList.add('is-shake');
+      return;
+    }
+    const doneText = `${joinProd ? joinProd.name : form.name} — ${Number(form.quantity || 0)} ${form.unit || 'dona'}${joinProd ? " (boriga qo'shildi)" : ''}`;
+    if (joinProd) {
+      if (Number(form.sale_price) > 0 && Number(form.sale_price) < Number(form.costPrice) && !confirm(`Diqqat! Sotish narxi (${money(form.sale_price)}) tan narxdan (${money(form.costPrice)}) past. Shunday davom etilsinmi?`)) return;
+      try { if (await saveJoin()) afterSave(again, doneText); } catch (err) { alert(err.message || 'Saqlashda xatolik yuz berdi'); }
+      return;
+    }
 
     // (3/c) Ikki xil rejim yoqilgan bo'lsa, "1 butunga necha X" va "1 butun
     // narxi" majburiy — aks holda ombordan qancha ayirishni bilib bo'lmaydi
@@ -718,6 +801,7 @@ export default function Products() {
     delete payload.oem_text;
     payload.oem_codes = form.oem_text ?? form.oem_codes ?? [];
     delete payload.sale_auto;
+    delete payload.join_id;
     payload.dup_ok = !!form.dup_ok && form.dup_ok === nameKey(form.name);
     delete payload.kit_rows;
     delete payload.kit_enabled;
@@ -762,9 +846,9 @@ export default function Products() {
     try {
       let savedId = editingId;
       if (editingId) {
-        const was = String(products.find((x) => x.id === editingId)?.brand || '').trim();
+        const was = String(goods.find((x) => x.id === editingId)?.brand || '').trim();
         const now = String(form.brand || '').trim();
-        const others = was && now && was !== now ? products.filter((x) => x.id !== editingId && String(x.brand || '').trim() === was).length : 0;
+        const others = was && now && was !== now ? goods.filter((x) => x.id !== editingId && String(x.brand || '').trim() === was).length : 0;
         if (others > 0 && confirm(`«${was}» yana ${others} ta mahsulotda bor. Hammasida «${now}» qilinsinmi?`)) payload.rename_brand = true;
         await api.updateProduct(editingId, payload);
       } else {
@@ -780,8 +864,7 @@ export default function Products() {
           cost_share: r.cost_share || null,
         })));
       }
-      closeForm();
-      load(search);
+      afterSave(again && !editingId, doneText);
     } catch (err) {
       alert(err.message || 'Saqlashda xatolik yuz berdi');
     }
@@ -905,7 +988,7 @@ export default function Products() {
   });
 
   // Hali ochilmagan komplekt qismining tannarxi — komplektdagi ulushi.
-  const partCostOf = (p) => Number(products.find((k) => k.id === p.kit_parent?.id)?.kit_parts_info?.find((x) => x.product_id === p.id)?.allocated_unit_cost) || 0;
+  const partCostOf = (p) => Number(goods.find((k) => k.id === p.kit_parent?.id)?.kit_parts_info?.find((x) => x.product_id === p.id)?.allocated_unit_cost) || 0;
 
   // (40) Ekrandagi (filtrlangan) ro'yxatni chop etish / PDF.
   function exportData() {
@@ -939,7 +1022,7 @@ export default function Products() {
   // (2026-12-24) Komplekt bitta qator: qismlari (o'ng/chap) ostida, bosilganda ochiladi.
   const shownIds = new Set(visibleProducts.map((p) => p.id));
   const tableRows = visibleProducts.filter((p) => !(p.kit_parent && shownIds.has(p.kit_parent.id))).flatMap((p) => (
-    p.is_kit && kitOpen[p.id] ? [p, ...(p.kit_parts_info || []).map((k) => products.find((x) => x.id === k.product_id)).filter(Boolean).map((x) => ({ ...x, under_kit: true }))] : [p]));
+    p.is_kit && kitOpen[p.id] ? [p, ...(p.kit_parts_info || []).map((k) => goods.find((x) => x.id === k.product_id)).filter(Boolean).map((x) => ({ ...x, under_kit: true }))] : [p]));
   let rowNo = 0;
 
   // Brend ustuni — birorta mahsulotda brend yozilgan bo'lsagina.
@@ -976,7 +1059,7 @@ export default function Products() {
           ref={scanRef}
           placeholder="🔍 Qidirish: nomi, brend, mashina yoki skaner..."
           value={search}
-          onChange={(e) => { setSearch(e.target.value); load(e.target.value); }}
+          onChange={(e) => { setSearch(e.target.value); load(e.target.value, true); }}
           className="xl-search"
         />
         {canSeeCost && (
@@ -1105,7 +1188,7 @@ export default function Products() {
       </div>
 
       {openingsOpen && <OpeningsModal onClose={() => setOpeningsOpen(false)} />}
-      {comboModal && <ComboModal combo={comboModal === true ? null : comboModal} products={products} showCost={showCostPrices || user.role === 'admin'} onClose={() => setComboModal(null)} onSaved={(saved) => { setComboModal(null); load(search); if (saved?.id) openLabel(saved); }} />}
+      {comboModal && <ComboModal combo={comboModal === true ? null : comboModal} products={goods} showCost={showCostPrices || user.role === 'admin'} onClose={() => setComboModal(null)} onSaved={(saved) => { setComboModal(null); load(search); if (saved?.id) openLabel(saved); }} />}
 
       {modalOpen && (
         // (3/c-fix1) Forma uzun/skroll qilinadigan bo'lgani uchun, tashqariga
@@ -1113,72 +1196,111 @@ export default function Products() {
         // qolmasligi kerak — shuning uchun bu yerda ENDI overlay bosilganda
         // yopilmaydi, faqat "Bekor qilish" tugmasi orqali yopiladi.
         <div className="modal-overlay">
-          <form className="modal modal--wide form-grid2" onClick={(e) => e.stopPropagation()} onSubmit={handleSave}>
+          <form className="modal modal--wide form-grid2" onClick={(e) => e.stopPropagation()} onSubmit={handleSave} onKeyDown={enterNext}>
             <h3 style={{ marginTop: 0 }}>{editingId ? 'Mahsulotni tahrirlash' : 'Yangi mahsulot'}</h3>
             {restored.form && <div className="span-all" style={DRAFT_BANNER_STYLE}>↩ Tugallanmagan ish — yozganlaringiz saqlangan, davom eting.</div>}
+            {formDone.length > 0 && (
+              <div className="span-all form-done">✅ <b>Saqlandi ({formDone.length} ta):</b> {formDone.slice(-4).reverse().join(' · ')}</div>
+            )}
+            {/* Do'konda bor bo'lsa: tanlov shu yerning o'zida (oldin faqat ogohlantirish chiqib, saqlab bo'lmas edi). */}
+            {formDup && (
+              <div className="span-all form-dup" ref={dupRef}>
+                <b>{formDup.kind === 'same' ? "⚠️ Bu mahsulot do'konda bor. Nima qilamiz?" : `❓ ${formDup.note}`}</b>
+                <div>
+                  {(formDup.product ? [formDup.product] : formDup.candidates).map((p) => (
+                    <button key={p.id} type="button" className="btn" onClick={() => pickJoin(p)}>
+                      ✅ Boriga qo'shish: {p.name}{p.brand ? ` · ${p.brand}` : ''} ({qty3(p.quantity)}{Number(form.quantity) > 0 ? ` + ${qty3(form.quantity)} = ${qty3(Number(p.quantity) + Number(form.quantity))}` : ''} {p.unit || 'dona'})
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    onClick={() => {
+                      const match = formDup.product || formDup.candidates[0];
+                      const nm = formDup.kind === 'same' || formDup.variant ? suggestSeparateName(match, { products: goods, partTypes, partType: validPartType(form.part_type), brand: form.brand, name: form.name }) : form.name;
+                      setForm({ ...form, name: nm, dup_ok: nameKey(nm), ...(formDup.by === 'barcode' ? { barcode: '' } : {}) });
+                    }}
+                  >➕ Yo'q, alohida mahsulot</button>
+                </div>
+              </div>
+            )}
+            {joinProd && (
+              <div className="span-all form-dup is-join">
+                <b>✅ Boriga qo'shiladi: {joinProd.name}. Hozir {qty3(joinProd.quantity)}{Number(form.quantity) > 0 ? ` → +${qty3(form.quantity)} → bo'ladi ${qty3(Number(joinProd.quantity) + Number(form.quantity))}` : ''} {joinProd.unit || 'dona'}</b>
+                <div><button type="button" className="btn secondary" onClick={() => setForm({ ...form, join_id: null })}>↩️ Bekor qilish</button></div>
+              </div>
+            )}
+            {/* (2026-12-24) Ikki ustun: klaviaturada avval chap ustun tepadan pastga, keyin o'ngi. */}
+            <div className="span-all pf-cols">
+            <div className="pf-col">
             <div className="form-row c-name">
               <label>Nomi *</label>
-              {/* (14b) Mavjud mahsulotlar nomidan tavsiya — xuddi shunga o'xshash
-                  nomli mahsulot allaqachon bor bo'lsa (masalan qoldig'i oz qolgan),
-                  tasodifan takroriy nom bilan yangi yozuv ochib yubormaslik uchun. */}
-              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              {/* (3/c-fix2) Endi shunchaki ogohlantirish emas — bosilsa
-                  darhol shu mahsulotga Kirim oynasini ochib beradigan
-                  tugma ham bor (avval bu yerda hech qanday amal yo'q edi,
-                  foydalanuvchi qo'lda "Mahsulotlar" ro'yxatidan qidirib
-                  topishga majbur edi). */}
-              {!editingId && form.name && (() => {
-                const d = lineDup({ isNew: true, new_product_name: form.name, new_product_brand: form.brand, new_product_oem: form.oem_text, dup_ok: form.dup_ok }, products, validPartType(form.part_type));
-                const match = d && (d.product || d.candidates[0]);
-                if (!match) return null;
-                return (
-                  <div style={{ fontSize: 12, color: 'var(--orange, #b8860b)', marginTop: 4 }}>
-                    ⚠️ {d.kind === 'same' ? "Bu mahsulot do'konda bor" : d.note} — bor bo'lsa, shunga kirim qiling: {match.name}, hozir {match.quantity} {match.unit || 'dona'}.
-                    <div style={{ marginTop: 6 }}>
-                      <button
-                        type="button"
-                        className="btn secondary"
-                        style={{ fontSize: 12, padding: '4px 10px' }}
-                        onClick={() => { closeForm(); openKirim(match); }}
-                      >
-                        📥 "{match.name}"ga Kirim qilish
-                      </button>
-                      {' '}
-                      <button
-                        type="button"
-                        className="btn secondary"
-                        style={{ fontSize: 12, padding: '4px 10px' }}
-                        onClick={() => {
-                          const name = d.kind === 'same' || d.variant ? suggestSeparateName(match, { products, partTypes, partType: validPartType(form.part_type), brand: form.brand }) : form.name;
-                          setForm({ ...form, name, dup_ok: nameKey(name) });
-                        }}
-                      >
-                        ➕ Yo'q, alohida mahsulot
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
+              <input ref={nameRef} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, join_id: null })} />
             </div>
-            <div className="form-row c-type">
-              <label>Brend</label>
-              <BrandInput products={products} value={form.brand} onChange={(v) => setForm({ ...form, brand: v })} placeholder="masalan: Bosch, Chevrolet" />
-            </div>
+            {!joinProd && (
             <div className="form-row c-type">
               <label>Mos mashina modellari</label>
-              <ModelInput products={products} value={form.car_models} onChange={(v) => setForm({ ...form, car_models: v })} placeholder="masalan: Nexia, Cobalt, Malibu" />
+              <ModelInput products={goods} value={form.car_models} onChange={(v) => setForm({ ...form, car_models: v })} placeholder="masalan: Nexia, Cobalt, Malibu" />
             </div>
-            <div className="form-row c-type">
-              <label>Turi</label>
-              <TypeSelect types={partTypes} value={validPartType(form.part_type)} onChange={(v) => setForm({ ...form, part_type: v })} />
-            </div>
+            )}
             {/* (3/c) O'lchov birligi — qoldiq va sotuv shu birlikda hisoblanadi
                 (dona, kg, gramm, metr, litr). */}
             <div className="form-row">
               <label>O'lchov birligi</label>
-              <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
+              <select value={form.unit} disabled={!!joinProd} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
                 {UNIT_OPTIONS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
               </select>
+            </div>
+            <div className="c-stock">
+              {editingId && form.stockEdit && locations.length > 0 ? (
+                <div className="form-row">
+                  <label>Qoldiq ({form.unit || 'dona'}) — joylar bo'yicha</label>
+                  {locations.map((l) => (
+                    <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                      <span style={{ minWidth: 70, fontSize: 13, fontWeight: 700 }}>{l.name}</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={form.stockEdit[String(l.id)] ?? 0}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => setForm({ ...form, stockEdit: { ...form.stockEdit, [String(l.id)]: e.target.value.replace(',', '.') } })}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="form-row">
+                  <label>{joinProd ? `Nechta qo'shiladi (${form.unit || 'dona'})` : 'Qoldiq soni'}</label>
+                  <input type="number" value={form.quantity} onFocus={(e) => e.target.select()} onChange={(e) => setForm({ ...form, quantity: +e.target.value })} />
+                </div>
+              )}
+            </div>
+            <div className="c-money">
+              <CostInput
+                label={form.dual_mode ? `Tan narx — 1 ${form.whole_label || 'butun'} uchun` : 'Tan narx'}
+                currency={form.cost_currency}
+                value={form.costPrice ?? form.purchase_price ?? 0}
+                usd={form.cost_usd}
+                rate={usdRate}
+                onChange={({ currency, value, usd }) => setForm(withMarkup(form, { cost_currency: currency, cost_usd: usd, costPrice: value, purchase_price: value }, markup, { cost: 'costPrice', sale: 'sale_price' }, !editingId && !form.dual_mode))}
+              />
+              <div className="form-row">
+                <label>{form.dual_mode ? `1 ${form.unit} narxi (o'lchovga bo'lib sotilganda) *` : 'Sotish narxi *'}</label>
+                <MoneyInput required value={form.sale_price} onFocus={(e) => e.target.select()} onChange={(v) => setForm({ ...form, sale_price: v, sale_auto: false })} />
+                {!form.dual_mode && <MarkupHint cfg={markup} cost={form.costPrice} value={form.sale_price} onUse={(v) => setForm({ ...form, sale_price: v, sale_auto: false })} />}
+              </div>
+            </div>
+            </div>
+            {/* Boriga qo'shilganda brend, kod va boshqalar o'zida bor — so'ralmaydi. */}
+            {!joinProd && (
+            <div className="pf-col">
+            <div className="form-row c-type">
+              <label>Brend</label>
+              <BrandInput products={goods} value={form.brand} onChange={(v) => setForm({ ...form, brand: v })} placeholder="masalan: Bosch, Chevrolet" />
+            </div>
+            <div className="form-row c-type">
+              <label>Turi</label>
+              <TypeSelect types={partTypes} value={validPartType(form.part_type)} onChange={(v) => setForm({ ...form, part_type: v })} />
             </div>
             <div className="form-row" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <input
@@ -1193,7 +1315,7 @@ export default function Products() {
               </label>
             </div>
             {form.dual_mode && (
-              <div className="card span-all" style={{ background: 'var(--panel-light)', padding: 12, marginBottom: 14 }}>
+              <div className="card" style={{ background: 'var(--panel-light)', padding: 12, marginBottom: 14 }}>
                 <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 10 }}>
                   Ikkala rejim ham BITTA umumiy qoldiqdan ({form.unit}) kamayadi.
                 </div>
@@ -1217,6 +1339,12 @@ export default function Products() {
                 </div>
               </div>
             )}
+            {oem.enabled && (
+              <div className="form-row">
+                <label>{oem.label} (ixtiyoriy)</label>
+                <input value={form.oem_text ?? (form.oem_codes || []).join(', ')} onChange={(e) => setForm({ ...form, oem_text: e.target.value })} placeholder="bir nechta bo'lsa vergul bilan: 52054251, 96543221" />
+              </div>
+            )}
             {/* (6) Mahsulotda ishlab chiqaruvchidan kelgan tayyor shtrix-kod
                 bo'lsa shuni kiritish mumkin; bo'sh qoldirilsa Posway o'zi
                 noyob shtrix-kod yaratib beradi. */}
@@ -1228,70 +1356,25 @@ export default function Products() {
                 placeholder="Bo'sh qoldirsangiz avtomatik yaratiladi"
               />
             </div>
-            {oem.enabled && (
-              <div className="form-row">
-                <label>{oem.label} (ixtiyoriy)</label>
-                <input value={form.oem_text ?? (form.oem_codes || []).join(', ')} onChange={(e) => setForm({ ...form, oem_text: e.target.value })} placeholder="bir nechta bo'lsa vergul bilan: 52054251, 96543221" />
-              </div>
-            )}
-            <div className="span-all c-money" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <CostInput
-                label={form.dual_mode ? `Tan narx — 1 ${form.whole_label || 'butun'} uchun` : 'Tan narx'}
-                currency={form.cost_currency}
-                value={form.costPrice ?? form.purchase_price ?? 0}
-                usd={form.cost_usd}
-                rate={usdRate}
-                onChange={({ currency, value, usd }) => setForm(withMarkup(form, { cost_currency: currency, cost_usd: usd, costPrice: value, purchase_price: value }, markup, { cost: 'costPrice', sale: 'sale_price' }, !editingId && !form.dual_mode))}
-              />
-              <div className="form-row">
-                <label>{form.dual_mode ? `1 ${form.unit} narxi (o'lchovga bo'lib sotilganda) *` : 'Sotish narxi *'}</label>
-                <MoneyInput required value={form.sale_price} onFocus={(e) => e.target.select()} onChange={(v) => setForm({ ...form, sale_price: v, sale_auto: false })} />
-                {!form.dual_mode && <MarkupHint cfg={markup} cost={form.costPrice} value={form.sale_price} onUse={(v) => setForm({ ...form, sale_price: v, sale_auto: false })} />}
-              </div>
-            </div>
-            {editingId && <EditLayers product={products.find((x) => x.id === editingId)} factor={form.dual_mode ? Number(form.whole_size) || 1 : 1} />}
-            <div className="span-all c-stock" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              {editingId && form.stockEdit && locations.length > 0 ? (
-                <div className="form-row">
-                  <label>Qoldiq ({form.unit || 'dona'}) — joylar bo'yicha</label>
-                  {locations.map((l) => (
-                    <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                      <span style={{ minWidth: 70, fontSize: 13, fontWeight: 700 }}>{l.name}</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={form.stockEdit[String(l.id)] ?? 0}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) => setForm({ ...form, stockEdit: { ...form.stockEdit, [String(l.id)]: e.target.value.replace(',', '.') } })}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="form-row">
-                  <label>Qoldiq soni</label>
-                  <input type="number" value={form.quantity} onFocus={(e) => e.target.select()} onChange={(e) => setForm({ ...form, quantity: +e.target.value })} />
-                </div>
-              )}
+            <div className="c-stock">
               <div className="form-row">
                 <label>Minimal qoldiq (ogohlantirish)</label>
                 <input type="number" value={form.min_quantity} onFocus={(e) => e.target.select()} onChange={(e) => setForm({ ...form, min_quantity: +e.target.value })} />
               </div>
             </div>
-            <div className="span-all">
-              <WarrantyInput value={form.warranty_days} fallback={1} onChange={(v) => setForm({ ...form, warranty_days: v })} />
             </div>
+            )}
+            </div>
+            {editingId && <EditLayers product={goods.find((x) => x.id === editingId)} factor={form.dual_mode ? Number(form.whole_size) || 1 : 1} />}
+            {!joinProd && <div className="span-all">
+              <WarrantyInput value={form.warranty_days} fallback={1} onChange={(v) => setForm({ ...form, warranty_days: v })} />
+            </div>}
             {!editingId && Number(form.quantity) > 0 && locations.length > 1 && (
-              <LocationPicker locations={locations} value={formLocationId} onChange={setFormLocationId} label="Boshlang'ich qoldiq qayerda? *" />
+              <LocationPicker locations={locations} value={formLocationId} onChange={setFormLocationId} className="c-loc span-all" />
             )}
             {!editingId && Number(form.quantity) > 0 && Number(form.costPrice ?? form.purchase_price ?? 0) > 0 && (
               <>
-                <div className="form-row">
-                  <label>Boshlang'ich zaxira qanday to'landi? *</label>
-                  <select value={form.payment_type} onChange={(e) => setForm({ ...form, payment_type: e.target.value })}>
-                    {KIRIM_PAYMENT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                </div>
+                <PayPicker className="span-all" value={form.payment_type} onChange={(v) => setForm({ ...form, payment_type: v })} />
                 {form.payment_type !== 'boshlangich' && (
                   <SupplierInput
                     name={form.supplier_name}
@@ -1310,16 +1393,16 @@ export default function Products() {
             {editingId && (
               <div className="form-row span-all">
                 <label>Rasmlar (onlayn magazin uchun, darrov saqlanadi)</label>
-                <ProductPhotos productId={editingId} photos={products.find((x) => x.id === editingId)?.photos || []} onChange={(photos) => setProducts((l) => l.map((x) => (x.id === editingId ? { ...x, photos } : x)))} />
+                <ProductPhotos productId={editingId} photos={goods.find((x) => x.id === editingId)?.photos || []} onChange={(photos) => [setProducts, setGoods].forEach((set) => set((l) => l.map((x) => (x.id === editingId ? { ...x, photos } : x))))} />
               </div>
             )}
-            {!form.dual_mode && !form.kit_parent && (
+            {!form.dual_mode && !form.kit_parent && !joinProd && (
               <div className="span-all">
                 <SidesBox name={form.name} enabled={!!form.kit_enabled} rows={form.kit_rows} onPatch={(patch) => setForm((f) => ({ ...f, ...patch }))}
                   kitCost={form.cost_currency === 'USD' ? Math.round((Number(form.cost_usd) || 0) * usdRate) : Number(form.costPrice ?? form.purchase_price ?? 0)} kitSalePrice={form.sale_price} showCost={showCostPrices || user.role === 'admin'} />
               </div>
             )}
-            {!form.dual_mode && !form.kit_parent && (
+            {!form.dual_mode && !form.kit_parent && !joinProd && (
               <KitPartsEditor
                 enabled={!!form.kit_enabled}
                 onToggle={(v) => setForm({ ...form, kit_enabled: v })}
@@ -1331,7 +1414,8 @@ export default function Products() {
               />
             )}
             <div className="span-all modal-actions" style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => { if (askDiscard(formDirty && editingId == null)) closeForm(); }}>Bekor qilish</button>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => { if (askDiscard(formDirty && editingId == null)) closeForm(); }}>{formDone.length > 0 ? 'Yopish' : 'Bekor qilish'}</button>
+              {!editingId && <button className="btn secondary form-again" style={{ flex: 1 }} value="yana">➕ Saqlash va yana qo'shish</button>}
               <button className="btn" style={{ flex: 1 }}>Saqlash</button>
             </div>
           </form>
@@ -1378,12 +1462,7 @@ export default function Products() {
                 onChange={({ currency, value, usd }) => setKirimForm({ ...kirimForm, cost_currency: currency, cost_usd: usd, unit_cost: value })}
               />
             </div>
-            <div className="form-row">
-              <label>Qanday to'landi? *</label>
-              <select value={kirimForm.payment_type} onChange={(e) => setKirimForm({ ...kirimForm, payment_type: e.target.value })}>
-                {KIRIM_PAYMENT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </div>
+            <PayPicker value={kirimForm.payment_type} onChange={(v) => setKirimForm({ ...kirimForm, payment_type: v })} />
             {kirimForm.payment_type !== 'boshlangich' && (
               <SupplierInput
                 name={kirimForm.supplier_name}
@@ -1459,8 +1538,8 @@ export default function Products() {
               <span>№</span><span>Yangi</span><span>Mahsulot</span><span>Turi</span><span>Soni</span><span>Tan narx (1 ta)</span><span>Sotish narxi</span><span>Jami</span><span></span>
             </div>
             {bulkKirimLines.map((line, idx) => {
-              const prod = !line.isNew && line.product_id ? products.find((x) => String(x.id) === String(line.product_id)) : null;
-              const dup = lineDup(line, products, validPartType(line.new_product_part_type));
+              const prod = !line.isNew && line.product_id ? goods.find((x) => String(x.id) === String(line.product_id)) : null;
+              const dup = lineDup(line, goods, validPartType(line.new_product_part_type));
               return (
               <div key={line.key} className="kirim-line kl-row">
                 <div className="kl-main">
@@ -1477,7 +1556,7 @@ export default function Products() {
                       </div>
                     ) : (
                       <KirimProductPicker
-                        products={products}
+                        products={goods}
                         value={line.product_id}
                         onSelect={(id) => updateBulkKirimLine(line.key, { product_id: id, new_product_oem: '', new_product_brand: '', new_product_car_models: '' })}
                         onUnknownCode={(code) => updateBulkKirimLine(line.key, { isNew: true, product_id: '', new_product_barcode: code })}
@@ -1521,7 +1600,7 @@ export default function Products() {
                 </div>
 
                 {/* (2026-12-21) Do'konda bor mahsulot — «Boriga qo'shish» yoki «Alohida ochish». */}
-                <ExistingChoice line={line} prod={prod} dup={dup} products={products} partTypes={partTypes} partType={validPartType(line.new_product_part_type)} qty={baseLine(line, prod, usdRate).quantity} supplier={""} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
+                <ExistingChoice line={line} prod={prod} dup={dup} products={goods} partTypes={partTypes} partType={validPartType(line.new_product_part_type)} qty={baseLine(line, prod, usdRate).quantity} supplier={""} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 <WholeSwitch line={line} prod={prod} rate={usdRate} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 <AiCandidatesHint line={dup ? { ...line, ai_candidates: [] } : line} onPatch={(patch) => updateBulkKirimLine(line.key, patch)} />
                 {prod && (
@@ -1537,11 +1616,11 @@ export default function Products() {
                         <div className="kl-grid">
                           <div className="form-row">
                             <label>Brend</label>
-                            <BrandInput products={products} value={line.new_product_brand} onChange={(v) => updateBulkKirimLine(line.key, { new_product_brand: v })} />
+                            <BrandInput products={goods} value={line.new_product_brand} onChange={(v) => updateBulkKirimLine(line.key, { new_product_brand: v })} />
                           </div>
                           <div className="form-row">
                             <label>Mos mashina modellari</label>
-                            <ModelInput products={products} value={line.new_product_car_models} onChange={(v) => updateBulkKirimLine(line.key, { new_product_car_models: v })} placeholder="masalan: Nexia, Cobalt, Malibu" />
+                            <ModelInput products={goods} value={line.new_product_car_models} onChange={(v) => updateBulkKirimLine(line.key, { new_product_car_models: v })} placeholder="masalan: Nexia, Cobalt, Malibu" />
                           </div>
                           {oem.enabled && (
                             <div className="form-row">
@@ -1860,7 +1939,7 @@ export default function Products() {
 
       {transferModal && (
         <TransferModal
-          products={activeProducts}
+          products={goods.filter((p) => !p.is_deleted)}
           locations={locations}
           initialProduct={transferModal.product}
           onClose={() => setTransferModal(null)}
@@ -1881,7 +1960,7 @@ export default function Products() {
         {supplierNames.map((name) => <option key={name} value={name} />)}
       </datalist>
       <datalist id="existing-product-names-list">
-        {activeProducts.map((p) => <option key={p.id} value={p.name} />)}
+        {goods.filter((p) => !p.is_deleted).map((p) => <option key={p.id} value={p.name} />)}
       </datalist>
     </div>
   );

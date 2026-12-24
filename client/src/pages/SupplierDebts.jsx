@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import PayPicker from '../components/PayPicker.jsx';
 import { api } from '../api.js';
 import { findPeople } from '../lib/personSearch.js';
 import SupplierInput from '../components/SupplierInput.jsx';
@@ -722,13 +723,7 @@ export default function SupplierDebts() {
             <h3 style={{ marginTop: 0 }}>{payModal.supplier_name} — to'lov qilish</h3>
             <div className="form-row"><label>Qoldiq qarz: {money(payModal.balance)}</label></div>
             <div className="form-row"><label>To'lov summasi</label><MoneyInput required value={payAmount} onFocus={(e) => e.target.select()} onChange={(v) => setPayAmount(v)} /></div>
-            <div className="form-row">
-              <label>Qanday to'landi?</label>
-              <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
-                <option value="naqd">💵 Naqd (kassadan ayiriladi)</option>
-                <option value="karta">💳 Karta (kassadan ayiriladi)</option>
-              </select>
-            </div>
+            <PayPicker label="Qanday to'landi?" value={payMethod} onChange={setPayMethod} only={['naqd', 'karta']} hints={false} />
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setPayModal(null)}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }}>Tasdiqlash</button>
