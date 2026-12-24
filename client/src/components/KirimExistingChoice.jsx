@@ -57,6 +57,15 @@ export function dupBlock(lines, products, typeOf) {
   return `Bitta mahsulot ikkita bo'lib ketmasin. Shu qatorlarda «Boriga qo'shish» yoki «Alohida»ni tanlang:\n${open.slice(0, 6).map(({ l, i }) => `${i + 1}) ${l.new_product_name}`).join('\n')}`;
 }
 
+// «Yangi» qator do'konda bor mahsulotga aylanadi. Yozilgan yangi narx yo'qolmaydi.
+export function joinPatch(line, p) {
+  const price = Number(line.new_product_sale_price);
+  return {
+    isNew: false, product_id: String(p.id), separate_from: '', ai_candidates: [], ai_note: '',
+    ...(price > 0 && !line.sale_auto && price !== Number(p.sale_price) ? { ai_sale_price: String(line.new_product_sale_price) } : {}),
+  };
+}
+
 export default function ExistingChoice({ line, prod, dup, products, partTypes, partType, supplier, qty = 0, onPatch }) {
   const typeLabel = (p) => partTypes.find((t) => t.key === p.part_type)?.label || '';
   const full = (p) => [p.name, typeLabel(p), p.brand].filter(Boolean).join(' · ');
@@ -94,11 +103,7 @@ export default function ExistingChoice({ line, prod, dup, products, partTypes, p
     const list = same ? [dup.product] : dup.candidates;
     const variant = same || dup.variant;
     const name = variant ? suggestSeparateName(list[0], { products, partTypes, partType, brand: line.new_product_brand, supplier }) : line.new_product_name;
-    const join = (p) => onPatch({
-      isNew: false, product_id: String(p.id), separate_from: '', ai_candidates: [], ai_note: '',
-      // Yangi narx, kod va model yo'qolmaydi: bor molga qo'shiladi.
-      ...(Number(line.new_product_sale_price) > 0 && !line.sale_auto && Number(line.new_product_sale_price) !== Number(p.sale_price) ? { ai_sale_price: String(line.new_product_sale_price) } : {}),
-    });
+    const join = (p) => onPatch(joinPatch(line, p));
     return (
       <div className="kl-note kl-choice is-dup">
         <span>{same ? <>⚠️ <b>Do'konda bor.</b> Nima qilamiz?</> : <>❓ <b>{dup.note}</b></>}</span>

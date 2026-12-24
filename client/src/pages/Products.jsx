@@ -24,9 +24,10 @@ import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
 import { nameKey } from '../lib/dupMatch.js';
 import KirimTabs, { lastKirimWay } from '../components/KirimTabs.jsx';
+import { useNewConfirm } from '../components/NewConfirm.jsx';
 import PayPicker from '../components/PayPicker.jsx';
 import { enterNext } from '../lib/enterNext.js';
-import ExistingChoice, { suggestSeparateName, CostLayers, lineDup, dupBlock, isDupOk } from '../components/KirimExistingChoice.jsx';
+import ExistingChoice, { suggestSeparateName, CostLayers, lineDup, dupBlock, isDupOk, joinPatch } from '../components/KirimExistingChoice.jsx';
 import GoodsMoneyLink, { useOpenGoods, GOODS_CHANGED } from '../components/GoodsMoneyLink.jsx';
 import { TypeSelect, BrandInput, ModelInput, keepNewType } from '../components/ProductFields.jsx';
 import { useXlHead } from '../lib/xlHead.js';
@@ -480,8 +481,15 @@ export default function Products() {
     setBulkKirimLines((lines) => (lines.length > 1 ? lines.filter((l) => l.key !== key) : lines));
   }
 
+  const [askNew, newAsk] = useNewConfirm();
+  const bulkSaving = useRef(false);
   async function handleBulkAddKirim(e) {
     e.preventDefault();
+    if (bulkSaving.current) return; // ikki marta bosilsa ikki marta yozilmasin
+    bulkSaving.current = true;
+    try { await saveBulk(); } finally { bulkSaving.current = false; }
+  }
+  async function saveBulk() {
     // Ikki xil rejimdagi qatorlar 1 asosiy birlikka (dona, litr) o'tkaziladi.
     const lines = baseLines(bulkKirimLines, goods, usdRate);
     const isOpening = bulkPaymentMode === 'boshlangich';
@@ -493,6 +501,10 @@ export default function Products() {
     // (2026-12-10) Tan narx eskisidan 2 barobardan ko'p farq qilsa — so'raymiz.
     const dupMsg = dupBlock(bulkKirimLines, goods, (l) => validPartType(l.new_product_part_type));
     if (dupMsg) { alert(dupMsg); return; }
+    // «Yangi» belgilanganlari: rostdan yangimi — aniq tasdiq (o'xshashlari bilan).
+    const r = await askNew(lines.filter((l) => l.isNew).map((l) => ({ key: l.key, name: l.new_product_name, qty: l.quantity, unit: l.new_product_unit })), goods);
+    if (!r) return;
+    if (r !== 'ok') { updateBulkKirimLine(r.key, joinPatch(bulkKirimLines.find((l) => l.key === r.key), r.product)); return; }
     if (!confirmBigCostChanges(lines, goods)) return;
 
     for (const line of lines) {
@@ -798,6 +810,11 @@ export default function Products() {
       dupRef.current?.scrollIntoView({ block: 'center' });
       dupRef.current?.classList.remove('is-shake'); void dupRef.current?.offsetWidth; dupRef.current?.classList.add('is-shake');
       return;
+    }
+    if (!editingId && !joinProd && !(form.dup_ok && form.dup_ok === nameKey(form.name))) {
+      const r = await askNew([{ key: 'form', name: form.name, qty: form.quantity, unit: form.unit }], goods, { onlyAlike: true });
+      if (!r) return;
+      if (r !== 'ok') { pickJoin(r.product); return; }
     }
     const doneText = `${joinProd ? joinProd.name : form.name} — ${Number(form.quantity || 0)} ${form.unit || 'dona'}${joinProd ? " (boriga qo'shildi)" : ''}`;
     if (joinProd) {
@@ -1228,6 +1245,7 @@ export default function Products() {
       {openingsOpen && <OpeningsModal onClose={() => setOpeningsOpen(false)} />}
       {comboModal && <ComboModal combo={comboModal === true ? null : comboModal} products={goods} showCost={showCostPrices || user.role === 'admin'} onClose={() => setComboModal(null)} onSaved={(saved) => { setComboModal(null); load(search); if (saved?.id) openLabel(saved); }} />}
 
+      {newAsk}
       {modalOpen && (
         // (3/c-fix1) Forma uzun/skroll qilinadigan bo'lgani uchun, tashqariga
         // tasodifan bosilib ketsa kiritilgan hamma ma'lumot yo'qolib

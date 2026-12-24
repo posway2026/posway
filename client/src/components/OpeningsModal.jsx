@@ -10,10 +10,16 @@ export function OpeningCard({ d }) {
   const [labels, setLabels] = useState(false);
   return (
     <div className="card opening-card">
-      <div className="opening-top"><b>📦 {new Date(d.created_at).toLocaleString('uz-UZ')} · oldindan bor edi, to'lovsiz</b><span>{d.supplier_name ? `🏭 ${d.supplier_name} · ` : ''}{d.location_name ? `📍 ${d.location_name} · ` : ''}{d.by}</span><div className="doc-acts"><DocPrint doc={d} /><button type="button" className="btn secondary" onClick={() => setLabels(true)}>🏷 Narx / etiketka</button></div></div>
+      <div className="opening-top">
+        <div>
+          <b>📦 {new Date(d.created_at).toLocaleDateString('uz-UZ')}</b><span className="dim"> • {d.items.length} xil mahsulot • {som(d.total)} so'm</span> <span className="badge blue">oldindan bor edi, to'lovsiz</span>
+          <small>{[d.supplier_name && `🏭 ${d.supplier_name}`, d.location_name && `📍 ${d.location_name}`, d.by && `👤 ${d.by}`, `🕒 ${new Date(d.created_at).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}`].filter(Boolean).join(' · ')}</small>
+        </div>
+        <div className="doc-acts"><DocPrint doc={d} /><button type="button" className="btn secondary" onClick={() => setLabels(true)}>🏷 Narx / etiketka</button></div>
+      </div>
       <table className="xl-table xl-flat">
         <thead><tr><th>Mahsulot</th><th className="xl-r">Soni</th><th className="xl-r">Tan narx</th><th className="xl-r">Qiymati</th></tr></thead>
-        <tbody>{d.items.map((i, k) => <tr key={k}><td>{i.product_name}</td><td className="xl-r">{q3(i.quantity)}</td><td className="xl-r">{som(i.unit_cost)}</td><td className="xl-r">{som(i.amount)}</td></tr>)}</tbody>
+        <tbody>{d.items.map((i, k) => <tr key={k}><td>{i.product_name}</td><td className="xl-r">{q3(i.quantity)} {i.unit}</td><td className="xl-r">{som(i.unit_cost)}</td><td className="xl-r">{som(i.amount)}</td></tr>)}</tbody>
       </table>
       {labels && <KirimLabelsModal items={d.items} title={d.supplier_name} onClose={() => setLabels(false)} />}
     </div>

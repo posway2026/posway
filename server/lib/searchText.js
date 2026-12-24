@@ -107,3 +107,26 @@ export function searchList(list, query, fieldsOf, codesOf = null) {
   }
   return strong.length ? strong : weak;
 }
+
+// «Nexia labavoy» ↔ «Nexia labovoy butilka»: biri ikkinchisining ichidami yoki kamida ikki
+// so'zi bir xilmi. Bloklamaydi — faqat yangi mahsulot ochishdan oldin odamga ko'rsatiladi.
+export function lookalikes(products, name, limit = 3) {
+  const split = (s) => skeleton(s).split(' ').filter((w) => w.length > 1);
+  const near = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && !/\d/.test(a + b) && levenshtein(a, b) <= 1);
+  const mine = split(name);
+  if (!mine.length) return [];
+  const out = [];
+  for (const p of products || []) {
+    if (!p || p.is_deleted || p.is_combo || p.merged_into != null || p.kit_parent || p.kit_parent_id != null) continue;
+    const left = split(p.name);
+    const all = left.length;
+    let hit = 0;
+    for (const w of mine) {
+      const i = left.findIndex((x) => near(w, x));
+      if (i >= 0) { left.splice(i, 1); hit += 1; }
+    }
+    if (!hit || (hit < 2 && hit < Math.min(mine.length, all))) continue;
+    out.push({ p, s: hit / (mine.length + all - hit) });
+  }
+  return out.sort((a, b) => b.s - a.s).slice(0, limit).map((x) => x.p);
+}

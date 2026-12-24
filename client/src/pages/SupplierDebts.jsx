@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import PayPicker from '../components/PayPicker.jsx';
 import { api } from '../api.js';
@@ -14,9 +14,10 @@ import { usePartTypes, defaultPartTypeKey, reloadPartTypes } from '../lib/partTy
 import { useAuth } from '../AuthContext.jsx';
 import KirimLabelsModal from '../components/KirimLabelsModal.jsx';
 import KirimProductPicker from '../components/KirimProductPicker.jsx';
-import ExistingChoice, { lineDup, dupBlock, isDupOk } from '../components/KirimExistingChoice.jsx';
+import ExistingChoice, { lineDup, dupBlock, isDupOk, joinPatch } from '../components/KirimExistingChoice.jsx';
 import GoodsMoneyLink, { useOpenGoods, GOODS_CHANGED } from '../components/GoodsMoneyLink.jsx';
 import KirimCancelModal from '../components/KirimCancelModal.jsx';
+import { useNewConfirm } from '../components/NewConfirm.jsx';
 import DocPrint from '../components/DocPrint.jsx';
 import { OpeningCard } from '../components/OpeningsModal.jsx';
 import { saysOpening, OPENING_ASK } from '../lib/opening.js';
@@ -428,8 +429,15 @@ export default function SupplierDebts() {
   // turidan qat'iy nazar, aynan shu ta'minotchi tarixida saqlanadi. Bir
   // nechta mahsulot-qatori bo'lsa, hammasi BITTA kirim hujjati sifatida
   // (bir yetkazib berish) birga saqlanadi.
+  const [askNew, newAsk] = useNewConfirm();
+  const kirimSaving = useRef(false);
   async function handleAddKirim(e) {
     e.preventDefault();
+    if (kirimSaving.current) return;
+    kirimSaving.current = true;
+    try { await saveKirim(); } finally { kirimSaving.current = false; }
+  }
+  async function saveKirim() {
     // Ikki xil rejimdagi qatorlar 1 asosiy birlikka (dona, litr) o'tkaziladi.
     const lines = baseLines(kirimLines, products, usdRate);
 
@@ -437,6 +445,10 @@ export default function SupplierDebts() {
     // (masalan 10 000 o'rniga 100 000 yozib qo'yilgan bo'lsa).
     const dupMsg = dupBlock(kirimLines, products, (l) => validPartType(l.new_product_part_type));
     if (dupMsg) { alert(dupMsg); return; }
+    // «Yangi» belgilanganlari: rostdan yangimi — aniq tasdiq (o'xshashlari bilan).
+    const r = await askNew(lines.filter((l) => l.isNew).map((l) => ({ key: l.key, name: l.new_product_name, qty: l.quantity, unit: l.new_product_unit })), products);
+    if (!r) return;
+    if (r !== 'ok') { updateKirimLine(r.key, joinPatch(kirimLines.find((l) => l.key === r.key), r.product)); return; }
     if (!confirmBigCostChanges(lines, products)) return;
     // Razborka qismlari to'g'ri kiritilganmi.
     const kitErr = kitLinesError(lines);
@@ -905,6 +917,7 @@ export default function SupplierDebts() {
       {/* (14) Bitta yetkazib berishda kelgan BIR NECHTA mahsulotni bitta
           hujjat sifatida qo'shish — har bir mahsulot o'z qatorida, "+ Yana
           mahsulot qo'shish" bilan istalgancha qator qo'shish mumkin. */}
+      {newAsk}
       {kirimModal && detail && (
         // (3/c-fix1) Bu — bir nechta mahsulotli, uzun/skroll qilinadigan
         // forma ("yuk kirim qilish"); aynan shu yerda tashqariga bosilib

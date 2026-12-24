@@ -1,12 +1,14 @@
 // Qidiruv va «bitta oynadagi kirimlar bitta ro'yxat». Ishga tushirish: node test/qidiruv.mjs
 import os from 'os';import path from 'path';import fs from 'fs';import http from 'http';import {fork} from 'child_process';import {fileURLToPath} from 'url';
-import {searchList} from '../lib/searchText.js';
+import {searchList,lookalikes} from '../lib/searchText.js';
 const S=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),DIR=path.join(os.tmpdir(),'posway-qidiruv'),P=4347;fs.rmSync(DIR,{recursive:true,force:true});
 let fail=0,n=0;const ok=(t,c,x='')=>{n++;if(!c)fail++;console.log(`${c?'✓':'✗'} ${t}${c?'':' → '+JSON.stringify(x).slice(0,400)}`)};
 const nusxa=S+'/../client/src/lib/searchText.js';if(fs.existsSync(nusxa))ok('searchText nusxalari bir xil',fs.readFileSync(nusxa,'utf8')===fs.readFileSync(S+'/lib/searchText.js','utf8'));
 const N=['Nexia labovoy butilka','TEST Nexia fara','Damas labavoy','Korzinka sons kom','Balon Cobalt','Salon filtri','Kolodka oldi','Tormoz diski','Moy 10W40','Moy 5W40','Antifriz Felix 1 litr',"O'ng oyna",'Bakovoy oyna chap','ШУХРАТ КОБИЛОВ','Printx_Urgut'].map((name,i)=>({name,code:'20000000000'+(10+i)}));
 const F=q=>searchList(N,q,x=>[x.name],x=>[x.code]).map(x=>x.name);
 for(const [q,want] of [['nex btlka',['Nexia labovoy butilka']],['\t   Nexia labovoy butilka ',['Nexia labovoy butilka']],['butilka nexia',['Nexia labovoy butilka']],['лабовой',['Nexia labovoy butilka','Damas labavoy']],['lbvy',['Nexia labovoy butilka','Damas labavoy']],['dms',['Damas labavoy']],['balon',['Balon Cobalt']],['ballon kobalt',['Balon Cobalt']],['kldka',['Kolodka oldi']],['trmz dsk',['Tormoz diski']],['10w40',['Moy 10W40']],['moy 10w-40',['Moy 10W40']],["ong oyna",["O'ng oyna"]],['shuhrat',['ШУХРАТ КОБИЛОВ']],['prntx',['Printx_Urgut']],['2000000000012',['Damas labavoy']],['0012',['Damas labavoy']],['zzz',[]],['99999',[]],['nexai',['Nexia labovoy butilka','TEST Nexia fara']],['',N.map(x=>x.name)]]){const r=F(q);ok(`«${q.trim()}» → ${want.length} ta`,JSON.stringify(r)===JSON.stringify(want),r)}
+{const L=['Nexia labovoy butilka','Nexia fara','Damas labavoy','Damas kapot','Moy 10W40','Moy 5W40'].map((name,id)=>({id,name}));const A=nm=>lookalikes(L,nm).map(p=>p.name);
+for(const [q,w] of [['Nexia labavoy',['Nexia labovoy butilka']],['Nexia lobovay butulka premium',['Nexia labovoy butilka']],['Kapot',['Damas kapot']],['Nexia amortizator',[]],['Spark kapot',[]],['Moy 15W40',[]],['Labavoy',['Damas labavoy','Nexia labovoy butilka']]])ok(`o'xshashi: «${q}»`,JSON.stringify(A(q))===JSON.stringify(w),A(q))}
 http.createServer((q,r)=>{q.resume();q.on('end',()=>{r.setHeader('content-type','application/json');r.end('{"ok":true,"result":{}}')})}).listen(5994);
 const srv=fork('index.js',[],{cwd:S,env:{...process.env,LOGIN_KODSIZ:'1',PORT:P,DATA_DIR:DIR,DATABASE_URL:'',TELEGRAM_BOT_TOKEN:'1:t',TELEGRAM_API_BASE:'http://127.0.0.1:5994'},stdio:['ignore','ignore','inherit','ipc']});process.on('exit',()=>srv.kill());
 for(let i=0;i<60;i++){try{await fetch(`http://127.0.0.1:${P}/api/health`);break}catch{await new Promise(r=>setTimeout(r,150))}}
@@ -33,4 +35,5 @@ const del=await api('DELETE',`/supplier-debts/kirim-document/${e.document_id}`,{
 console.log('\n— Tarixda batafsil');
 const mv=await api('GET','/stock-movements?q='+encodeURIComponent('  nex btlka'));ok('tarixda ham «nex btlka» topiladi, hammasida batafsil',mv.length===2&&mv.every(m=>m.doc?.kind==='opening'&&m.doc.exists),mv);
 ok('mahsulotlarda topiladi',(await api('GET','/products?search='+encodeURIComponent('\tNexia labovoy butilka'))).length===1&&(await api('GET','/products?search=nex%20btlka')).length===1);
+await mk({name:'Nexia labavoy',part_type:'oem'});const sim=await api('GET','/products/similar');ok("takrorlangani «O'xshash mahsulotlar»da chiqadi",JSON.stringify(sim).includes('Nexia labavoy'),sim);
 console.log(`\n${n-fail}/${n} to'g'ri`);process.exit(fail?1:0);

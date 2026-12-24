@@ -2585,7 +2585,7 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .kc-money { padding: 10px 14px; margin-bottom: 12px; border-radius: 10px; background: #e9f9ee; color: #12612c; font-weight: 600; }
 .cancelled-doc { padding: 10px 14px; margin-bottom: 10px; opacity: 0.65; border-style: dashed; }
 .opening-card { padding: 10px 14px; margin-bottom: 10px; }
-.opening-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.opening-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; } .opening-top b { font-size: 17px; } .opening-top .dim { color: var(--text-dim); font-size: 14px; } .opening-top small { display: block; margin-top: 2px; color: var(--text-dim); font-size: 14px; } .opening-top .doc-acts { margin-left: auto; }
 .sret-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
 .ret-acts .btn { margin: 2px; min-height: 34px; padding: 4px 10px; font-size: 14px; }
 .ret-qty { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
@@ -2660,3 +2660,9 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .kirim-tabs small { font-size: 13px; font-weight: 500; opacity: 0.85; }
 @media (max-width: 768px) { .kirim-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kirim-tabs .btn { font-size: 15px; } .kirim-tabs small { font-size: 11px; } }
 .doc-acts { display: flex; flex-wrap: wrap; gap: 6px; } .doc-acts .btn { padding: 6px 10px; min-height: 42px; }
+
+/* (2026-12-25) Yangi mahsulot ochishdan oldin tasdiq. */
+.newask-row { padding: 12px 14px; margin-bottom: 10px; border: 2px solid var(--border); border-radius: 12px; }
+.newask-row.has-like { border-color: #f59e0b; background: #fff7e6; color: #6b3d00; }
+.newask-row > b { font-size: 18px; } .newask-row > div { margin: 6px 0; font-weight: 700; }
+.newask-row .btn { display: block; width: 100%; margin-top: 6px; white-space: normal; text-align: left; }

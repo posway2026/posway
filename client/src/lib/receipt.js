@@ -725,23 +725,15 @@ export function buildKirimReceiptData(doc) {
   const parts = [['naqd', 'Naqd'], ['karta', 'Karta'], ['nasiya', 'Nasiya']].filter(([k]) => paid(k) > 0).map(([k, n]) => `${n} ${money(paid(k))}`);
   if (parts.length) subtitleLines.push(`To'lov: ${parts.join(', ')}`);
   else if (items.length && items.every((it) => !it.payment_type)) subtitleLines.push("Oldindan bor edi (to'lovsiz)");
-  const rows = items.map((it) => [
-    it.product_name || 'Eski qarz',
-    it.quantity != null ? String(it.quantity) : '-',
-    money(it.amount),
-  ]);
-  // Har qator ostida: dona narxi va to'lov turi (chek eniga 5 ustun sig'maydi).
-  const rowNotes = items.map((it) => {
-    const bits = [];
-    if (it.unit_cost) bits.push(`1 ta: ${money(it.unit_cost)}`);
-    if (it.payment_type) bits.push(it.payment_type);
-    return bits.join(' · ');
-  });
+  // (2026-12-25) Nomi va summasi, ostida qanday chiqqani: «11 dona × 10,000 so'm».
+  const mixed = new Set(items.map((it) => it.payment_type || '')).size > 1;
+  const rows = items.map((it) => [it.product_name || 'Eski qarz', money(it.amount)]);
+  const rowNotes = items.map((it) => (it.quantity == null ? '' : `${Math.round(Number(it.quantity) * 1000) / 1000} ${it.unit || 'dona'} × ${money(it.unit_cost)}${mixed && it.payment_type ? ` (${it.payment_type})` : ''}`));
 
   return {
     title: 'Kirim hujjati',
     subtitleLines,
-    columns: ['Mahsulot', 'Soni', 'Summa'],
+    columns: ['Mahsulot', 'Summa'],
     rows,
     rowNotes,
     rowNoteIcon: '',

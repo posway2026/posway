@@ -77,6 +77,7 @@ router.get('/', authRequired, anyPerm(SUPPLIERS), (req, res) => {
 // qatorlar sifatida qo'shiladi, hech narsa yo'qolmasligi uchun.
 function groupIntoDocuments(data, debts) {
   const docsById = {};
+  const unitOf = new Map((data.products || []).map((p) => [Number(p.id), p.unit || 'dona']));
   for (const d of debts) {
     const docId = d.kirim_document_id || `legacy-${d.id}`;
     if (!docsById[docId]) {
@@ -97,7 +98,7 @@ function groupIntoDocuments(data, debts) {
         total: 0,
       };
     }
-    docsById[docId].items.push(d);
+    docsById[docId].items.push({ ...d, unit: unitOf.get(Number(d.product_id)) || 'dona' });
     docsById[docId].total += Number(d.amount || 0);
   }
   return Object.values(docsById).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));

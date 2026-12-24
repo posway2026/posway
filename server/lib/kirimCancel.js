@@ -148,7 +148,8 @@ export function openings(data) {
     d.total += amount;
     d.moves.push(m.id);
   }
-  return [...docs, ...old.values()].map((d) => ({ ...d, location_name: d.location_id != null ? locationName(data, d.location_id) : '' })).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const unitOf = new Map(arr(data.products).map((p) => [Number(p.id), p.unit || 'dona']));
+  return [...docs, ...old.values()].map((d) => ({ ...d, items: d.items.map((i) => ({ ...i, unit: unitOf.get(Number(i.product_id)) || 'dona' })), location_name: d.location_id != null ? locationName(data, d.location_id) : '' })).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
 const som = (n) => `${Math.round(num(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so'm`;
