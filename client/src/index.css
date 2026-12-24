@@ -1627,10 +1627,6 @@ th { font-size: 17px; color: #334155; }
   .xl-col-grip:hover::after, body.xl-resizing .xl-col-grip::after { background: var(--accent) !important; }
   body.xl-resizing, body.xl-resizing * { cursor: col-resize !important; user-select: none !important; }
   .xl-table.xl-fixed { table-layout: fixed; width: 100%; }
-  .xl-table.xl-fixed th { overflow: hidden; text-overflow: ellipsis; }
-  .xl-table.xl-fixed td { min-width: 0 !important; overflow: hidden; }
-  .xl-table.xl-fixed td.xl-r { white-space: normal; }
-  .xl-table.xl-fixed .actions-wrap { flex-wrap: wrap !important; }
   .xl-table.xl-measure td, .xl-table.xl-measure th { width: auto !important; }
   .xl-table.xl-measure td:not(.xl-r), .xl-table.xl-measure th { min-width: 0 !important; }
   .xl-table.xl-measure { max-width: none !important; }
@@ -1649,7 +1645,6 @@ th { font-size: 17px; color: #334155; }
 @media (min-width: 769px) {
   .xl-table td { border-right: 2px solid #c9d3e4 !important; border-bottom: 2px solid #c9d3e4 !important; }
   .xl-table th { border-right: 2px solid #b9c5da !important; border-bottom: 3px solid #9fb0cc !important; }
-  .xl-table th:last-child, .xl-table td:last-child { border-right: 0 !important; }
 }
 
 /* =====================================================================
@@ -1764,15 +1759,26 @@ th { font-size: 17px; color: #334155; }
   .pos-product-scroll { overflow-x: auto; }
 }
 
-/* (2026-12-20) Excel'dagidek: ustun eni qo'lda o'zgartirilgan jadvalda qatorlar
-   balandligi o'zgarmaydi — yozuv bir qatorda, sig'magani kesiladi (…).
-   Jadval o'zi ham torayishi mumkin (o'ngda bo'sh joy qoladi). */
+/* (2026-12-24) Ustun eni qo'lda o'zgartirilgan jadval: hech narsa kesilmaydi.
+   Summa, sana, tugma bir qatorda (eng tor chegarani xlColumns.js ushlaydi),
+   uzun nom va tugmalar sig'masa keyingi qatorga tushadi. */
 .card > table.xl-table.xl-fixed, .modal table.xl-table.xl-fixed { min-width: 0; }
-.xl-table.xl-fixed td, .xl-table.xl-fixed td.xl-r, .xl-table.xl-fixed td.stack-title,
-.xl-table.xl-fixed td.actions-cell, .xl-table.xl-fixed td * { white-space: nowrap !important; }
-.xl-table.xl-fixed td { overflow: hidden; text-overflow: ellipsis; min-width: 0 !important; }
-.xl-table.xl-fixed td.stack-title > div, .xl-table.xl-fixed td > div { overflow: hidden; text-overflow: ellipsis; }
-.xl-page .xl-table.xl-fixed .actions-wrap, .xl-table.xl-fixed .actions-wrap { flex-wrap: nowrap !important; }
+@media (min-width: 769px) {
+  .xl-table.xl-fixed td, .xl-table.xl-measure-min td, .xl-table.xl-fixed td *, .xl-table.xl-measure-min td * { white-space: normal !important; }
+  .xl-table.xl-fixed td .btn, .xl-table.xl-measure-min td .btn, .xl-table.xl-fixed td .badge, .xl-table.xl-measure-min td .badge { white-space: nowrap !important; }
+  .xl-table.xl-fixed td, .xl-table.xl-measure-min td { min-width: 0 !important; max-width: none !important; }
+  .xl-table.xl-fixed td, .xl-table.xl-fixed td *, .xl-table.xl-measure td, .xl-table.xl-measure td * { overflow-wrap: break-word !important; word-break: normal !important; }
+  .xl-table.xl-over th { top: 0 !important; }
+  .xl-table td .btn { flex-shrink: 0; min-width: max-content; }
+  .xl-page .xl-table.xl-fixed td > div:has(> .btn), .xl-page .xl-table.xl-measure-min td > div:has(> .btn) { flex-wrap: wrap !important; }
+  .xl-page .xl-table.xl-fixed td .actions-wrap, .xl-table.xl-fixed td .actions-wrap,
+  .xl-table.xl-fixed td .cash-row-act, .xl-table.xl-measure-min td .cash-row-act,
+  .xl-page .xl-table.xl-measure-min td .actions-wrap, .xl-table.xl-measure-min td .actions-wrap { flex-wrap: wrap !important; }
+  *:has(> .xl-table.xl-over) { overflow-x: auto !important; }
+  /* Eng o'ngdagi ustunning ham chegarasi ko'rinadi va suriladi. */
+  .xl-table th:last-child, .xl-table td:last-child { border-right: 2px solid #b9c5da !important; }
+  .xl-table th > .xl-col-grip::after { background: #b4c1d8; }
+}
 
 /* (2026-12-20) EXCEL KO'RINISHIDAGI FORMALAR — barcha oynalarda (kompyuterda):
    chapda nom katagi, o'ngda qiymat katagi, ixcham qatorlar, katak chiziqlari.

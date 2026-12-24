@@ -112,7 +112,7 @@ export default function Dashboard() {
       <div className="dash-panels">
         {data.monthSales && <div className="card">
           <h3 style={{ marginTop: 0 }}>🔥 Eng ko'p sotilgan</h3>
-          <table>
+          <table className="xl-table xl-flat">
             <thead><tr><th>Mahsulot</th><th>Soni</th><th>Summa</th></tr></thead>
             <tbody>
               {data.topProducts.map((p, i) => (
@@ -130,7 +130,7 @@ export default function Dashboard() {
 
         <div className="card">
           <h3 style={{ marginTop: 0 }}>⚠️ Kam qolgan mahsulotlar</h3>
-          <table>
+          <table className="xl-table xl-flat">
             <thead><tr><th>Mahsulot</th><th>Qoldiq</th></tr></thead>
             <tbody>
               {lowStock.slice(0, 8).map((p) => (
