@@ -110,10 +110,11 @@ const copyOf = (key) => async () => (await cacheGet(key))?.value ?? null;
 export const api = {
   // (2026-12-21) Parolni Telegram kodi bilan tiklash.
   forgotPassword: (username) => request('/auth/forgot', { method: 'POST', body: JSON.stringify({ username }) }),
-  resetPassword: (body) => request('/auth/reset', { method: 'POST', body: JSON.stringify(body) }),
+  resetPassword: (body) => request('/auth/reset', { method: 'POST', body: JSON.stringify({ ...body, device: deviceId() }) }),
   login: (username, password) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password, device: deviceId() }) }),
-  me: () => request('/auth/me'),
+  loginCode: (ticket, code) => request('/auth/login', { method: 'POST', body: JSON.stringify({ ticket, code, device: deviceId() }) }),
+  me: () => request('/auth/me', { headers: { 'X-Qurilma': deviceId() } }),
   // (2026-12-16) Xodimlar: keldi, ketdi, nima qildi.
   staffPing: (out = false) => request('/staff/ping', { method: 'POST', body: JSON.stringify({ out }), keepalive: true, timeoutMs: 8000 }),
   staffReport: (from, to) => request(`/staff?from=${from}&to=${to}`),
@@ -130,7 +131,7 @@ export const api = {
   permissionsMeta: () => request('/auth/permissions'),
   getUserPassword: (id) => request(`/auth/users/${id}/password`),
   changeMyPassword: (old_password, new_password) =>
-    request('/auth/me/password', { method: 'POST', body: JSON.stringify({ old_password, new_password }) }),
+    request('/auth/me/password', { method: 'POST', body: JSON.stringify({ old_password, new_password, device: deviceId() }) }),
 
   listProducts: (search, includeDeleted) => {
     const params = new URLSearchParams();

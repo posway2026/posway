@@ -19,6 +19,7 @@ import { readData, writeData, runInBranch, activeBranches, isMultiBranch, branch
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { clientIp, waitMinutes, waitText, failed, passed, tooOften } from '../lib/loginGuard.js';
 import { alarm } from '../lib/passwordReset.js';
+import { codeNeeded, sendLoginCode, checkLoginCode } from '../lib/loginCode.js';
 import { TOOLS, runTool } from '../lib/mcpTools.js';
 
 const router = Router();
@@ -154,7 +155,7 @@ router.post('/oauth/register', (req, res) => {
 // ---------------- Ruxsat oynasi ----------------
 const codes = new Map(); // code → { client_id, redirect_uri, challenge, user_id, label, exp }
 
-function authorizePage({ params, label, error }) {
+function authorizePage({ params, label, error, ticket }) {
   const hidden = ['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'scope', 'resource']
     .map((k) => `<input type="hidden" name="${k}" value="${esc(params[k] || '')}">`).join('');
   return `<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -177,8 +178,9 @@ function authorizePage({ params, label, error }) {
   <h1>🤖 ${esc(label)} ulanishi</h1>
   <div class="note">${esc(label)} do'koningiz ma'lumotlarini <b>faqat o'qiy oladi</b>: savdo, foyda, qarzdorlar, mahsulotlar, cheklar. Hech narsani o'zgartira, o'chira yoki sota olmaydi. Faqat ovozli yuk kirimni <b>«📥 Kutilayotgan kirimlar»</b>ga yubora oladi — u Posway'da siz tekshirib saqlamaguningizcha kirim bo'lmaydi. Ulanishni istalgan payt Posway → Sozlamalar → «Claude va ChatGPT» dan uzasiz.</div>
   ${hidden}
-  <label>Login</label><input type="text" name="username" autocomplete="username" required autofocus>
-  <label>Parol</label><input type="password" name="password" autocomplete="current-password" required>
+  ${ticket ? `<input type="hidden" name="ticket" value="${esc(ticket)}"><label>Botingizga kelgan kod</label><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>`
+    : `<label>Login</label><input type="text" name="username" autocomplete="username" required autofocus>
+  <label>Parol</label><input type="password" name="password" autocomplete="current-password" required>`}
   ${error ? `<div class="err">${esc(error)}</div>` : ''}
   <!-- Enter bosilganda birinchi tugma ishlaydi — shuning uchun «Ruxsat berish» kodda birinchi, ekranda o'ngda. -->
   <div class="row" style="flex-direction:row-reverse"><button class="ok" type="submit" name="action" value="allow">Ruxsat berish</button><button class="no" type="submit" name="action" value="deny" formnovalidate>Bekor qilish</button></div>
@@ -218,7 +220,7 @@ router.get('/oauth/authorize', (req, res) => {
   res.type('html').send(authorizePage({ params: p, label: clientLabel(chk.client, p.redirect_uri) }));
 });
 
-router.post('/oauth/authorize', urlencoded, (req, res) => {
+router.post('/oauth/authorize', urlencoded, async (req, res) => {
   const p = readAuthParams(req.body || {});
   const chk = checkAuthParams(p);
   if (chk.error && !chk.redirect) return res.status(400).type('html').send(`<p style="font-family:Arial;font-size:18px;padding:20px">❌ ${esc(chk.error)}</p>`);
@@ -227,9 +229,20 @@ router.post('/oauth/authorize', urlencoded, (req, res) => {
   if (req.body?.action === 'deny') return redirectWith(res, p.redirect_uri, { error: 'access_denied', state: p.state });
 
   const ip = clientIp(req);
+  const data = readData();
+  if (req.body?.ticket) {
+    const r = tooOften(`kod2|${ip}`, 40, 3600000) ? { error: 'Keyinroq urinib ko\'ring', restart: true } : checkLoginCode(data.users || [], req.body.ticket, req.body.code, 'ai');
+    if (r.error) return res.status(400).type('html').send(authorizePage({ params: p, label, error: r.error, ticket: r.restart ? '' : req.body.ticket }));
+    return connected(r.user);
+  }
+  function connected(u) {
+    alarm(`🤖 Posway'ga ${label} ulandi (login: ${u.username}).\n\nBu siz bo'lmasangiz: Sozlamalar → «Claude va ChatGPT» dan uzing va parolni almashtiring.`);
+    const code = rand(24);
+    codes.set(code, { client_id: p.client_id, redirect_uri: p.redirect_uri, challenge: p.code_challenge, user_id: u.id, label, exp: Date.now() + CODE_TTL_MS });
+    return redirectWith(res, p.redirect_uri, { code, state: p.state });
+  }
   const wait = waitMinutes(ip, req.body?.username);
   if (wait) return res.status(429).type('html').send(authorizePage({ params: p, label, error: waitText(wait) }));
-  const data = readData();
   const username = String(req.body?.username || '').trim().toLowerCase();
   const u = (data.users || []).find((x) => String(x.username || '').toLowerCase() === username);
   const ok = u && u.active !== false && bcrypt.compareSync(String(req.body?.password || ''), u.password_hash || '');
@@ -241,17 +254,11 @@ router.post('/oauth/authorize', urlencoded, (req, res) => {
   if (u.role !== 'admin') {
     return res.status(403).type('html').send(authorizePage({ params: p, label, error: "Faqat do'kon egasi (admin) ruxsat bera oladi" }));
   }
-  alarm(`🤖 Posway'ga ${label} ulandi (login: ${u.username}).\n\nBu siz bo'lmasangiz: Sozlamalar → «Claude va ChatGPT» dan uzing va parolni almashtiring.`);
-  const code = rand(24);
-  codes.set(code, {
-    client_id: p.client_id,
-    redirect_uri: p.redirect_uri,
-    challenge: p.code_challenge,
-    user_id: u.id,
-    label,
-    exp: Date.now() + CODE_TTL_MS,
-  });
-  redirectWith(res, p.redirect_uri, { code, state: p.state });
+  if (codeNeeded(u)) {
+    const r = await sendLoginCode(u, 'ai', `${label} ulanish oynasi`);
+    return res.status(r.error ? 429 : 200).type('html').send(authorizePage({ params: p, label, error: r.error, ticket: r.ticket }));
+  }
+  return connected(u);
 });
 
 // ---------------- Token ----------------

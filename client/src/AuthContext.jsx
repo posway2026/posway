@@ -23,20 +23,23 @@ export function AuthProvider({ children }) {
     setUser(u);
   }
 
-  async function login(username, password) {
+  // Admin yangi qurilmadan kirsa { need_code, ticket } qaytadi — login sahifasi kodni so'raydi.
+  async function login(username, password, second) {
     let data;
     try {
-      data = await api.login(username, password);
+      data = second ? await api.loginCode(second.ticket, second.code) : await api.login(username, password);
+      if (data.need_code) return data;
     } catch (err) {
       // (2026-12-15) Server javob bermadi — shu qurilmadagi saqlangan kirish.
       if (!err.network) throw err;
       data = await loginOffline(username, password);
       saveSession(data.token, data.user);
-      return;
+      return null;
     }
     // Avval eslab qolinadi: filial almashsa, saveSession sahifani qayta ochadi.
     await rememberLogin(username, password, { token: data.token, user: data.user });
     saveSession(data.token, data.user);
+    return null;
   }
 
   function logout() {

@@ -69,6 +69,7 @@ export function authRequired(req, res, next) {
       filial_denied: true,
     });
   }
+  req.tokenNew = payload.d === 1;
   req.user = {
     id: u.id,
     username: u.username,
@@ -113,7 +114,7 @@ export function ensureDateAllowed(req, res, value) {
 
 export function signToken(user) {
   return jwt.sign(
-    { id: user.id, username: user.username, role: user.role, full_name: user.full_name, tv: user.token_version || 0 },
+    { id: user.id, username: user.username, role: user.role, full_name: user.full_name, tv: user.token_version || 0, d: 1 },
     getSecret(),
     { expiresIn: '7d' }
   );

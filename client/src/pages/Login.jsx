@@ -39,7 +39,8 @@ function PasswordInput({ show, onToggle, ...props }) {
 }
 
 export default function Login() {
-  const [mode, setMode] = useState('login'); // login | forgot | reset
+  const [mode, setMode] = useState('login'); // login | code | forgot | reset
+  const [ticket, setTicket] = useState('');
   const [username, setUsername] = useState(savedLogin);
   const [remember, setRemember] = useState(true);
   const [password, setPassword] = useState('');
@@ -79,7 +80,17 @@ export default function Login() {
     setLoading(true);
     try {
       if (mode === 'login') {
-        await login(username, password);
+        const r = await login(username, password);
+        if (r?.need_code) {
+          go('code');
+          setTicket(r.ticket);
+          setInfo("Bu qurilmadan birinchi marta kiryapsiz. Telegram botingizga 6 xonali kod yuborildi.");
+          return;
+        }
+        keepLogin(remember ? username.trim() : '');
+        navigate('/');
+      } else if (mode === 'code') {
+        await login(username, password, { ticket, code: code.trim() });
         keepLogin(remember ? username.trim() : '');
         navigate('/');
       } else if (mode === 'forgot') {
@@ -93,13 +104,14 @@ export default function Login() {
         navigate('/');
       }
     } catch (err) {
+      if (mode === 'code' && err.data?.restart) go('login');
       setError(err.message);
     } finally {
       setLoading(false);
     }
   }
 
-  const button = { login: ['Kirish', 'Kirilmoqda...'], forgot: ['Kod yuborish', 'Yuborilmoqda...'], reset: ['Parolni almashtirish', 'Saqlanmoqda...'] }[mode];
+  const button = { login: ['Kirish', 'Kirilmoqda...'], code: ['Tasdiqlash', 'Tekshirilmoqda...'], forgot: ['Kod yuborish', 'Yuborilmoqda...'], reset: ['Parolni almashtirish', 'Saqlanmoqda...'] }[mode];
 
   return (
     <div className="login-split no-theme">
@@ -134,11 +146,11 @@ export default function Login() {
             <div style={{ fontSize: shop.name ? 28 : 22, fontWeight: 800, color: 'var(--accent)', overflowWrap: 'anywhere' }}>{shop.name || 'Posway'}</div>
             <div style={{ color: 'var(--text-dim)', fontSize: 13 }}>{shop.name ? 'Posway — do\'kon boshqaruv tizimi' : "Do'kon boshqaruv tizimi"}</div>
           </div>
-          {mode !== 'login' && <h3 className="login-title">🔑 Parolni tiklash</h3>}
+          {mode !== 'login' && <h3 className="login-title">{mode === 'code' ? '🔐 Yangi qurilma' : '🔑 Parolni tiklash'}</h3>}
           {info && <div className="login-info">{info}</div>}
           {error && <div className="login-error">{error}</div>}
 
-          {mode !== 'reset' && (
+          {(mode === 'login' || mode === 'forgot') && (
             <div className="form-row">
               <label htmlFor="login-name">Login</label>
               <input id="login-name" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Loginingiz" required />
@@ -152,6 +164,12 @@ export default function Login() {
               </div>
               <label className="login-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Loginni eslab qolish</label>
             </>
+          )}
+          {mode === 'code' && (
+            <div className="form-row">
+              <label htmlFor="login-2">Telegram botga kelgan kod</label>
+              <input id="login-2" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="6 xonali kod" autoFocus required />
+            </div>
           )}
           {mode === 'reset' && (
             <>

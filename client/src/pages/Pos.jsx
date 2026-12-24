@@ -199,8 +199,8 @@ export default function Pos() {
     const key = String(productId);
     if (costCodeCache.current.has(key)) return costCodeCache.current.get(key);
     const p = products.find((x) => String(x.id) === key);
-    if (!p || !seesCost) return '';
-    const code = buildCostCode(p);
+    if (!p) return '';
+    const code = p.tn_kod ?? buildCostCode(p); // tannarxni ko'rmaydigan xodimga tayyor kod serverdan keladi
     costCodeCache.current.set(key, code);
     return code;
   }

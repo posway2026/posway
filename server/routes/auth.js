@@ -7,6 +7,7 @@ import { userPermissions, cleanPermissions, PERMISSION_GROUPS, ROLE_PRESETS } fr
 import { passwordProblem, MIN_PASSWORD_LENGTH, applyPassword, openPassword } from '../lib/passwords.js';
 import { createLinkCode, verifyInitData } from '../lib/tgLink.js';
 import { requestReset, checkReset, consumeReset, notifyResetDone, alarm } from '../lib/passwordReset.js';
+import { codeNeeded, sendLoginCode, checkLoginCode } from '../lib/loginCode.js';
 import { clientIp, deviceHash, knownDevice, waitMinutes, waitText, failed, passed, forgive, tooOften } from '../lib/loginGuard.js';
 import { fmtDateTime } from '../lib/customerBot.js';
 
@@ -53,7 +54,10 @@ function activeAdmins(data) {
   return data.users.filter((u) => u.role === 'admin' && u.active !== false);
 }
 
-router.post('/login', (req, res) => {
+const addDevice = (user, dev) => { if (dev && !knownDevice(user, dev)) user.devices = [...(user.devices || []), { h: dev, at: new Date().toISOString() }].slice(-30); };
+
+router.post('/login', async (req, res) => {
+  if (req.body?.ticket) return finishLogin(req, res);
   const { username, password, device } = req.body;
   const data = readData();
   const user = data.users.find((u) => u.username === String(username || '').trim());
@@ -71,16 +75,31 @@ router.post('/login', (req, res) => {
   passed(ip, username);
   if (user.active === false) return res.status(403).json({ error: "Bu xodim bloklangan. Do'kon egasiga murojaat qiling." });
 
-  // Admin yangi qurilmadan kirsa — egasiga xabar. Birinchi qurilma — xabarsiz.
+  // (2026-12-24) Admin notanish qurilmadan: paroldan keyin botga kelgan kod ham kerak.
+  if (!known && codeNeeded(user)) {
+    const r = await sendLoginCode(user, 'login', deviceName(req));
+    return r.error ? res.status(429).json(r) : res.json({ need_code: true, ticket: r.ticket });
+  }
+  // Bot kod yubora olmaydigan holat — yangi qurilma haqida hech bo'lmasa xabar.
   if (dev && !known) {
     if (user.role === 'admin' && user.devices?.length) alarm(`🔐 Posway'ga yangi qurilmadan kirildi.\n\nLogin: ${user.username}\nVaqti: ${fmtDateTime(new Date().toISOString())}\nQurilma: ${deviceName(req)}\n\nBu siz bo'lmasangiz, botda /parol deb yozib parolni darhol almashtiring.`);
-    user.devices = [...(user.devices || []), { h: dev, at: new Date().toISOString() }].slice(-30);
+    addDevice(user, dev);
     writeData(data);
   }
   const token = signToken(user);
   const is_default_password = user.username === 'admin' && String(password) === 'admin123';
   res.json({ token, user: { ...sessionUser(user, req.headers['x-filial']), is_default_password } });
 });
+
+function finishLogin(req, res) {
+  if (tooOften(`kod2|${clientIp(req)}`, 40, 3600000)) return res.status(429).json({ error: "Juda ko'p urinildi. Bir soatdan keyin urinib ko'ring." });
+  const data = readData();
+  const r = checkLoginCode(data.users, req.body.ticket, req.body.code, 'login');
+  if (r.error) return res.status(400).json(r);
+  addDevice(r.user, deviceHash(req.body.device));
+  writeData(data);
+  return res.json({ token: signToken(r.user), user: { ...sessionUser(r.user, req.headers['x-filial']), is_default_password: r.user.username === 'admin' && bcrypt.compareSync('admin123', r.user.password_hash) } });
+}
 
 // (2026-12-21) Parolni unutdingizmi: kod Telegram'ga boradi (lib/passwordReset.js).
 router.post('/forgot', (req, res) => {
@@ -106,6 +125,7 @@ router.post('/reset', (req, res) => {
   forgive(u.username);
   passed(clientIp(req), u.username);
   u.devices = []; // parol tiklandi — hamma qurilma qaytadan taniladi
+  addDevice(u, deviceHash(req.body?.device)); // shu qurilma kodni hozirgina kiritdi
   applyPassword(u, new_password, bcrypt);
   u.token_version = (u.token_version || 0) + 1;
   u.must_change_password = false;
@@ -147,6 +167,10 @@ router.delete('/me/telegram', authRequired, (req, res) => {
 router.get('/me', authRequired, (req, res) => {
   const data = readData();
   const u = data.users.find((x) => x.id == req.user.id);
+  // Bir martalik o'tish: shu yangilanishdan OLDIN kirgan qurilma tanish deb olinadi
+  // (eski kalitda `d` belgisi yo'q va u 7 kunda tugaydi).
+  const dev = deviceHash(req.headers['x-qurilma']);
+  if (dev && !req.tokenNew && !knownDevice(u, dev)) { addDevice(u, dev); writeData(data); }
   res.json({ ...sessionUser(u, req.headers['x-filial']), is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
 });
 
@@ -178,6 +202,8 @@ router.post('/me/password', authRequired, (req, res) => {
   applyPassword(u, new_password, bcrypt);
   u.token_version = (u.token_version || 0) + 1;
   u.must_change_password = false;
+  u.devices = []; // boshqa qurilmalar qaytadan kod so'raydi
+  addDevice(u, deviceHash(req.body?.device));
   writeData(data);
   res.json({ token: signToken(u), user: sessionUser(u, currentBranchId()) });
 });

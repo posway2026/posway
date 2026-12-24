@@ -16,6 +16,8 @@ import { cleanOemCodes, oemMatch } from '../lib/oem.js';
 import { duplicateError, enrichExisting, prepareNew, sameNewIndex } from '../lib/kirimGuard.js';
 import { resolvePartType } from './settings.js';
 import { getMarkup, minPercent } from '../lib/markup.js';
+import { seesCost } from '../lib/safety.js';
+import { costCode } from '../lib/costCode.js';
 import { avgCost, nextCost, recostNewest, rerateLayers } from '../lib/costLayers.js';
 import { saleLocationId, cleanWarranty } from '../lib/locations.js';
 import { adjustStock, markFound, allLosses } from '../lib/stockLosses.js';
@@ -260,7 +262,7 @@ router.get('/', authRequired, (req, res) => {
     }
     return p;
   });
-  res.json([...rows].sort((a, b) => {
+  res.json(rows.map((p) => withCode(req, data, p)).sort((a, b) => {
     if (!!a.is_deleted !== !!b.is_deleted) return a.is_deleted ? 1 : -1;
     return a.name.localeCompare(b.name);
   }));
@@ -547,6 +549,8 @@ router.get('/low-stock', authRequired, (req, res) => {
 // odatda juda tez klaviatura terish sifatida ishlaydi, shuning uchun
 // Pos.jsx qidiruv maydoniga "Enter" bosilganda avval shu yo'l orqali aniq
 // moslikni tekshiradi, topilmasa oddiy matn qidiruviga tushadi.
+const withCode = (req, data, p) => (seesCost(req.user) ? p : { ...p, tn_kod: costCode(p, data.meta?.print_design?.label) });
+
 router.get('/barcode/:code', authRequired, (req, res) => {
   const data = readData();
   const code = String(req.params.code || '').trim();
@@ -555,10 +559,10 @@ router.get('/barcode/:code', authRequired, (req, res) => {
   if (!product) return res.status(404).json({ error: 'Bu shtrix-kod bo\'yicha mahsulot topilmadi' });
   const out = normalizeProduct(product);
   // Qism, komplekt yoki kombo — kassada sotsa bo'ladigan miqdor ham.
-  if (isCombo(product)) return res.json(comboView(data, product, saleLocationId(data)));
+  if (isCombo(product)) return res.json(withCode(req, data, comboView(data, product, saleLocationId(data))));
   if (product.kit_parent_id != null || isKit(product)) out.kit_sellable_qty = sellableQty(data, product, saleLocationId(data));
   if (isKit(product)) out.is_kit = true;
-  res.json(out);
+  res.json(withCode(req, data, out));
 });
 
 // (yangi) Mahsulotni o'chirishdan oldin — unga bog'liq kirim tarixi
