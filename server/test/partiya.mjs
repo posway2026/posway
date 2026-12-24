@@ -63,4 +63,17 @@ str('1-partiya',await lay(900),'7×45000');await api('DELETE','/sales/50',{refun
 
 console.log("\n— Birlashtirish");
 let m1=await mk('Mol 1',4,100000),m2=await mk('Mol 2',6,70000);await api('POST','/products/merge',{keep_id:m1,merge_id:m2});eq('qiymat saqlandi',await val(m1),820000);
+
+{
+console.log('\n— Eski partiya tugaganda narx eslatmasi');
+const ended=async()=>(await api('GET','/products/batch-ended')).items.map(x=>`${x.name}:${x.old_cost}→${x.new_cost}`).join(',');
+let z=await mk('Eslat',1,200000);await kir(z,4,220000);const old=(await api('GET','/products/batch-ended')).items.length;s=await sell(z,3);str('1 eski + 4 yangi, 3 tasi sotildi',(s.batches||[]).map(x=>x.name+x.new_cost).join(),'Eslat220000');eq('chek tannarxi 1 eski + 2 yangi',(await chek(s.id)).sale.cost_amount,640000);
+eq('tepada turibdi',(await api('GET','/products/batch-ended')).items.length,old+1);await api('POST',`/products/${z}/batch-ended`,{});eq("«Yo'q»dan keyin yo'qoldi",(await api('GET','/products/batch-ended')).items.length,old);eq("narx o'zgarmadi",(await prod(z)).sale_price,300000);
+s=await sell(z,1);str("yana sotildi, qayta so'ralmaydi",String(s.batches),'undefined');
+let y=await mk('Eslat2',2,100000);await kir(y,3,120000);s=await sell(y,2);await api('DELETE','/sales/'+s.id,{refund:{naqd:600000,karta:0}});str("chek qaytdi: eslatma ham yo'q",String((await ended()).includes('Eslat2')),'false');
+s=await sell(y,2);str("qayta tugadi: so'raydi",String(!!s.batches),'true');await api('POST',`/products/${y}/batch-ended`,{sale_price:350000});eq('yangi narx',(await prod(y)).sale_price,350000);eq("noto'g'ri narx",(await raw('POST',`/products/${y}/batch-ended`,{sale_price:0})).s,400);
+let w=await mk('Bir xil',1,90000);await kir(w,2,90000);s=await sell(w,1);str("tannarx bir xil: so'ralmaydi",String(s.batches),'undefined');
+await api('POST','/auth/users',{username:'kas',password:'Kassir123',full_name:'Kas',role:'kassir',permissions:['sotuv']});const adm=tok;
+let u=await mk('Eslat3',1,50000);await kir(u,2,70000);tok=(await raw('POST','/auth/login',{username:'kas',password:'Kassir123'})).j.token;s=(await raw('POST','/sales',{items:[{product_id:u,product_name:'m',quantity:1,unit_price:300000}],paid_naqd:300000,paid_karta:0}));eq('ruxsatsiz kassir sotdi',s.s,200);str("undan so'ralmaydi",String(s.j.batches),'undefined');eq("ro'yxat ham yopiq",(await raw('GET','/products/batch-ended')).s,403);tok=adm;str('egasida chiqadi',String((await ended()).includes('Eslat3:50000→70000')),'true');
+}
 console.log(`\n${n-fail}/${n} to'g'ri`);srv.kill();process.exit(fail?1:0);

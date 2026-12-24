@@ -2671,3 +2671,9 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .doc-acts { margin-left: auto; justify-content: flex-end; }
 .sup-stats { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)) !important; gap: 8px !important; }
 .sup-stats .stat-card { padding: 10px 12px !important; } .sup-stats .label { font-size: 14px !important; } .sup-stats .value { font-size: 20px !important; white-space: nowrap; }
+
+/* (2026-12-25) Eski partiya tugadi */
+.batch-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--border); }
+.batch-row label { font-weight: 700; } .batch-row label input { width: 100%; margin-top: 4px; }
+.batch-btns { display: flex; flex-wrap: wrap; gap: 8px; } .batch-btns .btn { flex: 1 1 150px; }
+.batch-eye { border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 700; padding: 6px 12px; cursor: pointer; }

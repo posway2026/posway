@@ -1,3 +1,4 @@
+import { BatchAsk } from '../components/BatchEnded.jsx';
 import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -335,6 +336,7 @@ export default function Pos() {
     // aks holda "+" belgisi biror input ichiga yozilib qolishi mumkin.
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     function onKey(e) {
+      if (e.target.closest?.('.batch-ask') && e.key !== 'Escape') return; // narx yozilmoqda
       if (e.code === 'NumpadAdd' || e.key === '+') {
         e.preventDefault();
         e.stopPropagation();
@@ -1027,7 +1029,9 @@ export default function Pos() {
         },
         items: displayItems,
         customerName,
+        batches: result.batches,
       });
+      if (result?.batches) window.dispatchEvent(new Event('posway:batch-ended'));
       // (36) Faqat shu savat tozalanadi — boshqa ochiq savatlar (masalan
       // navbatda kutayotgan boshqa mijoz uchun) tegilmay qoladi.
       updateActiveCart(() => ({
@@ -1889,6 +1893,7 @@ export default function Pos() {
                 🚚 Dastavka — to'lov kutilmoqda: {money(lastReceipt.sale.pending_amount)}
               </div>
             )}
+            {lastReceipt.batches && <BatchAsk rows={lastReceipt.batches} />}
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn receipt-big-btn" style={{ flex: 2 }} onClick={printLastReceiptAndClose}>
                 🖨️ Chop etish

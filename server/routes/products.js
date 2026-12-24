@@ -1,3 +1,4 @@
+import { openNotices, answerNotice } from '../lib/batchEnd.js';
 import { getCbuRate, lastCbuRate } from '../lib/cbuRate.js';
 import { capFirst } from '../lib/textCase.js';
 import { saveOpening } from '../lib/kirimCancel.js';
@@ -532,6 +533,23 @@ router.post('/:id/price-reviewed', authRequired, permRequired('mahsulot_tahrir')
   p.updated_at = new Date().toISOString();
   writeData(data);
   res.json({ success: true, product: normalizeProduct(p) });
+});
+
+// (2026-12-25) Eski partiya tugagan mahsulotlar: narx o'zgaradimi yoki yo'qmi.
+router.get('/batch-ended', authRequired, permRequired('mahsulot_tahrir'), (req, res) => res.json({ items: openNotices(readData()) }));
+router.post('/:id(\\d+)/batch-ended', authRequired, permRequired('mahsulot_tahrir'), (req, res) => {
+  const data = readData();
+  const p = data.products.find((x) => x.id == req.params.id && !x.is_deleted);
+  if (!p) return res.status(404).json({ error: 'Mahsulot topilmadi' });
+  if (req.body?.sale_price !== undefined) {
+    const v = Math.round(Number(req.body.sale_price));
+    if (!(v > 0)) return res.status(400).json({ error: "Sotish narxini to'g'ri kiriting" });
+    p.sale_price = v;
+    p.updated_at = new Date().toISOString();
+  }
+  answerNotice(p);
+  writeData(data);
+  return res.json({ items: openNotices(data) });
 });
 
 router.get('/low-stock', authRequired, (req, res) => {

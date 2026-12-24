@@ -1,9 +1,11 @@
+import { hasPerm } from '../lib/permissions.js';
 import { anyPerm, CUSTOMERS, seesTotals } from '../lib/safety.js';
 import { Router } from 'express';
 import { readData, writeData, nextId, whenSaved } from '../db/store.js';
 import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { saleLocationId, getStock, addStock, activeLocations, roundQty, cleanWarranty } from '../lib/locations.js';
+import { batchesBefore, markEndedBatches, batchRow } from '../lib/batchEnd.js';
 import { piecesUnit, piecesValue } from '../lib/costLayers.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { findOrder as findBotOrder, markSold as markBotOrderSold, markPaid as markBotOrderPaid } from '../lib/shopBot.js';
@@ -199,6 +201,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   // Rejani bajaramiz — tannarx hisoblanishidan OLDIN, chunki qism, komplekt va
   // komboning tannarxi aynan shu paytda aniqlanadi.
   const upcomingSaleId = Number(data.seq?.sales || 0) + 1;
+  const batches = batchesBefore(data);
   const ran = runSetPlan(data, setPlan.plan, locationId, {
     performed_by: req.user?.full_name,
     source_type: 'sale',
@@ -341,8 +344,16 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   saved.margin = Math.round((total_amount - saved.cost_amount) * 100) / 100;
 
   if (botOrder) markBotOrderSold(data, botOrder.id, saleId, isPending && delivery?.type === 'olib_ketish');
+  const ended = markEndedBatches(batches, saleId).map(batchRow);
   writeData(data);
   const result = saleResult(data.sales.find((s) => s.id === saleId));
+  // (2026-12-25) Eski partiya tugadi: ruxsati bor sotuvchidan chekda, bo'lmasa egasidan botda so'raladi.
+  const asksHere = !offline && hasPerm(req.user, 'mahsulot_tahrir');
+  if (ended.length && asksHere) result.batches = ended;
+  if (ended.length && !asksHere) {
+    const m = (n) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so'm`;
+    notifyLater(() => notifyOwners(`💰 Eski partiya tugadi. Sotish narxini o'zgartiramizmi?\n\n${ended.map((b) => `• ${b.name}\n   Tannarxi: ${m(b.old_cost)} → ${m(b.new_cost)}\n   Sotish narxi: ${m(b.sale_price)}`).join('\n')}\n\nChek #${saleId}. O'zgartirish: Posway ochilganda tepada so'raydi.`));
+  }
   if (offline) replySaved(res, result);
   else res.json(result);
   if (offlineWarnings.length > 0) {

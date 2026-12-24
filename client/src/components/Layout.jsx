@@ -14,6 +14,7 @@ import OfflineBar from './OfflineBar.jsx';
 import UpdateBar from './UpdateBar.jsx';
 import { GoodsMoneyAlert, ExchangeAlert } from './GoodsMoneyLink.jsx';
 import DebtAlerts from './DebtAlerts.jsx';
+import { BatchAlert } from './BatchEnded.jsx';
 import RateAlert from './RateAlert.jsx';
 import ServerPaymentAlert from './ServerPaymentAlert.jsx';
 import { api } from '../api.js';
@@ -493,6 +494,7 @@ export default function Layout() {
         {!user?.must_change_password && can('qarz_tolov') && <DebtAlerts />}
         {!user?.must_change_password && can('kassa_harakat') && <GoodsMoneyAlert />}
         {!user?.must_change_password && can('kirim') && <ExchangeAlert />}
+        {!user?.must_change_password && can('mahsulot_tahrir') && <BatchAlert />}
         {!user?.must_change_password && can('mahsulot_tahrir') && <RateAlert />}
         {!user?.must_change_password && user?.role === 'admin' && <ServerPaymentAlert />}
         {!online && !user?.must_change_password && !OFFLINE_PAGES.includes(location.pathname) && (

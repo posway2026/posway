@@ -166,6 +166,9 @@ export const api = {
   deleteStockCount: (id) => request(`/stock-counts/${id}`, { method: 'DELETE' }),
   cancelStockCount: (id) => request(`/stock-counts/${id}/cancel`, { method: 'POST' }),
   setUsdRate: (rate) => request('/products/usd-rate', { method: 'PUT', body: JSON.stringify({ rate }) }),
+  batchEnded: () => request('/products/batch-ended'),
+  getProduct: (id) => request(`/products/${id}`),
+  answerBatch: (id, sale_price) => request(`/products/${id}/batch-ended`, { method: 'POST', body: JSON.stringify(sale_price === undefined ? {} : { sale_price }) }),
   markPriceReviewed: (id, payload) => request(`/products/${id}/price-reviewed`, { method: 'POST', body: JSON.stringify(payload || {}) }),
   productMovements: (id) => request(`/products/${id}/movements`),
   // (6) Shtrix-kod skaneri uchun aniq mos mahsulotni topish, va eski
