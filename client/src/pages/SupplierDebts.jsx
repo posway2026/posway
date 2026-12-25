@@ -1028,7 +1028,7 @@ export default function SupplierDebts() {
                 <AiSalePriceRow line={line} note="saqlagach narx-etiketka oynasida qo'yiladi" onPatch={(patch) => updateKirimLine(line.key, patch)} />
 
                 <details className="kl-more">
-                  <summary>➕ Qo'shimcha{line.isNew ? ': brend, mashina, birlik, minimal qoldiq, ikki xil rejim, o\'ng/chap' : ''}, kafolat{line.kit_enabled && hasSides(line.kit_rows) ? <b className="kl-on"> ↔️ O'ng/chap yoqilgan</b> : null}</summary>
+                  <summary>➕ Qo'shimcha{line.isNew ? ': brend, mashina, birlik, minimal qoldiq, ikki xil rejim, chap/o\'ng' : ''}, kafolat{line.kit_enabled && hasSides(line.kit_rows) ? <b className="kl-on"> ↔️ Chap/o'ng yoqilgan</b> : null}</summary>
                   <div className="kl-more-body">
                     {line.isNew && (
                       <>

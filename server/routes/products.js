@@ -14,7 +14,7 @@ import { attachMovementDocs } from '../lib/movementDocs.js';
 import { isLow } from '../lib/lowRule.js';
 import { resolveLocationId, addStock, getStock, activeLocations, kirimLocationId, roundQty } from '../lib/locations.js';
 import { getUsdRate, resolveCost, applyCostFields } from '../lib/currency.js';
-import { isKit, kitParts, allocateKitCost, partCostNow, disassembleKit, findProduct, sellableQty, isCombo, comboCost, partCost } from '../lib/kits.js';
+import { leftFirst, isKit, kitParts, allocateKitCost, partCostNow, disassembleKit, findProduct, sellableQty, isCombo, comboCost, partCost } from '../lib/kits.js';
 import { cleanOemCodes, oemMatch } from '../lib/oem.js';
 import { duplicateError, enrichExisting, prepareNew, sameNewIndex } from '../lib/kirimGuard.js';
 import { resolvePartType } from './settings.js';
@@ -224,7 +224,7 @@ router.get('/', authRequired, (req, res) => {
         ...p,
         is_kit: true,
         kit_sellable_qty: sellableQty(data, raw, shopLoc),
-        kit_parts_info: kitParts(data, raw).map((kp) => {
+        kit_parts_info: leftFirst(kitParts(data, raw).map((kp) => {
           const a = alloc.find((x) => Number(x.product_id) === Number(kp.product.id)) || {};
           return {
             product_id: kp.product.id,
@@ -239,7 +239,7 @@ router.get('/', authRequired, (req, res) => {
             barcode: kp.product.barcode || '',
             cost_avg: avgCost(kp.product),
           };
-        }),
+        })),
       };
     }
     if (raw && raw.kit_parent_id != null) {

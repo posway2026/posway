@@ -53,6 +53,13 @@ export function kitParts(data, kit) {
     .filter((kp) => kp.product && !kp.product.is_deleted && num(kp.qty_per) > 0);
 }
 
+// (2026-12-25) Ko'rsatish tartibi: chap — chapda, o'ng — o'ngda. Hisobga tegmaydi.
+const sideRank = (name) => (/(^|\s)chap$/i.test(name) ? 0 : /(^|\s)o['‘’`ʻ]ng$/i.test(name) ? 1 : -1);
+export function leftFirst(parts) {
+  if (parts.length !== 2 || parts.map((k) => sideRank(String(k.name || '').trim())).sort().join() !== '0,1') return parts;
+  return [...parts].sort((a, b) => sideRank(String(a.name).trim()) - sideRank(String(b.name).trim()));
+}
+
 export function isKit(p) {
   return !!p && !p.is_deleted && Array.isArray(p.kit_parts) && p.kit_parts.length > 0;
 }

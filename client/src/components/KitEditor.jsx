@@ -46,7 +46,8 @@ export function emptyKitRow() {
 
 // (2026-12-22) O'NG / CHAP — komplekt ikki qismdan: o'ng va chap (fara, amortizator...).
 // Alohida rejim emas: o'sha razborka, faqat nomlari o'zi yoziladi.
-const SIDES = [['ong', "o'ng", "O'ng"], ['chap', 'chap', 'Chap']];
+// Ekranda ham chap — chapda, o'ng — o'ngda (server ham shu tartibda beradi).
+const SIDES = [['chap', 'chap', 'Chap'], ['ong', "o'ng", "O'ng"]];
 const sideName = (name, side) => `${String(name || '').trim()} ${SIDES.find((x) => x[0] === side)[1]}`.trim();
 export const hasSides = (rows) => Array.isArray(rows) && rows.length === 2 && rows.every((r) => r.side);
 
@@ -63,7 +64,7 @@ export function SidesBox({ name, enabled, rows, onPatch, kitCost, kitSalePrice, 
   if (!on) {
     return (
       <button type="button" className="btn secondary" style={{ minHeight: 0, padding: '6px 12px', margin: '6px 0' }} onClick={() => onPatch({ kit_enabled: true, kit_rows: SIDES.map(([side]) => ({ ...emptyKitRow(), side, auto: true, name: sideName(name, side), sale_price: half || '' })) })}>
-        ↔️ O'ng / chap alohida ham sotiladi
+        ↔️ Chap / o'ng alohida ham sotiladi
       </button>
     );
   }
@@ -80,10 +81,10 @@ export function SidesBox({ name, enabled, rows, onPatch, kitCost, kitSalePrice, 
   return (
     <div className="span-all" style={{ border: '1px dashed var(--border)', borderRadius: 10, padding: 12, margin: '6px 0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
-        <b>↔️ O'ng / chap</b>
+        <b>↔️ Chap / o'ng</b>
         <button type="button" className="btn secondary" style={{ minHeight: 0, padding: '4px 10px' }} onClick={() => onPatch({ kit_enabled: false, kit_rows: [emptyKitRow()] })}>Kerak emas</button>
       </div>
-      <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>Soni va tan narxi komplekt (o'ng + chap) uchun yoziladi. Komplekt narxi: <b>{som(kitSalePrice)}</b></div>
+      <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>Soni va tan narxi komplekt (chap + o'ng) uchun yoziladi. Komplekt narxi: <b>{som(kitSalePrice)}</b></div>
       <div className="sides-grid">
         {rows.map((r, i) => {
           const a = alloc.find((x) => x.key === r.key);
