@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { call, initTelegram, tg, signed, photoUrl, som, loadCart, storeCart, loadLikes, storeLikes, cachedHome, cacheHome, dropHome, isSynced, markSynced, setFilial, startAt } from './shopApi.js';
+import { setScript } from '../lib/til.js';
 import { HomeIcon, GridIcon, CartIcon, UserIcon, HeartIcon, SearchIcon, Arrow } from './icons.jsx';
 import { NO_PHOTO, POSWAY_BANNER } from '../lib/brand.js';
 import Cart from './Cart.jsx';
@@ -91,6 +92,7 @@ export default function Shop() {
       if (e.denied || e.closed) { ready.current = false; dropHome(); setHome(null); setDenied(e); } else setFatal(e.message);
     }
   }
+  useEffect(() => { if (home) setScript(home.til); }, [home?.til]);
   useEffect(() => { initTelegram(() => redraw((n) => n + 1)); loadHome(true); }, []);
 
   // Savat va yoqtirganlar: telefonga darrov, serverga biroz kutib yoziladi.

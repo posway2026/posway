@@ -1,3 +1,4 @@
+import { isScript } from '../lib/alifbo.js';
 // ---------------------------------------------------------------------
 // SOZLAMALAR — do'konga qarab o'zgaradigan ro'yxatlar.
 //
@@ -365,6 +366,7 @@ router.put('/print-design', authRequired, roleRequired('admin'), (req, res) => {
       offsets: offsets(lb.offsets),
     },
     receipt: {
+      til: isScript(rc.til) ? rc.til : 'lotin',
       shopName: text(rc.shopName, 60),
       logo: logo.value,
       logoWidth: num(rc.logoWidth, 10, 70, 40),

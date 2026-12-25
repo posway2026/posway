@@ -9,4 +9,9 @@ for(const s of ['Damas bokovoy oyna','Nexia labovoy butilka chap','Aziz aka','Sh
 eq('raqam va birlik',[k("180 000 so'm"),k('5 dona'),y("180 000 so'm")],['180 000 сўм','5 дона','180 000 söm']);eq("bo'sh joylar saqlanadi",k("  so'm "),'  сўм ');eq('lotin tegilmaydi',makeTil(d,'lotin')("Do'kon"),"Do'kon");
 const L=[{name:'Sharovoy Nexia'},{name:'Шаровой Matiz'},{name:'Şarovoy Damas'},{name:"G'ildirak"}];for(const q of ['sharovoy','шаровой','şarovoy','ŞAROVOY'])eq(`qidiruv: ${q}`,searchList(L,q,x=>[x.name]).length,3);eq("ğildirak ↔ g'ildirak",searchList(L,'ğildirak',x=>[x.name]).length,1);eq('çoy = choy',skeleton('çoy'),skeleton('choy'));
 eq("Şarovoy va Sharovoy — bitta mahsulot",findDup([{id:1,name:'Sharovoy Nexia',part_type:'original'}],{name:'Şarovoy Nexia',part_type:'original'})?.kind,'same');
+
+console.log('\n— Mijozlar boti');
+{const {original,sayExtra,tilOf}=await import('../lib/botTil.js');const t=tilOf('kirill');for(const b of ['🧾 Qarzim','🛒 Xaridlarim','📞 Aloqa','🛍 Magazin']){for(const s of ['kirill','yangi'])eq(`tugma qaytadi: ${tilOf(s)(b)}`,original(tilOf(s)(b)),b)}
+eq("oddiy qidiruv so'ziga tegmaydi",original('ойна'),'ойна');const x=sayExtra(t,{reply_markup:{inline_keyboard:[[{text:"✅ Ha, bo'ladi",callback_data:'rk:1h'}]]}});eq("tugma matni o'giriladi, buyrug'i emas",[x.reply_markup.inline_keyboard[0][0].text,x.reply_markup.inline_keyboard[0][0].callback_data],['✅ Ҳа, бўлади','rk:1h']);
+eq("nomlar xabar ichida ham o'z holida",/Damas bokovoy oyna/.test(t("🔹 Damas bokovoy oyna × 2 — 200 000 so'm")),true);}
 console.log(`\n${n-fail}/${n} to'g'ri`);process.exit(fail?1:0);

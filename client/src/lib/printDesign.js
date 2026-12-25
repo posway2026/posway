@@ -6,6 +6,7 @@
 // Etiketka O'LCHAMI o'zgarmaydi (40×30) — faqat ichidagi narsalarning
 // tartibi (tepadan pastga), kattaligi va yashirin kod joyi.
 // ---------------------------------------------------------------------
+import { loadTil } from './til.js';
 import { branchKey } from './branch.js';
 import { api } from '../api.js';
 
@@ -245,14 +246,15 @@ export function setPrintDesignCache(raw) {
 // Serverdan bir marta yuklaydi (chop etishdan oldin kutiladi, lekin
 // internet bo'lmasa — oxirgi saqlangan yoki standart dizayn bilan davom etadi).
 export async function ensurePrintDesign() {
-  if (cache) return cache;
+  if (cache) { await loadTil(cache.receipt?.til); return cache; }
   if (!loadPromise) {
     loadPromise = api
       .getPrintDesign()
-      .then((raw) => setPrintDesignCache(raw))
+      .then(async (raw) => { const d = setPrintDesignCache(raw); await loadTil(d.receipt.til); return d; })
       .catch(() => {
         loadPromise = null;
-        return getPrintDesign();
+        const d = getPrintDesign();
+        return loadTil(d.receipt?.til).then(() => d);
       });
   }
   return loadPromise;

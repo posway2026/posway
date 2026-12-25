@@ -33,6 +33,12 @@ function addText(raw, loose) {
 }
 const SIDES = /^(chap|o'ng|oldi|orqa)$/i;
 function addPattern(parts) {
+  // Chek kabi HTML andaza: teglar olib tashlanadi, orasidagi har yozuv alohida.
+  if (parts.some((x) => /<\/?[a-z]/i.test(x))) {
+    const flatHtml = parts.join('\u0002').replace(/<style[\s\S]*?<\/style>/gi, '<x>').replace(/<[^<>]*>/g, '\u0003');
+    for (const seg of flatHtml.split('\u0003')) { const p = seg.split('\u0002'); if (letters(p.join('')) > 1) { if (p.length === 1) addText(p[0], true); else addPattern(p); } }
+    return;
+  }
   for (const row of splitLines(parts)) {
     const p = row.map((x) => x.replace(/\s+/g, ' '));
     p[0] = p[0].trimStart();

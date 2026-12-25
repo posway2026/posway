@@ -17,6 +17,7 @@
 // ---------------------------------------------------------------------
 
 import crypto from 'crypto';
+import { tilOf, sayExtra } from './botTil.js';
 import { AsyncLocalStorage } from 'async_hooks';
 import { allBranches, activeBranches, branchData, branchName, explicitBranchId, sharedData, MAIN_BRANCH } from '../db/store.js';
 
@@ -89,6 +90,11 @@ export function linkedBranchIds(chatId) {
 
 // Egasiga, guruhga va bir nechta filialda yozilgan mijozga boradigan xabar
 // boshida filial nomi turadi — raqamlar qaysi filialniki ekani bilinsin.
+// Mijozga boradigan xabar tanlangan alifboda. Egasi va guruhga — doim lotinda.
+function tilFor(chatId) {
+  if (!(Number(chatId) > 0) || isOwner(chatId)) return null;
+  try { return tilOf(branchData(explicitBranchId() ?? currentBot())?.meta?.bot_settings?.til); } catch { return null; }
+}
 function withBranchName(chatId, text) {
   const id = explicitBranchId();
   if (id === null || servedBranchIds().length < 2 || !text) return text;
@@ -170,7 +176,9 @@ export async function askTelegram(token, method, body) {
 }
 
 export async function sendMessage(chatId, text, extra = {}) {
-  return callApi('sendMessage', { chat_id: chatId, text: withBranchName(chatId, text), ...signShopButton(chatId, tagButtons(extra)) });
+  const tr = tilFor(chatId);
+  const say = tr || ((s) => s);
+  return callApi('sendMessage', { chat_id: chatId, text: withBranchName(chatId, say(text)), ...signShopButton(chatId, tagButtons(sayExtra(tr, extra))) });
 }
 
 // Uzun matnni (4096 belgi chegarasi) bir nechta xabarga bo'lib yuboradi —
@@ -196,7 +204,8 @@ export async function sendLongMessage(chatId, text, extra = {}, max = 3900) {
 }
 
 export async function editMessageText(chatId, messageId, text, extra = {}) {
-  return callApi('editMessageText', { chat_id: chatId, message_id: messageId, text: withBranchName(chatId, text), ...tagButtons(extra) });
+  const tr = tilFor(chatId);
+  return callApi('editMessageText', { chat_id: chatId, message_id: messageId, text: withBranchName(chatId, tr ? tr(text) : text), ...tagButtons(sayExtra(tr, extra)) });
 }
 
 export async function answerCallbackQuery(callbackQueryId, text = '', showAlert = false) {
@@ -243,8 +252,9 @@ export async function editMessageReplyMarkup(chatId, messageId, replyMarkup = { 
 // (2026-12-08) Rasm yuborish — `photo` Telegram file_id (matn) yoki rasm
 // baytlari (Buffer). Buffer bo'lsa multipart so'rov ketadi.
 export async function sendPhoto(chatId, photo, caption = '', extra = {}) {
-  caption = withBranchName(chatId, caption);
-  extra = tagButtons(extra);
+  const tr = tilFor(chatId);
+  caption = withBranchName(chatId, tr ? tr(caption) : caption);
+  extra = tagButtons(sayExtra(tr, extra));
   if (typeof photo === 'string') {
     return callApi('sendPhoto', { chat_id: chatId, photo, caption, ...extra });
   }

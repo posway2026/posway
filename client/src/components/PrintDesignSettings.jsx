@@ -1,3 +1,5 @@
+import ScriptPicker from './ScriptPicker.jsx';
+import { loadTil } from '../lib/til.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import {
@@ -605,6 +607,8 @@ export default function PrintDesignSettings({ section = 'label' }) {
               ))}
               <Num label="QR o'lchami" value={receipt.qrLinkSize ?? 18} min={12} max={30} step={1} unit=" mm" onChange={(v) => rc({ qrLinkSize: v })} />
             </div>
+            <div style={{ fontWeight: 800, margin: '10px 0 0' }}>🔤 Chek yozuvi (alifbo):</div>
+            <ScriptPicker value={receipt.til} onChange={async (til) => { await loadTil(til); rc({ til }); }} />
             <Num label="Hamma yozuvlar (umumiy)" value={receipt.fontScale} min={60} max={160} step={5} unit="%" onChange={(v) => rc({ fontScale: v })} />
             <div style={{ fontWeight: 800, margin: '10px 0 6px' }}>🔠 Har bir qism alohida:</div>
             {/* Ixcham satrlar — o'zgartirayotganda o'ngdagi chek ko'rinib turadi. */}

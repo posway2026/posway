@@ -18,6 +18,7 @@
 // yuboriladi.
 // ---------------------------------------------------------------------
 
+import { isScript } from './alifbo.js';
 import { readData, writeData, nextId, currentBranchId } from '../db/store.js';
 import { webShopOn, shopUrl } from './webShop.js';
 import { isConfigured, sendMessage, copyMessage, getOwnerIds, linkedBranchIds } from './telegram.js';
@@ -56,6 +57,7 @@ export function saveBotSettings(data, patch) {
   for (const key of ['greeting_enabled', 'reminders_enabled', 'notify_sales', 'notify_payments']) {
     if (patch[key] !== undefined) next[key] = !!patch[key];
   }
+  if (patch.til !== undefined) next.til = isScript(patch.til) ? patch.til : 'lotin';
   if (!data.meta) data.meta = {};
   data.meta.bot_settings = next;
   return next;

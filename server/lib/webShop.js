@@ -19,6 +19,7 @@ import { shopName } from './shopInfo.js';
 import { getBotSettings, tashkentToday } from './customerBot.js';
 import { APP_URL } from './tgLink.js';
 import { nextCost } from './costLayers.js';
+import { isScript } from './alifbo.js';
 import { getOemSettings, oemKey } from './oem.js';
 import { autoCategory, categoryOf, getCategories, OTHER } from './webCategory.js';
 import { skeleton } from './searchText.js';
@@ -122,6 +123,7 @@ export function shopHome(data) {
   const cats = count(list.map((p) => categoryOf(data, p)));
   const order = getCategories(data).map((c) => c.name);
   return {
+    til: isScript(data.meta?.bot_settings?.til) ? data.meta.bot_settings.til : 'lotin',
     categories: cats.length > 1 || (cats[0] && cats[0].name !== OTHER) ? cats.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)) : [],
     name: shopName(data) || b.shop_name || "Do'kon", logo: data.meta?.shop?.logo || null,
     phone: b.contact_phone || '', telegram: b.contact_telegram || '',

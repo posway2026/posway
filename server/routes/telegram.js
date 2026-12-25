@@ -17,6 +17,7 @@
 //    egasiga beriladi. Boshqa hamma odamga hech narsa ko'rsatilmaydi.
 // ---------------------------------------------------------------------
 
+import { original } from '../lib/botTil.js';
 import crypto from 'crypto';
 import { Router } from 'express';
 import {
@@ -1188,6 +1189,7 @@ router.post('/webhook/:bot(\\d+)?', async (req, res) => outsideBranch(() => runW
   }
 
   try {
+    if (typeof req.body?.message?.text === 'string') req.body.message.text = original(req.body.message.text);
     await dispatch(req.body || {});
   } catch (err) {
     // Xatoga qaramay 200 qaytaramiz — aks holda Telegram bir xil xabarni

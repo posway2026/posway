@@ -1,3 +1,4 @@
+import ScriptPicker from './ScriptPicker.jsx';
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 
@@ -121,6 +122,8 @@ export default function BotSettingsPanel() {
               <h4 style={{ marginTop: 0 }}>⚙️ Sozlamalar</h4>
               <div style={{ fontSize: 16, marginBottom: 12 }}>🏪 Do'kon nomi, telefon, Telegram va kanal endi <b>Sozlamalar → Do'kon nomi</b> da.</div>
 
+              <div style={{ fontWeight: 800 }}>🔤 Mijozlar boti va magazin yozuvi (alifbo)</div>
+              <ScriptPicker value={form.til} onChange={(til) => setForm({ ...form, til })} />
               <div style={{ display: 'grid', gap: 8, margin: '6px 0 14px' }}>
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700 }}>
                   <input type="checkbox" checked={form.greeting_enabled} onChange={set('greeting_enabled')} style={{ width: 20, height: 20 }} />

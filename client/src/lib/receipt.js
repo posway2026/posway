@@ -1,3 +1,4 @@
+import { tilOf } from './til.js';
 import { paymentLines, saleItemName } from './salePayment.js';
 import { deliveryInfoLines } from '../components/SaleDeliveryInfo.jsx';
 import { shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
@@ -198,7 +199,20 @@ export const RECEIPT_PAPER_WIDTH_MM = 72;
 // 'sale') chiqadi — kirim hujjati ichki hujjat.
 // picks — { ad, promo }: qaysi reklama/aksiya chiqishi. Berilmasa — bugungi
 // faollaridan tasodifiy tanlanadi.
+// (2026-12-25) Chek yozuvi (alifbo) — do'kon egasi tanlaydi. Mahsulot, mijoz nomi va
+// o'zi yozgan matnlar (tepa, past, reklama) qanday yozilgan bo'lsa, shunday chiqadi.
+function receiptScript(html, til) {
+  const tr = tilOf(til);
+  if (!tr) return html;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const w = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (!w.currentNode.parentElement?.closest('svg,style,script')) w.currentNode.nodeValue = tr(w.currentNode.nodeValue);
+  return `<!doctype html>${doc.documentElement.outerHTML}`;
+}
 export function buildReceiptHtml(data, barcodeSvg = '', design = getPrintDesign().receipt, picks) {
+  return receiptScript(receiptHtml(data, barcodeSvg, design, picks), design.til);
+}
+function receiptHtml(data, barcodeSvg, design, picks) {
   const chosen = picks || { ad: pickAd(design.ads), promo: pickAd(design.promos) };
   const isSale = data.kind === 'sale';
   const k = Math.max(60, Math.min(160, Number(design.fontScale) || 100)) / 100;
@@ -449,6 +463,14 @@ export async function downloadReceiptPdf(data, filename) {
   // Shuning uchun balandlik hech qachon endan kichik bo'lmasligi SHART.
   const doc = new JsPdf({ unit: 'pt', format: [pageWidth, Math.max(pageWidth, estimatedHeight)], orientation: 'portrait' });
   registerPdfFonts(doc);
+  const tr = tilOf(getPrintDesign().receipt?.til);
+  if (tr) {
+    const say = (t) => (Array.isArray(t) ? t.map((x) => tr(x)) : tr(t));
+    const text = doc.text.bind(doc); const split = doc.splitTextToSize.bind(doc); const width = doc.getTextWidth.bind(doc);
+    doc.text = (t, ...a) => text(say(t), ...a);
+    doc.splitTextToSize = (t, ...a) => split(say(t), ...a);
+    doc.getTextWidth = (t) => width(tr(t));
+  }
   let y = margin;
   const leftX = margin;
   const rightX = pageWidth - margin;

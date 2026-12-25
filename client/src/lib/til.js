@@ -60,6 +60,14 @@ window.alert = (m) => native.alert.call(window, say(m));
 window.confirm = (m) => native.confirm.call(window, say(m));
 window.prompt = (m, d) => native.prompt.call(window, say(m), d);
 
+// Chek uchun: lug'at oldindan yuklab qo'yiladi (loadTil), keyin darhol ishlaydi.
+const ready = new Map();
+export async function loadTil(key) {
+  if (key === 'lotin' || !isScript(key) || ready.has(key)) return;
+  try { ready.set(key, makeTil((await import('./tilRoyxat.json')).default, key)); } catch { /* internet yo'q: lotinda chiqadi */ }
+}
+export const tilOf = (key) => ready.get(key) || null;
+
 export const say = (s) => (tr ? tr(s) : s);
 export const script = () => now;
 // Sarlavha matni asl (lotin) holida: ustun kengliklari shu nom bilan eslab qolinadi.

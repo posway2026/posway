@@ -12,6 +12,9 @@ const NUM = '([\\d\\s\\u00a0.,:+\\-−–/%]*?)';
 const ANY = '([\\s\\S]*?)';
 const wordsOf = (s) => s.toLowerCase().match(/[a-z][a-z'‘’]*/g) || [];
 
+// Raqamli qisqa qatorda faqat shu so'zlar bo'lsa («2 dona × 100 000 = 200 000 so'm»), hammasi o'giriladi.
+const COMMON = new Set("so'm mln ming dona ta xil kun soat daqiqa komplekt metr litr naqd karta nasiya aralash qarz muddat muddati kafolat chek jami savdo kirim qaytgan qoldiq qoldi chegirma foiz dan gacha da edi va + yil oy hafta".split(' '));
+
 export function makeTil(dict, script) {
   if (script !== 'kirill' && script !== 'yangi') return (s) => s;
   const texts = new Set(dict.texts);
@@ -37,7 +40,7 @@ export function makeTil(dict, script) {
   const rx = (p) => {
     if (!p.rx) {
       // Qisqa andaza («… ta») faqat raqam bilan: «Fara 2 ta teshik» nomiga tegmasin.
-      const hole = p.size < 5 ? NUM : ANY;
+      const hole = p.size < 5 && !/[A-Za-z]/.test(p.parts[0]) ? NUM : ANY;
       p.rx = new RegExp(`^${p.parts.map(esc).join(hole)}$`);
     }
     return p.rx;
@@ -81,6 +84,10 @@ export function makeTil(dict, script) {
       });
       return out;
     }
+    // Oldidagi belgi: «🛡️ Kafolat: 7 kun», «🔹 Chek #1 — …».
+    const mark = /^[^\p{L}\d«"'(]+/u.exec(s)?.[0];
+    if (mark && mark.length < s.length) { const c = core(s.slice(mark.length), depth + 1); if (c !== null) return mark + c; }
+    if (/\d/.test(s) && wordsOf(s).every((w) => COMMON.has(w))) return convert(s, script);
     // «3 mahsulot, 2 xodim · Naqd»: bo'laklab. Bitta yolg'iz so'zga tegilmaydi (nom ichida bo'lishi mumkin).
     const bits = s.split(/( · |, | — |\. |: | \| |\s*\/\s*)/);
     if (bits.length > 1) {
