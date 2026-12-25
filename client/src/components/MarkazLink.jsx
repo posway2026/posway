@@ -32,7 +32,7 @@ export default function MarkazLink() {
           <button type="button" className="btn secondary" disabled={busy} onClick={() => { if (window.confirm("Markazdan uzilsinmi? Qayta ulash uchun yangi kod kerak bo'ladi.")) run(api.markazUnlink()); }}>Uzish</button>
         </>
       ) : (
-        <form onSubmit={(e) => { e.preventDefault(); run(api.markazConnect(code, sales)); }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (/^\d{4}$/.test(code)) setError("Bu usta aytgan ko'rik raqami. Uni tepadagi «Ustaga ruxsat berish» bo'limiga yozing."); else run(api.markazConnect(code, sales)); }}>
           <label htmlFor="mk-kod">Ulanish kodi (ustadan olasiz)</label>
           <input id="mk-kod" value={code} autoComplete="off" onChange={(e) => setCode(e.target.value.trim())} style={{ width: '100%' }} />
           {consent(sales, setSales)}

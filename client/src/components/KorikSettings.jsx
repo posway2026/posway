@@ -10,7 +10,7 @@ const money = (n) => `${Math.round(Number(n || 0)).toLocaleString('uz-UZ')} so'm
 export const MODES = { kor: "Faqat ko'rish", tuzat: "Ko'rish va tuzatish" };
 const tell = () => window.dispatchEvent(new Event('posway:korik'));
 
-function Door() {
+function Door({ onOpen }) {
   const [d, setD] = useState(null);
   const [hours, setHours] = useState(1);
   const [mode, setMode] = useState('kor');
@@ -20,6 +20,7 @@ function Door() {
   const link = `${window.location.origin}/korik`;
   const load = () => api.korik().then(setD).catch((e) => setError(e.message));
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, []);
+  useEffect(() => { if (d) onOpen(!!d.open && !d.inside); }, [d]);
   async function run(p) {
     setError('');
     try { setD(await p); tell(); return true; } catch (e) { setError(e.message); return false; }
@@ -117,5 +118,7 @@ function Check() {
 
 export default function KorikSettings() {
   const { user } = useAuth();
-  return <div className="korik-page">{!user?.master && <Door />}<Check />{!user?.master && <MarkazLink />}</div>;
+  // Usta raqami kutilayotganda boshqa «kod» katagi ko'rinmasin: adashtiradi.
+  const [waiting, setWaiting] = useState(false);
+  return <div className="korik-page">{!user?.master && <Door onOpen={setWaiting} />}<Check />{!user?.master && !waiting && <MarkazLink />}</div>;
 }
