@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
+import MarkazLink from './MarkazLink.jsx';
 import { TELEGRAM } from '../lib/poswayContact.js';
 
 // (2026-12-25) Sozlamalar → Posway ko'rik.
@@ -116,5 +117,5 @@ function Check() {
 
 export default function KorikSettings() {
   const { user } = useAuth();
-  return <div className="korik-page">{!user?.master && <Door />}<Check /></div>;
+  return <div className="korik-page">{!user?.master && <Door />}<Check />{!user?.master && <MarkazLink />}</div>;
 }

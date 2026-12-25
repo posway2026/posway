@@ -26,6 +26,7 @@ import BotOrders from './pages/BotOrders.jsx';
 import PendingKirims from './pages/PendingKirims.jsx';
 import BranchTotals from './pages/BranchTotals.jsx';
 import PrintQueue from './pages/PrintQueue.jsx';
+import Markaz from './pages/Markaz.jsx';
 import Korik from './pages/Korik.jsx';
 import WebShop from './pages/WebShop.jsx';
 import BranchTransfers from './pages/BranchTransfers.jsx';
@@ -142,6 +143,7 @@ export default function App() {
           <Route path="mijozlar" element={<PermRoute perm={SEES.customers}><Customers /></PermRoute>} />
           <Route path="taminotchilar" element={<PermRoute perm={SEES.suppliers}><SupplierDebts /></PermRoute>} />
           <Route path="kutilayotgan-kirimlar" element={<PermRoute perm="kirim"><PendingKirims /></PermRoute>} />
+          <Route path="markaz" element={<AdminRoute><Markaz /></AdminRoute>} />
           <Route path="filiallar" element={<AdminRoute><BranchTotals /></AdminRoute>} />
           <Route path="filialga-jonatish" element={<PermRoute perm={['kochirish', 'kirim']}><BranchTransfers /></PermRoute>} />
           <Route path="harakatlar-tarixi" element={<StockMovements />} />

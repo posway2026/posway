@@ -85,6 +85,8 @@ const sections = [
     // (2026-12-15) Xodimlar ham endi Sozlamalar ichida.
     title: 'Boshqaruv',
     links: [
+      // (2026-12-25) Faqat Posway egasining serverida (POSWAY_VENDOR=1).
+      { to: '/markaz', icon: '🖥️', label: 'Boshqaruv markazi', adminOnly: true, vendor: true },
       { to: '/sozlamalar', icon: '⚙️', label: 'Sozlamalar' },
     ],
   },
@@ -429,6 +431,7 @@ export default function Layout() {
                 <div className="nav-section-title">{sec.title}</div>
                 {sec.links.map((l) => {
                   if (l.adminOnly && user?.role !== 'admin') return null;
+                  if (l.vendor && !user?.vendor) return null;
                   if (l.perm && ![].concat(l.perm).some((k) => can(k))) return null;
                   if (isMiniApp() && !MINI_APP_PATHS.includes(l.to)) return null;
                   return (

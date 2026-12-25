@@ -12,6 +12,7 @@ import { clientIp, deviceHash, knownDevice, waitMinutes, waitText, failed, passe
 import { deviceName, openSession, listSessions, closeSession, closeOthers } from '../lib/sessions.js';
 import { fmtDateTime } from '../lib/customerBot.js';
 
+const isVendor = () => String(process.env.POSWAY_VENDOR || '').trim() === '1';
 const NOBODY = bcrypt.hashSync('hech-kim', 10); // yo'q loginga ham bir xil vaqtda javob beriladi
 
 const router = Router();
@@ -41,7 +42,7 @@ function publicUser(u) {
 function sessionUser(u, wanted) {
   const list = branchesFor(u);
   const id = resolveBranch(u, wanted) ?? list[0]?.id ?? null;
-  return { ...publicUser(u), filial: list.find((b) => b.id === id) || null, filiallar: list, multi_branch: isMultiBranch() };
+  return { ...publicUser(u), filial: list.find((b) => b.id === id) || null, filiallar: list, multi_branch: isMultiBranch(), ...(isVendor() && u.role === 'admin' && u.id !== -1 ? { vendor: true } : {}) };
 }
 
 function activeAdmins(data) {
@@ -173,7 +174,7 @@ router.get('/me', authRequired, (req, res) => {
   // Ro'yxatga tushmagan eski kirish — yozib, yangi kalit beriladi.
   let token;
   if (!req.sessionId && dev) { token = signToken(u, openSession(u, req, { dev })); writeData(data); }
-  return res.json({ ...(token ? { token } : {}), ...sessionUser(u, req.headers['x-filial']), is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
+  return res.json({ ...(token ? { token } : {}), ...sessionUser(u, req.headers['x-filial']),  is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
 });
 
 // (2026-12-22) Xodimning o'z mavzusi: rang, shrift, yozuv kattaligi.

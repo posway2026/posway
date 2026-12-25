@@ -34,6 +34,9 @@ import { readData, writeData } from './db/store.js';
 import { runInBranch, MAIN_BRANCH } from './db/store.js';
 import { shopVisitor, editorOf } from './lib/shopEditor.js';
 import korikRoutes, { errorsRouter } from './routes/korik.js';
+import markazRoutes from './routes/markaz.js';
+import { checkShops } from './lib/markaz.js';
+import { startMarkazLink } from './lib/markazLink.js';
 import { log as masterLog } from './lib/korik.js';
 import { addError } from './lib/errorLog.js';
 import { staffLogger } from './lib/staffLog.js';
@@ -76,6 +79,7 @@ app.use('/api', (req, res, next) => {
 });
 app.use('/api/korik', korikRoutes);
 app.use('/api/errors', errorsRouter);
+app.use('/api/markaz', markazRoutes);
 app.use('/api/branches', branchRoutes);
 // (2026-12-22) Onlayn magazin: /shop — mijozlarga ochiq, /web-shop — boshqaruv.
 app.use('/api/shop', shopRoutes);
@@ -136,4 +140,7 @@ app.listen(PORT, () => {
   startBackupWatch();
   // (2026-12-16) Server to'lovi va karta muddati — egasining botiga eslatma.
   startServerPaymentWatch();
+  // (2026-12-25) Boshqaruv markazi: do'kon holatini yuboradi, markaz esa jim qolganini kuzatadi.
+  startMarkazLink();
+  setInterval(checkShops, 10 * 60000);
 });
