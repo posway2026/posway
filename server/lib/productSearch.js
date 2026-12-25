@@ -12,8 +12,9 @@
 // ---------------------------------------------------------------------
 
 import { oemMatch } from './oem.js';
+import { comboParts, isCombo, sellableQty } from './kits.js';
 import { normalizeText, skeleton, wordMatch } from './searchText.js';
-import { activeLocations, getStock, locationName, roundQty } from './locations.js';
+import { activeLocations, getStock, locationName, roundQty, saleLocationId } from './locations.js';
 
 export { normalizeText, skeleton };
 
@@ -80,7 +81,11 @@ function productBlock(data, p) {
   const sale = Number(p.sale_price) || 0;
   const lines = [];
   lines.push(`📦 ${p.name}${p.brand ? ` (${p.brand})` : ''}${p.part_type ? ` • ${p.part_type}` : ''}`);
-  if (qtyAll <= 0) lines.push(`   ⛔ Qolmagan (0 ${unit})`);
+  if (isCombo(p)) { // komboning o'z qoldig'i yo'q: ichidagilari nechtaga yetsa, shuncha
+    const n = sellableQty(data, p, saleLocationId(data));
+    lines.push(n > 0 ? `   ✅ Kombo: yana ${q(n)} ta sotsa bo'ladi` : "   ⛔ Kombo: ichidagi mahsulot yetmaydi");
+    lines.push(`   🎁 Ichida: ${(comboParts(data, p) || []).map((k) => `${k.product.name} ×${q(k.qty_per)}`).join(', ') || '—'}`);
+  } else if (qtyAll <= 0) lines.push(`   ⛔ Qolmagan (0 ${unit})`);
   else {
     const locs = activeLocations(data);
     const per = locs.length > 1 ? ' — ' + locs.map((l) => `${l.name} ${q(getStock(p, l.id))}`).join(', ') : '';

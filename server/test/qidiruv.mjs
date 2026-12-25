@@ -36,4 +36,8 @@ console.log('\n— Tarixda batafsil');
 const mv=await api('GET','/stock-movements?q='+encodeURIComponent('  nex btlka'));ok('tarixda ham «nex btlka» topiladi, hammasida batafsil',mv.length===2&&mv.every(m=>m.doc?.kind==='opening'&&m.doc.exists),mv);
 ok('mahsulotlarda topiladi',(await api('GET','/products?search='+encodeURIComponent('\tNexia labovoy butilka'))).length===1&&(await api('GET','/products?search=nex%20btlka')).length===1);
 await mk({name:'Nexia labavoy',part_type:'oem'});const sim=await api('GET','/products/similar');ok("takrorlangani «O'xshash mahsulotlar»da chiqadi",JSON.stringify(sim).includes('Nexia labavoy'),sim);
+console.log("\n— Kombo qoldig'i qidiruvda (bot va AI)");
+{const{buildSearchText}=await import('../lib/productSearch.js');const D=(b)=>({locations:[{id:1,name:"Do'kon",type:'dokon',is_active:true}],products:[{id:1,name:'Bar onex',quantity:7,stock:{1:7},sale_price:180000,costPrice:150000},{id:2,name:'Sharavoy',quantity:b,stock:{1:b},sale_price:50000,costPrice:30000},{id:3,name:'Test kombo',is_combo:true,combo_parts:[{product_id:1,qty_per:1},{product_id:2,qty_per:2}],quantity:0,sale_price:210000,costPrice:210000}]});
+const a=buildSearchText(D(17),'test kombo'),b=buildSearchText(D(1),'test kombo');
+ok('7 ta sotsa bo\'ladi',/yana 7 ta sotsa bo'ladi/.test(a)&&!/Qolmagan/.test(a),a);ok('yetmasa aytadi',/yetmaydi/.test(b),b);ok("ichidagilari ko'rinadi",/Bar onex ×1, Sharavoy ×2/.test(a),a);}
 console.log(`\n${n-fail}/${n} to'g'ri`);process.exit(fail?1:0);
