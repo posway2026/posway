@@ -42,6 +42,26 @@ function oneOff(a, b) { // ko'pi bilan 1 harf farq
   return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1);
 }
 
+// Yonma-yon harflar almashib yozilgan: «partiya» ↔ «patriya», «filtri» ↔ «fitlri».
+// Ustiga bitta harf ortiq/kam bo'lishi ham mumkin. Faqat SO'RASH uchun ishlatiladi.
+function swapped(a, b) {
+  if (a[0] !== b[0] || a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+  const rest = [...b];
+  let extra = 0;
+  for (const ch of a) { const i = rest.indexOf(ch); if (i < 0) extra += 1; else rest.splice(i, 1); }
+  if (extra + rest.length > 1) return false;
+  let i = 0; let j = 0; let swaps = 0; let gaps = 0;
+  while (i < a.length || j < b.length) {
+    if (a[i] === b[j]) { i += 1; j += 1; }
+    else if (a[i] !== undefined && a[i] === b[j + 1] && a[i + 1] === b[j]) { swaps += 1; i += 2; j += 2; }
+    else if (a.length > b.length) { gaps += 1; i += 1; }
+    else if (b.length > a.length) { gaps += 1; j += 1; }
+    else return false;
+    if (swaps > 1 || gaps > 1) return false;
+  }
+  return true;
+}
+
 export const nameKey = (s) => tight(norm(s));
 export const sameWord = (a, b) => !!skel(a) && tight(skel(a)) === tight(skel(b));
 // Ro'yxatdagi (brend, model) yozuvga juda yaqin: «Kobalt» ↔ «Cobalt», «Boshc» emas.
@@ -60,7 +80,7 @@ function nearName(a, b) {
   if (!x.length || x.length !== y.length) return false;
   const left = [...y];
   for (const w of x) {
-    const i = left.findIndex((z) => z === w || (w.length >= 4 && z.length >= 4 && !/\d/.test(w + z) && oneOff(w, z)));
+    const i = left.findIndex((z) => z === w || (w.length >= 4 && z.length >= 4 && !/\d/.test(w + z) && (oneOff(w, z) || swapped(w, z))));
     if (i < 0) return false;
     left.splice(i, 1);
   }

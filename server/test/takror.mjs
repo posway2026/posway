@@ -13,6 +13,8 @@ for(let i=0;i<60;i++){try{await fetch(`http://127.0.0.1:${P}/api/health`);break}
 let tok;const raw=async(m,p,b)=>{const r=await fetch(`http://127.0.0.1:${P}/api${p}`,{method:m,headers:{'content-type':'application/json',...(tok?{authorization:'Bearer '+tok}:{})},body:b?JSON.stringify(b):undefined});return{s:r.status,j:await r.json().catch(()=>({}))}};
 tok=(await raw('POST','/auth/login',{username:'admin',password:'admin123'})).j.token;const P0=async()=>(await raw('GET','/products')).j;const by=async nm=>(await P0()).filter(p=>p.name===nm);
 const mk=(b)=>raw('POST','/products',{part_type:'original',costPrice:45000,sale_price:60000,quantity:7,payment_type:'boshlangich',...b});
+{const N=[{id:1,name:'Sinov partiy',part_type:'original'},{id:2,name:'Moy filtri Nexia',part_type:'original'},{id:3,name:'Kolodka oldi',part_type:'original'},{id:4,name:'Salon',part_type:'original'}];
+for(const [nm,id] of [['Sinov patriya',1],['Moy fitlri Nexia',2],['Koldoka oldi',3],['Sinov kombo',null],['Moy filtri Cobalt',null],['Kolodka orqa',null],['Losan',null]]){const d=findDup(N,{name:nm,part_type:'original'});ok(`harf almashgan: ${nm}`,(d?.kind==='similar'?d.candidates[0].id:d?.product?.id??null)===id,d)}}
 console.log('\n— Yangi mahsulot oynasi');
 const k=(await mk({name:'Kolodka',oem_codes:'52054251',car_models:'Cobalt',brand:'Bosch'})).j.id;
 let r=await mk({name:'Kollodka'});ok("«Kollodka» rad etildi",r.s===400&&r.j.duplicates?.[0].candidates[0].id===k,r);
