@@ -2679,3 +2679,13 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .batch-eye { border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 700; padding: 6px 12px; cursor: pointer; }
 .ws-cat { display: grid; grid-template-columns: 230px 60px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); } .ws-cat textarea { width: 100%; }
 @media (max-width: 760px) { .ws-cat { grid-template-columns: 1fr auto; } .ws-cat textarea, .ws-cat em { grid-column: 1 / -1; } .ws-cat .btn { justify-self: start; } }
+
+/* (2026-12-25) Posway ko'rik */
+.korik-page { max-width: 760px; } .korik { margin-bottom: 14px; } .korik h3 { margin: 0 0 8px; } .korik h3:not(:first-child) { margin-top: 18px; } .korik label { display: block; font-weight: 700; margin-top: 10px; }
+.korik-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; } .korik-pick input { width: 130px; font-size: 24px; text-align: center; letter-spacing: 6px; }
+.korik ol { padding-left: 22px; } .korik ol > li { margin-bottom: 14px; overflow-wrap: anywhere; }
+.korik-dim { color: var(--text-dim); font-size: 14px; } .korik-err { color: var(--red); font-weight: 700; } .korik-ok { color: var(--green); font-weight: 700; } .korik-wait { color: var(--green); }
+.korik-go { min-width: 220px; } .korik details { border-top: 1px solid var(--border); padding: 10px 0; } .korik summary { cursor: pointer; font-weight: 700; overflow-wrap: anywhere; } .korik pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.korik-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 10px; border: 2px solid var(--green); border-radius: 12px; background: var(--card, #fff); } .korik-bar span { flex: 1 1 220px; }
+.korik-enter { min-height: 100vh; display: grid; place-items: center; padding: 16px; } .korik-enter .card { max-width: 440px; width: 100%; text-align: center; } .korik-enter img { width: 220px; max-width: 70%; } .korik-enter h1 { font-size: 24px; margin: 10px 0; } .korik-enter .btn { width: 100%; }
+.korik-num { font-size: 64px; font-weight: 800; letter-spacing: 12px; padding-left: 12px; line-height: 1.2; font-variant-numeric: tabular-nums; }

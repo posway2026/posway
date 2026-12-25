@@ -196,6 +196,7 @@ async function stockProblem(items) {
 
 // ---------- Internetsiz chek yozish ----------
 export async function createOfflineSale({ uid, payload, displayItems, customerName, user }) {
+  if (user?.master) throw new Error("Internet yo'q. Usta internetsiz sota olmaydi.");
   const problem = await stockProblem(payload.items);
   if (problem) throw new Error(problem);
   const seq = (Number(localStorage.getItem(SEQ)) || 0) + 1;

@@ -26,6 +26,7 @@ import BotOrders from './pages/BotOrders.jsx';
 import PendingKirims from './pages/PendingKirims.jsx';
 import BranchTotals from './pages/BranchTotals.jsx';
 import PrintQueue from './pages/PrintQueue.jsx';
+import Korik from './pages/Korik.jsx';
 import WebShop from './pages/WebShop.jsx';
 import BranchTransfers from './pages/BranchTransfers.jsx';
 
@@ -121,6 +122,7 @@ export default function App() {
       <TelegramGate>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/korik" element={<Korik />} />
         <Route
           path="/"
           element={

@@ -33,6 +33,9 @@ import { resealVaults } from './lib/passwords.js';
 import { readData, writeData } from './db/store.js';
 import { runInBranch, MAIN_BRANCH } from './db/store.js';
 import { shopVisitor, editorOf } from './lib/shopEditor.js';
+import korikRoutes, { errorsRouter } from './routes/korik.js';
+import { log as masterLog } from './lib/korik.js';
+import { addError } from './lib/errorLog.js';
 import { staffLogger } from './lib/staffLog.js';
 import goodsMoneyRoutes from './routes/goodsMoney.js';
 import { startGoodsMoneyWatch } from './lib/goodsMoneyWatch.js';
@@ -63,6 +66,16 @@ app.use(mcpRoutes);
 app.use('/api', branchContext); // (2026-12-21) filiallar
 app.use('/api', hideCost); // tannarx va foyda faqat ruxsati borga
 app.use('/api', staffLogger);
+// (2026-12-25) Ustaning har bir o'zgarishi yoziladi (staffLogger nomini bilmagani ham).
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET') {
+    const path = req.path;
+    res.on('finish', () => { if (req.user?.master && !req.masterDone && res.statusCode < 400 && !/^\/(korik|errors|staff)/.test(path)) masterLog(`${req.method === 'DELETE' ? "O'chirdi" : req.method === 'PUT' ? "O'zgartirdi" : 'Bajardi'}: ${path}`); });
+  }
+  next();
+});
+app.use('/api/korik', korikRoutes);
+app.use('/api/errors', errorsRouter);
 app.use('/api/branches', branchRoutes);
 // (2026-12-22) Onlayn magazin: /shop — mijozlarga ochiq, /web-shop — boshqaruv.
 app.use('/api/shop', shopRoutes);
@@ -102,7 +115,7 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok', offline: 1 }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Topilmadi' }));
 app.use(onError);
 // Bitta xato so'rov butun serverni o'chirib qo'ymasin.
-process.on('unhandledRejection', (err) => console.error('❌ Ushlanmagan xato:', err));
+process.on('unhandledRejection', (err) => { console.error('❌ Ushlanmagan xato:', err); addError({ kind: 'server', text: err?.message || String(err), where: 'orqa fon', stack: err?.stack }); });
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {

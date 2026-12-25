@@ -27,6 +27,7 @@ function openDb() {
 
 // { at, value } — `at`: so'rov YUBORILGAN vaqt (shundan keyingi sotuvlar
 // nusxaga kirmagan bo'lishi mumkin).
+export const isMaster = () => { try { return !!JSON.parse(localStorage.getItem('posway_user'))?.master; } catch { return false; } };
 export async function cacheGet(name) {
   const key = branchKey(name);
   if (mem.has(key)) return mem.get(key);
@@ -45,6 +46,8 @@ export async function cacheGet(name) {
 }
 
 export async function cachePut(name, value, at = Date.now()) {
+  // Posway ustasining qurilmasida do'kon ma'lumoti saqlanmaydi.
+  if (isMaster()) return;
   const key = branchKey(name);
   const cur = mem.get(key);
   if (cur && cur.at > at) return; // kechikib kelgan eski javob yangisini bosmasin

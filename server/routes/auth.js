@@ -164,6 +164,7 @@ router.delete('/me/telegram', authRequired, (req, res) => {
 // Har safar ilova ochilganda — hozirgi rol va ruxsatlar shu yerdan olinadi.
 router.get('/me', authRequired, (req, res) => {
   const data = readData();
+  if (req.user.master) return res.json({ ...sessionUser({ ...req.user, active: true }, req.headers['x-filial']), master: req.user.master, is_default_password: false });
   const u = data.users.find((x) => x.id == req.user.id);
   // Bir martalik o'tish: shu yangilanishdan OLDIN kirgan qurilma tanish deb olinadi
   // (eski kalitda `d` belgisi yo'q va u 7 kunda tugaydi).
@@ -172,7 +173,7 @@ router.get('/me', authRequired, (req, res) => {
   // Ro'yxatga tushmagan eski kirish — yozib, yangi kalit beriladi.
   let token;
   if (!req.sessionId && dev) { token = signToken(u, openSession(u, req, { dev })); writeData(data); }
-  res.json({ ...(token ? { token } : {}), ...sessionUser(u, req.headers['x-filial']), is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
+  return res.json({ ...(token ? { token } : {}), ...sessionUser(u, req.headers['x-filial']), is_default_password: u.username === 'admin' && bcrypt.compareSync('admin123', u.password_hash) });
 });
 
 // (2026-12-22) Xodimning o'z mavzusi: rang, shrift, yozuv kattaligi.

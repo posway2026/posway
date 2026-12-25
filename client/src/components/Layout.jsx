@@ -15,6 +15,8 @@ import UpdateBar from './UpdateBar.jsx';
 import { GoodsMoneyAlert, ExchangeAlert } from './GoodsMoneyLink.jsx';
 import DebtAlerts from './DebtAlerts.jsx';
 import { BatchAlert } from './BatchEnded.jsx';
+import KorikBar from './KorikBar.jsx';
+import ErrorScreen from './ErrorScreen.jsx';
 import RateAlert from './RateAlert.jsx';
 import ServerPaymentAlert from './ServerPaymentAlert.jsx';
 import { api } from '../api.js';
@@ -489,6 +491,7 @@ export default function Layout() {
         {/* Vaqtinchalik parol bilan kirilgan — yangi parol qo'yilmaguncha
             sahifalar ochilmaydi (server ham boshqa so'rovlarni bajarmaydi). */}
         {/* (2026-12-08) Mijoz botda dastavka to'lovini tanlagan — to'lov belgilanguncha turadi. */}
+        {!user?.must_change_password && <KorikBar />}
         {!user?.must_change_password && can('sotuv') && <PaymentAlerts />}
         {/* (2026-12-16) Server to'lovi yoki karta muddati yaqin — faqat egasiga. */}
         {!user?.must_change_password && can('qarz_tolov') && <DebtAlerts />}
@@ -496,7 +499,7 @@ export default function Layout() {
         {!user?.must_change_password && can('kirim') && <ExchangeAlert />}
         {!user?.must_change_password && can('mahsulot_tahrir') && <BatchAlert />}
         {!user?.must_change_password && can('mahsulot_tahrir') && <RateAlert />}
-        {!user?.must_change_password && user?.role === 'admin' && <ServerPaymentAlert />}
+        {!user?.must_change_password && user?.role === 'admin' && !user.master && <ServerPaymentAlert />}
         {!online && !user?.must_change_password && !OFFLINE_PAGES.includes(location.pathname) && (
           <div className="card offline-page-note">
             🔴 Internet yo'q — bu sahifa internet kelganda ishlaydi.
@@ -511,7 +514,7 @@ export default function Layout() {
             <b>Ko'rish ›</b>
           </Link>
         )}
-        {user?.must_change_password ? null : <Outlet />}
+        {user?.must_change_password ? null : <ErrorScreen page={location.pathname}><Outlet /></ErrorScreen>}
       </div>
       {!user?.must_change_password && can('sotuv') && !onKassa && (
         <button type="button" className="kassa-fab" onClick={goKassa} title="Kassaga qaytish (F2)">

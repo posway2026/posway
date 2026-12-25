@@ -3,6 +3,7 @@
 // UMUMAN chiqmaydi (ekranda yashirish yetarli emas), so'rov hajmi va soni cheklanadi.
 // ---------------------------------------------------------------------
 import { tooOften, clientIp } from './loginGuard.js';
+import { addError } from './errorLog.js';
 import { tokenUser } from '../middleware/auth.js';
 
 const any = (user, keys) => user?.role === 'admin' || keys.some((k) => (user?.permissions || []).includes(k));
@@ -59,7 +60,10 @@ export function flood(req, res, next) {
 // Ichki tafsilot (fayl yo'li, kod qatori) tashqariga chiqmaydi.
 export function onError(err, req, res, next) {
   const status = Number(err.status || err.statusCode) || 500;
-  if (status >= 500) console.error(`❌ ${req.method} ${req.path}:`, err);
+  if (status >= 500) {
+    console.error(`❌ ${req.method} ${req.path}:`, err);
+    addError({ kind: 'server', text: err.message, where: `${req.method} ${req.path}`, stack: err.stack });
+  }
   if (res.headersSent) return next(err);
   return res.status(status).json({ error: status === 413 ? 'Fayl yoki matn juda katta' : status < 500 ? "So'rov noto'g'ri yuborildi" : "Serverda xatolik. Birozdan keyin urinib ko'ring." });
 }

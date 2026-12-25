@@ -2,14 +2,19 @@ import jwt from 'jsonwebtoken';
 import { readData, writeData, runInBranch, MAIN_BRANCH } from '../db/store.js';
 import { resolveBranch, userBranchIds } from '../lib/branches.js';
 import { sessionOk, touch, LIFE_DAYS } from '../lib/sessions.js';
+import { masterUser, blocked, MASTER_ID } from '../lib/korik.js';
 import { getSecret } from '../lib/secret.js';
 import { userPermissions, hasPerm, isOtherDay, NO_PERM_ERROR } from '../lib/permissions.js';
+
+// (2026-12-25) Kalit egasi: xodim yoki «Posway ko'rik»dagi vaqtincha usta.
+const whoIs = (data, p) => (p.id === MASTER_ID ? masterUser(p) : (data.users || []).find((x) => x.id == p.id)) || null;
 
 // Kalit haqiqiymi (hali parol so'ralmagan joylar uchun: katta fayl qabul qilish).
 export function tokenUser(req) {
   try {
     const p = jwt.verify(String(req.headers.authorization || '').split(' ')[1] || '', getSecret());
-    const u = (readData().users || []).find((x) => x.id == p.id);
+    const u = whoIs(readData(), p);
+    if (u?.master) return u;
     return u && u.active !== false && (u.token_version || 0) === (p.tv || 0) && sessionOk(u, p.s) ? u : null;
   } catch { return null; }
 }
@@ -24,7 +29,7 @@ export function branchContext(req, res, next) {
   if (token) {
     let payload = null;
     try { payload = jwt.verify(token, getSecret()); } catch { /* authRequired javob beradi */ }
-    const u = payload && (readData().users || []).find((x) => x.id == payload.id);
+    const u = payload && whoIs(readData(), payload);
     if (u) {
       const own = resolveBranch(u, req.headers['x-filial']);
       const fallback = own ?? userBranchIds(u)[0] ?? null;
@@ -50,7 +55,17 @@ export function authRequired(req, res, next) {
     return res.status(401).json({ error: 'Token yaroqsiz yoki muddati tugagan' });
   }
   const data = readData();
-  const u = (data.users || []).find((x) => x.id == payload.id);
+  const u = whoIs(data, payload);
+  if (!u && payload.id === MASTER_ID) return res.status(401).json({ error: "Ko'rik tugadi: vaqti o'tdi yoki do'kon egasi yopdi" });
+  if (u?.master) {
+    const path = `${req.baseUrl}${req.path}`.replace(/^\/api/, '').replace(/\/+$/, '') || '/';
+    if (path === '/staff/ping') return res.json({ ok: true });
+    const no = blocked(req.method, path, u.master.mode);
+    if (no) return res.status(403).json({ error: no });
+    if (req.branchDenied) return res.status(403).json({ error: 'Filial topilmadi', filial_denied: true });
+    req.user = { id: u.id, username: u.username, role: u.role, full_name: u.full_name, permissions: userPermissions(u), branches: userBranchIds(u), master: u.master };
+    return next();
+  }
   if (!u) return res.status(401).json({ error: "Bu xodim o'chirilgan" });
   if (u.active === false) return res.status(401).json({ error: 'Bu xodim bloklangan' });
   // Parol o'zgartirilsa — eski tokenlar yaroqsiz bo'ladi.
@@ -115,6 +130,8 @@ export function ensureDateAllowed(req, res, value) {
   res.status(403).json({ error: "O'tgan (yoki boshqa) sana bilan yozishga ruxsatingiz yo'q — bugungi sanani qoldiring." });
   return false;
 }
+
+export const signMaster = (s) => jwt.sign({ id: MASTER_ID, s: s.id }, getSecret(), { expiresIn: Math.max(1, Math.floor((s.until - Date.now()) / 1000)) });
 
 export function signToken(user, sessionId) {
   return jwt.sign(

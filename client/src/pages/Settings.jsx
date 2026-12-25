@@ -1,3 +1,4 @@
+import KorikSettings from '../components/KorikSettings.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import TelegramLinkCard from '../components/TelegramLinkCard.jsx';
@@ -38,6 +39,9 @@ const COLOR_OPTIONS = [
   { value: 'red', label: 'Qizil' },
   { value: 'gray', label: 'Kulrang' },
 ];
+
+// Ustaga («Posway ko'rik») yopiq bo'limlar — serverda ham yopiq (server/lib/korik.js).
+const CLOSED = ['users', 'password', 'devices', 'bot', 'ai', 'server', 'backup', 'clean', 'qr', 'mavzu'];
 
 export default function Settings() {
   const { user, can } = useAuth();
@@ -151,13 +155,14 @@ export default function Settings() {
       { key: 'obhavo', icon: '❄️', title: 'Ob-havo', hint: "Kassa tepasidagi qor, yomg'ir, quyosh va do'kon shahri" },
     ] },
     { title: 'Posway xizmati', items: [
+      { key: 'korik', icon: '🛠', title: "Posway ko'rik", hint: "Posway ustasini vaqtincha kiritish, hisob va xatolarni tekshirish", admin: true },
       { key: 'server', icon: '🌐', title: "Server to'lovi", hint: "Posway ishlab turishi uchun to'lov: sana, karta muddati va eslatma", admin: true },
     ] },
     { title: "Ehtiyot bo'ling", danger: true, items: [
       { key: 'backup', icon: '💾', title: 'Zaxira nusxa', hint: "Har kecha botga keladi — kerak bo'lsa Posway shundan tiklanadi", admin: true },
       { key: 'clean', icon: '🧹', title: 'Noldan boshlash', hint: "Sinov yozuvlarini o'chirib, haqiqiy savdoni boshlash", admin: true },
     ] },
-  ].map((g) => ({ ...g, items: g.items.filter((x) => (x.show === undefined ? !x.admin || isAdmin : x.show)) })).filter((g) => g.items.length > 0);
+  ].map((g) => ({ ...g, items: g.items.filter((x) => !(user?.master && CLOSED.includes(x.key)) && (x.show === undefined ? !x.admin || isAdmin : x.show)) })).filter((g) => g.items.length > 0);
   const current = GROUPS.flatMap((g) => g.items).find((x) => x.key === params.get('bolim')) || null;
   const section = current ? current.key : null;
 
@@ -215,6 +220,7 @@ export default function Settings() {
       {section === 'kurs' && <RateSettings />}
       {isAdmin && section === 'users' && <Users />}
       {isAdmin && section === 'server' && <ServerPaymentSettings />}
+      {isAdmin && section === 'korik' && <KorikSettings />}
       {section === 'mavzu' && <ThemeSettings />}
       {section === 'ovoz' && <SoundSettings />}
       {section === 'obhavo' && <WeatherSettings />}

@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------
 
 import { readData, writeData, currentBranchId, runInBranch } from '../db/store.js';
+import { log as masterLog } from './korik.js';
 import { userBranchIds } from './branches.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 import { readOffline } from './offlineSale.js';
@@ -198,6 +199,8 @@ export function staffLogger(req, res, next) {
       const data = readData();
       const done = hit[4] ? hit[4](reply || {}, before, data, req.body || {}) : before;
       if (!done) return;
+      // Usta — xodim emas: ishi «Posway ko'rik» tarixiga yoziladi.
+      if (req.user.master) { req.masterDone = true; masterLog(done.x, done.a); return; }
       const off = hit[2] === 'sotuv' ? readOffline(req.body) : null;
       const ms = off ? Date.parse(off.at) : Date.now();
       touchStaff(data, req.user.id, ms);
