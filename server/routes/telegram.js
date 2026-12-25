@@ -408,7 +408,7 @@ async function handleCallback(cq) {
   // (2026-12-22) Posway va hamkorlar takliflariga rozilik.
   if (action === 'rk') {
     const ok = String(cq.data).startsWith('rk:1');
-    setAdsConsent(readData(), chatId, ok);
+    setAdsConsent(readData(), chatId, ok, String(cq.data) === 'rk:1h' ? 'hafta' : undefined);
     await answerCallbackQuery(cq.id, ok ? 'Rahmat!' : 'Tushunarli').catch(() => {});
     await editMessageReplyMarkup(chatId, cq.message.message_id).catch(() => {});
     await sendMessage(chatId, ok ? "Rahmat! Foydali taklif bo'lsa, yozamiz. O'chirish: magazin → Profil." : "Tushunarli, reklama yubormaymiz.");

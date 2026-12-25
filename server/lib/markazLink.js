@@ -9,6 +9,7 @@ import { state as korikState } from './korik.js';
 import { errors } from './errorLog.js';
 import { healthCheck } from './healthCheck.js';
 import { tashkentToday } from './customerBot.js';
+import { adStats, sendAds } from './adSend.js';
 import { shopName } from './shopInfo.js';
 
 const EVERY = 15 * 60000;
@@ -59,7 +60,7 @@ export function buildReport(withSales) {
   const out = {
     name: shopName(data) || '', version: String(process.env.RENDER_GIT_COMMIT || '').slice(0, 7),
     branches: activeBranches().length, staff: (data.users || []).filter((u) => u.active !== false).length,
-    products: 0, errors: errors().filter((e) => Date.parse(e.last) > day).length, problems: 0,
+    products: 0, errors: errors().filter((e) => Date.parse(e.last) > day).length, problems: 0, ads: adStats(),
     korik: k.open ? { until: k.door.until, mode: k.door.mode, inside: !!k.inside } : null, sales: null,
   };
   for (const h of healthCheck()) { out.products += h.products; out.problems += h.problems.length; }
@@ -72,6 +73,14 @@ export function buildReport(withSales) {
   }
   return out;
 }
+async function photoOf(l, id) {
+  const r = await fetch(`${l.api}/markaz/ad/${id}/photo`, { redirect: 'error', signal: AbortSignal.timeout(20000), headers: { 'x-dokon': l.id, 'x-kalit': l.key } });
+  return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+}
+// Fonda ketadi; tugagach natija (faqat sonlar) markazga qaytadi.
+function deliver(l, ads) {
+  sendAds(ads, (id) => photoOf(l, id)).then((n) => { if (n) sendReport(); }).catch((e) => console.log(`⚠️ Reklama: ${e.message}`));
+}
 let busy = null;
 export function sendReport() {
   if (!link()) return Promise.resolve();
@@ -82,6 +91,7 @@ export function sendReport() {
     let error = '';
     try {
       const r = await post(l.api, 'report', buildReport(l.sales), { 'x-dokon': l.id, 'x-kalit': l.key });
+      if (r.status === 200 && r.j.ads?.length) deliver(l, r.j.ads);
       if (r.status === 200) l.at = new Date().toISOString(); else error = r.j.error || `Markaz javobi: ${r.status}`;
     } catch { error = "Markaz bilan aloqa yo'q"; }
     if (l.error !== error || !error) { const was = l.error; l.error = error; if (was !== error || !l.saved || Date.now() - l.saved > 6 * 3600000) { l.saved = Date.now(); save(); } }

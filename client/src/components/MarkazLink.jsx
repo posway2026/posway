@@ -24,6 +24,7 @@ export default function MarkazLink() {
     <div className="card korik">
       <h3>📡 Posway markazi</h3>
       <p>Ulansa, Posway ustasi do'koningiz ishlab turganini, versiyasini va xatolar sonini ko'rib turadi. Tannarx, foyda, mijozlar va qarzlar hech qachon yuborilmaydi.</p>
+      <p>Reklamaga «ha» degan mijozlaringizga Posway reklamasi sizning botingiz orqali haftasiga ko'pi bilan 1 marta boradi. Ularning ismi va raqami markazga berilmaydi.</p>
       {d.linked ? (
         <>
           <p className={d.error ? 'korik-err' : 'korik-ok'}>{d.error ? `⚠️ ${d.error}` : `✅ Ulangan${d.at ? `, oxirgi marta ${new Date(d.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} da yuborildi` : ''}`}</p>

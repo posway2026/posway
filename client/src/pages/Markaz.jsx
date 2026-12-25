@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { BASE } from '../lib/net.js';
+import MarkazAds from '../components/MarkazAds.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 
 // (2026-12-25) Boshqaruv markazi — Posway sotilgan do'konlar (faqat Posway egasi).
@@ -85,6 +86,7 @@ export default function Markaz() {
   const [error, setError] = useState('');
   const [win, setWin] = useState(null); // { t: 'form'|'pay'|'code', s }
   const [q, setQ] = useState('');
+  const [tab, setTab] = useState('dokon');
   useEffect(() => {
     const load = () => api.markaz().then(setD).catch((e) => setError(e.message));
     load();
@@ -101,9 +103,12 @@ export default function Markaz() {
   const facts = [["Do'konlar", d.shops.length], ['Ishlayapti', d.shops.filter((s) => s.online).length], ["E'tibor kerak", bad], ['Shu oy tushgan pul', money(d.income_month)], ['Jami tushgan pul', money(d.income_all)], ...(open.length ? [[`Bugungi savdo (${open.length} do'kon)`, money(open.reduce((a, s) => a + s.sales.today.total, 0))]] : [])];
   return (
     <div>
-      <div className="topbar"><h2 style={{ margin: 0 }}>🖥 Boshqaruv markazi</h2><button type="button" className="btn" onClick={() => setWin({ t: 'form' })}>+ Do'kon</button></div>
+      <div className="topbar"><h2 style={{ margin: 0 }}>🖥 Boshqaruv markazi</h2>{tab === 'dokon' && <button type="button" className="btn" onClick={() => setWin({ t: 'form' })}>+ Do'kon</button>}</div>
+      <div className="korik-pick">{[['dokon', "🏪 Do'konlar"], ['reklama', '📢 Reklama']].map(([k, t]) => <button key={k} type="button" className={`btn ${tab === k ? '' : 'secondary'}`} aria-pressed={tab === k} onClick={() => setTab(k)}>{t}</button>)}</div>
       <div className="mk-facts">{facts.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
       {error && <p className="korik-err">{error}</p>}
+      {tab === 'reklama' && <MarkazAds d={d} act={act} click={click} />}
+      {tab === 'dokon' && <>
       {d.shops.length > 5 && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Do'kon qidirish" aria-label="Do'kon qidirish" style={{ width: '100%', marginBottom: 12 }} />}
       {d.shops.length === 0 && <div className="card">Hali do'kon yo'q. «+ Do'kon»ni bosib qo'shing, keyin ulanish kodini o'sha do'konga kiriting.</div>}
       <div className="mk-list">
@@ -130,6 +135,7 @@ export default function Markaz() {
           );
         })}
       </div>
+      </>}
       {win?.t === 'form' && <ShopForm shop={win.s} onSave={(b) => act(win.s ? api.markazEdit(win.s.id, b) : api.markazAdd(b))} onClose={() => setWin(null)} />}
       {win?.t === 'pay' && <PayForm shop={win.s} today={d.today} onSave={(b) => act(api.markazPay(win.s.id, b))} onClose={() => setWin(null)} />}
       {win?.t === 'code' && <CodeBox name={win.s.name} code={win.code} onClose={() => setWin(null)} />}

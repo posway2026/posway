@@ -465,7 +465,7 @@ export function buildContactText(data) {
 }
 
 // ---------- Xabar yuborish (bloklanganini aniqlash bilan) ----------
-function isBlockedError(err) {
+export function isBlockedError(err) {
   const m = String(err && err.message || '').toLowerCase();
   return m.includes('blocked') || m.includes('deactivated') || m.includes('chat not found') || m.includes('forbidden');
 }

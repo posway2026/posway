@@ -11,6 +11,7 @@
 import crypto from 'crypto';
 import { mainData, runInBranch, writeData, MAIN_BRANCH } from '../db/store.js';
 import { notifyOwners, tashkentToday } from './customerBot.js';
+import { adsView, adsIncome, adsFor, takeStats } from './markazAds.js';
 import { isVendor } from './license.js';
 
 const DAY = 86400000;
@@ -49,7 +50,8 @@ export function view() {
     due: s.pay.kind === 'oylik' && s.pay.until ? Math.round((Date.parse(s.pay.until) - Date.parse(today)) / DAY) : null,
   }));
   const pays = list.flatMap((s) => s.payments);
-  return { shops: list, today, income_month: pays.filter((p) => p.date.slice(0, 7) === today.slice(0, 7)).reduce((a, p) => a + p.amount, 0), income_all: pays.reduce((a, p) => a + p.amount, 0) };
+  const ad = adsIncome(today.slice(0, 7));
+  return { shops: list, ads: adsView(), today, ad_month: ad.month, income_month: ad.month + pays.filter((p) => p.date.slice(0, 7) === today.slice(0, 7)).reduce((a, p) => a + p.amount, 0), income_all: ad.all + pays.reduce((a, p) => a + p.amount, 0) };
 }
 function patch(s, b) {
   if (b.name !== undefined) { const n = text(b.name, 60); if (!n) return { error: "Do'kon nomini yozing" }; s.name = n; }
@@ -137,16 +139,18 @@ export function report(id, key, b) {
   const k = b?.korik && Number(b.korik.until) > Date.now() ? { until: Math.min(Number(b.korik.until), Date.now() + 25 * 3600000), mode: b.korik.mode === 'tuzat' ? 'tuzat' : 'kor', inside: !!b.korik.inside } : null;
   s.last = {
     at: new Date().toISOString(), shop: text(b?.name, 60), version: text(b?.version, 12), branches: int(b?.branches), products: int(b?.products), staff: int(b?.staff),
-    errors: int(b?.errors), problems: int(b?.problems), korik: k,
+    errors: int(b?.errors), audience: int(b?.ads?.audience), problems: int(b?.problems), korik: k,
     sales: b?.sales && isDay(b.sales.day) ? { day: b.sales.day, today: pair(b.sales.today), month: pair(b.sales.month) } : null,
   };
+  takeStats(s.id, b?.ads?.sent);
   const wasQuiet = s.told_quiet;
   s.told_quiet = false;
   save();
   if (k && !k.inside && before?.until !== k.until) tell(`🛠 «${s.name}» Posway ko'rik uchun ruxsat berdi (${k.mode === 'tuzat' ? "ko'rish va tuzatish" : "faqat ko'rish"}).\nKirish: ${s.url || ''}/korik`);
   if (wasQuiet) tell(`✅ «${s.name}» yana ishlayapti.`);
-  return { ok: true };
+  return { ok: true, ads: adsFor(s.id) };
 }
+export const shopByKey = (id, key) => { const s = byId(id); return s && same(s.key, hash(String(key || ''))) ? s : null; };
 
 // Jim qolgan do'kon va to'lov muddati — egasining (Posway egasi) botiga, har biri bir marta.
 export function checkShops() {

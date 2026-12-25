@@ -72,7 +72,7 @@ export default function Profile({ home, go, likes }) {
         {row('address', 'Yetkazib berish manzili', p.address || (p.lat != null ? 'Lokatsiya bor' : ''))}
       </div>
       <div className="menu">
-        {p.linked && <label className="menu-a"><span>Posway va hamkorlar takliflari</span><input type="checkbox" checked={p.ads} onChange={(e) => { const ads = e.target.checked; setP({ ...p, ads }); call('/profile', { ads }).catch((er) => { setP({ ...p, ads: !ads }); setError(er.message); }); }} /></label>}
+        {p.linked && <label className="menu-a"><span>Posway va hamkorlar takliflari (reklama), haftasiga ko'pi bilan 1 ta</span><input type="checkbox" checked={p.ads} onChange={(e) => { const ads = e.target.checked; setP({ ...p, ads }); call('/profile', { ads: ads && 'hafta' }).catch((er) => { setP({ ...p, ads: !ads }); setError(er.message); }); }} /></label>}
         {contact}
       </div>
       {error && <p className="err">{error}</p>}

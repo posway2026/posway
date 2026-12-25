@@ -73,7 +73,7 @@ export function saveProfile(data, user, body) {
     w.lng = ok ? Number(body.lng) : null;
   }
   if (body.remind !== undefined) w.muted = !body.remind;
-  if (body.ads !== undefined) setAdsConsent(data, user.id, body.ads);
+  if (body.ads !== undefined) setAdsConsent(data, user.id, body.ads, body.ads);
   writeData(data);
 }
 export function muteReminders(data, chatId, on) {
@@ -127,9 +127,10 @@ export function profile(data, me) {
 // mijoz yozuvida turadi: ads: { ok, at }. Bir marta so'raladi, istalgan
 // payt (magazin → Profil yoki «Kerak emas» tugmasi) qaytarib olinadi.
 export const adsConsent = (customers) => customers.find((c) => c.ads)?.ads || null;
-export function setAdsConsent(data, chatId, ok) {
+// `per: 'hafta'` — yangi savolga (haftasiga 1 ta) rozi bo'lgan; belgisi yo'qlarga oyiga 2 ta va'da qilingan.
+export function setAdsConsent(data, chatId, ok, per) {
   const list = customersForChat(data, chatId);
-  for (const c of list) c.ads = { ok: !!ok, at: new Date().toISOString() };
+  for (const c of list) c.ads = { ok: !!ok, at: new Date().toISOString(), ...(ok && per === 'hafta' ? { per } : {}) };
   if (list.length) writeData(data);
   return list.length > 0;
 }
@@ -138,8 +139,8 @@ export async function askAdsConsent(data, chatId) {
   if (!list.length || list.some((c) => c.ads || c.ads_asked_at)) return;
   for (const c of list) c.ads_asked_at = new Date().toISOString();
   writeData(data);
-  await sendMessage(chatId, "🎁 Posway va hamkorlaridan foydali takliflar (reklama) yuborib tursak bo'ladimi?\n\nOyiga ko'pi bilan 2 ta. Raqamingiz hech kimga berilmaydi. Fikringiz o'zgarsa, istalgan payt o'chirasiz.", {
-    reply_markup: { inline_keyboard: [[{ text: "✅ Ha, bo'ladi", callback_data: 'rk:1' }, { text: "❌ Yo'q", callback_data: 'rk:0' }]] },
+  await sendMessage(chatId, "🎁 Posway va hamkorlaridan foydali takliflar (reklama) yuborib tursak bo'ladimi?\n\nHaftasiga ko'pi bilan 1 ta. Raqamingiz hech kimga berilmaydi. Fikringiz o'zgarsa, istalgan payt o'chirasiz.", {
+    reply_markup: { inline_keyboard: [[{ text: "✅ Ha, bo'ladi", callback_data: 'rk:1h' }, { text: "❌ Yo'q", callback_data: 'rk:0' }]] },
   }).catch((err) => console.log(`⚠️ Reklama roziligi so'ralmadi: ${err.message}`));
 }
 

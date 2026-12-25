@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import * as M from '../lib/markaz.js';
+import * as A from '../lib/markazAds.js';
 import { isVendor } from '../lib/license.js';
 import { clientIp, tooOften } from '../lib/loginGuard.js';
 
@@ -14,6 +15,12 @@ const out = (res, r) => (r.error ? res.status(r.status || 400).json({ error: r.e
 router.post('/join', slow('markaz-join', 10), (req, res) => out(res, M.join(req.body || {})));
 router.post('/report', slow('markaz-report', 120), (req, res) => out(res, M.report(req.headers['x-dokon'], req.headers['x-kalit'], req.body)));
 
+router.get('/ad/:id/photo', slow('markaz-rasm', 60), async (req, res) => {
+  const s = M.shopByKey(req.headers['x-dokon'], req.headers['x-kalit']);
+  const img = s && await A.adPhoto(s.id, req.params.id);
+  return img ? res.type('image/jpeg').send(img) : res.status(404).json({ error: 'Topilmadi' });
+});
+
 router.use(authRequired, roleRequired('admin'));
 const all = (res, r) => (r.error ? out(res, r) : res.json({ ...M.view(), ...r }));
 router.get('/', (req, res) => res.json(M.view()));
@@ -23,4 +30,8 @@ router.delete('/shops/:id', (req, res) => all(res, M.removeShop(req.params.id)))
 router.post('/shops/:id/code', (req, res) => all(res, M.newCode(req.params.id)));
 router.post('/shops/:id/payments', (req, res) => all(res, M.addPayment(req.params.id, req.body || {})));
 router.delete('/shops/:id/payments/:pid', (req, res) => all(res, M.removePayment(req.params.id, req.params.pid)));
+router.post('/ads', async (req, res) => all(res, await A.addAd(req.body || {})));
+router.post('/ads/test', async (req, res) => out(res, await A.testAd(req.body || {})));
+router.post('/ads/:id/stop', (req, res) => all(res, A.stopAd(req.params.id)));
+router.delete('/ads/:id', async (req, res) => all(res, await A.removeAd(req.params.id)));
 export default router;
