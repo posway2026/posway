@@ -4,6 +4,8 @@
 // qurilmada ham o'zi chiqadi. Ranglarni themePlugin.mjs hisoblaydi.
 // Chek va etiketkaga ta'sir qilmaydi.
 // ---------------------------------------------------------------------
+import { setScript } from './til.js';
+
 export const THEMES = [
   { key: 'klassika', name: 'Klassika', hint: "Ko'k va oq", c: ['#0f2557', '#eef3fa', '#ffffff', '#0033a0', '#0b1220'] },
   { key: 'premium', name: 'Premium', hint: 'Qora va oltin', c: ['#0f0c06', '#17140f', '#292520', '#866416', '#f0ede8'] },
@@ -24,6 +26,7 @@ const pick = (list, key) => list.find((x) => x.key === key) || list[0];
 export const uiZoom = () => Number(document.documentElement.style.zoom) || 1;
 
 export function applyTheme(ui) {
+  setScript(ui?.til);
   const el = document.documentElement;
   const t = pick(THEMES, ui?.theme);
   const f = pick(FONTS, ui?.font);

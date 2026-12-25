@@ -1,3 +1,4 @@
+import { latinText } from './til.js';
 import { uiZoom } from './theme.js';
 // ---------------------------------------------------------------------
 // (2026-12-19) EXCEL'DEK USTUN KENGLIGI — Posway'dagi barcha .xl-table
@@ -37,7 +38,7 @@ function heads(table) { return Array.from(table.querySelectorAll(':scope > thead
 // Jadval "imzosi": sahifa + ustun nomlari. Ustunlar o'zgarsa (masalan, Brend
 // paydo bo'lsa) — boshqa sozlama ishlatiladi, eskisi buzilmaydi.
 function keyOf(table) {
-  const names = heads(table).map((th) => (th.textContent || '').trim()).join('|');
+  const names = heads(table).map((th) => latinText(th).trim()).join('|');
   return `${window.location.pathname}::${names}`;
 }
 

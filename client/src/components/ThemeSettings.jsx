@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
+import { SCRIPTS } from '../lib/alifbo.js';
 import { THEMES, FONTS, SIZES, applyTheme } from '../lib/theme.js';
 
 // (2026-12-22) Mavzu, shrift va yozuv kattaligi. Bosilishi bilan ko'rinadi va saqlanadi.
@@ -20,7 +21,7 @@ function Swatch({ t, on, onClick, disabled }) {
 
 export default function ThemeSettings() {
   const { user, setUi } = useAuth();
-  const ui = { theme: 'klassika', font: 'oddiy', size: 'oddiy', ...(user.ui || {}) };
+  const ui = { theme: 'klassika', font: 'oddiy', size: 'oddiy', til: 'lotin', ...(user.ui || {}) };
   const [error, setError] = useState('');
   const [shop, setShop] = useState(null);
   const admin = user.role === 'admin';
@@ -42,6 +43,11 @@ export default function ThemeSettings() {
     <div style={{ maxWidth: 980 }}>
       <p style={{ marginTop: 0, color: 'var(--text-dim)' }}>Faqat sizga ko'rinadi, boshqa xodimlar o'zinikini tanlaydi. Chek va etiketka o'zgarmaydi.</p>
       {error && <div className="badge red" style={{ marginBottom: 12 }}>{error}</div>}
+      <h3>Yozuv (alifbo)</h3>
+      <div className="th-grid" translate="no">
+        {SCRIPTS.map((s) => <button key={s.key} type="button" lang={s.key === 'kirill' ? 'uz-Cyrl' : 'uz-Latn'} className={`th-card${ui.til === s.key ? ' is-on' : ''}`} aria-pressed={ui.til === s.key} onClick={() => set({ til: s.key })}><strong>{s.name}{ui.til === s.key ? ' ✓' : ''}</strong><small>{s.hint}</small></button>)}
+      </div>
+      <p style={{ color: 'var(--text-dim)' }}>Mahsulot va mijoz nomlari qanday yozilgan bo'lsa, shunday qoladi. Qidiruv hamma alifboda ishlaydi.</p>
       <h3>Rang</h3>
       <div className="th-grid">{THEMES.map((t) => <Swatch key={t.key} t={t} on={ui.theme === t.key} onClick={() => set({ theme: t.key })} />)}</div>
       <h3>Shrift</h3>

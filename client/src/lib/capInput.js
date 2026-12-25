@@ -1,6 +1,6 @@
 // (2026-12-24) Yozilganda birinchi harf o'zi katta bo'ladi (faqat matn boshida).
 // Qidiruv, raqam, kod, login, parol va Sozlamalar (kalit, manzillar) tegilmaydi.
-const SKIP = /🔍|qidir|kod|login|parol|http|@|token|telefon/i;
+const SKIP = /🔍|qidir|kod|login|parol|http|@|token|telefon|қидир|код|логин|парол|телефон/i;
 export function shouldCap(el, path = '') {
   if (!el || (el.tagName !== 'TEXTAREA' && !(el.tagName === 'INPUT' && el.type === 'text'))) return false;
   if (/^\/(sozlamalar|login|kirish)/.test(path) || el.readOnly || el.inputMode || el.dataset.nocap !== undefined) return false;

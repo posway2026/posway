@@ -150,7 +150,7 @@ export default function Settings() {
       { key: 'ai', icon: '✳️', title: 'Claude va ChatGPT', hint: "Do'kon ma'lumotini so'rash, ovoz yoki rasm bilan kirim", admin: true },
     ] },
     { title: "Ko'rinish va ovoz", items: [
-      { key: 'mavzu', icon: '🎨', title: 'Mavzular', hint: "Rang, shrift va yozuv kattaligi" },
+      { key: 'mavzu', icon: '🎨', title: 'Mavzular va til', hint: "Kirill, lotin yoki yangi alifbo, rang, shrift va yozuv kattaligi" },
       { key: 'ovoz', icon: '🔔', title: 'Ovozlar', hint: "Bildirishnoma ovozi: balandligi va turi" },
       { key: 'obhavo', icon: '❄️', title: 'Ob-havo', hint: "Kassa tepasidagi qor, yomg'ir, quyosh va do'kon shahri" },
     ] },

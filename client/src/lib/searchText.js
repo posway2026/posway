@@ -14,6 +14,7 @@ const CYR = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm',
   н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '',
   ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'q', ғ: 'g', ҳ: 'h',
+  ö: 'o', ğ: 'g', ş: 'sh', ç: 'ch', // yangi alifbo (O'RQ-1184)
 };
 const cached = (fn) => {
   const m = new Map();
@@ -24,7 +25,7 @@ const cached = (fn) => {
     return v;
   };
 };
-export const normalizeText = cached((s) => s.toLowerCase().replace(/[а-яёўқғҳ]/g, (ch) => CYR[ch] ?? ch).replace(/[‘’ʻʼ`´']/g, '').replace(/[^a-z0-9]+/g, ' ').trim());
+export const normalizeText = cached((s) => s.toLowerCase().replace(/[а-яёўқғҳöğşç]/g, (ch) => CYR[ch] ?? ch).replace(/[‘’ʻʼ`´']/g, '').replace(/[^a-z0-9]+/g, ' ').trim());
 // "Skelet" — talaffuzi yaqin harflar bitta: "ballon", "bolon", "balon" → bir xil.
 export const skeleton = cached((s) => normalizeText(s).replace(/sh/g, 's').replace(/ch/g, 'c').replace(/ts/g, 's')
   .replace(/[ao]/g, 'a').replace(/[iy]/g, 'i').replace(/[xh]/g, 'h').replace(/[qk]/g, 'k').replace(/[wv]/g, 'v').replace(/([a-z0-9])\1+/g, '$1'));

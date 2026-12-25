@@ -178,7 +178,7 @@ router.get('/me', authRequired, (req, res) => {
 });
 
 // (2026-12-22) Xodimning o'z mavzusi: rang, shrift, yozuv kattaligi.
-const UI = { theme: ['klassika', 'premium', 'diamond', 'atirgul', 'tungi'], font: ['oddiy', 'yumaloq', 'qalin', 'ixcham', 'kitobiy'], size: ['oddiy', 'katta', 'juda'] };
+const UI = { theme: ['klassika', 'premium', 'diamond', 'atirgul', 'tungi'], font: ['oddiy', 'yumaloq', 'qalin', 'ixcham', 'kitobiy'], size: ['oddiy', 'katta', 'juda'], til: ['lotin', 'kirill', 'yangi'] };
 router.put('/me/ui', authRequired, (req, res) => {
   const data = readData();
   const u = data.users.find((x) => x.id == req.user.id);
