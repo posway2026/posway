@@ -48,7 +48,7 @@ export default function ProductPage({ p: first, shown, ...ctx }) {
       <Gallery photos={p.photos} name={p.name} />
       <div className="prod-in">
         <div className="prod-main">
-          {p.sale > 0 && <span className="pct pct--in">{p.sale_label ? `${p.sale_label} ` : ''}−{p.sale}%</span>}
+          {p.sale > 0 && <span className="pct pct--in">{p.sale_label && <span>{p.sale_label}</span>}<b>−{p.sale}%</b></span>}
           <h1>{p.name}</h1>
           <Price p={p} />
           {d?.sale_until && <p className="sub">{ymd(d.sale_until)} gacha</p>}

@@ -88,10 +88,12 @@ section { margin-top: 20px; } section h2 { margin: 0 0 10px; }
 .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -14px; padding: 0 14px; scrollbar-width: none; }
 .chips button { flex: none; min-height: 46px; padding: 0 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-weight: 600; }
 .row-x { display: flex; gap: 10px; overflow-x: auto; margin: 0 -14px; padding: 0 14px; scrollbar-width: none; } .row-x .card { flex: 0 0 164px; }
+/* Foiz hech qachon kesilmaydi, joy yetmasa yozuvi qisqaradi. */
+.pct span { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; } .pct b { flex: none; }
 .card { position: relative; }
 .price s { display: block; font-weight: 400; font-size: 14px; color: var(--dim); }
 .card .price { margin-top: 0; }
-.pct { position: absolute; left: 8px; top: 8px; max-width: calc(100% - 58px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; padding: 2px 8px; border-radius: 7px; background: var(--hot); color: #fff; font-weight: 700; }
+.pct { position: absolute; left: 6px; top: 8px; display: flex; gap: 3px; max-width: calc(100% - 46px); white-space: nowrap; font-size: 11.5px; padding: 3px 6px; border-radius: 7px; background: var(--hot); color: #fff; font-weight: 700; }
 .heart { position: absolute; right: 2px; top: 2px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: #5d6673; }
 .heart svg { width: 34px; height: 34px; padding: 6px; border-radius: 50%; background: rgb(255 255 255 / .9); }
 .heart.on { color: var(--like); }
@@ -137,7 +139,7 @@ a.b { display: grid; place-items: center; text-decoration: none; }
 .gal--big { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: center; background: #000; } .gal--big .gal-in button { aspect-ratio: auto; height: 80vh; max-height: none; background: #000; } .gal--big .thumbs { justify-content: center; }
 .prod-in { padding: 0 14px; } .prod-in section { margin-top: 14px; padding: 14px; background: #fff; border: 1px solid var(--line); border-radius: 14px; } .prod-in section h2 { font-size: 18px; margin: 0 0 8px; }
 .prod-main { padding-top: 14px; } .prod-main h1 { font-size: 23px; margin: 6px 0 8px; overflow-wrap: anywhere; } .prod-main .price { font-size: 25px; } .prod-main .price s { display: inline; margin-left: 10px; font-size: 17px; } .prod-main p { margin: 6px 0 0; }
-.pct--in { position: static; display: inline-block; }
+.pct--in { position: static; display: inline-flex; width: max-content; }
 .have { color: #17703a; font-weight: 600; }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; } .tags span { padding: 6px 12px; border-radius: 9px; background: #e9eefb; font-weight: 600; }
 .about { margin: 0; white-space: pre-line; overflow-wrap: anywhere; } .about + .about { margin-top: 6px; }

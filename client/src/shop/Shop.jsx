@@ -218,7 +218,7 @@ export function Card({ p, cart, likes, setQty, like, go }) {
         <span className="nm">{p.name}</span>
         <span className="sub">{[p.type, p.brand].filter(Boolean).join(' · ')}</span>
       </button>
-      {p.sale > 0 && <span className="pct">{p.sale_label ? `${p.sale_label} ` : ''}−{p.sale}%</span>}
+      {p.sale > 0 && <span className="pct">{p.sale_label && <span>{p.sale_label}</span>}<b>−{p.sale}%</b></span>}
       <button type="button" className={`heart${on ? ' on' : ''}`} aria-pressed={on} aria-label={on ? 'Yoqtirganlardan olish' : "Yoqtirganlarga qo'shish"} onClick={() => like(p.id)}><HeartIcon on={on} /></button>
       {!p.in_stock ? <span className="out">Tugagan</span>
         : qty ? <Qty item={p} qty={qty} onChange={(n) => setQty(p.id, n)} />
