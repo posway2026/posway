@@ -45,7 +45,7 @@ export default function ThemeSettings() {
       {error && <div className="badge red" style={{ marginBottom: 12 }}>{error}</div>}
       <h3>Yozuv (alifbo)</h3>
       <div className="th-grid" translate="no">
-        {SCRIPTS.map((s) => <button key={s.key} type="button" lang={s.key === 'kirill' ? 'uz-Cyrl' : 'uz-Latn'} className={`th-card${ui.til === s.key ? ' is-on' : ''}`} aria-pressed={ui.til === s.key} onClick={() => set({ til: s.key })}><strong>{s.name}{ui.til === s.key ? ' ✓' : ''}</strong><small>{s.hint}</small></button>)}
+        {SCRIPTS.map((s) => <button key={s.key} type="button" lang={{ kirill: 'uz-Cyrl', rus: 'ru' }[s.key] || 'uz-Latn'} className={`th-card${ui.til === s.key ? ' is-on' : ''}`} aria-pressed={ui.til === s.key} onClick={() => set({ til: s.key })}><strong>{s.name}{ui.til === s.key ? ' ✓' : ''}</strong><small>{s.hint}</small></button>)}
       </div>
       <p style={{ color: 'var(--text-dim)' }}>Mahsulot va mijoz nomlari qanday yozilgan bo'lsa, shunday qoladi. Qidiruv hamma alifboda ishlaydi.</p>
       <h3>Rang</h3>

@@ -13,7 +13,7 @@ import { createRequire } from 'module';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { parse } = createRequire(path.join(root, 'client/package.json'))('@babel/parser');
 // Bu fayllardagi so'zlar yozuv emas, qidiruv lug'ati yoki maxfiy kod.
-const SKIP_FILE = /(webCategory|searchText|dupMatch|textCase|alifbo|tilRoyxat|localLib|xlsxLite|costCode)\.js$|\/test\//;
+const SKIP_FILE = /(webCategory|searchText|dupMatch|textCase|alifbo|tilRoyxat|localLib|xlsxLite|costCode|mcpTools|mcp|aiExtract|botTil|store)\.js$|\/test\//;
 const SKIP_PROP = new Set(['className', 'key', 'id', 'type', 'href', 'src', 'd', 'viewBox', 'style', 'to', 'name', 'htmlFor', 'inputMode', 'autoComplete', 'method', 'role', 'fill', 'stroke', 'width', 'height', 'rel', 'target', 'accept', 'loading', 'perm', 'path', 'family', 'fontFamily', 'mode', 'state', 'callback_data', 'url', 'headers']);
 const LABEL_PROP = new Set(['label', 'name', 'title', 'text', 'hint', 'error', 'message', 'unit', 'sub', 'note', 'why', 'head', 't', 'x']);
 const letters = (s) => (s.match(/[A-Za-z]/g) || []).length;
@@ -71,6 +71,7 @@ const join = (a, b) => [...a.slice(0, -1), a.at(-1) + b[0], ...b.slice(1)];
 function walk(n, ctx) {
   if (!n || typeof n.type !== 'string') return;
   switch (n.type) {
+    case 'CallExpression': if (n.callee.object?.name === 'console') return; inner(n); return;
     case 'ImportDeclaration': case 'ExportAllDeclaration': case 'RegExpLiteral': return;
     case 'JSXText': addText(n.value.split('\n').map((l) => l.trim()).filter(Boolean).join(' '), true); return;
     case 'JSXAttribute': {
@@ -113,7 +114,7 @@ const files = [];
 const dir = (d) => { for (const f of fs.readdirSync(path.join(root, d), { withFileTypes: true })) { const p = `${d}/${f.name}`; if (f.isDirectory()) { if (!/node_modules|dist/.test(f.name)) dir(p); } else if (/\.jsx?$/.test(f.name) && !SKIP_FILE.test(p)) files.push(p); } };
 ['client/src', 'server/lib', 'server/routes', 'server/middleware', 'server/db'].forEach(dir);
 for (const f of files.sort()) walk(parse(fs.readFileSync(path.join(root, f), 'utf8'), { sourceType: 'module', plugins: ['jsx'] }).program, {});
-['dona', 'komplekt', 'metr', 'litr', 'naqd', 'karta', 'aralash', 'nasiya', 'qarz', 'ta', 'kun', 'soat', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba', 'hozir', 'boshqa', 'jami', 'rasm', 'tavsif', 'mashina', 'kategoriya', 'Oynalar', 'Motor', 'Tormoz', 'Yurish qismi', 'Kuzov', 'Elektrika va chiroqlar', 'Salon', 'Filtr va moylar', 'Boshqa', 'cheksiz'].forEach((x) => texts.add(x));
+["Savdo va foyda (davr bo'yicha)", "Cheklar ro'yxati", "Mijoz ma'lumoti", "Ta'minotchilar va kirimlar", "Ovozli yuk kirim — ro'yxatni tekshirish", "Ovozli yuk kirim — Posway'ga yuborish", 'Kutilayotgan kirimlar holati', 'dona', 'komplekt', 'metr', 'litr', 'naqd', 'karta', 'aralash', 'nasiya', 'qarz', 'ta', 'kun', 'soat', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba', 'hozir', 'boshqa', 'jami', 'rasm', 'tavsif', 'mashina', 'kategoriya', 'Oynalar', 'Motor', 'Tormoz', 'Yurish qismi', 'Kuzov', 'Elektrika va chiroqlar', 'Salon', 'Filtr va moylar', 'Boshqa', 'cheksiz'].forEach((x) => texts.add(x));
 
 for (const d of ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba']) addPattern([`${d}, `, '']);
 addPattern(["Do'kon ", ' · Ombor ', '']);

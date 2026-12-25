@@ -8,6 +8,7 @@ export const SCRIPTS = [
   { key: 'lotin', name: "O'zbekcha", hint: 'Lotin' },
   { key: 'kirill', name: 'Ўзбекча', hint: 'Кирилл' },
   { key: 'yangi', name: 'Özbekça', hint: 'Yangi alifbo' },
+  { key: 'rus', name: 'Русский', hint: 'Rus tili' },
 ];
 export const isScript = (k) => SCRIPTS.some((s) => s.key === k);
 

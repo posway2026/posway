@@ -7,6 +7,7 @@
 import { isScript } from './alifbo.js';
 import { makeTil } from './tilMatn.js';
 
+const dictOf = async (key) => (key === 'rus' ? await import('./tilRus.json') : await import('./tilRoyxat.json')).default;
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'data-label'];
 const SKIP = 'script,style,textarea,pre,code,[translate="no"],[contenteditable]';
 const nodes = new WeakMap(); // matn tuguni → { src, out }
@@ -64,7 +65,7 @@ window.prompt = (m, d) => native.prompt.call(window, say(m), d);
 const ready = new Map();
 export async function loadTil(key) {
   if (key === 'lotin' || !isScript(key) || ready.has(key)) return;
-  try { ready.set(key, makeTil((await import('./tilRoyxat.json')).default, key)); } catch { /* internet yo'q: lotinda chiqadi */ }
+  try { ready.set(key, makeTil(await dictOf(key), key)); } catch { /* internet yo'q: lotinda chiqadi */ }
 }
 export const tilOf = (key) => ready.get(key) || null;
 
@@ -84,14 +85,14 @@ export async function setScript(key) {
   let next = null;
   if (want !== 'lotin') {
     const target = want;
-    try { next = makeTil((await import('./tilRoyxat.json')).default, target); } catch { return; } // internet yo'q: lotinda qoladi
+    try { next = makeTil(await dictOf(target), target); } catch { return; } // internet yo'q: lotinda qoladi
     if (want !== target || now === target) return;
   }
   watch?.disconnect();
   if (tr) restore();
   tr = next;
   now = want;
-  document.documentElement.lang = now === 'kirill' ? 'uz-Cyrl' : 'uz-Latn';
+  document.documentElement.lang = { kirill: 'uz-Cyrl', rus: 'ru' }[now] || 'uz-Latn';
   if (!tr) return;
   const start = () => {
     each(document.body, doText, doAttrs);

@@ -4,15 +4,16 @@
 // Mijoz o'girilgan tugmani bossa, matn asliga qaytariladi — qolgan kod bilmaydi.
 // ---------------------------------------------------------------------
 import fs from 'fs';
-import { convert } from './alifbo.js';
+import { isScript } from './alifbo.js';
 import { makeTil } from './tilMatn.js';
 
 let dict = null;
 const ready = new Map();
-const load = () => (dict ||= JSON.parse(fs.readFileSync(new URL('./tilRoyxat.json', import.meta.url), 'utf8')));
+const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
+const load = () => (dict ||= read('./tilRoyxat.json'));
 export function tilOf(key) {
-  if (key !== 'kirill' && key !== 'yangi') return null;
-  if (!ready.has(key)) ready.set(key, makeTil(load(), key));
+  if (key === 'lotin' || !isScript(key)) return null;
+  if (!ready.has(key)) ready.set(key, makeTil(key === 'rus' ? read('./tilRus.json') : load(), key));
   return ready.get(key);
 }
 export function sayExtra(tr, extra) {
@@ -28,7 +29,7 @@ export function original(text) {
   if (!s || /^[\p{L}\d/]/u.test(s)) return s;
   if (!back) {
     back = new Map();
-    for (const t of load().texts) if (t.length <= 60 && !/^[\p{L}\d/]/u.test(t)) for (const k of ['kirill', 'yangi']) { const c = convert(t, k); if (c !== t) back.set(c, t); }
+    for (const t of load().texts) if (t.length <= 60 && !/^[\p{L}\d/]/u.test(t)) for (const k of ['kirill', 'yangi', 'rus']) { const c = tilOf(k)(t); if (c !== t) back.set(c, t); }
   }
   return back.get(s) || s;
 }
