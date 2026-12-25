@@ -11,7 +11,10 @@ import { useEffect, useState } from 'react';
 
 // (2026-12-20) Server manzili. Render'da — avvalgidek posway-api; o'z serverimizda
 // (VPS) yig'ilganda VITE_API_BASE=/api beriladi — sayt va server bitta manzilda.
-export const BASE = import.meta.env.VITE_API_BASE || 'https://posway-api.onrender.com/api';
+// (2026-12-25) Sinov serveriga FAQAT sinov sahifasi (va kompyuterdagi ishlab chiqish) ulanadi.
+// Yangi do'konda VITE_API_BASE yozilmay qolsa, sahifa begona bazaga emas, o'z manziliga murojaat qiladi.
+const TEST_SITE = /^(posway-1\.onrender\.com|localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+export const BASE = import.meta.env.VITE_API_BASE || (TEST_SITE ? 'https://posway-api.onrender.com/api' : `${window.location.origin}/api`);
 const CHECK_MS = 5000;
 
 let online = typeof navigator === 'undefined' || navigator.onLine !== false;

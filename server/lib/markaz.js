@@ -12,6 +12,7 @@ import crypto from 'crypto';
 import { mainData, runInBranch, writeData, MAIN_BRANCH } from '../db/store.js';
 import { notifyOwners, tashkentToday } from './customerBot.js';
 import { adsView, adsIncome, adsFor, takeStats } from './markazAds.js';
+import { passView, looksSecret, SECRET_ERROR } from './markazPass.js';
 import { isVendor } from './license.js';
 
 const DAY = 86400000;
@@ -40,8 +41,8 @@ const siteUrl = (v) => { try { const u = new URL(String(v)); return ['https:', '
 export function view() {
   const now = Date.now();
   const today = tashkentToday();
-  const list = shops().map(({ key, join, ...s }) => ({
-    ...s, linked: !!key, waiting: !!join && join.until > now,
+  const list = shops().map(({ key, join, pass, ...s }) => ({
+    ...s, pass: passView({ ...s, key, pass }), linked: !!key, waiting: !!join && join.until > now,
     online: !!s.last && now - Date.parse(s.last.at) < QUIET_MS,
     door: s.last?.korik && s.last.korik.until > now ? s.last.korik : null,
     // Kechagi raqam bugungi bo'lib ko'rinmasin.
@@ -57,6 +58,7 @@ function patch(s, b) {
   if (b.name !== undefined) { const n = text(b.name, 60); if (!n) return { error: "Do'kon nomini yozing" }; s.name = n; }
   if (b.owner !== undefined) s.owner = text(b.owner, 60);
   if (b.phone !== undefined) s.phone = text(b.phone, 30);
+  if (looksSecret(b.note)) return { error: SECRET_ERROR };
   if (b.note !== undefined) s.note = text(b.note, 300);
   if (b.pay !== undefined) {
     if (b.pay.until && !isDay(b.pay.until)) return { error: "Sana noto'g'ri" };
@@ -138,7 +140,8 @@ export function report(id, key, b) {
   const before = s.last?.korik;
   const k = b?.korik && Number(b.korik.until) > Date.now() ? { until: Math.min(Number(b.korik.until), Date.now() + 25 * 3600000), mode: b.korik.mode === 'tuzat' ? 'tuzat' : 'kor', inside: !!b.korik.inside } : null;
   s.last = {
-    at: new Date().toISOString(), shop: text(b?.name, 60), version: text(b?.version, 12), branches: int(b?.branches), products: int(b?.products), staff: int(b?.staff),
+    at: new Date().toISOString(), shop: text(b?.name, 60), version: text(b?.version, 12),
+    setup: { db: b?.setup?.db === true, bot: b?.setup?.bot === true, default_password: b?.setup?.default_password !== false, backup: Number.isNaN(Date.parse(b?.setup?.backup)) ? null : new Date(b.setup.backup).toISOString() }, branches: int(b?.branches), products: int(b?.products), staff: int(b?.staff),
     errors: int(b?.errors), audience: int(b?.ads?.audience), problems: int(b?.problems), korik: k,
     sales: b?.sales && isDay(b.sales.day) ? { day: b.sales.day, today: pair(b.sales.today), month: pair(b.sales.month) } : null,
   };

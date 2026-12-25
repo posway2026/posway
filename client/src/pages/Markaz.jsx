@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { BASE } from '../lib/net.js';
+import ShopPass from '../components/ShopPass.jsx';
 import MarkazAds from '../components/MarkazAds.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 
@@ -127,6 +128,7 @@ export default function Markaz() {
               {s.payments.length > 0 && <details><summary>To'lovlar ({s.payments.length})</summary><ul>{s.payments.map((p) => <li key={p.id}>{day(p.date)}: {money(p.amount)}{p.note ? `, ${p.note}` : ''} <button type="button" className="mk-x" aria-label={`${day(p.date)} to'lovini o'chirish`} onClick={() => { if (window.confirm(`${day(p.date)} dagi ${money(p.amount)} o'chirilsinmi?`)) click(api.markazPayDelete(s.id, p.id)); }}>O'chirish</button></li>)}</ul></details>}
               <div className="korik-pick">
                 <button type="button" className="btn" onClick={() => setWin({ t: 'pay', s })}>💳 To'lov oldim</button>
+                <button type="button" className="btn secondary" onClick={() => setWin({ t: 'pass', id: s.id })}>📇 Pasport {s.pass.done}/{s.pass.total}</button>
                 <button type="button" className="btn secondary" onClick={() => setWin({ t: 'form', s })}>✏️ Tahrirlash</button>
                 <button type="button" className="btn secondary" onClick={() => { if (!s.linked || window.confirm("Bu do'kon ulangan. Yangi kod ishlatilsa, eski ulanish uziladi. Davom etamizmi?")) code(s); }}>🔑 Ulanish kodi</button>
                 <button type="button" className="btn danger" onClick={() => { if (window.confirm(`«${s.name}» markazdan o'chirilsinmi? To'lovlar tarixi ham o'chadi. Do'konning o'z Posway'i ishlayveradi.`)) click(api.markazDelete(s.id)); }}>O'chirish</button>
@@ -136,6 +138,7 @@ export default function Markaz() {
         })}
       </div>
       </>}
+      {win?.t === 'pass' && d.shops.some((s) => s.id === win.id) && <ShopPass shop={d.shops.find((s) => s.id === win.id)} act={act} onClose={() => setWin(null)} />}
       {win?.t === 'form' && <ShopForm shop={win.s} onSave={(b) => act(win.s ? api.markazEdit(win.s.id, b) : api.markazAdd(b))} onClose={() => setWin(null)} />}
       {win?.t === 'pay' && <PayForm shop={win.s} today={d.today} onSave={(b) => act(api.markazPay(win.s.id, b))} onClose={() => setWin(null)} />}
       {win?.t === 'code' && <CodeBox name={win.s.name} code={win.code} onClose={() => setWin(null)} />}

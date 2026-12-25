@@ -3,7 +3,9 @@
 // mainData().meta.markaz_link = { api, id, key, url, sales, at, error }
 // Savdo summasi `sales` yoqilganda yuboriladi (egasining roziligi), odatda O'CHIQ.
 // ---------------------------------------------------------------------
-import { mainData, runInBranch, writeData, readData, activeBranches, MAIN_BRANCH } from '../db/store.js';
+import bcrypt from 'bcryptjs';
+import { isConfigured } from './telegram.js';
+import { listSnapshots, mainData, runInBranch, writeData, readData, activeBranches, MAIN_BRANCH } from '../db/store.js';
 import { computeShopSnapshot } from './snapshot.js';
 import { state as korikState } from './korik.js';
 import { errors } from './errorLog.js';
@@ -53,6 +55,15 @@ export async function setSales(on) {
 }
 export function disconnect() { delete mainData().meta.markaz_link; save(); return linkState(); }
 
+// Do'kon qanchalik tayyor: markazdagi «Pasport» ro'yxati shundan o'zi belgilanadi.
+let pw = null; // { hash, bad } — bir xil parolni har safar tekshirmaymiz
+async function setup() {
+  const admin = (mainData().users || []).find((u) => u.username === 'admin' && u.active !== false);
+  if (admin && pw?.hash !== admin.password_hash) pw = { hash: admin.password_hash, bad: await bcrypt.compare('admin123', admin.password_hash) };
+  const last = await Promise.resolve(runInBranch(MAIN_BRANCH, () => listSnapshots())).catch(() => []);
+  const at = (last || []).map((x) => x.created_at || x.at).filter(Boolean).map((x) => new Date(x).toISOString()).sort().at(-1) || null;
+  return { db: !!process.env.DATABASE_URL, bot: runInBranch(MAIN_BRANCH, () => isConfigured()), default_password: admin ? pw.bad : false, backup: at };
+}
 export function buildReport(withSales) {
   const k = korikState();
   const data = mainData();
@@ -90,7 +101,7 @@ export function sendReport() {
     if (!l) return;
     let error = '';
     try {
-      const r = await post(l.api, 'report', buildReport(l.sales), { 'x-dokon': l.id, 'x-kalit': l.key });
+      const r = await post(l.api, 'report', { ...buildReport(l.sales), setup: await setup() }, { 'x-dokon': l.id, 'x-kalit': l.key });
       if (r.status === 200 && r.j.ads?.length) deliver(l, r.j.ads);
       if (r.status === 200) l.at = new Date().toISOString(); else error = r.j.error || `Markaz javobi: ${r.status}`;
     } catch { error = "Markaz bilan aloqa yo'q"; }

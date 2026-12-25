@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import * as M from '../lib/markaz.js';
 import * as A from '../lib/markazAds.js';
+import * as P from '../lib/markazPass.js';
 import { isVendor } from '../lib/license.js';
 import { clientIp, tooOften } from '../lib/loginGuard.js';
 
@@ -30,6 +31,8 @@ router.delete('/shops/:id', (req, res) => all(res, M.removeShop(req.params.id)))
 router.post('/shops/:id/code', (req, res) => all(res, M.newCode(req.params.id)));
 router.post('/shops/:id/payments', (req, res) => all(res, M.addPayment(req.params.id, req.body || {})));
 router.delete('/shops/:id/payments/:pid', (req, res) => all(res, M.removePayment(req.params.id, req.params.pid)));
+router.put('/shops/:id/pass', (req, res) => all(res, P.savePass(req.params.id, req.body)));
+router.post('/shops/:id/pass/send', async (req, res) => out(res, await P.sendPass(req.params.id)));
 router.post('/ads', async (req, res) => all(res, await A.addAd(req.body || {})));
 router.post('/ads/test', async (req, res) => out(res, await A.testAd(req.body || {})));
 router.post('/ads/:id/stop', (req, res) => all(res, A.stopAd(req.params.id)));
