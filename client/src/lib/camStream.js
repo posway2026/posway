@@ -1,3 +1,5 @@
+import { isMiniApp } from './telegramApp.js';
+
 // ---------------------------------------------------------------------
 // (2026-12-27) KAMERA RUXSATI HAR SAFAR SO'RALMASIN.
 //
@@ -5,8 +7,11 @@
 // Shuning uchun yopilgan kamera darrov o'chirilmaydi: 3 daqiqa tayyor turadi
 // (tasvir bermaydi), shu orada qayta ochilsa — so'ramasdan ochiladi. Posway'dan
 // chiqilsa yoki ekran o'chsa, kamera o'sha zahoti butunlay qo'yib yuboriladi.
-// ---------------------------------------------------------------------
-const KEEP = 3 * 60 * 1000;
+//
+// Telegram ichida ruxsatni Telegram'ning o'zi HAR ochilishda so'raydi, eslab
+// qolmaydi — u yerda 15 daqiqa tayyor turadi. Brauzer esa bir marta so'raydi.
+const MIN = 60 * 1000;
+const keepFor = () => (isMiniApp() ? 15 : 3) * MIN;
 let warm = null;
 let timer = null;
 const off = (s) => s?.getTracks().forEach((t) => t.stop());
@@ -34,7 +39,7 @@ export function closeCam(s) {
   if (warm && warm !== s) drop();
   warm = s;
   clearTimeout(timer);
-  timer = setTimeout(drop, KEEP);
+  timer = setTimeout(drop, keepFor());
 }
 
 if (typeof document !== 'undefined') {
