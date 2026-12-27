@@ -51,6 +51,14 @@ export default function ShopPass({ shop, act, onClose }) {
             ))}
           </div>
         ))}
+        <h3>🛡 Server va qonun</h3>
+        <p className={p.place.ok ? 'korik-ok' : 'korik-err'}>{p.place.ok ? '📍 Server va baza: Germaniya, Frankfurt' : p.place.db === 'other' ? `Baza Frankfurtda emas: ${p.place.region}` : "Joyi tasdiqlanmagan. Yuqoridagi Supabase va Render qadamlarini bajarib, belgilang"}</p>
+        {p.law.groups.map(([title, list]) => (
+          <details key={title} className="mk-law"><summary>{title}</summary>
+            <ul>{list.map(([t, src, url]) => <li key={t}>{t}{src && <a href={url} target="_blank" rel="noreferrer">{src}</a>}</li>)}</ul></details>
+        ))}
+        <p className="korik-dim">{p.law.note} Tekshirilgan sana: {p.law.checked}</p>
+        <button type="button" className="btn secondary" disabled={!p.place.ok} onClick={() => run(async () => { await api.markazLawSend(shop.id); setOk("✅ Varaq botingizga yuborildi. Uni do'kon egasiga o'tkazsangiz bo'ladi."); })}>✈️ Mijozga varaqni botimga yuborish</button>
         <div className="modal-actions"><button type="button" className="btn secondary" style={{ width: '100%', marginTop: 12 }} onClick={onClose}>Yopish</button></div>
       </div>
     </div>

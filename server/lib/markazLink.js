@@ -3,6 +3,7 @@
 // mainData().meta.markaz_link = { api, id, key, url, sales, at, error }
 // Savdo summasi `sales` yoqilganda yuboriladi (egasining roziligi), odatda O'CHIQ.
 // ---------------------------------------------------------------------
+import { dbRegion } from './markazLaw.js';
 import bcrypt from 'bcryptjs';
 import { isConfigured } from './telegram.js';
 import { listSnapshots, mainData, runInBranch, writeData, readData, activeBranches, MAIN_BRANCH } from '../db/store.js';
@@ -62,7 +63,7 @@ async function setup() {
   if (admin && pw?.hash !== admin.password_hash) pw = { hash: admin.password_hash, bad: await bcrypt.compare('admin123', admin.password_hash) };
   const last = await Promise.resolve(runInBranch(MAIN_BRANCH, () => listSnapshots())).catch(() => []);
   const at = (last || []).map((x) => x.created_at || x.at).filter(Boolean).map((x) => new Date(x).toISOString()).sort().at(-1) || null;
-  return { db: !!process.env.DATABASE_URL, bot: runInBranch(MAIN_BRANCH, () => isConfigured()), default_password: admin ? pw.bad : false, backup: at };
+  return { db: !!process.env.DATABASE_URL, region: dbRegion(), bot: runInBranch(MAIN_BRANCH, () => isConfigured()), default_password: admin ? pw.bad : false, backup: at };
 }
 export function buildReport(withSales) {
   const k = korikState();

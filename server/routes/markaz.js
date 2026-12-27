@@ -33,6 +33,7 @@ router.post('/shops/:id/payments', (req, res) => all(res, M.addPayment(req.param
 router.delete('/shops/:id/payments/:pid', (req, res) => all(res, M.removePayment(req.params.id, req.params.pid)));
 router.put('/shops/:id/pass', (req, res) => all(res, P.savePass(req.params.id, req.body)));
 router.post('/shops/:id/pass/send', async (req, res) => out(res, await P.sendPass(req.params.id)));
+router.post('/shops/:id/pass/law', async (req, res) => out(res, await P.sendLaw(req.params.id)));
 router.post('/ads', async (req, res) => all(res, await A.addAd(req.body || {})));
 router.post('/ads/test', async (req, res) => out(res, await A.testAd(req.body || {})));
 router.post('/ads/:id/stop', (req, res) => all(res, A.stopAd(req.params.id)));

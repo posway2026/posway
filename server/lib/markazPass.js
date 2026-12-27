@@ -8,6 +8,7 @@
 // ---------------------------------------------------------------------
 import { mainData, runInBranch, writeData, MAIN_BRANCH } from '../db/store.js';
 import { notifyOwners } from './customerBot.js';
+import { LAW, LAW_CHECKED, LAW_NOTE, placeOf } from './markazLaw.js';
 
 export const LINKS = [
   ['site', '🖥 Posway manzili', 'https://dokon.onrender.com'],
@@ -74,7 +75,7 @@ export function passView(s) {
   if (!links.site && s.url) links.site = s.url;
   const groups = STEPS.map(([title, list]) => ({ title, steps: list.map(([key, text, kind]) => ({ key, text, auto: !!kind, done: kind ? !!auto[key] : !!done[key], at: kind ? null : done[key] || null })) }));
   const all = groups.flatMap((g) => g.steps);
-  return { links, groups, done: all.filter((x) => x.done).length, total: all.length };
+  return { links, groups, place: placeOf(s.key ? s.last?.setup?.region : null, done), law: { checked: LAW_CHECKED, note: LAW_NOTE, groups: LAW }, done: all.filter((x) => x.done).length, total: all.length };
 }
 export function savePass(id, b) {
   const s = shop(id);
@@ -105,9 +106,26 @@ export async function sendPass(id) {
     ...[s.owner && `👤 Egasi: ${s.owner}`, s.phone && `📞 ${s.phone}`].filter(Boolean), '',
     ...LINKS.filter(([k]) => v.links[k]).map(([k, label]) => `${label}: ${v.links[k]}`), '',
     `💳 To'lov: ${s.pay.kind === 'oylik' ? `muddatli${s.pay.until ? `, ${day(s.pay.until)} gacha` : ''}` : 'bir martalik'}`,
+    v.place.ok ? '📍 Server va baza: Germaniya, Frankfurt' : '📍 Server joyi hali tasdiqlanmagan',
     `✅ Tayyorligi: ${v.done}/${v.total}`,
     '', "🔐 Parol va kodlar bu yerda yozilmaydi, ular Bitwarden'da.",
   ].join('\n').replace(/\n{3,}/g, '\n\n');
+  const sent = await runInBranch(MAIN_BRANCH, () => notifyOwners(text, { link_preview_options: { is_disabled: true } }));
+  return sent ? { sent } : { error: 'Botingizga yuborilmadi. Avval botda /start bosing.' };
+}
+
+// Mijozga beriladigan varaq: ichki havolalar yo'q. Joyi tasdiqlanmagan bo'lsa chiqmaydi.
+export async function sendLaw(id) {
+  const s = shop(id);
+  if (!s) return NONE;
+  if (!passView(s).place.ok) return { error: 'Server va baza Frankfurtda ekani hali tasdiqlanmagan. Varaq shundan keyin yuboriladi.' };
+  const text = [
+    `🛡 SERVER VA QONUN: ${s.name}`, '',
+    '📍 Server va baza: Germaniya, Frankfurt', '',
+    ...LAW.flatMap(([title, list]) => [title, ...list.flatMap(([t, src]) => [`• ${t}`, src && `   ${src}`].filter(Boolean)), '']),
+    '🔗 Rasmiy matnlar:', ...new Set(LAW.flatMap((g) => g[1]).map((x) => x[2]).filter(Boolean)), '',
+    `📅 Tekshirilgan sana: ${LAW_CHECKED}`, LAW_NOTE,
+  ].join('\n');
   const sent = await runInBranch(MAIN_BRANCH, () => notifyOwners(text, { link_preview_options: { is_disabled: true } }));
   return sent ? { sent } : { error: 'Botingizga yuborilmadi. Avval botda /start bosing.' };
 }

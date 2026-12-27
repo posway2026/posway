@@ -141,7 +141,7 @@ export function report(id, key, b) {
   const k = b?.korik && Number(b.korik.until) > Date.now() ? { until: Math.min(Number(b.korik.until), Date.now() + 25 * 3600000), mode: b.korik.mode === 'tuzat' ? 'tuzat' : 'kor', inside: !!b.korik.inside } : null;
   s.last = {
     at: new Date().toISOString(), shop: text(b?.name, 60), version: text(b?.version, 12),
-    setup: { db: b?.setup?.db === true, bot: b?.setup?.bot === true, default_password: b?.setup?.default_password !== false, backup: Number.isNaN(Date.parse(b?.setup?.backup)) ? null : new Date(b.setup.backup).toISOString() }, branches: int(b?.branches), products: int(b?.products), staff: int(b?.staff),
+    setup: { db: b?.setup?.db === true, region: /^[a-z0-9-]{3,20}$/.test(b?.setup?.region || '') ? b.setup.region : null, bot: b?.setup?.bot === true, default_password: b?.setup?.default_password !== false, backup: Number.isNaN(Date.parse(b?.setup?.backup)) ? null : new Date(b.setup.backup).toISOString() }, branches: int(b?.branches), products: int(b?.products), staff: int(b?.staff),
     errors: int(b?.errors), audience: int(b?.ads?.audience), problems: int(b?.problems), korik: k,
     sales: b?.sales && isDay(b.sales.day) ? { day: b.sales.day, today: pair(b.sales.today), month: pair(b.sales.month) } : null,
   };

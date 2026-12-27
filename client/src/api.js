@@ -177,6 +177,7 @@ export const api = {
   markazDelete: (id) => request(`/markaz/shops/${id}`, { method: 'DELETE' }),
   markazCode: (id) => request(`/markaz/shops/${id}/code`, { method: 'POST' }),
   markazPass: (id, b) => request(`/markaz/shops/${id}/pass`, { method: 'PUT', body: JSON.stringify(b) }),
+  markazLawSend: (id) => request(`/markaz/shops/${id}/pass/law`, { method: 'POST' }),
   markazPassSend: (id) => request(`/markaz/shops/${id}/pass/send`, { method: 'POST' }),
   markazAdAdd: (b) => request('/markaz/ads', { method: 'POST', body: JSON.stringify(b) }),
   markazAdTest: (b) => request('/markaz/ads/test', { method: 'POST', body: JSON.stringify(b) }),
