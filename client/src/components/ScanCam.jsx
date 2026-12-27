@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { closeCam, openCam } from '../lib/camStream.js';
 import { plainCode } from '../lib/scanSearch.js';
 import { getSound, playTone, unlockAudio } from '../lib/sound.js';
 
@@ -104,8 +105,8 @@ export function ScanCam({ onCode, onClose, multi, note, foot }) {
       try {
         const reading = loadReader();
         reading.catch(() => {});
-        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-        if (dead) { stream.getTracks().forEach((t) => t.stop()); return; }
+        stream = await openCam();
+        if (dead) { closeCam(stream); return; }
         const [t] = stream.getVideoTracks();
         track.current = t;
         const can = t.getCapabilities?.() || {};
@@ -122,7 +123,7 @@ export function ScanCam({ onCode, onClose, multi, note, foot }) {
         if (!dead) setFail(err?.name === 'NotAllowedError' ? 'Kameraga ruxsat berilmadi. Telefon sozlamasidan Posway uchun kameraga ruxsat bering.' : 'Kamera ochilmadi. Boshqa ilova band qilgan bo\'lsa, uni yoping.');
       }
     })();
-    return () => { dead = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); };
+    return () => { dead = true; clearTimeout(timer); closeCam(stream); };
   }, []);
 
   useEffect(() => {

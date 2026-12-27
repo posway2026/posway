@@ -1,3 +1,4 @@
+import { closeCam, openCam } from './camStream.js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -26,8 +27,8 @@ export function Camera({ onShot, onClose, onFail }) {
     let dead = false;
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-        if (dead) { stream.getTracks().forEach((t) => t.stop()); return; }
+        stream = await openCam();
+        if (dead) { closeCam(stream); return; }
         video.current.srcObject = stream;
         await video.current.play();
         setReady(true);
@@ -35,7 +36,7 @@ export function Camera({ onShot, onClose, onFail }) {
         if (!dead) onFail(err?.name === 'NotAllowedError' ? "Kameraga ruxsat berilmadi. Telefon sozlamasidan ruxsat bering yoki rasm tanlang." : "Kamera ochilmadi. Rasm tanlang.");
       }
     })();
-    return () => { dead = true; stream?.getTracks().forEach((t) => t.stop()); };
+    return () => { dead = true; closeCam(stream); };
   }, []);
   return createPortal(
     <div className="cam">
