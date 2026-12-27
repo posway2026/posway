@@ -1,3 +1,5 @@
+import { hasCode } from '../lib/scanSearch.js';
+import ScanButton from './ScanCam.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { searchList } from '../lib/searchText.js';
 import { api } from '../api.js';
@@ -78,8 +80,8 @@ export default function SupplierReturnModal({ supplier, balance, start = null, o
             <button type="button" className="btn secondary" title="Olib tashlash" onClick={() => setPicked((l) => l.filter((x) => x.id !== p.id))}>✕</button>
           </div>
         ))}
-        <input autoFocus value={text} placeholder="🔍 Mahsulot nomi yoki skaner" style={{ width: '100%' }} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const hit = shown.find((r) => r.codes.includes(text.trim())) || (shown.length === 1 ? shown[0] : null); if (hit) add(hit); }} />
+        <div className="scan-row"><input autoFocus value={text} placeholder="🔍 Mahsulot nomi yoki skaner" style={{ width: '100%' }} onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const hit = shown.find((r) => r.codes.includes(text.trim())) || (shown.length === 1 ? shown[0] : null); if (hit) add(hit); }} /><ScanButton onCode={(code) => { const hit = shown.find((r) => hasCode(r.codes, code)) || (rows || []).find((r) => hasCode(r.codes, code)); if (hit) add(hit); else setText(code); }} /></div>
         <div className="sret-list">
           {!rows && <div className="sret-empty">Yuklanmoqda...</div>}
           {rows && !shown.length && <div className="sret-empty">{text ? 'Topilmadi' : "Shu ta'minotchidan olingan mahsulot qoldiqda yo'q. Boshqa mahsulot bo'lsa, nomini yozing"}</div>}

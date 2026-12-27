@@ -1,3 +1,4 @@
+import ScanButton from '../components/ScanCam.jsx';
 import { useScanSearch } from '../lib/scanSearch.js';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -116,6 +117,7 @@ export default function StockMovements() {
           onChange={(e) => setQ(e.target.value)}
           className="xl-search"
         />
+        <ScanButton onCode={(code) => { setQ(code); load(code); }} />
         <select value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">Barcha turlar</option>
           <option value="kirim">📥 Kirim</option>

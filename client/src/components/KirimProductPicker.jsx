@@ -1,3 +1,5 @@
+import ScanButton from './ScanCam.jsx';
+import { hasCode } from '../lib/scanSearch.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { oemMatch } from '../lib/oem.js';
 import { searchList } from '../lib/searchText.js';
@@ -48,6 +50,21 @@ export default function KirimProductPicker({ products: all, value, onSelect, onU
     setMsg('');
   }
 
+  // Skaner yoki kamera: kod topilsa true.
+  function takeCode(code) {
+    const exact = products.find((p) => hasCode(codesOf(p), code));
+    if (exact) { pick(exact); return true; }
+    const byOem = products.filter((p) => oemMatch(p.oem_codes, code));
+    if (byOem.length === 1) { pick(byOem[0]); return true; }
+    if (!byOem.length && /^\d{6,}$/.test(code) && onUnknownCode) {
+      setText('');
+      setOpen(false);
+      onUnknownCode(code);
+      return true;
+    }
+    return false;
+  }
+
   function onKeyDown(e) {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, Math.max(0, matches.length - 1))); return; }
     if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); return; }
@@ -57,16 +74,7 @@ export default function KirimProductPicker({ products: all, value, onSelect, onU
       e.preventDefault();
       const code = text.trim();
       if (!code) return;
-      const exact = products.find((p) => codesOf(p).includes(code));
-      if (exact) { pick(exact); return; }
-      const byOem = products.filter((p) => oemMatch(p.oem_codes, code));
-      if (byOem.length === 1) { pick(byOem[0]); return; }
-      if (!byOem.length && /^\d{6,}$/.test(code) && onUnknownCode) {
-        setText('');
-        setOpen(false);
-        onUnknownCode(code);
-        return;
-      }
+      if (takeCode(code)) return;
       if (matches[hi]) pick(matches[hi]);
       else { setMsg('Topilmadi'); e.currentTarget.select(); }
     }
@@ -76,6 +84,7 @@ export default function KirimProductPicker({ products: all, value, onSelect, onU
 
   return (
     <div className="kpp">
+      <div className="scan-row">
       <input
         ref={inputRef}
         className={selected && !open ? 'kpp-input kpp-input--chosen' : 'kpp-input'}
@@ -87,6 +96,8 @@ export default function KirimProductPicker({ products: all, value, onSelect, onU
         onKeyDown={onKeyDown}
         autoComplete="off"
       />
+      <ScanButton onCode={(code) => { if (!takeCode(code)) { setText(code); setOpen(true); setMsg('Topilmadi'); inputRef.current?.focus(); } }} />
+      </div>
       {/* Forma «required» tekshiruvi uchun yashirin maydon */}
       <input className="kpp-req" tabIndex={-1} required={!optional} value={value || ''} onChange={() => {}} aria-hidden="true" />
       {msg && <div className="kpp-msg">{msg}</div>}

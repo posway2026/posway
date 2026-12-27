@@ -61,5 +61,11 @@ export function useScanSearch(onCode, { modal = false } = {}) {
     window.addEventListener('keydown', onKey, true);
     return () => { clearTimeout(timer); window.removeEventListener('keydown', onKey, true); };
   }, [modal]);
+  ref.scan = (code) => cb.current(code); // telefon kamerasi ham shu yo'ldan
   return ref;
 }
+
+// (2026-12-27) AQSh kodini (UPC) skanerning biri 12 xonali, boshqasi oldiga 0
+// qo'yib 13 xonali beradi — ikkalasi bitta kod.
+export const plainCode = (c) => { const t = String(c ?? '').trim(); return /^0\d{12}$/.test(t) ? t.slice(1) : t; };
+export const hasCode = (codes, code) => { const k = plainCode(code); return !!k && codes.some((c) => plainCode(c) === k); };

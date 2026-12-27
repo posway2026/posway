@@ -1,3 +1,4 @@
+import ScanButton from '../components/ScanCam.jsx';
 import { BatchAsk } from '../components/BatchEnded.jsx';
 import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -570,6 +571,8 @@ export default function Pos() {
     setSearch('');
     loadProducts('');
   }
+  const [camStop, setCamStop] = useState(false); // chek skanerlansa kamera yopiladi
+  useEffect(() => { if (camStop) setCamStop(false); }, [camStop]);
   const scanCartRef = useRef([]);
   scanCartRef.current = activeCart?.cart || [];
   async function processScannedCode(rawCode, fromScanner) {
@@ -579,6 +582,7 @@ export default function Pos() {
     while (savingRef.current) await new Promise((r) => setTimeout(r, 80));
     const offCode = parseOfflineBarcode(code);
     if (offCode) {
+      setCamStop(true);
       setSearch('');
       const local = findLocalOffline(offCode);
       if (local && !local.id) setMessage(`⏳ Bu chek (${local.ref}) hali yuborilmagan — internet kelib yuborilgach ochiladi`);
@@ -591,6 +595,7 @@ export default function Pos() {
     // saqlanib qoladi, qaytib kelinganda o'z joyida turadi.
     const saleId = parseSaleBarcode(code);
     if (saleId) {
+      setCamStop(true);
       setSearch('');
       if (!isOnline()) { setMessage(`❌ Internet yo'q — chek #${saleId} internet kelganda ochiladi`); return; }
       navigate(`/hisobotlar?chek=${saleId}`);
@@ -606,14 +611,14 @@ export default function Pos() {
         setMessage(err.network && isOnline() ? '❌ Internet uzilib qoldi — qayta skanerlang' : `❌ "${code}" — bu shtrix-kodli mahsulot topilmadi`);
       }
       // Qo'lda yozilganda — oddiy matn qidiruvi, hech qanday xatolik yo'q.
-      return;
+      return false;
     }
     if (!fromScanner) clearSearchForNextScan();
     if (sellQty(product) <= 0) {
       const elsewhere = otherStockText(product);
       playSound('xato');
       setMessage(`❌ "${product.name}" do'konda qolmagan${elsewhere ? ` (${elsewhere} bor — avval ko'chiring)` : ''}`);
-      return;
+      return false;
     }
     // (2026-12-18) Do'kondagi hammasi allaqachon savatda — yana qo'shilmaydi
     // (avval savatga tushib, xato faqat to'lovda chiqardi).
@@ -622,10 +627,11 @@ export default function Pos() {
     if (inCart && Number(inCart.quantity) + step > sellQty(product) + 1e-6) {
       playSound('xato');
       setMessage(`❌ "${product.name}" do'konda faqat ${sellQty(product)} ${product.unit || 'dona'} bor — savatda ${inCart.quantity} turibdi`);
-      return;
+      return false;
     }
     addToCart(product);
     setMessage(`✅ "${product.name}" savatga qo'shildi (shtrix-kod)`);
+    return true;
   }
   async function handleSearchKeyDown(e) {
     if (e.key !== 'Enter') return;
@@ -1115,14 +1121,16 @@ export default function Pos() {
           {/* (6) Shu maydon ham oddiy matn qidiruvi, ham shtrix-kod skaneri
               kirishi sifatida ishlaydi — skaner Enter yuborganda aniq
               moslikni tekshiramiz. */}
-          <input
-            ref={searchRef}
-            placeholder="Mahsulot qidirish yoki shtrix-kodni skanerlash..."
-            value={search}
-            onChange={(e) => search_(e.target.value)}
-            onKeyDown={handleSearchKeyDown}
-            style={{ marginBottom: 8 }}
-          />
+          <div className="scan-row" style={{ marginBottom: 8 }}>
+            <input
+              ref={searchRef}
+              placeholder="Mahsulot qidirish yoki shtrix-kodni skanerlash..."
+              value={search}
+              onChange={(e) => search_(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+            />
+            <ScanButton multi text="Skaner" stop={camStop} note={message} foot={(activeCart?.cart || []).length ? `Tayyor · ${Math.round(total).toLocaleString('uz-UZ')} so'm` : 'Tayyor'} onCode={(code) => processScannedCode(code, true)} />
+          </div>
           <div style={{ marginBottom: 10, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />
             <button type="button" className="btn secondary today-btn" onClick={() => { loadTodaySales(); setShowTodaySales(true); }}>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length})</button>

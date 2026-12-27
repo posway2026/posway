@@ -1,3 +1,4 @@
+import ScanButton from '../components/ScanCam.jsx';
 import { paymentLines, saleItemName } from '../lib/salePayment.js';
 import { textScore } from '../lib/searchText.js';
 import { useScanSearch } from '../lib/scanSearch.js';
@@ -378,14 +379,14 @@ export default function Reports() {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="form-row" style={{ marginBottom: 0 }}>
           <label>🔎 Chekni topish — shtrix-kodini skanerlang yoki chek raqamini yozib Enter bosing</label>
-          <input
+          <div className="scan-row"><input
             ref={scanRef}
             value={chekCode}
             onChange={(e) => setChekCode(e.target.value)}
             onKeyDown={handleChekCodeKeyDown}
             placeholder="masalan: 125 yoki chekdagi shtrix-kod"
             inputMode="numeric"
-          />
+          /><ScanButton onCode={findChek} /></div>
         </div>
       </div>
 

@@ -1,4 +1,5 @@
-import { useScanSearch } from '../lib/scanSearch.js';
+import ScanButton from './ScanCam.jsx';
+import { hasCode, useScanSearch } from '../lib/scanSearch.js';
 import { searchList } from '../lib/searchText.js';
 import { branchKey } from '../lib/branch.js';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -125,7 +126,7 @@ export function TransferModal({ products, locations, initialProduct, onClose, on
 
   // Skaner: mol darrov ro'yxatga tushadi, yana skanerlansa soni 1 taga oshadi.
   const scanRef = useScanSearch((code) => {
-    const p = available.find((x) => String(x.barcode || '') === code || (x.alt_barcodes || []).some((b) => String(b) === code));
+    const p = available.find((x) => hasCode([x.barcode, ...(x.alt_barcodes || [])], code));
     if (!p) { setSearch(code); return; }
     setSearch('');
     setLines((ls) => {
@@ -191,7 +192,7 @@ export function TransferModal({ products, locations, initialProduct, onClose, on
 
         <div className="form-row" style={{ marginTop: 12 }}>
           <label>Mahsulot qo'shish ({fromName}da bor mahsulotlar)</label>
-          <input ref={scanRef} placeholder="Nomini yozing yoki skanerlang" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="scan-row"><input ref={scanRef} placeholder="Nomini yozing yoki skanerlang" value={search} onChange={(e) => setSearch(e.target.value)} /><ScanButton onCode={(code) => scanRef.scan(code)} /></div>
           {searchResults.length > 0 && (
             <div style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, marginTop: 4, maxHeight: 220, overflowY: 'auto' }}>
               {searchResults.map((p) => (

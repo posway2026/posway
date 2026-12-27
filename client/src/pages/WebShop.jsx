@@ -1,3 +1,4 @@
+import ScanButton from '../components/ScanCam.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { searchList } from '../lib/searchText.js';
 import { useSearchParams } from 'react-router-dom';
@@ -115,7 +116,8 @@ function Goods({ d, setD, run }) {
   return (
     <>
       <div className="ws-find">
-        <input ref={scanRef} value={q} onChange={(e) => { setQ(e.target.value); setLimit(60); }} placeholder="Nomini yozing yoki skanerlang" />
+        <div className="scan-row"><input ref={scanRef} value={q} onChange={(e) => { setQ(e.target.value); setLimit(60); }} placeholder="Nomini yozing yoki skanerlang" />
+        <ScanButton onCode={(code) => { setFilter('all'); setQ(code); }} /></div>
         <select value={filter} onChange={(e) => { setFilter(e.target.value); setLimit(60); }}>{FILTERS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
       </div>
       <p className="ws-sum">Magazinda {shown.length} ta mahsulot ko'rinadi, {shown.filter((p) => p.photos.length).length} tasi rasmli, {shown.filter((p) => p.price_shown).length} tasining narxi ochiq. Narx belgi qo'yilmaguncha mijozga chiqmaydi.</p>

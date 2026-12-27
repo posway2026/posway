@@ -1,3 +1,4 @@
+import ScanButton from '../components/ScanCam.jsx';
 import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import PayPicker from '../components/PayPicker.jsx';
@@ -971,7 +972,7 @@ export default function SupplierDebts() {
                     {line.isNew ? (
                       <div className="kl-newname">
                         <input required placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateKirimLine(line.key, { new_product_name: e.target.value })} />
-                        <input className="kl-bc" placeholder="🏷 Shtrix-kod (bo'sh — avto)" value={line.new_product_barcode || ''} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => updateKirimLine(line.key, { new_product_barcode: e.target.value.trim() })} title="Mahsulotda zavod shtrix-kodi bo'lsa — skaner bilan o'qiting. Bo'sh qolsa avtomatik yaratiladi." />
+                        <div className="scan-row kl-bc"><input placeholder="🏷 Shtrix-kod (bo'sh — avto)" value={line.new_product_barcode || ''} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => updateKirimLine(line.key, { new_product_barcode: e.target.value.trim() })} title="Mahsulotda zavod shtrix-kodi bo'lsa — skaner bilan o'qiting. Bo'sh qolsa avtomatik yaratiladi." /><ScanButton onCode={(code) => updateKirimLine(line.key, { new_product_barcode: code })} /></div>
                       </div>
                     ) : (
                       <KirimProductPicker

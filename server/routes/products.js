@@ -568,7 +568,9 @@ router.get('/barcode/:code', authRequired, (req, res) => {
   const data = readData();
   const code = String(req.params.code || '').trim();
   // (2026-12-08) Qo'shilgan mahsulotning eski shtrix-kodi ham (alt_barcodes).
-  const product = data.products.find((p) => !p.is_deleted && (String(p.barcode || '').trim() === code || (p.alt_barcodes || []).includes(code)));
+  const byCode = (c) => data.products.find((p) => !p.is_deleted && (String(p.barcode || '').trim() === c || (p.alt_barcodes || []).includes(c)));
+  // (2026-12-27) AQSh kodini (UPC) skanerning biri 12 xonali, boshqasi oldiga 0 qo'yib beradi.
+  const product = byCode(code) || (/^\d{12}$/.test(code) ? byCode(`0${code}`) : /^0\d{12}$/.test(code) ? byCode(code.slice(1)) : null);
   if (!product) return res.status(404).json({ error: 'Bu shtrix-kod bo\'yicha mahsulot topilmadi' });
   const out = normalizeProduct(product);
   // Qism, komplekt yoki kombo — kassada sotsa bo'ladigan miqdor ham.

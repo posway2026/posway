@@ -1,4 +1,5 @@
-import { useScanSearch } from '../lib/scanSearch.js';
+import ScanButton from '../components/ScanCam.jsx';
+import { hasCode, useScanSearch } from '../lib/scanSearch.js';
 import { searchList } from '../lib/searchText.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
@@ -188,14 +189,16 @@ function SendModal({ targets, onClose, onDone }) {
   }
   function takeCode(code) {
     if (!code) return;
-    const p = products.find((x) => !x.is_deleted && (String(x.barcode || '') === code || (x.alt_barcodes || []).includes(code)))
+    const p = products.find((x) => !x.is_deleted && hasCode([x.barcode, ...(x.alt_barcodes || [])], code))
       || (found.length === 1 && !/^\d{6,}$/.test(code) ? found[0] : null);
     if (p) add(p);
     else if (/^\d{6,}$/.test(code) || found.length === 0) {
       playSound('xato');
       setSearch('');
       setScanMsg(`❌ Topilmadi: ${code}`);
+      return false;
     }
+    return !!p;
   }
 
   async function submit(e) {
@@ -231,7 +234,7 @@ function SendModal({ targets, onClose, onDone }) {
         </div>
         <div className="form-row">
           <label>Mahsulot qo'shish</label>
-          <input ref={searchRef} autoFocus placeholder="Nomini yozing yoki skanerlang" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onSearchKey} />
+          <div className="scan-row"><input ref={searchRef} autoFocus placeholder="Nomini yozing yoki skanerlang" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onSearchKey} /><ScanButton onCode={takeCode} multi note={scanMsg} /></div>
         </div>
         {found.length > 0 && (
           <div className="transfer-found">

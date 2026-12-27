@@ -16,7 +16,7 @@ export default defineConfig({
       // (2026-12-15) Internetsiz ham ochilishi uchun qurilmada saqlanadi.
       includeAssets: ['icon-192.png', 'logo-wordmark.png', 'apple-touch-icon.png', 'lib/*.js'],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,webp,woff2}'],
+        globPatterns: ['**/*.{js,css,html,webp,woff2,wasm}'],
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

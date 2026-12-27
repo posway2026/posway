@@ -1,3 +1,4 @@
+import ScanButton from '../components/ScanCam.jsx';
 import { useScanSearch } from '../lib/scanSearch.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -1117,6 +1118,7 @@ export default function Products() {
           onChange={(e) => { setSearch(e.target.value); load(e.target.value, true); }}
           className="xl-search"
         />
+        <ScanButton onCode={(code) => { setSearch(code); load(code, true); }} />
         {canSeeCost && (
           <button type="button" className="btn secondary" onClick={() => setShowCostPrices((v) => !v)} title="Tan narxni ko'rsatish / yashirish">
             {showCostPrices ? '🙈 Yashirish' : '👁️ Tan narx'}
@@ -1407,11 +1409,12 @@ export default function Products() {
                 noyob shtrix-kod yaratib beradi. */}
             <div className="form-row">
               <label>Shtrix-kod (ixtiyoriy)</label>
-              <input
+              <div className="scan-row"><input
                 value={form.barcode || ''}
                 onChange={(e) => setForm({ ...form, barcode: e.target.value })}
                 placeholder="Bo'sh qoldirsangiz avtomatik yaratiladi"
               />
+              <ScanButton onCode={(code) => setForm((f) => ({ ...f, barcode: code }))} /></div>
             </div>
             <div className="c-stock">
               <div className="form-row">
@@ -1608,7 +1611,7 @@ export default function Products() {
                     {line.isNew ? (
                       <div className="kl-newname">
                         <input required placeholder="Mahsulot nomi *" value={line.new_product_name} onChange={(e) => updateBulkKirimLine(line.key, { new_product_name: e.target.value })} />
-                        <input className="kl-bc" placeholder="🏷 Shtrix-kod (bo'sh — avto)" value={line.new_product_barcode || ''} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.select(); } }} onChange={(e) => updateBulkKirimLine(line.key, { new_product_barcode: e.target.value.trim() })} title="Mahsulotda zavod shtrix-kodi bo'lsa — skaner bilan o'qiting. Bo'sh qolsa avtomatik yaratiladi." />
+                        <div className="scan-row kl-bc"><input placeholder="🏷 Shtrix-kod (bo'sh — avto)" value={line.new_product_barcode || ''} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.select(); } }} onChange={(e) => updateBulkKirimLine(line.key, { new_product_barcode: e.target.value.trim() })} title="Mahsulotda zavod shtrix-kodi bo'lsa — skaner bilan o'qiting. Bo'sh qolsa avtomatik yaratiladi." /><ScanButton onCode={(code) => updateBulkKirimLine(line.key, { new_product_barcode: code })} /></div>
                       </div>
                     ) : (
                       <KirimProductPicker

@@ -1,3 +1,4 @@
+import { hasCode } from './scanSearch.js';
 import { oemMatch } from './oem.js';
 import { searchList } from './searchText.js';
 import { BASE, isOnline, checkNow, onNetChange } from './net.js';
@@ -175,7 +176,8 @@ export async function offlineByBarcode(code) {
   const rows = await offlineProducts();
   if (!rows) return null;
   const c = String(code || '').trim();
-  return rows.find((p) => String(p.barcode || '').trim() === c || (p.alt_barcodes || []).includes(c)) || null;
+  return rows.find((p) => String(p.barcode || '').trim() === c || (p.alt_barcodes || []).includes(c))
+    || rows.find((p) => hasCode([p.barcode, ...(p.alt_barcodes || [])], c)) || null;
 }
 
 // Shu qurilma bilgan qoldiq yetarlimi? Yetmasa — xabar matni.

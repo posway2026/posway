@@ -1,3 +1,4 @@
+import ScanButton from './ScanCam.jsx';
 import React, { useMemo, useState } from 'react';
 import { api } from '../api.js';
 import MoneyInput from './MoneyInput.jsx';
@@ -83,7 +84,7 @@ export default function ComboModal({ combo, products, showCost, onClose, onSaved
             <label>Kombo narxi *</label>
             <MoneyInput required value={price} onFocus={(e) => e.target.select()} onChange={setPrice} />
           </div>
-          <div className="form-row"><label>Shtrix-kod (bo'sh qolsa avtomatik)</label><input value={barcode} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => setBarcode(e.target.value.trim())} /></div>
+          <div className="form-row"><label>Shtrix-kod (bo'sh qolsa avtomatik)</label><div className="scan-row"><input value={barcode} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} onChange={(e) => setBarcode(e.target.value.trim())} /><ScanButton onCode={setBarcode} /></div></div>
         </div>
         {apart > 0 && (
           <div style={{ fontWeight: 700, marginBottom: 12 }}>

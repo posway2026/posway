@@ -1,8 +1,9 @@
+import ScanButton from '../components/ScanCam.jsx';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { searchList } from '../lib/searchText.js';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
-import { useScanSearch } from '../lib/scanSearch.js';
+import { hasCode, useScanSearch } from '../lib/scanSearch.js';
 import { useLocations } from '../components/Locations.jsx';
 import { playSound } from '../lib/sound.js';
 import { som } from '../lib/som.js';
@@ -214,13 +215,13 @@ function Counting({ id, onExit }) {
     const twice = lastScan.current.code === code && now - lastScan.current.at < 400;
     lastScan.current = { code, at: now };
     if (twice) { setText(''); return; }
-    const row = cRef.current?.rows.find((r) => r.codes.includes(code));
+    const row = cRef.current?.rows.find((r) => hasCode(r.codes, code));
     if (!row) {
       playSound('xato');
       setText(code);
       setAgain(null);
       setNotice(`${code}: bunday shtrix-kodli mahsulot yo'q`);
-      return;
+      return false;
     }
     setTab((t) => (t === 'sanalgan' ? t : 'hammasi'));
     if (row.unit === 'dona') {
@@ -230,7 +231,7 @@ function Counting({ id, onExit }) {
         playSound('xato');
         setNotice('');
         setAgain(row.id);
-        return;
+        return false;
       }
       lastRef.current = row.id; // tez ketma-ket skanerda javob kutilmasin
       setAgain(null);
@@ -238,7 +239,9 @@ function Counting({ id, onExit }) {
     } else {
       setText(code);
       setNotice(`${row.name}: necha ${row.unit} ekanini yozing`);
+      return 'yop'; // miqdor yoziladi — kamera yopiladi
     }
+    return true;
   }
   save.scan = scan;
   const searchRef = useScanSearch(scan);
@@ -276,7 +279,7 @@ function Counting({ id, onExit }) {
       <div className="card count-top">
         <div className="count-bar"><i style={{ width: `${done.length + left.length ? Math.round((done.length / (done.length + left.length)) * 100) : 0}%` }} /></div>
         <div style={{ fontWeight: 700, margin: '6px 0 10px' }}>{done.length} xil sanaldi, {left.length} xil qoldi</div>
-        <input ref={searchRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && c.rows.some((r) => r.codes.includes(text.trim()))) scan(text.trim()); }} placeholder="Skanerlang yoki nomini yozing" style={{ fontSize: 18 }} />
+        <div className="scan-row"><input ref={searchRef} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && c.rows.some((r) => r.codes.includes(text.trim()))) scan(text.trim()); }} placeholder="Skanerlang yoki nomini yozing" style={{ fontSize: 18 }} /><ScanButton onCode={scan} multi stop={!!again} note={notice || (last ? `✅ ${last.name}: ${q(last.counted)} ${last.unit}` : '')} /></div>
         <div className="count-tabs">
           {tabs.map(([k, label]) => <button key={k} type="button" className={`btn ${tab === k ? '' : 'secondary'}`} onClick={() => setTab(k)}>{label}</button>)}
         </div>
