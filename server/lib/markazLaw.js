@@ -28,7 +28,7 @@ export const LAW = [
     ["Ma'lumot chetga sizib chiqsa, vakolatli davlat organiga 24 soatda xabar beradi, 72 soatda sababini yozadi.", '415-son qaror', 'https://lex.uz/uz/docs/-8369688'],
   ]],
 ];
-export const LAW_NOTE = "Bu qonun matnidan qisqa ma'lumot, yuridik xulosa emas. Shartnomadan oldin yuristga ko'rsating.";
+export const LAW_NOTE = "Bu qonun matnidan qisqa ma'lumot, yuridik xulosa emas.";
 
 // Baza qayerda: ulanish manzilidagi hudud nomi (parol emas). Topilmasa null.
 export function dbRegion(url = process.env.DATABASE_URL) {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { downloadLawPdf } from '../lib/lawPdf.js';
 
 // (2026-12-25) Do'kon pasporti: havolalar va ochish ro'yxati. Maxfiy kod bu yerga yozilmaydi.
 const LINKS = [
@@ -57,7 +58,8 @@ export default function ShopPass({ shop, act, onClose }) {
           <details key={title} className="mk-law"><summary>{title}</summary>
             <ul>{list.map(([t, src, url]) => <li key={t}>{t}{src && <a href={url} target="_blank" rel="noreferrer">{src}</a>}</li>)}</ul></details>
         ))}
-        <p className="korik-dim">{p.law.note} Tekshirilgan sana: {p.law.checked}</p>
+        <p className="korik-dim">{p.law.note} Birinchi sotuvdan oldin yuristga ko'rsating. Tekshirilgan sana: {p.law.checked}</p>
+        <button type="button" className="btn" style={{ marginBottom: 8 }} disabled={!p.place.ok} onClick={() => run(async () => { await downloadLawPdf(shop); setOk('✅ PDF tayyor. Chop etib, shartnomaga qo\'shib bering.'); })}>📄 Mijozga varaqni PDF qilish</button>
         <button type="button" className="btn secondary" disabled={!p.place.ok} onClick={() => run(async () => { await api.markazLawSend(shop.id); setOk("✅ Varaq botingizga yuborildi. Uni do'kon egasiga o'tkazsangiz bo'ladi."); })}>✈️ Mijozga varaqni botimga yuborish</button>
         <div className="modal-actions"><button type="button" className="btn secondary" style={{ width: '100%', marginTop: 12 }} onClick={onClose}>Yopish</button></div>
       </div>
