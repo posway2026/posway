@@ -19,7 +19,7 @@ export const LAW = [
     ["Parollar bazada ochiq yozilmaydi. Egasi yangi qurilmadan kirsa, Telegram'ga kod keladi."],
     ["Har xodim faqat o'ziga ruxsat berilgan bo'limni ko'radi."],
     ["Har kecha zaxira nusxa olinadi. U egasining Telegram botiga ham boradi."],
-    ["Bot xabarlari va botga borgan nusxa Telegram serverida turadi, u Germaniyada emas bo'lishi mumkin."],
+    ["Botdagi xabarlar va botga borgan nusxa Telegram kompaniyasining serverida shifrlangan holda turadi. Telegram O'zbekiston uchun bu server qaysi davlatda ekanini e'lon qilmagan.", "Telegram maxfiylik siyosati, 4.1-band", 'https://telegram.org/privacy/eu'],
   ]],
   ["👤 Do'kon egasi nima qilishi kerak", [
     ["Mijozning faqat savdoga kerakli ma'lumotini yozadi: ismi, telefoni, xaridi.", 'Shu Qonun, 31-modda', 'https://lex.uz/mact/-4396419'],
