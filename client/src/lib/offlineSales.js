@@ -180,6 +180,17 @@ export async function offlineByBarcode(code) {
     || rows.find((p) => hasCode([p.barcode, ...(p.alt_barcodes || [])], c)) || null;
 }
 
+// (2026-12-29) Skaner kutib qolmasin: yaqinda olingan nusxadan darhol topiladi,
+// serverdagisi bilan esa orqadan solishtiriladi (Pos.jsx, checkScanned).
+export const COPY_FRESH = 10 * 60 * 1000;
+export async function copyAge() {
+  const rec = await cacheGet('products');
+  return rec ? Date.now() - rec.at : Infinity;
+}
+export async function quickByBarcode(code) {
+  return (await copyAge()) <= COPY_FRESH ? offlineByBarcode(code) : null;
+}
+
 // Shu qurilma bilgan qoldiq yetarlimi? Yetmasa — xabar matni.
 async function stockProblem(items) {
   const [rows, locRec] = await Promise.all([offlineProducts(), cacheGet('locations')]);

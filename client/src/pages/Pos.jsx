@@ -21,7 +21,7 @@ import { useShopInfo } from '../lib/shopInfo.js';
 import { PayChoiceBadge } from '../components/PaymentAlerts.jsx';
 import { playSound } from '../lib/sound.js';
 import { isOnline, onNetChange } from '../lib/net.js';
-import { createOfflineSale, newUid, parseOfflineBarcode, findLocalOffline } from '../lib/offlineSales.js';
+import { COPY_FRESH, copyAge, createOfflineSale, newUid, parseOfflineBarcode, findLocalOffline, quickByBarcode } from '../lib/offlineSales.js';
 import { useOfflineQueue } from '../components/OfflineBar.jsx';
 import { som } from '../lib/som.js';
 import { useMarkup, minMarkupPercent } from '../lib/markup.js';
@@ -575,7 +575,43 @@ export default function Pos() {
   useEffect(() => { if (camStop) setCamStop(false); }, [camStop]);
   const scanCartRef = useRef([]);
   scanCartRef.current = activeCart?.cart || [];
-  async function processScannedCode(rawCode, fromScanner) {
+  // (2026-12-29) Darhol savatga tushgan mahsulot serverdagisi bilan solishtiriladi:
+  // narxi o'zgargan bo'lsa savatda ham to'g'rilanadi, o'chirilgan bo'lsa olinadi.
+  // Sotish shu tekshiruv tugashini kutadi (handleCheckout).
+  const checksRef = useRef(new Set());
+  const fixedRef = useRef(0);
+  function checkScanned(quick, asking) {
+    const plain = (it) => it.product_id === quick.id && it.mode !== 'whole';
+    const old = Number(quick.sale_price || 0);
+    const everyCart = (fn) => setCarts((prev) => prev.map((c) => (c.cart.some(plain) ? { ...c, cart: fn(c.cart) } : c)));
+    const job = asking.then((now) => {
+      if (now.id !== quick.id) throw Object.assign(new Error('boshqa'), { gone: true });
+      const price = Number(now.sale_price || 0);
+      if (price !== old) {
+        fixedRef.current += 1;
+        everyCart((cart) => cart.map((it) => (plain(it) && Number(it.unit_price) === old && Number(it.original_price) === old ? { ...it, unit_price: price, original_price: price } : it)));
+        playSound('xato');
+        setMessage(`ℹ️ "${now.name}" narxi yangilandi: ${som(price)}`);
+      }
+      const have = sellQty(now);
+      if (have !== sellQty(quick)) everyCart((cart) => cart.map((it) => (plain(it) ? { ...it, max: have } : it)));
+      const line = (scanCartRef.current || []).find(plain);
+      if (line && Number(line.quantity) > have + 1e-6) {
+        fixedRef.current += 1;
+        playSound('xato');
+        setMessage(`❌ "${now.name}" do'konda faqat ${have} ${now.unit || 'dona'} bor — savatda ${line.quantity} turibdi`);
+      }
+    }).catch((err) => {
+      if (err?.network || (err?.status && err.status !== 404)) return;
+      if (!err?.gone && err?.status !== 404) return;
+      fixedRef.current += 1;
+      everyCart((cart) => cart.filter((it) => !plain(it)));
+      playSound('xato');
+      setMessage(`❌ "${quick.name}" — bu shtrix-kodli mahsulot topilmadi, savatdan olindi`);
+    }).finally(() => checksRef.current.delete(job));
+    checksRef.current.add(job);
+  }
+  async function processScannedCode(rawCode, fromScanner, fromCamera) {
     const code = String(rawCode || '').trim();
     if (!code) return;
     // Oldingi chek yozilib bo'lguncha kutamiz — mol keyingi savatga tushsin.
@@ -601,10 +637,15 @@ export default function Pos() {
       navigate(`/hisobotlar?chek=${saleId}`);
       return;
     }
-    if (fromScanner) clearSearchForNextScan();
+    if (fromScanner && !(fromCamera && !searchTextRef.current)) clearSearchForNextScan();
     let product;
+    const asking = api.getProductByBarcode(code);
+    asking.catch(() => {});
+    const quick = fromScanner && isOnline() ? await quickByBarcode(code).catch(() => null) : null;
+    const held = quick ? (scanCartRef.current || []).filter((it) => it.product_id === quick.id).reduce((a, it) => a + Number(it.quantity), 0) : 0;
     try {
-      product = await api.getProductByBarcode(code);
+      // Nusxada qoldiq aniq yetsa — kutmaymiz, aks holda server aytadi.
+      if (quick && sellQty(quick) >= held + 1) { product = quick; checkScanned(quick, asking); } else product = await asking;
     } catch (err) {
       if (fromScanner) {
         playSound('xato');
@@ -926,6 +967,11 @@ export default function Pos() {
     setMessage('');
     savingRef.current = true;
     setSaving(true);
+    if (checksRef.current.size) {
+      const before = fixedRef.current;
+      await Promise.race([Promise.allSettled([...checksRef.current]), new Promise((done) => setTimeout(done, 5000))]);
+      if (fixedRef.current !== before) { savingRef.current = false; setSaving(false); return; } // xabarda sababi yozilgan
+    }
     try {
       let paidNaqd = 0;
       let paidKarta = 0;
@@ -1129,7 +1175,7 @@ export default function Pos() {
               onChange={(e) => search_(e.target.value)}
               onKeyDown={handleSearchKeyDown}
             />
-            <ScanButton multi text="Skaner" stop={camStop} note={message} foot={(activeCart?.cart || []).length ? `Tayyor · ${Math.round(total).toLocaleString('uz-UZ')} so'm` : 'Tayyor'} onCode={(code) => processScannedCode(code, true)} />
+            <ScanButton multi text="Skaner" stop={camStop} note={message} foot={(activeCart?.cart || []).length ? `Tayyor · ${Math.round(total).toLocaleString('uz-UZ')} so'm` : 'Tayyor'} onOpen={() => copyAge().then((a) => { if (a > COPY_FRESH / 2) loadProducts(searchTextRef.current); })} onCode={(code) => processScannedCode(code, true, true)} />
           </div>
           <div style={{ marginBottom: 10, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />
