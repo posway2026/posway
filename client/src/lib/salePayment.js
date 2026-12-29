@@ -1,3 +1,4 @@
+import { cardParts, walletIcon } from './wallets.js';
 // (2026-12-22) Chekda to'lov turi: naqd, karta, nasiya. Qarz keyin yopilgan
 // bo'lsa ham nasiyaga olingani va qachon to'langani ko'rinib turadi.
 // Chop etilgan chek, PDF va «Ko'rish» oynasi — hammasi shu qatorlardan foydalanadi.
@@ -14,7 +15,7 @@ export function paymentLines(sale, money) {
   const debt = n(sale.debt_amount);
   const left = n(sale.debt_remaining ?? sale.debt_amount);
   if (n(sale.paid_naqd) > 0) out.push({ icon: '💵', label: "Naqd to'langan", value: money(sale.paid_naqd) });
-  if (n(sale.paid_karta) > 0) out.push({ icon: '💳', label: "Karta to'langan", value: money(sale.paid_karta) });
+  for (const p of cardParts(sale)) out.push({ icon: walletIcon(p.key), label: `${p.name} to'langan`, value: money(p.amount) });
   if (debt > 0) {
     out.push({ icon: '📒', label: 'Nasiyaga olingan', value: money(debt) });
     if (left <= 0) {

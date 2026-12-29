@@ -15,6 +15,7 @@ import AiConnectSettings from '../components/AiConnectSettings.jsx';
 import BackupSettings from '../components/BackupSettings.jsx';
 import StartCleanSettings from '../components/StartCleanSettings.jsx';
 import ShopInfoSettings from '../components/ShopInfoSettings.jsx';
+import WalletSettings from '../components/WalletSettings.jsx';
 import MarkupSettings from '../components/MarkupSettings.jsx';
 import OemSettings from '../components/OemSettings.jsx';
 import RateSettings from '../components/RateSettings.jsx';
@@ -133,6 +134,7 @@ export default function Settings() {
       { key: 'markup', icon: '💰', title: 'Foyda foizi', hint: "Sotish narxi jadvali va «narx past» ogohlantirishi", admin: true },
       { key: 'kurs', icon: '💵', title: 'Dollar kursi', hint: "1 dollar necha so'm — tannarxi dollarda yozilgan mahsulotlar uchun", show: canRate },
       { key: 'types', icon: '🗂️', title: 'Mahsulot turlari va kodi', hint: 'GM / OEM XITOY / B/U, OEM kodi', admin: true },
+      { key: 'tolov', icon: '📱', title: "To'lov turlari", hint: "Paynet Xolis, Uzum Bank va boshqa QR to'lovlar: nomi va foizi", admin: true },
       { key: 'qr', icon: '💳', title: "To'lov QR kodi", hint: 'Dastavkada mijozga yuboriladigan QR', admin: true },
     ] },
     { title: 'Chek va etiketka', items: [
@@ -216,6 +218,7 @@ export default function Settings() {
 
       {isAdmin && section === 'shop' && <ShopInfoSettings />}
       {isAdmin && section === 'branches' && <BranchSettings />}
+      {isAdmin && section === 'tolov' && <WalletSettings />}
       {isAdmin && section === 'markup' && <MarkupSettings />}
       {section === 'kurs' && <RateSettings />}
       {isAdmin && section === 'users' && <Users />}

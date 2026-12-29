@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------
 
 import { computeCashPosition } from './cashbook.js';
+import { cardParts, walletRows } from './wallets.js';
 import { manualDebtCollections } from './profit.js';
 import { isLow } from './lowRule.js';
 import { saleSplit } from './returns.js';
@@ -105,7 +106,12 @@ export function computeShopSnapshot(data) {
   const sumOld = (list, method) => list.filter((e) => !method || e.method === method).reduce((s, e) => s + e.amount, 0);
   const todaySplit = todaySalesArr.map(saleSplit);
   const todayCash = todaySplit.reduce((s, x) => s + x.naqd, 0) + sumOld(todayOld, 'naqd');
-  const todayCard = todaySplit.reduce((s, x) => s + x.karta, 0) + sumOld(todayOld, 'karta');
+  // Naqd bo'lmagan pul: karta va har bir QR hisob alohida.
+  const byWay = {};
+  todaySalesArr.forEach((s, i) => { for (const p of cardParts(data, s, todaySplit[i].karta)) byWay[p.key] = (byWay[p.key] || 0) + p.amount; });
+  for (const e of todayOld) if (e.method === 'karta') byWay[e.wallet || 'karta'] = (byWay[e.wallet || 'karta'] || 0) + e.amount;
+  const todayCard = byWay.karta || 0;
+  const wallets = walletRows(data);
   const todayDebt = todaySplit.reduce((s, x) => s + x.qarz, 0);
 
   // (17/28) Kassada real qancha naqt/karta pul borligi — barcha davr
@@ -114,9 +120,10 @@ export function computeShopSnapshot(data) {
 
   return {
     todaySales: { total: todaySalesArr.reduce((s, x) => s + Number(x.total_amount || 0), 0) + sumOld(todayOld), count: todaySalesArr.length, oldDebtCollected: sumOld(todayOld) },
-    todayBreakdown: { naqd: todayCash, karta: todayCard, qarz: todayDebt },
+    todayBreakdown: { naqd: todayCash, karta: todayCard, qr: wallets.map((w) => ({ key: w.key, name: w.name, amount: byWay[w.key] || 0 })), qarz: todayDebt },
     cashOnHand,
     cardOnHand,
+    wallets,
     monthSales: { total: monthSalesArr.reduce((s, x) => s + Number(x.total_amount || 0), 0) + sumOld(monthOld), count: monthSalesArr.length, oldDebtCollected: sumOld(monthOld) },
     totalDebt,
     lowStockCount,

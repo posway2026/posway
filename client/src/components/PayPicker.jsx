@@ -1,3 +1,4 @@
+import { walletIcon } from '../lib/wallets.js';
 import React from 'react';
 
 // (2026-12-24) To'lov turi — ochiladigan ro'yxat emas, hammasi ko'rinib turgan katta tugmalar.
@@ -8,12 +9,12 @@ export const PAY_WAYS = [
   ['boshlangich', '📦', 'Oldindan bor edi', "to'lovsiz, kassaga tegmaydi"],
 ];
 
-export default function PayPicker({ value, onChange, label = "Qanday to'landi? *", className = '', only, hints = true }) {
+export default function PayPicker({ value, onChange, label = "Qanday to'landi? *", className = '', only, wallets = [], hints = true }) {
   return (
     <div className={`form-row c-pay ${className}`}>
       <label>{label}</label>
       <div className="pay-pick">
-        {PAY_WAYS.filter(([k]) => !only || only.includes(k)).map(([k, icon, name, hint]) => (
+        {[...PAY_WAYS.filter(([k]) => !only || only.includes(k)), ...wallets.map((w) => [w.key, walletIcon(w.key), w.name, ''])].map(([k, icon, name, hint]) => (
           <button key={k} type="button" aria-pressed={value === k} className={`btn ${value === k ? '' : 'secondary'}`} onClick={() => onChange(k)}>
             <span>{icon} {name}</span>{hints && <small>{hint}</small>}
           </button>

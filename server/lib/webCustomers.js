@@ -8,6 +8,7 @@
 // Yoqtirgan moliga aksiya qo'yilsa — mijozga bir marta xabar (kuniga ko'pi bilan bitta).
 // ---------------------------------------------------------------------
 
+import { paymentText } from './wallets.js';
 import { readData, writeData, forEachBranch } from '../db/store.js';
 import { sendMessage } from './telegram.js';
 import { notifyOwners, customersForChat, shopOpenFor, tashkentToday, fmtDateTime } from './customerBot.js';
@@ -116,7 +117,7 @@ export function profile(data, me) {
     debt: debts.reduce((x, s) => x + debtOf(s), 0),
     debts: debts.map((s) => ({ id: s.id, old: !!s.is_manual_debt, at: s.created_at, left: debtOf(s), due: s.due_date || null, late: !!(s.due_date && s.due_date < today) })),
     payments: arr(data.debt_payments).filter((p) => ids.has(Number(p.customer_id))).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 50)
-      .map((p) => ({ at: p.created_at, amount: Number(p.amount) || 0, how: p.payment_method === 'karta' ? 'karta' : 'naqd' })),
+      .map((p) => ({ at: p.created_at, amount: Number(p.amount) || 0, how: paymentText(data, p) })),
     purchases: recent.map((s) => ({ id: s.id, at: s.created_at, total: Number(s.total_amount) || 0, items: lines.get(Number(s.id)) || [] })),
     returns,
   };

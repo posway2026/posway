@@ -1,3 +1,4 @@
+import { qrPayload, qrSum, useWallets, walletIcon, payTypeName } from '../lib/wallets.js';
 import ScanButton from '../components/ScanCam.jsx';
 import { BatchAsk } from '../components/BatchEnded.jsx';
 import { branchKey } from '../lib/branch.js';
@@ -303,6 +304,7 @@ export default function Pos() {
   //   Enter yoki Esc — chop etmasdan yopadi.
   // Chrome "--kiosk-printing" bilan ochilgan bo'lsa, chek hech qanday
   // oynasiz to'g'ridan-to'g'ri printerga ketadi.
+  const wallets = useWallets(); // Paynet Xolis, Uzum Bank...
   function lastReceiptData(r) {
     // (2026-12-09) Yangi chekda ham kim sotgani yoziladi.
     return buildSaleReceiptData(r.sale, r.items, { customerName: r.customerName, sellerName: r.sellerName || user?.full_name });
@@ -940,7 +942,7 @@ export default function Pos() {
     }
   }
 
-  // (34) `mode` — 'naqd' | 'karta' | 'aralash' | 'qarz'.
+  // (34) `mode` — 'naqd' | 'karta' | 'aralash' | 'qarz' | QR tur kaliti ('hisob:xolis').
   function blacklistInfo(customerId) {
     const c = customerId ? customers.find((x) => x.id == customerId) : null; // eslint-disable-line eqeqeq
     if (!c || !c.overdue_debt) return null;
@@ -950,6 +952,8 @@ export default function Pos() {
       due: c.nearest_due_date ? String(c.nearest_due_date).slice(0, 10).split('-').reverse().join('.') : '—',
     };
   }
+
+  const mixedSum = (Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0) + qrSum(activeCart.mixedQr);
 
   async function handleCheckout(mode) {
     if (cart.length === 0 || savingRef.current) return;
@@ -974,17 +978,23 @@ export default function Pos() {
     }
     try {
       let paidNaqd = 0;
-      let paidKarta = 0;
+      let paidKarta = 0; // karta va QR birga
+      let paidQr = {};
       if (mode === 'naqd') {
         paidNaqd = total;
       } else if (mode === 'karta') {
         paidKarta = total;
+      } else if (mode.startsWith('hisob:')) {
+        paidKarta = total;
+        paidQr = { [mode.slice(6)]: total };
       } else if (mode === 'aralash') {
         paidNaqd = Number(activeCart.mixedNaqd) || 0;
-        paidKarta = Number(activeCart.mixedKarta) || 0;
+        paidQr = activeCart.mixedQr || {};
+        paidKarta = (Number(activeCart.mixedKarta) || 0) + qrSum(paidQr);
       } else if (mode === 'qarz') {
         paidNaqd = activeCart.debtPaidNaqd === '' ? 0 : Number(activeCart.debtPaidNaqd) || 0;
-        paidKarta = activeCart.debtPaidKarta === '' ? 0 : Number(activeCart.debtPaidKarta) || 0;
+        paidQr = activeCart.debtPaidQr || {};
+        paidKarta = (Number(activeCart.debtPaidKarta) || 0) + qrSum(paidQr);
       }
       // (Dastavka) Mol kuryer bilan ketadi, to'lov keyin belgilanadi.
       const isDelivery = mode === 'dastavka';
@@ -1025,6 +1035,7 @@ export default function Pos() {
         }),
         paid_naqd: paidNaqd,
         paid_karta: paidKarta,
+        paid_qr: qrPayload(paidQr),
         discount_type: activeCart.discountType === 'none' ? null : activeCart.discountType,
         discount_value: activeCart.discountType === 'none' ? 0 : Number(activeCart.discountValue) || 0,
         due_date: mode === 'qarz' ? (activeCart.debtDueDate || null) : null,
@@ -1075,6 +1086,7 @@ export default function Pos() {
           total_amount: result.total_amount,
           paid_naqd: result.paid_naqd,
           paid_karta: result.paid_karta,
+          qr: result.qr,
           debt_amount: result.debt_amount,
           pending_amount: result.pending_amount,
           delivery,
@@ -1092,10 +1104,12 @@ export default function Pos() {
         customerSearch: '',
         debtPaidNaqd: '',
         debtPaidKarta: '',
+        debtPaidQr: {},
         debtDueDate: '',
         mixedOpen: false,
         mixedNaqd: '',
         mixedKarta: '',
+        mixedQr: {},
         discountType: 'none',
         discountValue: '',
         deliveryOpen: false,
@@ -1572,16 +1586,17 @@ export default function Pos() {
           </div>
 
           {/* (2026-12-20) Naqd · Karta · Aralash — bitta qatorda, katta (sensorli ekran). */}
-          <div className="pos-pay-row">
+          <div className={`pos-pay-row${wallets.length ? ' has-qr' : ''}`}>
             <button className="btn" onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}>💵 Naqd</button>
             <button className="btn" onClick={() => handleCheckout('karta')} disabled={cart.length === 0}>💳 Karta</button>
+            {wallets.map((w) => <button key={w.key} className="btn" onClick={() => handleCheckout(`hisob:${w.key}`)} disabled={cart.length === 0}>{walletIcon(w.key)} {w.name}</button>)}
             <button
               type="button"
-              className={`btn ${activeCart.mixedOpen ? '' : 'secondary'}`}
+              className={`btn ${activeCart.mixedOpen ? '' : 'secondary'}${wallets.length % 2 ? '' : ' is-wide'}`}
               disabled={cart.length === 0}
               onClick={() => {
                 if (!activeCart.mixedOpen && !activeCart.mixedNaqd && !activeCart.mixedKarta) {
-                  updateActiveCart({ mixedNaqd: String(total), mixedKarta: '0', mixedOpen: true });
+                  updateActiveCart({ mixedNaqd: String(total), mixedKarta: '0', mixedQr: {}, mixedOpen: true });
                 } else {
                   updateActiveCart((c) => ({ mixedOpen: !c.mixedOpen }));
                 }
@@ -1594,36 +1609,49 @@ export default function Pos() {
           <div>
             {activeCart.mixedOpen && (
               <div className="card" style={{ marginTop: 8, background: 'var(--panel-light)' }}>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <div className="form-row" style={{ flex: 1, marginBottom: 8 }}>
+                <div className="pay-fields">
+                  <div className="form-row">
                     <label>💵 Naqd</label>
                     <MoneyInput
                       value={activeCart.mixedNaqd}
                       onFocus={(e) => e.target.select()}
                       onChange={(v) => {
-                        updateActiveCart({ mixedNaqd: v, mixedKarta: String(Math.max(0, total - (Number(v) || 0))) });
+                        updateActiveCart({ mixedNaqd: v, mixedKarta: String(Math.max(0, total - (Number(v) || 0) - qrSum(activeCart.mixedQr))) });
                       }}
                     />
                   </div>
-                  <div className="form-row" style={{ flex: 1, marginBottom: 8 }}>
+                  <div className="form-row">
                     <label>💳 Karta</label>
                     <MoneyInput
                       value={activeCart.mixedKarta}
                       onFocus={(e) => e.target.select()}
                       onChange={(v) => {
-                        updateActiveCart({ mixedKarta: v, mixedNaqd: String(Math.max(0, total - (Number(v) || 0))) });
+                        updateActiveCart({ mixedKarta: v, mixedNaqd: String(Math.max(0, total - (Number(v) || 0) - qrSum(activeCart.mixedQr))) });
                       }}
                     />
                   </div>
+                  {wallets.map((w) => (
+                    <div className="form-row" key={w.key}>
+                      <label>{walletIcon(w.key)} {w.name}</label>
+                      <MoneyInput
+                        value={activeCart.mixedQr?.[w.key] || ''}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(v) => {
+                          const mixedQr = { ...(activeCart.mixedQr || {}), [w.key]: v };
+                          updateActiveCart({ mixedQr, mixedNaqd: String(Math.max(0, total - (Number(activeCart.mixedKarta) || 0) - qrSum(mixedQr))) });
+                        }}
+                      />
+                    </div>
+                  ))}
                 </div>
-                <div style={{ fontSize: 12, color: (Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0) === total ? 'var(--text-dim)' : 'var(--red)', marginBottom: 8 }}>
-                  Jami: {som((Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0))} / {som(total)}
-                  {(Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0) !== total && ' — summalar mos kelmayapti'}
+                <div style={{ fontSize: 12, color: mixedSum === total ? 'var(--text-dim)' : 'var(--red)', marginBottom: 8 }}>
+                  Jami: {som(mixedSum)} / {som(total)}
+                  {mixedSum !== total && ' — summalar mos kelmayapti'}
                 </div>
                 <button
                   className="btn"
                   style={{ width: '100%' }}
-                  disabled={cart.length === 0 || (Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0) !== total}
+                  disabled={cart.length === 0 || mixedSum !== total}
                   onClick={() => handleCheckout('aralash')}
                 >
                   Aralash to'lovni tasdiqlash
@@ -1637,7 +1665,7 @@ export default function Pos() {
           <div className="form-row" style={{ marginTop: 12 }}>
             {canNasiya && (<>
             <label>Qarzga sotish — hozir to'langan summa</label>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div className="pay-fields">
               <MoneyInput
                 placeholder="💵 Naqd"
                 value={activeCart.debtPaidNaqd}
@@ -1652,9 +1680,18 @@ export default function Pos() {
                 onChange={(v) => updateActiveCart({ debtPaidKarta: v })}
                 style={{ flex: 1 }}
               />
+              {wallets.map((w) => (
+                <MoneyInput
+                  key={w.key}
+                  placeholder={`${walletIcon(w.key)} ${w.name}`}
+                  value={activeCart.debtPaidQr?.[w.key] || ''}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(v) => updateActiveCart({ debtPaidQr: { ...(activeCart.debtPaidQr || {}), [w.key]: v } })}
+                />
+              ))}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-              Qarzga qoladi: {money(Math.max(0, total - (Number(activeCart.debtPaidNaqd) || 0) - (Number(activeCart.debtPaidKarta) || 0)))}
+              Qarzga qoladi: {money(Math.max(0, total - (Number(activeCart.debtPaidNaqd) || 0) - (Number(activeCart.debtPaidKarta) || 0) - qrSum(activeCart.debtPaidQr)))}
             </div>
 
             {/* (1) To'lov muddati — tezkor tugmalar asosiy usul (kalendarga
@@ -1839,7 +1876,7 @@ export default function Pos() {
                   <td><b>#{s.id}</b></td>
                   <td>{new Date(s.created_at).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}</td>
                   <td>{s.customer_name || '—'}</td>
-                  <td>{s.payment_type === 'kutilmoqda' ? "🚚 Kutilmoqda" : (PAYMENT_LABELS[s.payment_type] || s.payment_type)}</td>
+                  <td>{s.payment_type === 'kutilmoqda' ? "🚚 Kutilmoqda" : payTypeName(s, PAYMENT_LABELS)}</td>
                   <td>
                     <b>{som(s.total_amount)}</b>
                     {/* (2026-12-19) Qaytarish bo'lgan chek — kassada ham ko'rinadi. */}

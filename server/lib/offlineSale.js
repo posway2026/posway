@@ -51,6 +51,7 @@ export function saleResult(sale, extra = {}) {
     paid_amount: sale.paid_amount,
     paid_naqd: sale.paid_naqd,
     paid_karta: sale.paid_karta,
+    ...(sale.qr ? { qr: sale.qr } : {}),
     debt_amount: sale.debt_amount,
     pending_amount: sale.pending_amount,
     payment_type: sale.payment_type,

@@ -66,7 +66,7 @@ export function debtPaymentEvents(data) {
   const push = (saleId, at, amount, p) => {
     if (!(amount > 0)) return;
     const k = String(saleId);
-    (events[k] || (events[k] = [])).push({ at, amount, method: p.payment_method === 'karta' ? 'karta' : 'naqd', payment_id: p.id });
+    (events[k] || (events[k] = [])).push({ at, amount, method: p.payment_method === 'karta' ? 'karta' : 'naqd', payment_id: p.id, ...(p.wallet ? { wallet: p.wallet } : {}) });
   };
 
   // Eski (taqsimoti saqlanmagan) to'lovlar uchun: har bir chekka shu
@@ -220,7 +220,7 @@ export function manualDebtCollections(data, start = null, end = null) {
       const t = time(e.at);
       if (start && t < start.getTime()) continue;
       if (end && t > end.getTime()) continue;
-      out.push({ sale_id: sale.id, customer_id: sale.customer_id, at: e.at, amount: e.amount, method: e.method || 'naqd' });
+      out.push({ sale_id: sale.id, customer_id: sale.customer_id, at: e.at, amount: e.amount, method: e.method || 'naqd', ...(e.wallet ? { wallet: e.wallet } : {}) });
     }
   }
   return out;

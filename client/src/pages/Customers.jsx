@@ -1,3 +1,4 @@
+import { useWallets } from '../lib/wallets.js';
 import { paymentLines, saleItemName } from '../lib/salePayment.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import PayPicker from '../components/PayPicker.jsx';
@@ -110,6 +111,7 @@ export default function Customers() {
   // (39) Agar shu xarid uchun mijoz OLDINDAN biroz naqd/karta to'lagan
   // bo'lsa-yu, endi mahsulot(lar) qaytarib olinayotgan bo'lsa — o'sha
   // to'langan qismni ham qanday qaytarib berilganini kiritish kerak.
+  const wallets = useWallets(); // QR to'lov turlari
   const [closeDebtRefund, setCloseDebtRefund] = useState({ naqd: '', karta: '' });
   // (39) Xarid qatoridagi "Ko'rish" — qaysi mahsulot(lar) sotilgani va
   // aniq naqd/karta/qarz bo'linishini ko'rsatadi (faqat ko'rish, o'zgartirmaydi).
@@ -569,7 +571,7 @@ export default function Customers() {
                 <button type="button" className="btn secondary" onClick={() => setPayAmount(String(payModal.current_debt))}>Jami (to'liq)</button>
               </div>
             </div>
-            <PayPicker label="Qanday to'landi?" value={payMethod} onChange={setPayMethod} only={['naqd', 'karta']} hints={false} />
+            <PayPicker label="Qanday to'landi?" value={payMethod} onChange={setPayMethod} only={['naqd', 'karta']} wallets={wallets} hints={false} />
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setPayModal(null)}>Bekor qilish</button>
               <button className="btn" style={{ flex: 1 }}>Tasdiqlash</button>

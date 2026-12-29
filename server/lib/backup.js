@@ -43,6 +43,7 @@ export function describeData(data) {
     debt: Math.round(arr(data.sales).reduce((s, x) => s + Number(x.debt_remaining ?? x.debt_amount ?? 0), 0)),
     cash: Math.round(cash.cashOnHand),
     card: Math.round(cash.cardOnHand),
+    ...(Object.values(cash.wallets).some(Boolean) ? { qr: Object.values(cash.wallets).reduce((a, x) => a + x, 0) } : {}),
     users: arr(data.users).length,
   };
 }

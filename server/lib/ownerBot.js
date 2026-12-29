@@ -1,4 +1,5 @@
 import { webAppButton } from './tgLink.js';
+import { paymentText, payTypeText } from './wallets.js';
 import { shopUrl } from './webShop.js';
 import { isVendor } from './license.js';
 import { isMultiBranch, MAIN_BRANCH } from '../db/store.js';
@@ -193,7 +194,7 @@ export function buildDebtorDetail(data, customerId) {
           const price = it.display_unit_price != null ? it.display_unit_price : it.unit_price;
           lines.push(`   • ${it.product_name} — ${qtyText(q)} ${unit} × ${money(price)}`);
         }
-        lines.push(`   Chek jami: ${money(s.total_amount)} (${s.payment_status === 'pending' ? "to'lov kutilmoqda" : METHOD_LABEL[s.payment_type] || s.payment_type || ''})`);
+        lines.push(`   Chek jami: ${money(s.total_amount)} (${s.payment_status === 'pending' ? "to'lov kutilmoqda" : payTypeText(data, s, METHOD_LABEL)})`);
         const upfront = Number(s.paid_naqd || 0) + Number(s.paid_karta || 0);
         if (upfront > 0) lines.push(`   Sotuvda to'langan: ${money(upfront)}`);
         lines.push(`   Nasiyaga yozilgan: ${money(s.debt_amount)}`);
@@ -217,7 +218,7 @@ export function buildDebtorDetail(data, customerId) {
     const paidSum = payments.reduce((s, p) => s + Number(p.amount || 0), 0);
     lines.push('', `━━ Qarz to'lovlari: ${payments.length} ta, jami ${money(paidSum)} ━━`);
     for (const p of payments) {
-      const method = p.payment_method === 'karta' ? 'karta' : p.payment_method === 'aralash' ? 'naqd + karta' : 'naqd';
+      const method = paymentText(data, p);
       lines.push(`• ${fmtDateTime(p.created_at)} — ${money(p.amount)} (${method})${p.note ? ` — ${p.note}` : ''}`);
     }
   } else {

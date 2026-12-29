@@ -2714,3 +2714,23 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .korik .mk-step { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 6px; padding: 9px 12px; font-weight: 600; } .mk-step input { width: 22px; height: 22px; flex: none; } .mk-step small { display: block; font-weight: 400; font-size: 14px; color: var(--text-dim); }
 /* Server va qonun */ .korik details.mk-law { margin: 0 0 8px; border: 1px solid var(--border); border-radius: 10px; padding: 2px 14px; } .korik .mk-law summary { cursor: pointer; margin: 0; padding: 10px 0; font-weight: 700; } .mk-law ul { margin: 0 0 10px; padding-left: 20px; } .mk-law li { margin-bottom: 10px; } .mk-law li a { display: block; font-size: 14px; }
 .mk-links { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; } .mk-links a { display: block; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-weight: 700; text-decoration: none; color: inherit; }
+
+/* (2026-12-29) QR to'lov turlari: Paynet Xolis, Uzum Bank */
+.pos-pay-row.has-qr { grid-template-columns: 1fr 1fr; }
+.pos-pay-row.has-qr .btn { white-space: normal; line-height: 1.15; }
+.pos-pay-row.has-qr .btn.is-wide { grid-column: 1 / -1; }
+.pay-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.pay-fields .form-row { margin-bottom: 8px; }
+.wal-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.wal-card { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.wal-card b { font-size: 24px; }
+.wal-card .btn { min-height: 48px; }
+.wal-sum { display: grid; gap: 6px; padding: 12px 14px; margin-bottom: 10px; border-radius: 10px; background: var(--panel-light); font-size: 17px; }
+.wal-sum > div { display: flex; justify-content: space-between; gap: 12px; }
+.wal-row { display: grid; grid-template-columns: 2fr 1fr 1.4fr; gap: 6px 12px; align-items: end; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.wal-row .ws-check, .wal-row > .btn { grid-column: 1 / -1; }
+.wal-row .form-row { margin-bottom: 0; }
+@media (max-width: 600px) { .wal-row { grid-template-columns: 1fr 1fr; } .wal-row .form-row:first-child { grid-column: 1 / -1; } }
+.cc-row.has-qr { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.wal-row .ws-check { white-space: normal; line-height: 1.3; height: auto; min-height: 48px; }
+.pay-pick .btn { align-content: center; }

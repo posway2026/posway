@@ -7,6 +7,7 @@
 // Posway'da odam tekshirib «Saqlash» bosgandagina bo'ladi. Raqamlar ilovadagi bilan bir xil funksiyalardan olinadi
 // (Bosh sahifa, Hisobotlar, Mijozlar foydasi, bot).
 // ---------------------------------------------------------------------
+import { cardParts, partText } from './wallets.js';
 import { saleSplit } from './returns.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeProfit } from './profit.js';
@@ -63,9 +64,9 @@ export const TOOLS = [
       const s = computeShopSnapshot(data);
       return [
         `Do'kon holati (${fmtDateTime(new Date().toISOString())}, Toshkent vaqti)`,
-        `Bugun: ${s.todaySales.count} ta sotuv, jami ${money(s.todaySales.total)} (naqd ${money(s.todayBreakdown.naqd)}, karta ${money(s.todayBreakdown.karta)}, qarzga ${money(s.todayBreakdown.qarz)})`,
+        `Bugun: ${s.todaySales.count} ta sotuv, jami ${money(s.todaySales.total)} (naqd ${money(s.todayBreakdown.naqd)}, karta ${money(s.todayBreakdown.karta)}${s.todayBreakdown.qr.filter((w) => w.amount).map((w) => `, ${w.name} ${money(w.amount)}`).join('')}, qarzga ${money(s.todayBreakdown.qarz)})`,
         `Shu oy: ${s.monthSales.count} ta sotuv, jami ${money(s.monthSales.total)}`,
-        `Kassada hozir: naqd ${money(s.cashOnHand)}, karta ${money(s.cardOnHand)}`,
+        `Kassada hozir: naqd ${money(s.cashOnHand)}, karta ${money(s.cardOnHand)}${s.wallets.map((w) => `, ${w.name} ${money(w.amount)}`).join('')}`,
         `Mijozlarning jami qarzi: ${money(s.totalDebt)}`,
         `Ombor: ${s.productTypeCount} xil mahsulot, jami ${s.productUnitCount} birlik; qoldig'i kam: ${s.lowStockCount} ta`,
       ].join('\n');
@@ -89,7 +90,9 @@ export const TOOLS = [
       const cost = live.reduce((x, s) => x + num(s.cost_amount), 0);
       const margin = live.reduce((x, s) => x + num(s.margin), 0);
       const naqd = live.reduce((x, s) => x + saleSplit(s).naqd, 0);
-      const karta = live.reduce((x, s) => x + saleSplit(s).karta, 0);
+      const ways = {};
+      for (const s of live) for (const p of cardParts(data, s, saleSplit(s).karta)) ways[partText(p)] = (ways[partText(p)] || 0) + p.amount;
+      const waysText = Object.entries({ karta: 0, ...ways }).map(([k, v]) => `${k} ${money(v)}`).join(', ');
       const expenses = (data.cash_movements || []).filter((m) => {
         const d = new Date(m.date_time || m.created_at || 0);
         return d >= start && d <= end && !m.is_inventory;
@@ -98,7 +101,7 @@ export const TOOLS = [
       const p = computeProfit(data, start, end);
       const lines = [
         `Davr: ${a}${a !== b ? ` — ${b}` : ''}`,
-        `Cheklar: ${live.length} ta; jami savdo ${money(revenue)} (sotuv paytida naqd ${money(naqd)}, karta ${money(karta)})`,
+        `Cheklar: ${live.length} ta; jami savdo ${money(revenue)} (sotuv paytida naqd ${money(naqd)}, ${waysText})`,
         `Tannarx: ${money(cost)}; cheklar foydasi (marja): ${money(margin)}${revenue > 0 ? ` (${Math.round((margin / revenue) * 1000) / 10}%)` : ''}`,
         `Shu davrda tushgan pulning foydasi (real foyda): ${money(p.realizedMargin)}`,
         `Xarajatlar: ${money(exp)}${expenses.length ? ` (${expenses.length} ta yozuv)` : ''}; kassa foydasi (real foyda − xarajat): ${money(p.realizedMargin - exp)}`,
@@ -135,7 +138,7 @@ export const TOOLS = [
       const lines = [`${a}${a !== b ? ` — ${b}` : ''}: ${sales.length} ta chek${sales.length > 100 ? ' (oxirgi 100 tasi)' : ''}`];
       for (const s of sales.slice(0, 100)) {
         const its = (items.get(String(s.id)) || []).map((i) => `${i.product_name} ×${i.display_quantity ?? i.quantity} ${i.display_unit || i.unit || 'dona'} = ${money(i.total_price)}`);
-        const pay = [num(s.paid_naqd) ? `naqd ${money(s.paid_naqd)}` : '', num(s.paid_karta) ? `karta ${money(s.paid_karta)}` : '', num(s.debt_remaining ?? s.debt_amount) ? `qarz qoldig'i ${money(s.debt_remaining ?? s.debt_amount)}` : '', num(s.pending_amount) ? `dastavkada kutilmoqda ${money(s.pending_amount)}` : ''].filter(Boolean).join(', ');
+        const pay = [num(s.paid_naqd) ? `naqd ${money(s.paid_naqd)}` : '', ...cardParts(data, s).map((p) => `${partText(p)} ${money(p.amount)}`), num(s.debt_remaining ?? s.debt_amount) ? `qarz qoldig'i ${money(s.debt_remaining ?? s.debt_amount)}` : '', num(s.pending_amount) ? `dastavkada kutilmoqda ${money(s.pending_amount)}` : ''].filter(Boolean).join(', ');
         lines.push(`#${s.id} ${fmtDateTime(s.created_at)}${s.customer_id ? ` — ${custName(s.customer_id)}` : ''}${s.user_id ? ` (sotuvchi: ${userName(s.user_id)})` : ''}${s.fully_returned ? ' [TO\'LIQ QAYTARILGAN]' : ''}`);
         lines.push(`   ${its.join('; ') || '—'}`);
         lines.push(`   Jami ${money(s.total_amount)}${num(s.discount_amount) ? ` (chegirma ${money(s.discount_amount)})` : ''}; ${pay || "to'lov —"}; foyda ${money(s.margin)}`);

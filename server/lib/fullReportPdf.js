@@ -124,6 +124,7 @@ export async function renderFullReportPdf(data) {
   table([{ title: "Ko'rsatkich", width: 3 }, { title: "Summa / son", width: 2, align: 'right' }], [
     ['Kassadagi naqd pul', money(s.cashOnHand) + " so'm"],
     ['Kartadagi pul', money(s.cardOnHand) + " so'm"],
+    ...s.wallets.map((w) => [`${w.name} hisobida`, money(w.amount) + " so'm"]),
     ['Mijozlarning jami qarzi (bizga)', money(s.customerDebt) + " so'm"],
     ["Ta'minotchilarga qarzimiz", money(s.supplierDebt) + " so'm"],
     ['Ombordagi mahsulot turlari', String(s.productTypes)],
@@ -151,7 +152,7 @@ export async function renderFullReportPdf(data) {
 
   // ================= 3. KASSA =================
   h1('3. Kassa: pul qayerdan keldi, qayerga ketdi');
-  for (const [title, lines, total] of [['Naqd pul', report.cash.naqd, s.cashOnHand], ['Karta', report.cash.karta, s.cardOnHand]]) {
+  for (const [title, lines, total] of [['Naqd pul', report.cash.naqd, s.cashOnHand], ['Karta', report.cash.karta, s.cardOnHand], ...s.wallets.map((w) => [w.name, w.lines, w.amount])]) {
     h2(title);
     table([{ title: 'Qator', width: 4 }, { title: "So'm", width: 2, align: 'right' }], [
       ...lines.map((l) => [l.label, money(l.amount)]),
@@ -314,7 +315,7 @@ export async function renderFullReportPdf(data) {
     return {
     cells: [`#${x.id}\n${localDateTime(x.at)}`, x.customer || '—',
       (x.manual ? `Qo'lda kiritilgan qarz${x.note ? ': ' + x.note : ''}` : (x.items.map((it) => `${it.name} — ${qty(it.qty)} ${it.unit} × ${money(it.price)}`).join('\n') || '(mahsulotlar qaytarilgan)')) + deliveryText,
-      money(x.total), `${money(x.naqd)} / ${money(x.karta)} / ${money(x.debt)}${x.pending > 0 ? `\nKutilmoqda: ${money(x.pending)}` : ''}${x.refundExtra ? `\nQaytarilgan: ${money(x.refundExtra)}` : ''}${x.splitOk ? '' : '\n! mos emas'}`],
+      money(x.total), `${money(x.naqd)} / ${money(x.karta)} / ${money(x.debt)}${x.parts.some((p) => p.key !== 'karta') ? `\n${x.parts.map((p) => `${p.name}: ${money(p.amount)}`).join('\n')}` : ''}${x.pending > 0 ? `\nKutilmoqda: ${money(x.pending)}` : ''}${x.refundExtra ? `\nQaytarilgan: ${money(x.refundExtra)}` : ''}${x.splitOk ? '' : '\n! mos emas'}`],
     color: x.splitOk ? 'black' : RED,
     };
   }), { size: 7.5 });

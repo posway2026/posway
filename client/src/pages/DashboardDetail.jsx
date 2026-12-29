@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { som } from '../lib/som.js';
+import WalletTransfer from '../components/WalletTransfer.jsx';
 
 function money(n) {
   return Math.round(Number(n || 0)).toLocaleString('uz-UZ') + " so'm";
@@ -15,17 +16,23 @@ function fmtDate(iso) {
   return d.toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-function CashView({ d }) {
+function CashView({ d, reload }) {
+  const { can } = useAuth();
+  const [move, setMove] = useState(false);
+  const [msg, setMsg] = useState('');
   const [open, setOpen] = useState({});
   const groups = d.groups.filter((g) => g.count > 0);
   return (
     <div>
       <div className="big-total">
-        <div className="big-total__label">Hozir kassada</div>
+        <div className="big-total__label">{d.wallet ? 'Hozir hisobda' : 'Hozir kassada'}</div>
         <div className="big-total__value" style={{ color: d.total >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(d.total)}</div>
         <div className="big-total__sub">
           Kirim {money(d.totalIn)} − Chiqim {money(d.totalOut)}
         </div>
+        {d.wallet && can('kassa_harakat') && <button type="button" className="btn" style={{ marginTop: 12, minHeight: 52 }} disabled={!(d.total > 0)} onClick={() => setMove(true)}>💳 Kartaga o'tkazish</button>}
+        {msg && <div role="status" style={{ marginTop: 10, fontWeight: 800 }}>{msg}</div>}
+        {move && <WalletTransfer wallet={{ ...d.wallet, amount: d.total }} onClose={() => setMove(false)} onDone={(t) => { setMove(false); setMsg(t); reload(); }} />}
         {!d.matches && (
           <div className="warn-box">⚠️ Yig'indi Bosh sahifadagi raqamdan ({money(d.expected)}) farq qilyapti. Buni menga ayting.</div>
         )}
@@ -78,12 +85,12 @@ function SalesView({ d }) {
         <div className="big-total__label">Jami savdo · {d.rows.length} ta chek</div>
         <div className="big-total__value">{money(d.total)}</div>
         <div className="big-total__sub">
-          Naqd {money(d.naqd)} · Karta {money(d.karta)} · Qarz {money(d.debt)}
+          Naqd {money(d.naqd)} · Karta {money(d.karta)}{d.qr > 0 ? ` · QR ${money(d.qr)}` : ''} · Qarz {money(d.debt)}
         </div>
       </div>
       <div className="card table-wrap">
         <table className="xl-table xl-flat">
-          <thead><tr><th>№</th><th>Sana</th><th>Mijoz</th><th>Jami</th><th>Naqd</th><th>Karta</th><th>Qarz</th></tr></thead>
+          <thead><tr><th>№</th><th>Sana</th><th>Mijoz</th><th>Jami</th><th>Naqd</th><th>Karta</th>{d.qr > 0 && <th>QR</th>}<th>Qarz</th></tr></thead>
           <tbody>
             {d.rows.map((r) => (
               <tr key={r.id}>
@@ -93,10 +100,11 @@ function SalesView({ d }) {
                 <td>{som(r.total)}</td>
                 <td>{som(r.naqd)}</td>
                 <td>{som(r.karta)}</td>
+                {d.qr > 0 && <td>{(r.parts || []).map((p) => <div key={p.key}>{p.name}: {som(p.amount)}</div>)}</td>}
                 <td style={{ color: r.debt > 0 ? 'var(--red)' : undefined }}>{som(r.debt)}</td>
               </tr>
             ))}
-            {d.rows.length === 0 && <tr><td colSpan={7}>Bu davrda sotuv yo'q</td></tr>}
+            {d.rows.length === 0 && <tr><td colSpan={8}>Bu davrda sotuv yo'q</td></tr>}
           </tbody>
         </table>
       </div>
@@ -240,6 +248,7 @@ export default function DashboardDetail() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
+  const load = () => api.dashboardDetail(kind).then(setData).catch((e) => setError(e.message));
   useEffect(() => {
     setData(null);
     setError('');
@@ -254,7 +263,7 @@ export default function DashboardDetail() {
       </div>
       {error && <div className="warn-box">⚠️ {error}</div>}
       {!data && !error && <div>Yuklanmoqda...</div>}
-      {data?.type === 'cash' && <CashView d={data} />}
+      {data?.type === 'cash' && <CashView d={data} reload={load} />}
       {data?.type === 'sales' && <SalesView d={data} />}
       {data?.type === 'debt' && <DebtView d={data} />}
       {data?.type === 'products' && <ProductsView d={data} />}

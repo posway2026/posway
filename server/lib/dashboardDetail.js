@@ -11,6 +11,7 @@
 
 import { manualDebtCollections } from './profit.js';
 import { computeCashPosition, isRefundMovement, refundNetting, movementText } from './cashbook.js';
+import { cardParts, findWallet, realCard, transferNet, walletName, walletRows } from './wallets.js';
 import { getPeriodRange } from './snapshot.js';
 import { isLow } from './lowRule.js';
 import { avgCost, layersValue } from './costLayers.js';
@@ -22,13 +23,39 @@ function customerNameMap(data) {
   return new Map((data.customers || []).map((c) => [Number(c.id), c.full_name]));
 }
 
+// QR hisob (Paynet Xolis, Uzum Bank): tushgan, soliq, xarajat, kartaga o'tkazilgani.
+function walletDetail(data, key) {
+  const names = customerNameMap(data);
+  const who = (id) => (id ? ` · ${names.get(Number(id)) || 'Mijoz'}` : '');
+  const mine = (data.cash_movements || []).filter((m) => m.wallet === key);
+  const line = (m) => ({ date: m.date_time || m.created_at, text: `${m.category || 'Chiqim'}${movementText(m) ? ' · ' + movementText(m) : ''}`, amount: Number(m.amount || 0) });
+  const adj = (data.cash_adjustments || []).filter((a) => a.wallet === key);
+  const adjRow = (a) => ({ date: a.created_at, text: `Kassa tuzatish${a.note ? ' · ' + a.note : ''}${a.created_by ? ' · ' + a.created_by : ''}`, amount: Math.abs(Number(a.amount || 0)) });
+  const groups = [
+    ['adjust_in', "Boshlang'ich kassa / tuzatish (+)", 'in', adj.filter((a) => Number(a.amount) > 0).map(adjRow)],
+    ['sales', 'Sotuvdan tushgan pul', 'in', (data.sales || []).filter((s) => Number(s.qr?.[key]) > 0).map((s) => ({ date: s.settled_at || s.created_at, text: `Chek №${s.id}${who(s.customer_id)}`, amount: Number(s.qr[key]) }))],
+    ['debt', "Mijozlarning qarz to'lovlari", 'in', (data.debt_payments || []).filter((p) => p.wallet === key).map((p) => ({ date: p.created_at, text: `Qarz to'lovi${who(p.customer_id)}${p.note ? ' · ' + p.note : ''}`, amount: Number(p.amount || 0) }))],
+    ['tax', "Soliq (avtomatik)", 'out', mine.filter((m) => m.auto_tax).map(line)],
+    ['transfer', "Kartaga o'tkazildi (kartaga tushgani)", 'out', mine.filter((m) => m.transfer).map((m) => ({ ...line(m), text: m.description, amount: Number(m.transfer.net || 0) }))],
+    ['fee', "O'tkazish xizmat haqi", 'out', mine.filter((m) => m.transfer && Number(m.amount) > 0).map(line)],
+    ['expense', 'Xarajatlar va boshqa chiqimlar', 'out', mine.filter((m) => !m.auto_tax && !m.transfer).map(line)],
+    ['adjust_out', 'Kassa tuzatish (−)', 'out', adj.filter((a) => Number(a.amount) < 0).map(adjRow)],
+  ].map(([k, label, direction, rows]) => ({ key: k, label, direction, count: rows.length, total: rows.reduce((s, r) => s + r.amount, 0), rows: rows.sort(byDateDesc) }));
+  const sum = (d) => groups.filter((g) => g.direction === d).reduce((s, g) => s + g.total, 0);
+  const w = findWallet(data, key) || { key, name: walletName(data, key) };
+  const expected = computeCashPosition(data).wallets[key] || 0;
+  const total = sum('in') - sum('out');
+  return { kind: `hisob-${key}`, title: w.name, type: 'cash', wallet: { ...w, suggest: transferNet(w, Math.max(0, expected)) }, totalIn: sum('in'), totalOut: sum('out'), total, expected, matches: Math.abs(total - expected) < 1, groups };
+}
+
 // Kassadagi naqd yoki karta pulining manbalari. method: 'naqd' | 'karta'.
 function cashDetail(data, method) {
   const names = customerNameMap(data);
   const paidField = method === 'karta' ? 'paid_karta' : 'paid_naqd';
   const sales = Array.isArray(data.sales) ? data.sales : [];
   const debtPayments = Array.isArray(data.debt_payments) ? data.debt_payments : [];
-  const movements = Array.isArray(data.cash_movements) ? data.cash_movements : [];
+  const allMoves = Array.isArray(data.cash_movements) ? data.cash_movements : [];
+  const movements = allMoves.filter((m) => !m.wallet); // QR hisobniki alohida sahifada
   const supplierPayments = (Array.isArray(data.supplier_debt_payments) ? data.supplier_debt_payments : [])
     .filter((p) => !p.cancelled);
 
@@ -41,16 +68,18 @@ function cashDetail(data, method) {
     rows: rows.sort(byDateDesc),
   });
 
+  // Kartada: chekdagi naqd bo'lmagan puldan QR hisobga tushgani ayriladi.
+  const paidHere = (s) => Number(s[paidField] || 0) - (method === 'karta' ? Object.values(s.qr || {}).reduce((a, x) => a + Number(x || 0), 0) : 0);
   const saleRows = sales
-    .filter((s) => Number(s[paidField] || 0) > 0)
+    .filter((s) => paidHere(s) > 0)
     .map((s) => ({
       date: s.created_at,
       text: `Chek №${s.id}${s.customer_id ? ' · ' + (names.get(Number(s.customer_id)) || 'Mijoz') : ''}`,
-      amount: Number(s[paidField]),
+      amount: paidHere(s),
     }));
 
   const debtRows = debtPayments
-    .filter((p) => (p.payment_method || 'naqd') === method)
+    .filter((p) => (p.payment_method || 'naqd') === method && !p.wallet)
     .map((p) => ({
       date: p.created_at,
       text: `Qarz to'lovi · ${names.get(Number(p.customer_id)) || 'Mijoz'}${p.note ? ' · ' + p.note : ''}`,
@@ -85,7 +114,9 @@ function cashDetail(data, method) {
   // Vozvrat: mijozga qaytarilgan pul. Uning bir qismi sotuv yozuvidan
   // (kirimdan) allaqachon ayrilgan bo'ladi — kassaga haqiqiy ta'siri
   // "qaytarilgan − allaqachon ayrilgan" (lib/cashbook.js bilan bir xil).
-  const refundRows = [];
+  // QR bilan to'langan chekning puli mijozga kartadan qaytarilgan.
+  const refundRows = sales.filter((s) => paidHere(s) < 0).map((s) => ({ date: s.created_at, text: `Vozvrat · Chek №${s.id} (QR bilan to'langan, kartadan qaytarilgan)`, amount: -paidHere(s) }));
+  const fromQr = method === 'karta' ? allMoves.filter((m) => m.transfer).map((m) => ({ date: m.date_time || m.created_at, text: m.description, amount: Number(m.transfer.net || 0) })) : [];
   for (const m of movements) {
     if (!isRefundMovement(m)) continue;
     const paidOut = (m.payment_method || 'naqd') === method ? Number(m.amount || 0) : 0;
@@ -101,7 +132,7 @@ function cashDetail(data, method) {
 
   // Kassa tuzatishlari: + bo'lsa kirim, − bo'lsa chiqim sifatida.
   const adjustments = (Array.isArray(data.cash_adjustments) ? data.cash_adjustments : [])
-    .filter((a) => (a.method || 'naqd') === method);
+    .filter((a) => (a.method || 'naqd') === method && !a.wallet);
   const adjustRow = (a) => ({
     date: a.created_at,
     text: `${a.kind === 'boshlangich' ? "Boshlang'ich kassa" : 'Kassa tuzatish'}${a.note ? ' · ' + a.note : ''}${a.created_by ? ' · ' + a.created_by : ''}`,
@@ -114,6 +145,7 @@ function cashDetail(data, method) {
     group('adjust_in', "Boshlang'ich kassa / tuzatish (+)", 'in', adjustInRows),
     group('sales', "Sotuvdan tushgan pul", 'in', saleRows),
     group('debt', "Mijozlarning qarz to'lovlari", 'in', debtRows),
+    group('from_qr', "QR hisoblardan kartaga o'tkazilgan", 'in', fromQr),
     group('supplier_back', "Ta'minotchi qaytargan pul (mahsulot qaytarildi)", 'in', supplierBackRows),
     group('expense', 'Xarajatlar va boshqa chiqimlar', 'out', expenseRows),
     group('inventory', 'Mahsulot kirimiga (yukka) ketgan pul', 'out', inventoryRows),
@@ -159,7 +191,9 @@ function salesList(data, kind) {
       customer: s.customer_id ? (names.get(Number(s.customer_id)) || 'Mijoz') : '',
       total: Number(s.total_amount || 0),
       naqd: Number(s.paid_naqd || 0),
-      karta: Number(s.paid_karta || 0),
+      karta: realCard(data, s),
+      qr: Number(s.paid_karta || 0) - realCard(data, s),
+      parts: cardParts(data, s).filter((p) => p.key !== 'karta'),
       debt: Number(s.debt_amount || 0),
     }))
     .concat(manualDebtCollections(data, start, end).map((e, i) => ({
@@ -168,7 +202,9 @@ function salesList(data, kind) {
       customer: e.customer_id ? (names.get(Number(e.customer_id)) || 'Mijoz') : '',
       total: e.amount,
       naqd: e.method === 'karta' ? 0 : e.amount,
-      karta: e.method === 'karta' ? e.amount : 0,
+      karta: e.method === 'karta' && !e.wallet ? e.amount : 0,
+      qr: e.wallet ? e.amount : 0,
+      parts: e.wallet ? [{ key: e.wallet, name: walletName(data, e.wallet), amount: e.amount }] : [],
       debt: 0,
       old_debt_payment: true,
     })))
@@ -180,6 +216,7 @@ function salesList(data, kind) {
     total: rows.reduce((s, r) => s + r.total, 0),
     naqd: rows.reduce((s, r) => s + r.naqd, 0),
     karta: rows.reduce((s, r) => s + r.karta, 0),
+    qr: rows.reduce((s, r) => s + r.qr, 0),
     debt: rows.reduce((s, r) => s + r.debt, 0),
     rows,
   };
@@ -300,6 +337,7 @@ function topProductsDetail(data) {
 export const DETAIL_KINDS = ['naqd', 'karta', 'bugun', 'oy', 'qarz', 'mahsulotlar', 'kam', 'top'];
 
 export function computeDashboardDetail(data, kind) {
+  if (String(kind).startsWith('hisob-')) return walletRows(data).some((w) => w.key === kind.slice(6)) ? walletDetail(data, kind.slice(6)) : null;
   switch (kind) {
     case 'naqd': return cashDetail(data, 'naqd');
     case 'karta': return cashDetail(data, 'karta');

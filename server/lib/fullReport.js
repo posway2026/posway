@@ -14,6 +14,7 @@
 // Bu fayl hech narsani O'ZGARTIRMAYDI — faqat o'qiydi.
 // ---------------------------------------------------------------------
 
+import { cardParts, walletBalances, walletName } from './wallets.js';
 import { saleSplit } from './returns.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeCashPosition, refundNetting, isRefundMovement, movementText } from './cashbook.js';
@@ -235,7 +236,7 @@ export function buildFullReport(data) {
       id: s.id, at: s.created_at, customer: customerName(s.customer_id), customer_id: s.customer_id, seller: userName(s.user_id),
       manual: !!s.is_manual_debt, note: s.note || '',
       subtotal: num(s.subtotal_amount), discount: num(s.discount_amount), total,
-      naqd: num(s.paid_naqd), karta: num(s.paid_karta), debt: num(s.debt_amount), debtRemaining: num(s.debt_remaining ?? s.debt_amount),
+      naqd: num(s.paid_naqd), karta: num(s.paid_karta), parts: cardParts(data, s), debt: num(s.debt_amount), debtRemaining: num(s.debt_remaining ?? s.debt_amount),
       pending: num(s.pending_amount), delivery: s.delivery || null, settledAt: s.settled_at || '',
       dueDate: s.due_date || '', closedAt: s.debt_closed_at || '', resolution: s.debt_resolution || '',
       returns: Array.isArray(s.return_history) ? s.return_history : [],
@@ -264,7 +265,7 @@ export function buildFullReport(data) {
     const unexplained = r2(debtGiven - paid - current);
     return {
       id: c.id, name: c.full_name || '', phone: c.phone || '', deleted: !!c.is_deleted,
-      sales: cSales, payments: cPays.map((p) => ({ at: p.created_at, amount: num(p.amount), method: p.payment_method || 'naqd', note: p.note || '' })),
+      sales: cSales, payments: cPays.map((p) => ({ at: p.created_at, amount: num(p.amount), method: p.wallet ? walletName(data, p.wallet) : p.payment_method || 'naqd', note: p.note || '' })),
       totalBought: cSales.reduce((s, x) => s + x.total, 0), debtGiven, paid, current, unexplained,
       closedSales: cSales.filter((s) => s.closedAt),
     };
@@ -280,12 +281,15 @@ export function buildFullReport(data) {
   const sumBy = (arr, fn) => arr.reduce((s, x) => s + num(fn(x)), 0);
   const supplierPaysActive = (data.supplier_debt_payments || []).filter((p) => !p.cancelled);
   const method = (x) => x.payment_method || 'naqd';
+  // (2026-12-29) `wallet` — QR hisob (Paynet Xolis...): karta qatorlariga kirmaydi.
+  const walletKeys = Object.keys(walletBalances(data));
+  const qrSum = (s) => Object.values(s.qr || {}).reduce((a, x) => a + num(x), 0);
   const cashLines = (m) => {
     const isK = m === 'karta';
     // 'qaytarish' — ta'minotchiga qaytgan mol: qarz kamayadi, kassaga tegmaydi.
-    const pick = (x) => (isK ? method(x) === 'karta' : method(x) !== 'karta' && method(x) !== 'qaytarish');
+    const pick = (x) => (isK ? method(x) === 'karta' && !x.wallet : method(x) !== 'karta' && method(x) !== 'qaytarish');
     const lines = [
-      { label: 'Sotuvlarda olingan', amount: sumBy(sales, (s) => (isK ? s.paid_karta : s.paid_naqd)) },
+      { label: 'Sotuvlarda olingan', amount: sumBy(sales, (s) => (isK ? num(s.paid_karta) - qrSum(s) : s.paid_naqd)) },
       { label: "Mijozlarning qarz to'lovlari", amount: sumBy(debtPayments.filter(pick), (p) => p.amount) },
     ];
     const cats = {};
@@ -296,7 +300,7 @@ export function buildFullReport(data) {
       cats[cat] = (cats[cat] || 0) + net;
     }
     // Qaytarishda naqd/karta usuli boshqacha bo'lgan holatlar (kam uchraydi).
-    for (const cm of cashMovements.filter((x) => !pick(x) && isRefundMovement(x))) {
+    for (const cm of cashMovements.filter((x) => !pick(x) && !x.wallet && isRefundMovement(x))) {
       const net = -num(refundNetting(cm)[isK ? 'karta' : 'naqd']);
       if (Math.abs(net) >= EPS) cats[cm.category] = (cats[cm.category] || 0) + net;
     }
@@ -305,10 +309,23 @@ export function buildFullReport(data) {
     lines.push({ label: "Ta'minotchi qaytargan pul (mahsulot qaytarildi)", amount: -sumBy(supplierPaysActive.filter((p) => pick(p) && p.return_id), (p) => p.amount) });
     // Kassa tuzatishlari (boshlang'ich kassa va sanash bo'yicha tenglash).
     // Tuzatish yozuvlarida usul `method` maydonida saqlanadi (`payment_method` emas).
-    const adj = (data.cash_adjustments || []).filter((a) => (isK ? a.method === 'karta' : (a.method || 'naqd') !== 'karta'));
+    const adj = (data.cash_adjustments || []).filter((a) => (isK ? a.method === 'karta' && !a.wallet : (a.method || 'naqd') !== 'karta'));
+    if (isK) for (const k of walletKeys) lines.push({ label: `${walletName(data, k)} hisobidan o'tkazildi`, amount: sumBy(cashMovements.filter((x) => x.wallet === k), (x) => x.transfer?.net) });
     lines.push({ label: "Boshlang'ich kassa", amount: sumBy(adj.filter((a) => a.kind === 'boshlangich'), (a) => a.amount) });
     lines.push({ label: "Kassa tuzatish (sanash bo'yicha)", amount: sumBy(adj.filter((a) => a.kind !== 'boshlangich'), (a) => a.amount) });
     return lines.filter((l) => Math.abs(l.amount) >= EPS);
+  };
+  const walletLines = (key) => {
+    const mine = cashMovements.filter((x) => x.wallet === key);
+    const cats = {};
+    for (const x of mine) cats[x.category || 'Boshqa'] = (cats[x.category || 'Boshqa'] || 0) + num(x.amount);
+    return [
+      { label: 'Sotuvlarda olingan', amount: sumBy(sales, (s) => s.qr?.[key]) },
+      { label: "Mijozlarning qarz to'lovlari", amount: sumBy(debtPayments.filter((p) => p.wallet === key), (p) => p.amount) },
+      ...Object.entries(cats).map(([label, a]) => ({ label, amount: -a })),
+      { label: "Kartaga o'tkazildi", amount: -sumBy(mine, (x) => x.transfer?.net) },
+      { label: "Kassa tuzatish (sanash bo'yicha)", amount: sumBy((data.cash_adjustments || []).filter((a) => a.wallet === key), (a) => a.amount) },
+    ].filter((l) => Math.abs(l.amount) >= EPS);
   };
   const naqdLines = cashLines('naqd');
   const kartaLines = cashLines('karta');
@@ -330,6 +347,8 @@ export function buildFullReport(data) {
   }
   addCheck('Kassadagi naqd: qatorlar yig\'indisi = Bosh sahifa', snapshot.cashOnHand, naqdLines.reduce((s, l) => s + l.amount, 0));
   addCheck('Kartadagi pul: qatorlar yig\'indisi = Bosh sahifa', snapshot.cardOnHand, kartaLines.reduce((s, l) => s + l.amount, 0));
+  const wallets = snapshot.wallets.map((w) => ({ key: w.key, name: w.name, amount: w.amount, lines: walletLines(w.key) }));
+  for (const w of wallets) addCheck(`${w.name}: qatorlar yig'indisi = Bosh sahifa`, w.amount, w.lines.reduce((s, l) => s + l.amount, 0));
 
   // ---------------- YO'QOTISHLAR (2026-12-10) ----------------
   // Yaroqsiz va yo'qolgan tovar — faqat ombor qiymatidan (tan narxda)
@@ -366,7 +385,7 @@ export function buildFullReport(data) {
     generatedAt: new Date().toISOString(),
     periodStart,
     summary: {
-      cashOnHand: snapshot.cashOnHand, cardOnHand: snapshot.cardOnHand,
+      cashOnHand: snapshot.cashOnHand, cardOnHand: snapshot.cardOnHand, wallets,
       customerDebt: snapshot.totalDebt, supplierDebt: supplierBalance,
       productTypes: activeRows.length, unitCount: unitCountFromRows,
       stockCostValue, stockSaleValue,
@@ -385,11 +404,11 @@ export function buildFullReport(data) {
     suppliers,
     cash: { naqd: naqdLines, karta: kartaLines, position: cash },
     cashAdjustments: (data.cash_adjustments || []).slice().sort(byDate('created_at')).map((a) => ({
-      at: a.created_at, kind: a.kind, method: a.method || 'naqd', amount: num(a.amount),
+      at: a.created_at, kind: a.kind, method: a.wallet ? walletName(data, a.wallet) : a.method || 'naqd', amount: num(a.amount),
       expected: num(a.expected_before), actual: num(a.actual), note: a.note || '', by: a.created_by || '',
     })),
     cashMovements: cashMovements.slice().sort(byDate('created_at')).map((m) => ({
-      at: m.created_at || m.date_time, category: m.category || '', amount: num(m.amount), method: method(m),
+      at: m.created_at || m.date_time, category: m.category || '', amount: num(m.amount), method: m.wallet ? walletName(data, m.wallet) : method(m),
       description: movementText(m), by: m.recorded_by || '',
     })),
   };

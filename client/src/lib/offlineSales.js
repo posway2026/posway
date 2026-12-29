@@ -223,7 +223,7 @@ export async function createOfflineSale({ uid, payload, displayItems, customerNa
     // Chek uni SOTGAN xodim nomidan yozilishi uchun.
     token: localStorage.getItem('posway_token'),
     receipt: {
-      sale: { id: null, created_at: at, ...saleTotals(payload), offline: { ref, code } },
+      sale: { id: null, created_at: at, ...saleTotals(payload), ...(payload.paid_qr ? { qr: payload.paid_qr } : {}), offline: { ref, code } },
       items: displayItems,
       customerName: customerName || null,
       sellerName: user?.full_name || '',

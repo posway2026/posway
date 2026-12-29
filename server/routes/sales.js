@@ -12,6 +12,7 @@ import { findOrder as findBotOrder, markSold as markBotOrderSold, markPaid as ma
 import { notifyLater, notifySale, notifySaleMovedAway, notifyDelivery, notifyDeliveryCancelled, notifyReturn, notifyOwners, fmtDateTime } from '../lib/customerBot.js';
 import { cleanUid, readOffline, findOfflineSale, saleResult } from '../lib/offlineSale.js';
 import { liveProduct } from '../lib/productMerge.js';
+import { cardParts, cleanQr, recordTax } from '../lib/wallets.js';
 import { debtPaymentEvents } from '../lib/profit.js';
 import { settleSale } from '../lib/settle.js';
 import { moveSale, moveBlock } from '../lib/saleMove.js';
@@ -147,6 +148,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     paidNaqd = 0;
     paidKarta = 0;
   }
+  // (2026-12-29) Kartadagi summaning qaysi qismi QR hisobga (Paynet Xolis...) tushgani.
   let paid = paidNaqd + paidKarta;
   if (paid > total_amount && paid > 0) {
     // Xato/ortiqcha kiritilgan bo'lsa, nisbatni saqlagan holda umumiy
@@ -155,6 +157,9 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     paidKarta = total_amount - paidNaqd;
     paid = total_amount;
   }
+  const qrIn = cleanQr(data, req.body.paid_qr, paidKarta);
+  if (qrIn.error && !offline) return res.status(400).json({ error: qrIn.error });
+  const qr = qrIn.qr || null;
   const debt_amount = isPending ? 0 : Math.max(0, total_amount - paid);
   const pending_amount = isPending ? total_amount : 0;
 
@@ -238,6 +243,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     paid_amount: paid,
     paid_naqd: paidNaqd,
     paid_karta: paidKarta,
+    ...(qr ? { qr } : {}),
     debt_amount,
     debt_remaining: debt_amount,
     // (1) Qarzga sotishda kassadan to'g'ridan-to'g'ri to'lov muddatini
@@ -343,6 +349,8 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   saved.cost_amount = Math.round(costTotal * 100) / 100;
   saved.margin = Math.round((total_amount - saved.cost_amount) * 100) / 100;
 
+  recordTax(data, qr, { sale_id: saleId, by: req.user?.full_name, at: soldAt });
+
   if (botOrder) markBotOrderSold(data, botOrder.id, saleId, isPending && delivery?.type === 'olib_ketish');
   const ended = markEndedBatches(batches, saleId).map(batchRow);
   writeData(data);
@@ -391,6 +399,7 @@ router.get('/', authRequired, anyPerm(CUSTOMERS), (req, res) => {
   const withNames = rows.map((s) => ({
     ...s,
     split: saleSplit(s),
+    card_parts: cardParts(data, s, saleSplit(s).karta),
     can_move: !moveBlock(s),
     customer_name: data.customers.find((c) => c.id == s.customer_id)?.full_name || null,
     seller_name: data.users.find((u) => u.id == s.user_id)?.full_name || '',
@@ -418,6 +427,7 @@ router.get('/:id', authRequired, anyPerm([...CUSTOMERS, 'kirim', 'mahsulot_tahri
   res.json({
     sale: {
       ...sale,
+      card_parts: cardParts(data, sale, saleSplit(sale).karta),
       customer_name: sale.customer_id ? data.customers.find((c) => c.id == sale.customer_id)?.full_name || null : null,
       seller_name: data.users.find((u) => u.id == sale.user_id)?.full_name || '',
       move_block: moveBlock(sale),
@@ -497,6 +507,7 @@ router.post('/:id/settle', authRequired, permRequired('sotuv'), (req, res) => {
   const result = settleSale(data, sale, {
     naqd: req.body?.paid_naqd,
     karta: req.body?.paid_karta,
+    qr: req.body?.paid_qr,
     customerId: req.body?.customer_id,
     dueDate: req.body?.due_date,
     adjust: req.body?.adjust,

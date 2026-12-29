@@ -1,3 +1,4 @@
+import { qrPayload, qrSum, useWallets, walletIcon } from '../lib/wallets.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { findPeople } from '../lib/personSearch.js';
@@ -55,6 +56,9 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
   const [customerSearch, setCustomerSearch] = useState('');
   const [dueDate, setDueDate] = useState(choice && choice.method === 'nasiya' && choice.due_date ? choice.due_date : '');
   const [saving, setSaving] = useState(false);
+  const wallets = useWallets();
+  const [qr, setQr] = useState({}); // { xolis: '100000' }
+
   // Chek bandlari (tuzatish uchun): { id, name, unit, origQty, origPrice, qty, price }
   const [lines, setLines] = useState(null);
   const [origDiscount, setOrigDiscount] = useState(Number(sale.discount_amount || 0));
@@ -105,7 +109,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
 
   const pending = calc && calc.changed ? calc.total : Math.round(Number(sale.pending_amount || 0));
   const paidNaqd = Math.max(0, Math.round(Number(naqd) || 0));
-  const paidKarta = Math.max(0, Math.round(Number(karta) || 0));
+  const paidKarta = Math.max(0, Math.round(Number(karta) || 0)) + Math.round(qrSum(qr)); // karta va QR birga
   const nasiya = Math.max(0, pending - paidNaqd - paidKarta);
   const over = paidNaqd + paidKarta > pending;
   const selectedCustomer = customers.find((c) => String(c.id) === String(customerId));
@@ -115,8 +119,10 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
   // "Hammasi naqd/karta" rejimi — chek summasi tuzatilsa ham ergashadi.
   const [fullMode, setFullMode] = useState(choice && (choice.method === 'naqd' || choice.method === 'karta') ? choice.method : null);
   useEffect(() => {
-    if (fullMode === 'naqd') { setNaqd(String(pending)); setKarta(''); }
-    if (fullMode === 'karta') { setKarta(String(pending)); setNaqd(''); }
+    if (!fullMode) return;
+    setNaqd(fullMode === 'naqd' ? String(pending) : '');
+    setKarta(fullMode === 'karta' ? String(pending) : '');
+    setQr(['naqd', 'karta'].includes(fullMode) ? {} : { [fullMode]: String(pending) });
   }, [fullMode, pending]);
 
   const filteredCustomers = useMemo(() => {
@@ -127,6 +133,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
     setFullMode(kind === 'nasiya' ? null : kind);
     setNaqd(kind === 'naqd' ? String(pending) : '');
     setKarta(kind === 'karta' ? String(pending) : '');
+    setQr(['naqd', 'karta', 'nasiya'].includes(kind) ? {} : { [kind]: String(pending) });
   }
 
   function updateLine(id, patch) {
@@ -143,6 +150,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
       await api.settleSale(sale.id, {
         paid_naqd: paidNaqd,
         paid_karta: paidKarta,
+        paid_qr: qrPayload(qr),
         customer_id: customerId ? Number(customerId) : undefined,
         due_date: nasiya > 0 && dueDate ? dueDate : undefined,
         adjust: calc && calc.changed
@@ -261,6 +269,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
         <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
           <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setAll('naqd')}>💵 Hammasi naqd</button>
           <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setAll('karta')}>💳 Hammasi karta</button>
+          {wallets.map((w) => <button key={w.key} type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setAll(w.key)}>{walletIcon(w.key)} Hammasi {w.name}</button>)}
           <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => setAll('nasiya')}>📒 Hammasi nasiya</button>
         </div>
 
@@ -273,6 +282,12 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
             <label>💳 Karta olindi</label>
             <MoneyInput value={karta} onFocus={(e) => e.target.select()} onChange={(v) => { setFullMode(null); setKarta(v); }} />
           </div>
+          {wallets.map((w) => (
+            <div className="form-row" key={w.key}>
+              <label>{walletIcon(w.key)} {w.name}</label>
+              <MoneyInput value={qr[w.key] || ''} onFocus={(e) => e.target.select()} onChange={(v) => { setFullMode(null); setQr({ ...qr, [w.key]: v }); }} />
+            </div>
+          ))}
         </div>
         <div style={{ fontWeight: 700, marginBottom: 10, color: over ? 'var(--red)' : nasiya > 0 ? '#c2410c' : 'var(--green)' }}>
           {over ? "⚠️ To'langan summa kutilayotgandan ko'p" : nasiya > 0 ? `📒 Nasiyaga qoladi: ${money(nasiya)}` : "✅ To'liq to'landi"}

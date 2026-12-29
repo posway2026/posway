@@ -1,3 +1,4 @@
+import { cardParts, walletIcon } from '../lib/wallets.js';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
@@ -90,7 +91,7 @@ export function MovementDocModal({ doc, onClose }) {
               {Number(d.sale.discount_amount) > 0 && line('Chegirma', `-${money(d.sale.discount_amount)}`, { color: 'var(--red)' })}
               {line('Jami', money(d.sale.total_amount), { fontWeight: 800, fontSize: 20 })}
               {Number(d.sale.paid_naqd) > 0 && line("💵 Naqd to'langan", money(d.sale.paid_naqd))}
-              {Number(d.sale.paid_karta) > 0 && line("💳 Karta to'langan", money(d.sale.paid_karta))}
+              {cardParts(d.sale).map((p) => <React.Fragment key={p.key}>{line(`${walletIcon(p.key)} ${p.name} to'langan`, money(p.amount))}</React.Fragment>)}
               {Number(d.sale.debt_remaining ?? d.sale.debt_amount) > 0 && line("📒 Qarz qoldig'i", money(d.sale.debt_remaining ?? d.sale.debt_amount), { color: 'var(--red)' })}
               {Number(d.sale.pending_amount) > 0 && line("🚚 To'lov kutilmoqda", money(d.sale.pending_amount), { color: 'var(--blue)' })}
             </div>

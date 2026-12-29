@@ -31,6 +31,7 @@ const ROWS = [
   ['Mijozlar qarzi', (i) => money(i.debt)],
   ['Kassada naqd', (i) => money(i.cash)],
   ['Kartada', (i) => money(i.card)],
+  ['QR hisoblarda', (i) => money(i.qr || 0)],
 ];
 
 function toBase64(file) {

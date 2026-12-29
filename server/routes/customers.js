@@ -1,3 +1,4 @@
+import { findWallet, recordTax } from '../lib/wallets.js';
 import { anyPerm, CUSTOMERS } from '../lib/safety.js';
 import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
@@ -199,7 +200,7 @@ router.put('/:id', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
 });
 
 router.post('/:id/pay', authRequired, permRequired('qarz_tolov'), (req, res) => {
-  const { note, payment_method } = req.body;
+  const { note } = req.body;
   // (2026-12-08) Butun so'mda.
   const amount = Math.round(Number(req.body.amount) || 0);
   if (!amount || amount <= 0) return res.status(400).json({ error: "Summani to'g'ri kiriting" });
@@ -216,6 +217,9 @@ router.post('/:id/pay', authRequired, permRequired('qarz_tolov'), (req, res) => 
   // qismini) ko'rsatadi. (2026-12-08) Qaysi chekka qancha tushgani to'lov
   // yozuvining o'zida (allocations) saqlanadi — real foyda shu orqali aynan
   // o'sha chekning foyda ulushi bilan hisoblanadi (lib/profit.js).
+  // (2026-12-29) Qarzni QR bilan to'ladi: payment_method = hisob kaliti ('xolis').
+  const wallet = findWallet(data, req.body.payment_method)?.key || null;
+  if (!wallet && !['naqd', 'karta', undefined, null, ''].includes(req.body.payment_method)) return res.status(400).json({ error: "Bunday to'lov turi yo'q. Sahifani yangilang." });
   const customerSales = data.sales.filter((s) => s.customer_id == customerId && Number(s.debt_remaining || 0) > 0);
   const { allocations, unallocated } = allocateFifo(customerSales, Number(amount));
   for (const a of allocations) {
@@ -229,11 +233,13 @@ router.post('/:id/pay', authRequired, permRequired('qarz_tolov'), (req, res) => 
     customer_id: customerId,
     amount,
     note: note || '',
-    payment_method: payment_method === 'karta' ? 'karta' : 'naqd',
+    payment_method: wallet || req.body.payment_method === 'karta' ? 'karta' : 'naqd',
+    ...(wallet ? { wallet } : {}),
     allocations,
     unallocated,
     created_at: new Date().toISOString(),
   });
+  if (wallet) recordTax(data, { [wallet]: amount }, { payment_id: id, by: req.user?.full_name });
 
   writeData(data);
   res.json({ success: true });

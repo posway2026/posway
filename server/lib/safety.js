@@ -34,12 +34,12 @@ export function hideCost(req, res, next) {
 // Bosh sahifa: ruxsati yo'q raqam yuborilmaydi.
 export function limitDashboard(d, user) {
   const out = { ...d };
-  if (!any(user, CASH)) for (const k of ['cashOnHand', 'cardOnHand', 'todaySales', 'todayBreakdown']) delete out[k];
+  if (!any(user, CASH)) for (const k of ['cashOnHand', 'cardOnHand', 'wallets', 'todaySales', 'todayBreakdown']) delete out[k];
   if (!any(user, DEBTS)) delete out.totalDebt;
   if (!seesTotals(user)) { delete out.monthSales; out.topProducts = []; }
   return out;
 }
-export const detailAllowed = (kind, user) => any(user, { naqd: CASH, karta: CASH, bugun: CASH, oy: ['hisobot'], top: ['hisobot'], qarz: DEBTS }[kind] || []) || ['mahsulotlar', 'kam'].includes(kind);
+export const detailAllowed = (kind, user) => any(user, String(kind).startsWith('hisob-') ? CASH : { naqd: CASH, karta: CASH, bugun: CASH, oy: ['hisobot'], top: ['hisobot'], qarz: DEBTS }[kind] || []) || ['mahsulotlar', 'kam'].includes(kind);
 
 export function headers(req, res, next) {
   res.set({

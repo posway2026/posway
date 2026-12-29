@@ -101,6 +101,7 @@ function buildHolatText() {
     `Bugun: ${s.todaySales.count} ta sotuv, jami ${money(s.todaySales.total)}`,
     `  • Naqd: ${money(s.todayBreakdown.naqd)}`,
     `  • Karta: ${money(s.todayBreakdown.karta)}`,
+    ...s.todayBreakdown.qr.filter((w) => w.amount).map((w) => `  • ${w.name}: ${money(w.amount)}`),
     `  • Qarzga: ${money(s.todayBreakdown.qarz)}`,
     '',
     `Shu oy: ${s.monthSales.count} ta sotuv, jami ${money(s.monthSales.total)}`,
@@ -108,6 +109,7 @@ function buildHolatText() {
     '💰 Kassada hozir:',
     `  • Naqd: ${money(s.cashOnHand)}`,
     `  • Karta: ${money(s.cardOnHand)}`,
+    ...s.wallets.map((w) => `  • ${w.name}: ${money(w.amount)}`),
     '',
     `🧾 Mijozlarning jami qarzi: ${money(s.totalDebt)}`,
     '',
@@ -992,7 +994,7 @@ function summaryText() {
   const block = (r) => [
     `Bugun: ${money(r.today_total)} (${r.today_count} ta sotuv)`,
     `Shu oy: ${money(r.month_total)}`,
-    `Kassa: naqd ${money(r.cash)}, karta ${money(r.card)}`,
+    `Kassa: naqd ${money(r.cash)}, karta ${money(r.card)}${r.qr ? `, QR hisoblarda ${money(r.qr)}` : ''}`,
     `Mijozlar qarzi: ${money(r.customer_debt)}`,
     `Mahsulot (tannarxda): ${money(r.stock_value)}`,
   ].map((x) => `  • ${x}`);

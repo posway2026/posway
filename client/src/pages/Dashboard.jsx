@@ -1,3 +1,4 @@
+import { walletIcon } from '../lib/wallets.js';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
@@ -92,6 +93,7 @@ export default function Dashboard() {
       <div className="stat-grid stat-grid--big">
         {data.cashOnHand !== undefined && <Card to="naqd" icon="💰" tint="green" label="Kassada naqd" value={money(data.cashOnHand)} color={data.cashOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />}
         {data.cardOnHand !== undefined && <Card to="karta" icon="💳" tint="blue" label="Kassada karta" value={money(data.cardOnHand)} color={data.cardOnHand >= 0 ? 'var(--green)' : 'var(--red)'} />}
+        {(data.wallets || []).map((w) => <Card key={w.key} to={`hisob-${w.key}`} icon={walletIcon(w.key)} tint="blue" label={w.name} value={money(w.amount)} color={w.amount >= 0 ? 'var(--green)' : 'var(--red)'} />)}
         {data.todaySales && <Card to="bugun" icon="🧾" tint="violet" label="Bugungi savdo" value={money(data.todaySales.total)} sub={`${data.todaySales.count} ta chek`} />}
       </div>
 
@@ -100,6 +102,7 @@ export default function Dashboard() {
         {data.todayBreakdown && <>
         <Card to="bugun" icon="💵" tint="green" label="Bugungi naqd" value={money(data.todayBreakdown?.naqd)} color="var(--green)" />
         <Card to="bugun" icon="💳" tint="green" label="Bugungi karta" value={money(data.todayBreakdown?.karta)} color="var(--green)" />
+        {(data.todayBreakdown.qr || []).filter((w) => w.amount > 0).map((w) => <Card key={w.key} to={'bugun'} icon={walletIcon(w.key)} tint="green" label={`Bugun ${w.name}`} value={money(w.amount)} color={'var(--green)'} />)}
         <Card to="qarz" icon="📒" tint="red" label="Bugun qarzga" value={money(data.todayBreakdown?.qarz)} color="var(--red)" />
         </>}
         {data.monthSales && <Card to="oy" icon="📅" tint="blue" label="Shu oylik savdo" value={money(data.monthSales.total)} sub={`${data.monthSales.count} ta chek`} />}

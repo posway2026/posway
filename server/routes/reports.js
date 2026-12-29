@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { readData } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { computeShopSnapshot, getPeriodRange, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
+import { walletName } from '../lib/wallets.js';
 import { computeDashboardDetail } from '../lib/dashboardDetail.js';
 import { computeProfit } from '../lib/profit.js';
 import { movementText } from '../lib/cashbook.js';
@@ -127,7 +128,7 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
       date_time: m.date_time || m.created_at,
       category: m.category || '',
       description: movementText(m),
-      payment_method: m.payment_method || 'naqd',
+      payment_method: m.wallet ? walletName(data, m.wallet) : m.payment_method || 'naqd',
       recorded_by: m.recorded_by || '',
       amount: Number(m.amount || 0),
     }))

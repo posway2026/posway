@@ -27,6 +27,8 @@
 // faqat HALI ayrilmagan qismi hisoblanadi.
 // ---------------------------------------------------------------------
 
+import { walletBalances } from './wallets.js';
+
 export const REFUND_CATEGORY = 'Mijozga pul qaytarish';
 
 // (2026-12-16) Xodim olgan pul: kim olgani `employee` da turadi.
@@ -89,6 +91,11 @@ export function computeCashPosition(data) {
   const adjustNaqd = sum(adjustments.filter((a) => (a.method || 'naqd') === 'naqd'), (a) => a.amount);
   const adjustKarta = sum(adjustments.filter((a) => a.method === 'karta'), (a) => a.amount);
 
+  // (2026-12-29) Naqd bo'lmagan pulning bir qismi QR hisoblarda turadi
+  // (Paynet Xolis, Uzum Bank) — karta balansi shularsiz.
+  const wallets = walletBalances(data);
+  const allCard = cardIn - cardOut + adjustKarta;
+
   return {
     cashIn,
     cashOut,
@@ -97,6 +104,7 @@ export function computeCashPosition(data) {
     cardIn,
     cardOut,
     adjustKarta,
-    cardOnHand: cardIn - cardOut + adjustKarta,
+    wallets,
+    cardOnHand: allCard - Object.values(wallets).reduce((a, x) => a + x, 0),
   };
 }

@@ -157,7 +157,7 @@ export function overview(data) {
     // Oldindan to'lovga ulash uchun: safarga yozilgani ham bo'lishi mumkin.
     all_kirims: [...docs.values()].filter((d) => Date.parse(d.created_at) >= since).map((d) => ({ ...d, advance: usedByAdvances(data, docs, d.id) })).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
     // Safar pulidan bo'lishi mumkin, oldin yozilgan xarajatlar.
-    free_expenses: arr(data.cash_movements).filter((m) => !m.is_inventory && !m.trip_id && m.category !== 'Mijozga pul qaytarish' && Date.parse(m.created_at) >= since && !trips(data).some((t) => !t.cancelled && arr(t.lines).some((l) => l.kind === 'bor' && l.ref === m.id)))
+    free_expenses: arr(data.cash_movements).filter((m) => !m.is_inventory && !m.trip_id && !m.wallet && m.category !== 'Mijozga pul qaytarish' && Date.parse(m.created_at) >= since && !trips(data).some((t) => !t.cancelled && arr(t.lines).some((l) => l.kind === 'bor' && l.ref === m.id)))
       .map((m) => ({ id: m.id, amount: num(m.amount), method: m.payment_method === 'karta' ? 'karta' : 'naqd', text: [m.category, m.employee, m.description].filter(Boolean).join(' — '), at: m.date_time })).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
     people: names(data), expenses: EXPENSES, away: moneyAway(data),
   };

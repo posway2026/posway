@@ -1,3 +1,4 @@
+import { walletIcon } from '../lib/wallets.js';
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import MoneyInput from '../components/MoneyInput.jsx';
@@ -46,7 +47,9 @@ export default function CashClose() {
 
   // Yukka olingan / oldindan berilgan pul tortmada yo'q: sanash tortma bilan solishtiriladi.
   const drawer = expected?.drawer || (expected ? { naqd: expected.cashOnHand, karta: expected.cardOnHand } : null);
-  const adjExpected = drawer ? drawer[adjMethod === 'karta' ? 'karta' : 'naqd'] : null;
+  const wallets = expected?.wallets || [];
+  const methodName = (m) => (m === 'naqd' ? 'naqd' : m === 'karta' ? 'karta' : wallets.find((w) => w.key === m)?.name || m);
+  const adjExpected = drawer ? drawer[adjMethod] ?? 0 : null;
   const adjDiff = adjExpected !== null && adjActual !== '' ? Math.round(Number(adjActual) - adjExpected) : null;
 
   async function submitAdjust({ method, actual, kind, note: n, cashCloseId }) {
@@ -69,7 +72,7 @@ export default function CashClose() {
     e.preventDefault();
     if (adjDiff === null) return;
     const label = adjKind === 'boshlangich' ? "Boshlang'ich kassa" : 'Tuzatish';
-    if (!confirm(`${label}: ${adjMethod === 'karta' ? 'karta' : 'naqd'} kassasi ${money(adjExpected)} dan ${money(Number(adjActual))} ga o'zgaradi (farq ${adjDiff > 0 ? '+' : ''}${money(adjDiff)}). Davom etilsinmi?`)) return;
+    if (!confirm(`${label}: ${methodName(adjMethod)} kassasi ${money(adjExpected)} dan ${money(Number(adjActual))} ga o'zgaradi (farq ${adjDiff > 0 ? '+' : ''}${money(adjDiff)}). Davom etilsinmi?`)) return;
     submitAdjust({ method: adjMethod, actual: Number(adjActual), kind: adjKind, note: adjNote });
   }
 
@@ -141,7 +144,7 @@ export default function CashClose() {
         <h3 style={{ marginTop: 0 }}>Bugungi solishtirish</h3>
         {/* (2026-12-19) Ixcham: kutilgan summalar, sanalgan pul, izoh va tugma bitta qatorda. */}
         <form onSubmit={handleClose}>
-          <div className="cc-row">
+          <div className={`cc-row${wallets.length ? ' has-qr' : ''}`}>
             <div className="cc-num">
               <div className="cc-label">Bo'lishi kerak (naqd)</div>
               <div className="cc-value">{drawer ? money(drawer.naqd) : '...'}</div>
@@ -150,6 +153,12 @@ export default function CashClose() {
               <div className="cc-label">Bo'lishi kerak (karta)</div>
               <div className="cc-value">{drawer ? money(drawer.karta) : '...'}</div>
             </div>
+            {wallets.map((w) => (
+              <div className="cc-num" key={w.key}>
+                <div className="cc-label">Bo'lishi kerak ({w.name})</div>
+                <div className="cc-value">{money(w.amount)}</div>
+              </div>
+            ))}
             <div className="form-row">
               <label>Sanalgan naqd *</label>
               <MoneyInput required value={actualNaqd} onFocus={(e) => e.target.select()} onChange={(v) => setActualNaqd(v)} />
@@ -220,6 +229,7 @@ export default function CashClose() {
             <div className="cc-toggles">
               <button type="button" className={`btn ${adjMethod === 'naqd' ? '' : 'secondary'}`} onClick={() => setAdjMethod('naqd')}>💵 Naqd</button>
               <button type="button" className={`btn ${adjMethod === 'karta' ? '' : 'secondary'}`} onClick={() => setAdjMethod('karta')}>💳 Karta</button>
+              {wallets.map((w) => <button key={w.key} type="button" className={`btn ${adjMethod === w.key ? '' : 'secondary'}`} onClick={() => setAdjMethod(w.key)}>{walletIcon(w.key)} {w.name}</button>)}
               <span className="cc-sep" />
               <button type="button" className={`btn ${adjKind === 'boshlangich' ? '' : 'secondary'}`} onClick={() => setAdjKind('boshlangich')}>🏁 Boshlang'ich kassa</button>
               <button type="button" className={`btn ${adjKind === 'tuzatish' ? '' : 'secondary'}`} onClick={() => setAdjKind('tuzatish')}>✏️ Tuzatish (sanashda farq)</button>
@@ -259,7 +269,7 @@ export default function CashClose() {
                     <tr key={a.id}>
                       <td>{formatDateTime(a.created_at)}</td>
                       <td>{a.kind === 'boshlangich' ? "🏁 Boshlang'ich" : '✏️ Tuzatish'}</td>
-                      <td>{a.method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
+                      <td>{a.wallet ? `${walletIcon(a.wallet)} ${a.wallet_name || a.wallet}` : a.method === 'karta' ? '💳 Karta' : '💵 Naqd'}</td>
                       <td>{som(a.expected_before)} → {som(a.actual)}</td>
                       <td className="xl-r" style={{ color: a.amount >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>{a.amount > 0 ? '+' : ''}{som(a.amount)}</td>
                       <td className="xl-grow">{a.note || '-'}</td>

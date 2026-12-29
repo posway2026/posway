@@ -90,7 +90,7 @@ export function editBranch(id, { name, is_archived }) {
 
 // ---------- Umumiy jami (faqat egasi) ----------
 // Raqamlar har filialning Bosh sahifasi bilan BIR XIL funksiyadan olinadi.
-const SUM_KEYS = ['today_total', 'today_count', 'today_naqd', 'today_karta', 'today_qarz', 'month_total', 'month_count', 'month_profit', 'cash', 'card', 'customer_debt', 'supplier_debt', 'stock_value', 'units', 'low'];
+const SUM_KEYS = ['today_total', 'today_count', 'today_naqd', 'today_karta', 'today_qr', 'today_qarz', 'month_total', 'month_count', 'month_profit', 'cash', 'card', 'qr', 'customer_debt', 'supplier_debt', 'stock_value', 'units', 'low'];
 
 function branchRow(b) {
   const data = branchData(b.id);
@@ -108,9 +108,9 @@ function branchRow(b) {
   return {
     id: b.id, name: b.name, is_archived: !!b.is_archived,
     today_total: s.todaySales.total, today_count: s.todaySales.count,
-    today_naqd: s.todayBreakdown.naqd, today_karta: s.todayBreakdown.karta, today_qarz: s.todayBreakdown.qarz,
+    today_naqd: s.todayBreakdown.naqd, today_karta: s.todayBreakdown.karta, today_qr: s.todayBreakdown.qr.reduce((x, w) => x + w.amount, 0), today_qarz: s.todayBreakdown.qarz,
     month_total: s.monthSales.total, month_count: s.monthSales.count, month_profit: profit,
-    cash: s.cashOnHand, card: s.cardOnHand,
+    cash: s.cashOnHand, card: s.cardOnHand, qr: s.wallets.reduce((x, w) => x + w.amount, 0),
     customer_debt: s.totalDebt, supplier_debt: debts - paid,
     stock_value: Math.round(products.reduce((x, p) => x + layersValue(p), 0)),
     units: s.productUnitCount, low: s.lowStockCount,

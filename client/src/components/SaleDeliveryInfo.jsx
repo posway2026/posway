@@ -1,3 +1,4 @@
+import { cardParts } from '../lib/wallets.js';
 import React from 'react';
 import { som } from '../lib/som.js';
 
@@ -45,7 +46,7 @@ export function deliveryInfoLines(sale) {
   if (st) {
     const parts = [];
     if (Number(st.naqd) > 0) parts.push(`naqd ${money(st.naqd)}`);
-    if (Number(st.karta) > 0) parts.push(`karta ${money(st.karta)}`);
+    for (const p of cardParts({ qr: st.qr, card_parts: sale.card_parts }, st.karta)) parts.push(`${p.key === 'karta' ? 'karta' : p.name} ${money(p.amount)}`);
     if (Number(st.nasiya) > 0) parts.push(`nasiya ${money(st.nasiya)}`);
     lines.push(`✅ To'lov belgilandi: ${when(st.at || sale.settled_at)}${st.by ? ` (${st.by})` : ''}`);
     if (parts.length) lines.push(`   ${parts.join(', ')}`);

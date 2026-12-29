@@ -1,3 +1,5 @@
+import { walletIcon } from '../lib/wallets.js';
+import WalletTransfer from '../components/WalletTransfer.jsx';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
@@ -19,7 +21,7 @@ import { som } from '../lib/som.js';
 // server/lib/cashbook.js dagi STAFF_CATEGORY / REFUND_CATEGORY bilan bir xil bo'lishi SHART.
 const STAFF_CATEGORY = 'Xodim maoshi/pul olish';
 const REFUND_CATEGORY = 'Mijozga pul qaytarish';
-const OTHER_CATEGORIES = ['Kommunalka (suv, chiroq)', 'Musr/tozalash', 'Boshqa kunlik xarajat'];
+const OTHER_CATEGORIES = ['Kommunalka (suv, chiroq)', 'Musr/tozalash', 'Pensiya fondi', 'Boshqa kunlik xarajat'];
 const NO_NAME = 'Ismi yozilmagan';
 const OTHER_PERSON = '__boshqa__';
 const PAGE = 30;
@@ -31,7 +33,7 @@ function localInput(d) {
 }
 const money = (v) => `${Math.round(Number(v || 0)).toLocaleString('uz-UZ')} so'm`;
 const sumOf = (list) => list.reduce((s, m) => s + Number(m.amount || 0), 0);
-const payLabel = (m) => (m.payment_method === 'karta' ? '💳 Karta' : '💵 Naqd');
+const payLabel = (m) => (m.wallet ? `${walletIcon(m.wallet)} ${m.wallet_name || m.wallet}` : m.payment_method === 'karta' ? '💳 Karta' : '💵 Naqd');
 function when(value) {
   const d = new Date(value || NaN);
   return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('uz-UZ', { dateStyle: 'short', timeStyle: 'short' });
@@ -107,10 +109,13 @@ export default function CashMovements() {
   const [form, setForm] = useState(null); // ochiq oyna; id bo'lsa — tahrirlash
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [wallets, setWallets] = useState([]); // QR hisoblar va ulardagi pul
+  const [moving, setMoving] = useState(null);
   const [msg, setMsg] = useState('');
 
   function load() {
     api.listCashMovements().then(setEntries).catch((e) => setMsg('❌ ' + e.message));
+    api.walletBalances().then(setWallets).catch(() => {});
     api.cashPeople().then(setPeople).catch(() => {});
     api.dashboard().then((d) => setBreakdown(d.todayBreakdown)).catch(() => {});
   }
@@ -121,7 +126,9 @@ export default function CashMovements() {
   const kirims = list.filter((m) => m.is_inventory && m.category !== REFUND_CATEGORY);
   const manual = list.filter((m) => !m.is_inventory && m.category !== REFUND_CATEGORY);
   const staff = manual.filter((m) => m.category === STAFF_CATEGORY);
-  const others = manual.filter((m) => m.category !== STAFF_CATEGORY);
+  const isQr = (m) => !!(m.auto_tax || m.transfer);
+  const qrRows = manual.filter(isQr);
+  const others = manual.filter((m) => m.category !== STAFF_CATEGORY && !isQr(m));
   const byPerson = [...staff.reduce((map, m) => {
     const name = String(m.employee || '').trim() || NO_NAME;
     return map.set(name, [...(map.get(name) || []), m]);
@@ -139,7 +146,7 @@ export default function CashMovements() {
     setForm({
       id: m.id, amount: String(Math.round(Number(m.amount) || 0)), category: m.category,
       person: known ? m.employee : m.employee ? OTHER_PERSON : '', otherPerson: known ? '' : m.employee || '',
-      description: m.description || '', method: m.payment_method === 'karta' ? 'karta' : 'naqd',
+      description: m.description || '', method: m.wallet || (m.payment_method === 'karta' ? 'karta' : 'naqd'),
       recorded_by: m.recorded_by || '', date_time: localInput(new Date(m.date_time || Date.now())), orig_time: m.date_time,
     });
   }
@@ -172,13 +179,22 @@ export default function CashMovements() {
 
   async function remove(m) {
     const what = [m.employee, m.description || m.category].filter(Boolean).join(' — ');
-    if (!window.confirm(`${money(m.amount)} (${what}) o'chirilsinmi?\n\nShu pul kassaga qaytadi (${m.payment_method === 'karta' ? 'karta' : 'naqd'}). Pul kassadan rostdan olingan bo'lsa — o'chirmang.`)) return;
+    if (!window.confirm(`${money(m.amount)} (${what}) o'chirilsinmi?\n\nShu pul kassaga qaytadi (${m.wallet_name || (m.payment_method === 'karta' ? 'karta' : 'naqd')}). Pul kassadan rostdan olingan bo'lsa — o'chirmang.`)) return;
     try {
       await api.deleteCashMovement(m.id);
       setMsg(`✅ O'chirildi, ${money(m.amount)} kassaga qaytdi`);
     } catch (err) {
       setMsg('❌ ' + (err.message || "O'chirib bo'lmadi"));
     }
+    load();
+  }
+
+  async function undoTransfer(m) {
+    if (!window.confirm(`${m.description}: ${money(m.transfer.gross)} o'tkazma bekor qilinsinmi?\n\nPul ${m.wallet_name} hisobiga qaytadi, kartadan ${money(m.transfer.net)} ayriladi.`)) return;
+    try {
+      await api.deleteCashMovement(m.id);
+      setMsg("✅ O'tkazma bekor qilindi");
+    } catch (err) { setMsg('❌ ' + err.message); }
     load();
   }
 
@@ -208,7 +224,7 @@ export default function CashMovements() {
               title: `Kassa harakati — ${periodText(period)}`,
               subtitle: `Xodimlar: ${money(sumOf(staff))} • Boshqa xarajat: ${money(sumOf(others))} • Qaytarilgan: ${money(sumOf(refunds))} • Kirim: ${money(sumOf(kirims))}`,
               columns: [{ label: 'Sana' }, { label: "Bo'lim" }, { label: 'Summa', align: 'right' }, { label: 'Usul' }, { label: 'Kim / nima uchun' }, { label: 'Yozgan' }],
-              rows: rows.map((m) => [when(m.date_time), part(m), money(m.amount), m.payment_method === 'karta' ? 'Karta' : 'Naqd', [m.employee, m.description].filter(Boolean).join(' — ') || '-', m.recorded_by || '-']),
+              rows: rows.map((m) => [when(m.date_time), part(m), money(m.amount), m.wallet_name || (m.payment_method === 'karta' ? 'Karta' : 'Naqd'), [m.employee, m.description].filter(Boolean).join(' — ') || '-', m.recorded_by || '-']),
               totals: ['Jami', '', money(sumOf(list)), '', '', ''],
             };
           }}
@@ -224,16 +240,30 @@ export default function CashMovements() {
         </div>
       </div>
 
+      {msg && <div className="card" role="status" style={{ marginBottom: 14, fontWeight: 800, fontSize: 17, borderColor: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}
+      {wallets.length > 0 && (
+        <div className="wal-cards">
+          {wallets.map((w) => (
+            <div className="wal-card" key={w.key}>
+              <span>{walletIcon(w.key)} {w.name} hisobida</span>
+              <b>{money(w.amount)}</b>
+              {canAdd && <button type="button" className="btn" disabled={!(w.amount > 0)} onClick={() => { setMsg(''); setMoving(w); }}>💳 Kartaga o'tkazish</button>}
+            </div>
+          ))}
+        </div>
+      )}
       {breakdown && (
         <div className="stat-grid" style={{ marginBottom: 16 }}>
           <div className="stat-card"><div className="label">Bugungi naqd</div><div className="value" style={{ color: 'var(--green)' }}>{money(breakdown.naqd)}</div></div>
           <div className="stat-card"><div className="label">Bugungi karta</div><div className="value" style={{ color: 'var(--green)' }}>{money(breakdown.karta)}</div></div>
+          {(breakdown.qr || []).filter((w) => w.amount > 0).map((w) => <div className="stat-card" key={w.key}><div className="label">Bugun {w.name}</div><div className="value" style={{ color: 'var(--green)' }}>{money(w.amount)}</div></div>)}
           <div className="stat-card"><div className="label">Bugungi qarzga berilgan</div><div className="value" style={{ color: 'var(--red)' }}>{money(breakdown.qarz)}</div></div>
         </div>
       )}
 
-      {msg && <div className="card" role="status" style={{ marginBottom: 14, fontWeight: 800, fontSize: 17, borderColor: msg.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>{msg}</div>}
 
+
+      {moving && <WalletTransfer wallet={moving} onClose={() => setMoving(null)} onDone={(t) => { setMoving(null); setMsg(t); load(); }} />}
 
       <Fold id="staff" tone="blue" openKey={openKey} onOpen={setOpenKey} icon="👨‍💼" title="Xodimlar olgan pul" list={staff}>
         {byPerson.map(([name, rows]) => (
@@ -245,6 +275,12 @@ export default function CashMovements() {
       <Fold id="other" tone="orange" openKey={openKey} onOpen={setOpenKey} icon="🧾" title="Boshqa xarajatlar" list={others}>
         <Rows list={others} title={(m) => [m.category, m.description].filter(Boolean).join(' — ')} actions={editButtons} />
       </Fold>
+      {qrRows.length > 0 && (
+        <Fold id="qr" tone="violet" openKey={openKey} onOpen={setOpenKey} icon="📱" title="QR soliq va o'tkazish haqi" list={qrRows}>
+          <div className="fold-note">Posway o'zi hisoblaydi. O'tkazma xato bo'lsa, bekor qilib, qaytadan o'tkazing.</div>
+          <Rows list={qrRows} title={(m) => (m.transfer ? `${m.description}: ${som(m.transfer.gross)} dan kartaga ${som(m.transfer.net)} tushdi` : `Soliq: ${m.description}`)} actions={(m) => (m.transfer && canChange ? <button type="button" className="btn danger" onClick={() => undoTransfer(m)}>Bekor qilish</button> : null)} />
+        </Fold>
+      )}
       <Fold id="refund" tone="violet" openKey={openKey} onOpen={setOpenKey} icon="↩️" title="Mijozga qaytarilgan pul" list={refunds}>
         <div className="fold-note">Mijozga pul qaytarilganda o'zi yoziladi. O'zgartirib yoki o'chirib bo'lmaydi.</div>
         <Rows list={refunds} title={(m) => m.description || 'Qaytarildi'} actions={(m) => <MovementDocButton doc={m.doc} onOpen={setOpenDoc} />} />
@@ -285,8 +321,8 @@ export default function CashMovements() {
             )}
             <div className="form-row">
               <label>Qaysi puldan?</label>
-              <div style={{ display: 'flex', gap: 8 }}>
-                {[['naqd', '💵 Naqd'], ['karta', '💳 Karta']].map(([k, t]) => <button key={k} type="button" className={`btn ${form.method === k ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => set({ method: k })}>{t}</button>)}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {[['naqd', '💵 Naqd'], ['karta', '💳 Karta'], ...wallets.filter((w) => !w.only_card).map((w) => [w.key, `${walletIcon(w.key)} ${w.name}`])].map(([k, t]) => <button key={k} type="button" className={`btn ${form.method === k ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => set({ method: k })}>{t}</button>)}
               </div>
             </div>
             <div className="form-row">

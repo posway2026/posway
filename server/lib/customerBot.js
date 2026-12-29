@@ -18,6 +18,7 @@
 // yuboriladi.
 // ---------------------------------------------------------------------
 
+import { cardParts, partText, paymentText, payTypeText } from './wallets.js';
 import { isScript } from './alifbo.js';
 import { readData, writeData, nextId, currentBranchId } from '../db/store.js';
 import { webShopOn, shopUrl } from './webShop.js';
@@ -373,7 +374,7 @@ export function buildDebtText(data, customers) {
   if (payments.length > 0) {
     lines.push('', '━━━━━━━━━━', "✅ Oxirgi to'lovlaringiz:");
     for (const p of payments) {
-      lines.push('', `🔹 ${money(p.amount)} (${p.payment_method === 'karta' ? 'karta' : 'naqd'})`, `      ${fmtDateTime(p.created_at)}`);
+      lines.push('', `🔹 ${money(p.amount)} (${paymentText(data, p)})`, `      ${fmtDateTime(p.created_at)}`);
     }
   }
 
@@ -444,7 +445,7 @@ export function buildPurchasesText(data, customers, limit = 10) {
   lines.push('', `Oxirgi ${Math.min(limit, sales.length)} ta xarid:`, '');
   for (const s of sales.slice(0, limit)) {
     const items = (data.sale_items || []).filter((it) => Number(it.sale_id) === Number(s.id));
-    const method = s.payment_status === 'pending' ? "to'lov kutilmoqda" : METHOD_LABEL[s.payment_type] || s.payment_type || '';
+    const method = s.payment_status === 'pending' ? "to'lov kutilmoqda" : payTypeText(data, s, METHOD_LABEL);
     lines.push('━━━━━━━━━━', `📅 Chek #${s.id} — ${fmtDateTime(s.created_at)}`);
     for (const it of items) lines.push(...itemLines(it, isBotSale(s)));
     if (items.length === 0) lines.push('(mahsulotlar qaytarilgan)');
@@ -566,7 +567,7 @@ export async function notifySale(saleId, { moved = false } = {}) {
   lines.push(`Jami: ${money(sale.total_amount)}`);
   const paidParts = [];
   if (Number(sale.paid_naqd || 0) > 0) paidParts.push(`naqd ${money(sale.paid_naqd)}`);
-  if (Number(sale.paid_karta || 0) > 0) paidParts.push(`karta ${money(sale.paid_karta)}`);
+  for (const p of cardParts(data, sale)) paidParts.push(`${partText(p)} ${money(p.amount)}`);
   if (paidParts.length > 0) lines.push(`To'landi: ${paidParts.join(', ')}`);
   if (Number(sale.debt_amount || 0) > 0) {
     lines.push(`Nasiyaga: ${money(sale.debt_amount)}${sale.due_date ? ` (muddat: ${fmtDay(sale.due_date)})` : ''}`);
@@ -604,7 +605,7 @@ export async function notifyPayment(paymentId) {
   const text = [
     `✅ ${settings.shop_name} — to'lovingiz qabul qilindi`,
     '',
-    `${money(payment.amount)} (${payment.payment_method === 'karta' ? 'karta' : 'naqd'}), ${fmtDateTime(payment.created_at)}`,
+    `${money(payment.amount)} (${paymentText(data, payment)}), ${fmtDateTime(payment.created_at)}`,
     left > 0 ? `Qolgan qarzingiz: ${money(left)}` : "🎉 Qarzingiz to'liq yopildi!",
     '',
     'Rahmat!',
@@ -749,7 +750,7 @@ export function buildSettledText(data, sale) {
 
   lines.push('');
   if (Number(st.naqd || 0) > 0) lines.push(`💵 Naqd: ${money(st.naqd)}`);
-  if (Number(st.karta || 0) > 0) lines.push(`💳 Karta: ${money(st.karta)}`);
+  for (const p of cardParts(data, { qr: st.qr }, st.karta)) lines.push(`${p.key === 'karta' ? '💳' : '📱'} ${p.name}: ${money(p.amount)}`);
   if (Number(st.nasiya || 0) > 0) {
     lines.push(`📒 Nasiya: ${money(st.nasiya)}${sale.due_date ? ` (muddat: ${fmtDay(sale.due_date)})` : ''}`);
   }

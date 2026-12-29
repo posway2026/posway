@@ -16,6 +16,7 @@
 
 import { processReturnItems, refreshSaleCost } from './returns.js';
 import { roundQty } from './locations.js';
+import { cleanQr, recordTax } from './wallets.js';
 import { headPieces, piecesUnit } from './costLayers.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -168,7 +169,7 @@ export function applyAdjustment(data, sale, plan, { by, customerName, now }) {
 // To'lovni belgilash. `user` — { full_name, permissions } (ilovadan) yoki
 // null (botdan, egasi). Xato bo'lsa { status, error } qaytaradi, hech
 // narsa o'zgarmaydi.
-export function settleSale(data, sale, { naqd = 0, karta = 0, customerId, dueDate, adjust, byName, can = () => true }) {
+export function settleSale(data, sale, { naqd = 0, karta = 0, qr: qrIn, customerId, dueDate, adjust, byName, can = () => true }) {
   if (!sale) return { status: 404, error: 'Sotuv topilmadi' };
   if (sale.payment_status !== 'pending' || num(sale.pending_amount) <= 0) {
     return { status: 400, error: "Bu chekda to'lov kutilmayapti (allaqachon belgilangan)" };
@@ -187,6 +188,9 @@ export function settleSale(data, sale, { naqd = 0, karta = 0, customerId, dueDat
   }
   const nasiya = Math.max(0, Math.round(pendingAmount - naqd - karta));
   if (nasiya > 0 && !can('nasiya')) return { status: 403, error: "Qarzga (nasiya) qoldirishga ruxsatingiz yo'q." };
+
+  const { qr, error: qrError } = cleanQr(data, qrIn, karta);
+  if (qrError) return { status: 400, error: qrError };
 
   let resolvedCustomerId = sale.customer_id || null;
   if (customerId) {
@@ -208,6 +212,11 @@ export function settleSale(data, sale, { naqd = 0, karta = 0, customerId, dueDat
   sale.paid_naqd = Math.round(num(sale.paid_naqd) + naqd);
   sale.paid_karta = Math.round(num(sale.paid_karta) + karta);
   sale.paid_amount = Math.round(num(sale.paid_amount) + naqd + karta);
+  if (qr) {
+    sale.qr = { ...(sale.qr || {}) };
+    for (const [k, v] of Object.entries(qr)) sale.qr[k] = num(sale.qr[k]) + v;
+    recordTax(data, qr, { sale_id: sale.id, by });
+  }
   sale.debt_amount = Math.round(num(sale.debt_amount) + nasiya);
   sale.debt_remaining = Math.round(num(sale.debt_remaining) + nasiya);
   if (nasiya > 0 && dueDate) sale.due_date = String(dueDate).slice(0, 10);
@@ -219,7 +228,7 @@ export function settleSale(data, sale, { naqd = 0, karta = 0, customerId, dueDat
   else sale.payment_type = 'naqd';
   sale.settled_at = now;
   sale.settled_by = by;
-  sale.settlement = { naqd, karta, nasiya, at: now, by, adjustment };
+  sale.settlement = { naqd, karta, ...(qr ? { qr } : {}), nasiya, at: now, by, adjustment };
   if (sale.customer_payment) {
     sale.customer_payment.status = 'settled';
     sale.customer_payment.settled_at = now;

@@ -4,6 +4,7 @@ import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { computeCashPosition } from '../lib/cashbook.js';
 import { moneyAway } from '../lib/goodsMoney.js';
+import { findWallet, walletRows } from '../lib/wallets.js';
 
 const router = Router();
 
@@ -23,11 +24,11 @@ const router = Router();
 // naqd deb olardi va qaytarilgan pulni noto'g'ri hisoblardi — natijada hech
 // narsa yo'qolmagan bo'lsa ham "kassa farqi" chiqib qolishi mumkin edi.
 function computeExpected(data) {
-  const { cashOnHand, cardOnHand } = computeCashPosition(data);
+  const { cashOnHand, cardOnHand, wallets } = computeCashPosition(data);
   // (2026-12-23) Yukka olingan / oldindan berilgan, hali kirim qilinmagan pul
   // Posway kassasida turadi, lekin tortmada yo'q. Sanash TORTMA bilan solishtiriladi.
   const away = moneyAway(data);
-  return { cashOnHand, cardOnHand, away, drawer: { naqd: cashOnHand - away.naqd, karta: cardOnHand - away.karta } };
+  return { cashOnHand, cardOnHand, away, wallets: walletRows(data), drawer: { naqd: cashOnHand - away.naqd, karta: cardOnHand - away.karta, ...wallets } };
 }
 
 // Hozirgi vaqtda "bo'lishi kerak" bo'lgan summa — yopish oynasini
@@ -61,6 +62,7 @@ router.post('/', authRequired, permRequired('kassa_yopish'), (req, res) => {
     expected_naqd: drawer.naqd,
     ...(away.naqd ? { posway_naqd: cashOnHand, away_naqd: away.naqd } : {}),
     expected_karta: cardOnHand,
+    ...(walletRows(data).some((w) => w.amount) ? { expected_wallets: walletRows(data).filter((w) => w.amount).map(({ key, name, amount }) => ({ key, name, amount })) } : {}),
     actual_naqd: actual,
     difference,
     note: note || '',
@@ -124,7 +126,8 @@ router.get('/adjustments', authRequired, anyPerm(CASH), (req, res) => {
 
 router.post('/adjust', authRequired, permRequired('kassa_tuzatish'), (req, res) => {
   const { method, actual, kind, note, cash_close_id } = req.body || {};
-  if (!['naqd', 'karta'].includes(method)) return res.status(400).json({ error: "Naqd yoki kartani tanlang" });
+  const wallet = ['naqd', 'karta'].includes(method) ? null : findWallet(readData(), method);
+  if (!wallet && !['naqd', 'karta'].includes(method)) return res.status(400).json({ error: "Naqd yoki kartani tanlang" });
   if (actual === undefined || actual === null || actual === '' || isNaN(Number(actual))) {
     return res.status(400).json({ error: "Haqiqatda bor summani to'g'ri kiriting" });
   }
@@ -145,7 +148,8 @@ router.post('/adjust', authRequired, permRequired('kassa_tuzatish'), (req, res) 
   const record = {
     id,
     kind: resolvedKind,
-    method,
+    method: wallet ? 'karta' : method,
+    ...(wallet ? { wallet: wallet.key, wallet_name: wallet.name } : {}),
     amount,
     expected_before: Math.round(expected),
     actual: actualNum,

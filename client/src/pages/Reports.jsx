@@ -1,3 +1,4 @@
+import { cardParts, payTypeName, walletIcon } from '../lib/wallets.js';
 import ScanButton from '../components/ScanCam.jsx';
 import { paymentLines, saleItemName } from '../lib/salePayment.js';
 import { textScore } from '../lib/searchText.js';
@@ -312,7 +313,10 @@ export default function Reports() {
   const total = sales.filter((x) => !x.is_manual_debt).reduce((s, x) => s + x.total_amount, 0);
   // (2026-12-22) split — qaytarilgan pul chiqarib tashlangan (server: saleSplit), yig'indisi jami savdoga teng.
   const cashTotal = sales.reduce((s, x) => s + Number(x.split?.naqd ?? x.paid_naqd ?? 0), 0);
-  const cardTotal = sales.reduce((s, x) => s + Number(x.split?.karta ?? x.paid_karta ?? 0), 0);
+  // Karta va har bir QR hisob alohida.
+  const ways = new Map([['karta', { key: 'karta', name: 'Karta', amount: 0 }]]);
+  for (const x of sales) for (const p of x.card_parts || cardParts(x)) ways.set(p.key, { ...p, amount: (ways.get(p.key)?.amount || 0) + p.amount });
+  const waysText = [...ways.values()].map((w) => `${w.name}: ${money(w.amount)}`).join(' • ');
   const debtTotal = sales.filter((x) => !x.is_manual_debt).reduce((s, x) => s + Number(x.split?.qarz ?? x.debt_amount ?? 0), 0);
 
   const noCustomer = (s) => !s.customer_name && s.can_move;
@@ -519,7 +523,7 @@ export default function Reports() {
       {canProfit && <div className="stat-grid">
         <div className="stat-card"><div className="label">Jami savdo</div><div className="value">{money(total)}</div></div>
         <div className="stat-card"><div className="label">Naqd</div><div className="value">{money(cashTotal)}</div></div>
-        <div className="stat-card"><div className="label">Karta</div><div className="value">{money(cardTotal)}</div></div>
+        {[...ways.values()].map((w) => <div key={w.key} className="stat-card"><div className="label">{w.name}</div><div className="value">{money(w.amount)}</div></div>)}
         <div className="stat-card"><div className="label">Qarzga berilgan</div><div className="value" style={{ color: 'var(--red)' }}>{money(debtTotal)}</div></div>
       </div>}
       {!canProfit && <p style={{ color: 'var(--text-dim)' }}>Sizga oxirgi 31 kunning cheklari ko'rinadi. Eskirog'ini raqami yoki shtrix-kodi bilan toping.</p>}
@@ -530,11 +534,11 @@ export default function Reports() {
           {canProfit && <ListExportButtons
             getData={() => ({
               title: 'Sotuvlar (cheklar)',
-              subtitle: `Naqd: ${money(cashTotal)} • Karta: ${money(cardTotal)} • Qarzga: ${money(debtTotal)}`,
+              subtitle: `Naqd: ${money(cashTotal)} • ${waysText} • Qarzga: ${money(debtTotal)}`,
               columns: [{ label: 'Chek' }, { label: 'Sana' }, { label: 'Mijoz' }, { label: 'Sotuvchi' }, { label: "To'lov turi" }, { label: 'Chegirma', align: 'right' }, { label: 'Jami', align: 'right' }],
               rows: sales.map((x) => [
                 `#${x.id}`, new Date(x.created_at).toLocaleString('uz-UZ'), x.customer_name || '—', x.seller_name || '',
-                x.payment_type === 'kutilmoqda' ? "to'lov kutilmoqda" : x.payment_type,
+                x.payment_type === 'kutilmoqda' ? "to'lov kutilmoqda" : payTypeName(x),
                 Number(x.discount_amount) > 0 ? money(x.discount_amount) : '', money(x.total_amount),
               ]),
               totals: ['Jami', '', '', '', '', '', money(total)],
@@ -555,16 +559,16 @@ export default function Reports() {
                 <td>{s.seller_name}</td>
                 <td>
                   <span className={`badge ${s.payment_type === 'qarz' ? 'red' : s.payment_type === 'aralash' ? 'orange' : s.payment_type === 'kutilmoqda' ? 'blue' : 'green'}`}>
-                    {s.payment_type === 'kutilmoqda' ? "🚚 to'lov kutilmoqda" : s.payment_type}
+                    {s.payment_type === 'kutilmoqda' ? "🚚 to'lov kutilmoqda" : payTypeName(s)}
                   </span>
                   {s.delivery && s.payment_type !== 'kutilmoqda' && <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>🚚 dastavka</div>}
                   {isFullyReturned(s) && <span className="ret-mark is-full" title="To'liq qaytarilgan">↩</span>}
                   {!isFullyReturned(s) && Array.isArray(s.return_history) && s.return_history.length > 0 && <span className="ret-mark is-part" title="Qisman qaytarilgan">↩ −{som(s.return_history.reduce((t, r) => t + Number(r.returnedValue || 0), 0))}</span>}
                   {/* (34) Aralash yoki qisman to'langan qarz sotuvlarida naqd/karta
                       ulushini ham ko'rsatamiz, shunda tarkibi shaffof bo'ladi. */}
-                  {Number(s.paid_naqd) > 0 && Number(s.paid_karta) > 0 && (
+                  {Number(s.paid_karta) > 0 && (Number(s.paid_naqd) > 0 || cardParts(s).length > 1 || (s.qr && s.payment_type === 'qarz')) && (
                     <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
-                      💵 {som(s.paid_naqd)} + 💳 {som(s.paid_karta)}
+                      {[Number(s.paid_naqd) > 0 && `💵 ${som(s.paid_naqd)}`, ...cardParts(s).map((p) => `${walletIcon(p.key)} ${som(p.amount)}`)].filter(Boolean).join(' + ')}
                     </div>
                   )}
                 </td>
