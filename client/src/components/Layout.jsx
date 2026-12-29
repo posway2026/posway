@@ -1,3 +1,4 @@
+import { toggleFullscreen } from '../lib/startUp.js';
 import { SEES } from '../lib/sees.js';
 import React, { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -331,18 +332,6 @@ export default function Layout() {
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
   const canFullscreen = typeof document !== 'undefined' && !!document.documentElement.requestFullscreen;
-  function toggleFullscreen() {
-    setOpen(false);
-    try {
-      if (document.fullscreenElement) {
-        document.exitFullscreen();
-      } else {
-        document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-      }
-    } catch {
-      // brauzer qo'llamasa — jim o'tamiz
-    }
-  }
 
   // (15) Mobilda sidebar ochiq bo'lganda tashqariga bosilsa yopilishi.
   // Toggle tugmasi alohida tekshiriladi — aks holda tugma bosilganda
@@ -471,7 +460,7 @@ export default function Layout() {
             );
           })}
           {canFullscreen && (
-            <button type="button" className="nav-link nav-link--button" title={collapsed ? (isFullscreen ? 'Oynaga qaytish' : "To'liq ekran") : undefined} onClick={toggleFullscreen}>
+            <button type="button" className="nav-link nav-link--button" title={collapsed ? (isFullscreen ? 'Oynaga qaytish' : "To'liq ekran") : undefined} onClick={() => { setOpen(false); toggleFullscreen()?.catch?.(() => {}); }}>
               <span className="nav-icon">{isFullscreen ? '↙️' : '⛶'}</span>
               <span>{isFullscreen ? 'Oynaga qaytish' : "To'liq ekran"}</span>
             </button>

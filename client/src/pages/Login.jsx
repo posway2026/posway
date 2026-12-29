@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
+import { setStartAtKassa } from '../lib/startUp.js';
 import UpdateBar from '../components/UpdateBar.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { useShopInfo } from '../lib/shopInfo.js';
@@ -89,11 +90,11 @@ export default function Login() {
           return;
         }
         keepLogin(remember ? username.trim() : '');
-        navigate('/');
+        setStartAtKassa(true); navigate('/');
       } else if (mode === 'code') {
         await login(username, password, { ticket, code: code.trim() });
         keepLogin(remember ? username.trim() : '');
-        navigate('/');
+        setStartAtKassa(true); navigate('/');
       } else if (mode === 'forgot') {
         const r = await api.forgotPassword(username.trim());
         go('reset');
@@ -109,7 +110,7 @@ export default function Login() {
           return;
         }
         keepLogin(remember ? username.trim() : '');
-        navigate('/');
+        setStartAtKassa(true); navigate('/');
       }
     } catch (err) {
       if (mode === 'code' && err.data?.restart) go('login');

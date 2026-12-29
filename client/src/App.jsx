@@ -1,4 +1,5 @@
 import { SEES } from './lib/sees.js';
+import { setStartAtKassa, startAtKassa } from './lib/startUp.js';
 import React, { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { api } from './api.js';
@@ -35,10 +36,16 @@ import BranchTransfers from './pages/BranchTransfers.jsx';
 // (2026-12-15) Posway internetsiz ochilsa — to'g'ri kassadan boshlanadi
 // (Bosh sahifadagi raqamlar serversiz chiqmaydi).
 const OPENED_AT = Date.now();
+function ToKassa() {
+  useEffect(() => { setStartAtKassa(false); }, []);
+  return <Navigate to="/sotuv" replace />;
+}
 function Home() {
   const online = useOnline();
   const { can } = useAuth();
   if (isMiniApp() || (!online && can('sotuv') && Date.now() - OPENED_AT < 15000)) return <Navigate to="/sotuv" replace />;
+  // (2026-12-29) Posway ochilganda yoki kirilganda — kassa. Bosh sahifa menyudan ochiladi.
+  if (startAtKassa() && can('sotuv')) return <ToKassa />;
   return <Dashboard />;
 }
 
