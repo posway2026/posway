@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>Mahsulotni qaytarish · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>Mahsulotni qaytarish</h1></header>
+<div id="oyna" role="img" aria-label="Mahsulotni qaytarish: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Chek</button>
+<button type="button" data-q="2">2. Nimasi qaytdi</button>
+<button type="button" data-q="3">3. Natija</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 7-sahifa</footer>
+</main>
+<script>
+var S = [
+  { q: 1, img: "kassa", cam: [90, 90, 760], tap: [420, 197], bos: 1, t: 2600, h: "Chekni oching", m: "Kassada Bugungi cheklar ni bosing." },
+  { q: 1, img: "cheklar", cam: [480, 150, 760], tap: [1048, 526], bos: 1, t: 2600, m: "Ko'rish / qaytarish ni bosing." },
+  { q: 1, img: "chek", cam: [240, 100, 800], tap: [640, 680], bos: 1, t: 2600, m: "Qaytarish ni bosing." },
+  { q: 2, img: "oyna", cam: [330, 190, 620], t: 3800, h: "Nimasi qaytdi?", m: "Qaytgan mahsulot belgilangan, 2 donadan 1 tasi qaytdi. Butun bo'lsa, qoldiqqa qaytadi." },
+  { q: 2, img: "oyna", cam: [330, 340, 620], tap: [508, 752], bos: 1, t: 2600, m: "Pulni naqd qaytargan bo'lsangiz, shuni bosing." },
+  { q: 2, img: "pul", cam: [330, 340, 620], tap: [772, 831], bos: 1, t: 2400, m: "Qaytarishni tasdiqlash ni bosing." },
+  { q: 3, img: "oxir", cam: [40, 100, 900], t: 4400, h: "Chekda ko'rinib turadi", m: "345 000 dan 160 000 qaytdi. Kassa, qoldiq va foyda o'zi to'g'rilandi." }
+];
+window.SAHNA = { papka: '7', w: 1280, h: 960, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>

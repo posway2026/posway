@@ -2584,9 +2584,10 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .kl-on { color: #15803d; }
 .edit-layers { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 10px 14px; margin: 6px 0; border: 1px solid #f3b2a8; border-radius: 10px; background: #fff4f2; font-size: 16px; }
 .edit-layers small { flex-basis: 100%; color: var(--text-dim); }
-.side-cost { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.side-cost { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.side-cost input { flex: 1 1 96px; min-width: 96px; padding-left: 8px; padding-right: 8px; }
 .side-cost span { white-space: nowrap; font-size: 14px; font-weight: 700; }
-.side-cost small { white-space: nowrap; color: #15803d; font-weight: 700; }
+.side-cost small { white-space: nowrap; color: #15803d; font-weight: 700; font-size: 13px; }
 .side-cost-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .side-cost-btns .btn { min-height: 38px; padding: 4px 14px; }
 .kit-toggle { margin-left: 8px; border: 1px solid #b9cbf5; background: #eef4ff; color: #1d4ed8; border-radius: 8px; padding: 2px 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>Qarzga sotish · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>Qarzga sotish</h1></header>
+<div id="oyna" role="img" aria-label="Qarzga sotish: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Qarzga</button>
+<button type="button" data-q="2">2. Pulini olish</button>
+<button type="button" data-q="3">3. Tasdiqlash</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 5-sahifa</footer>
+</main>
+<script>
+var S = [
+  { q: 1, img: "savat", cam: [700, 180, 560], tap: [1000, 332], bos: 1, t: 2600, h: "Qarzga yozing", m: "Mahsulot savatda. Mijoz qatoriga ismini yozing." },
+  { q: 1, img: "ism", cam: [700, 180, 560], tap: [960, 439], bos: 1, t: 2600, m: "Ro'yxatdan mijozni tanlang." },
+  { q: 1, img: "tayyor", cam: [700, 400, 560], t: 4200, m: "100 000 hozir berdi, 220 000 qarzga qoladi. Muddati 7 kun." },
+  { q: 1, img: "tayyor", cam: [700, 400, 560], tap: [1067, 876], bos: 1, t: 2600, m: "Qarzga yozish ni bosing." },
+  { q: 2, img: "royxat", cam: [560, 20, 700], tap: [1038, 309], bos: 1, t: 3200, h: "Pulini olib kelganda", m: "Mijozlar bo'limida To'lov qabul qilish ni bosing." },
+  { q: 3, img: "tolov", cam: [330, 150, 720], tap: [946, 425], bos: 1, t: 2600, h: "Summani tasdiqlang", m: "Hammasini bersa, Jami (to'liq) ni bosing." },
+  { q: 3, img: "toliq", cam: [330, 150, 720], tap: [837, 609], bos: 1, t: 2600, m: "To'lov turini tanlab, Tasdiqlash ni bosing." },
+  { q: 3, img: "oxir", cam: [90, 10, 900], t: 3600, m: "Qarzi 0 bo'ldi. Pul bugungi kassaga tushdi." }
+];
+window.SAHNA = { papka: '5', w: 1280, h: 960, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>

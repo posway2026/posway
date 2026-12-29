@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>To'lov va zaxira nusxa · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>To'lov va zaxira nusxa</h1></header>
+<div id="oyna" role="img" aria-label="To'lov va zaxira nusxa: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. To'lov</button>
+<button type="button" data-q="2">2. To'ladim</button>
+<button type="button" data-q="3">3. Nusxa</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 12-sahifa</footer>
+</main>
+<script>
+var S = [
+  { q: 1, img: "forma", cam: [95, 120, 840], t: 4200, h: "To'lov kunini yozib qo'ying", m: "Summa, sana va karta muddati. Kartaning raqami yozilmaydi." },
+  { q: 2, img: "kun", cam: [95, 170, 600], tap: [325, 387], bos: 1, t: 3000, h: "To'ladim", m: "To'lagach, shu tugmani bosing." },
+  { q: 2, img: "tolandi", cam: [95, 130, 600], t: 3600, m: "Keyingi sana o'zi yoziladi. Eslatma botga ham keladi." },
+  { q: 3, img: "nusxa", cam: [95, 190, 680], t: 4000, h: "Nusxa har kecha o'zi olinadi", m: "Soat 23:00 dan keyin olinib, Telegram botingizga keladi." },
+  { q: 3, img: "nusxa", cam: [95, 500, 680], t: 3800, m: "Biror narsa bo'lsa, Posway shu nusxadan tiklanadi." }
+];
+window.SAHNA = { papka: '12', w: 1280, h: 1100, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>

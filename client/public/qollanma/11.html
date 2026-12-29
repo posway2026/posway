@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>Telegram bot va magazin · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>Telegram bot va magazin</h1></header>
+<div id="oyna" role="img" aria-label="Telegram bot va magazin: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Bot</button>
+<button type="button" data-q="2">2. Mijoz</button>
+<button type="button" data-q="3">3. Magazin</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 11-sahifa</footer>
+</main>
+<script>
+var S = [
+  { q: 1, img: "bot", cam: [90, 90, 860], t: 3200, h: "Botni ulang", m: "BotFather bergan tokenni qo'ysangiz, bot ishlaydi." },
+  { q: 1, img: "bot", cam: [380, 90, 560], tap: [838, 306], bos: 1, t: 2800, m: "Ega ulash ni bosing: hisobotlar sizga keladi." },
+  { q: 2, img: "mijoz", cam: [90, 60, 700], t: 3600, h: "Mijoz o'zi ulanadi", m: "Mijoz botga raqamini yuborsa, ismi yonida Bot chiqadi." },
+  { q: 3, img: "sozlama", cam: [90, 60, 760], tap: [156, 202], bos: 1, t: 2800, h: "Magazinni oching", m: "Onlayn magazin, Sozlama: Magazin ochiq ni belgilang." },
+  { q: 3, img: "narx", cam: [420, 150, 840], t: 3600, m: "Narxi belgilangan mahsulotning narxi mijozga ko'rinadi." },
+  { q: 3, img: "t1", cam: [140, 0, 1000], t: 3600, m: "Mijoz botdagi Magazin tugmasidan kiradi." },
+  { q: 3, img: "t2", cam: [140, 0, 1000], t: 3800, m: "Mijoz faqat borligini ko'radi. Aniq soni va tan narxi chiqmaydi." }
+];
+window.SAHNA = { papka: '11', w: 1280, h: 1100, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>

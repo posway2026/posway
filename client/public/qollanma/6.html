@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>Yuk kirim va etiketka · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>Yuk kirim va etiketka</h1></header>
+<div id="oyna" role="img" aria-label="Yuk kirim va etiketka: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Ta'minotchi</button>
+<button type="button" data-q="2">2. Mahsulot</button>
+<button type="button" data-q="3">3. Etiketka</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 6-sahifa</footer>
+</main>
+<script>
+var S = [
+  { q: 1, img: "royxat", cam: [560, 0, 700], tap: [1179, 237], bos: 1, t: 2800, h: "Ta'minotchini oching", m: "Ta'minotchilar bo'limida Ochish ni bosing." },
+  { q: 1, img: "ichi", cam: [560, 150, 700], tap: [1120, 266], bos: 1, t: 2600, m: "+ Yangi kirim ni bosing." },
+  { q: 2, img: "qidir", cam: [10, 170, 680], tap: [320, 475], bos: 1, t: 2800, h: "Nima keldi, nechta, qanchadan", m: "Nomini yozing yoki skanerlang, ro'yxatdan tanlang." },
+  { q: 2, img: "son", cam: [300, 200, 680], tap: [800, 384], bos: 1, t: 3600, m: "Soni va tan narxini yozing. Yangi qoldiq shu yerda ko'rinadi." },
+  { q: 2, img: "nasiya", cam: [560, 240, 700], tap: [896, 701], bos: 1, t: 3000, m: "To'lov turini tanlang. Nasiya bo'lsa, qarzingizga yoziladi." },
+  { q: 2, img: "nasiya", cam: [560, 240, 700], tap: [946, 775], bos: 1, t: 2200, m: "Saqlash ni bosing." },
+  { q: 3, img: "etiketka", cam: [40, 150, 940], t: 3000, h: "Narx va etiketka", m: "Bu oyna o'zi ochiladi. Sotish narxini tekshiring." },
+  { q: 3, img: "etiketka", cam: [620, 200, 620], tap: [941, 601], bos: 1, t: 3400, m: "Ko'k tugmani bossangiz, 10 ta etiketka chiqadi." }
+];
+window.SAHNA = { papka: '6', w: 1280, h: 960, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>

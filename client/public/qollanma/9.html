@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>Komplekt, dona va kombo · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>Komplekt, dona va kombo</h1></header>
+<div id="oyna" role="img" aria-label="Komplekt, dona va kombo: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Chap / o'ng</button>
+<button type="button" data-q="2">2. Kassa</button>
+<button type="button" data-q="3">3. Kombo</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 9-sahifa</footer>
+</main>
+<script>
+var S = [
+  { q: 1, img: "kirim", cam: [130, 520, 760], tap: [327, 689], bos: 1, t: 3400, h: "Chap va o'ng alohida", m: "Yangi mahsulotda Qo'shimcha ni oching va shu tugmani bosing." },
+  { q: 1, img: "tomon", cam: [150, 300, 860], t: 4400, m: "Har birining narxini yozing. Tan narxini Posway o'zi bo'ladi." },
+  { q: 2, img: "kassa", cam: [110, 60, 760], tap: [222, 339], bos: 1, t: 3800, h: "Nimasi kerak bo'lsa, o'shani", m: "Komplektini ham, bir tomonini ham sotasiz. Chapi kerak bo'lsa, shuni bosing." },
+  { q: 3, img: "mahsulot", cam: [500, 0, 700], tap: [889, 55], bos: 1, t: 2600, h: "Kombo: bitta narxda", m: "Mahsulotlar bo'limida Kombo ni bosing." },
+  { q: 3, img: "kombo", cam: [260, 180, 760], t: 4400, m: "Mahsulotlarni tanlab, umumiy narxini yozing. Mijozga qancha arzon tushishi ko'rinadi." },
+  { q: 3, img: "savat", cam: [100, 60, 900], t: 4000, m: "Kombo savatda bitta qator. Sotilganda ichidagilari qoldiqdan o'zi ketadi." }
+];
+window.SAHNA = { papka: '9', w: 1280, h: 1100, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>Telefonga o'rnatish · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>Telefonga o'rnatish</h1></header>
+<div id="oyna" role="img" aria-label="Telefonga o'rnatish: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Android</button>
+<button type="button" data-q="2">2. iPhone</button>
+<button type="button" data-q="3">3. Tayyor</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 10-sahifa</footer>
+</main>
+<script>
+var S = [
+  { q: 1, img: "a1", cam: [400, 60, 480], tap: [810, 140], bos: 1, t: 2800, h: "Android", m: "Posway'ni Chrome'da oching, uch nuqtani bosing." },
+  { q: 1, img: "a2", cam: [400, 60, 480], tap: [672, 334], bos: 1, t: 3400, m: "Bosh ekranga qo'shish ni bosing. Ruscha: Добавить на главный экран." },
+  { q: 1, img: "a3", cam: [400, 240, 480], tap: [734, 519], bos: 1, t: 2600, m: "O'rnatish ni bosing." },
+  { q: 2, img: "i1", cam: [400, 440, 480], tap: [639, 829], bos: 1, t: 2800, h: "iPhone", m: "Safari'da oching, pastdagi ulashish belgisini bosing." },
+  { q: 2, img: "i2", cam: [400, 440, 480], tap: [638, 759], bos: 1, t: 3400, m: "Ruscha: На экран «Домой». Keyin Добавить." },
+  { q: 3, img: "home", cam: [400, 60, 480], tap: [772, 340], bos: 1, t: 2800, h: "Tayyor", m: "Posway belgisi telefonda turadi. Shuni bosing." },
+  { q: 3, img: "app", cam: [250, 60, 780], t: 3800, m: "Brauzer qatorisiz, to'liq ekranda ochiladi." }
+];
+window.SAHNA = { papka: '10', w: 1280, h: 960, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>

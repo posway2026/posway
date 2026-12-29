@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>Kunlik kassani yopish · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>Kunlik kassani yopish</h1></header>
+<div id="oyna" role="img" aria-label="Kunlik kassani yopish: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Sanash</button>
+<button type="button" data-q="2">2. Farq</button>
+<button type="button" data-q="3">3. Tenglash</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 8-sahifa</footer>
+</main>
+<script>
+var S = [
+  { q: 1, img: "bosh", cam: [100, 60, 900], t: 3400, h: "Pulni sanab, yozing", m: "Kassada 550 000 naqd bo'lishi kerak." },
+  { q: 1, img: "bosh", cam: [100, 130, 520], tap: [262, 312], bos: 1, t: 2800, m: "Naqd pulni sanab, shu yerga yozing." },
+  { q: 2, img: "farq", cam: [100, 130, 520], t: 3400, h: "Farqini ko'ring", m: "540 000 chiqdi. Posway 10 000 kamligini aytdi." },
+  { q: 2, img: "farq", cam: [460, 100, 540], tap: [825, 312], bos: 1, t: 2600, m: "Yopish va saqlash ni bosing." },
+  { q: 3, img: "saqlandi", cam: [100, 100, 700], tap: [412, 414], bos: 1, t: 3000, h: "Kerak bo'lsa, tenglang", m: "Farq topilmasa, tenglash tugmasini bosing." },
+  { q: 3, img: "tekis", cam: [100, 60, 900], t: 3600, m: "Endi kassa haqiqiy pulga teng. Izohi hisobotda qoladi." }
+];
+window.SAHNA = { papka: '8', w: 1280, h: 960, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>
