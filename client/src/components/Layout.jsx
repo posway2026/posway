@@ -386,6 +386,14 @@ export default function Layout() {
     logout();
     navigate('/login');
   }
+  // Kassadagi katta «Chiqish» tugmasi va F12.
+  const logoutRef = useRef(null);
+  logoutRef.current = handleLogout;
+  useEffect(() => {
+    const out = () => logoutRef.current();
+    window.addEventListener('posway:logout', out);
+    return () => window.removeEventListener('posway:logout', out);
+  }, []);
 
   return (
     <div className={`app-layout ${collapsed ? 'sidebar-collapsed' : ''}`}>

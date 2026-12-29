@@ -19,6 +19,7 @@ import { useOem } from '../lib/oem.js';
 import { useAuth } from '../AuthContext.jsx';
 import { productWarranty } from '../components/WarrantyInput.jsx';
 import { BigClock } from '../components/Clock.jsx';
+import QuickLogout from '../components/QuickLogout.jsx';
 import { useShopInfo } from '../lib/shopInfo.js';
 import { PayChoiceBadge } from '../components/PaymentAlerts.jsx';
 import { playSound } from '../lib/sound.js';
@@ -373,7 +374,7 @@ export default function Pos() {
   const [splitPct, setSplitPct] = useState(() => {
     try {
       const v = parseFloat(localStorage.getItem(POS_SPLIT_KEY));
-      return Number.isFinite(v) && v >= 25 && v <= 75 ? v : 66;
+      return Number.isFinite(v) && v >= 40 && v <= 75 ? v : 66;
     } catch {
       return 66;
     }
@@ -402,7 +403,7 @@ export default function Pos() {
     const rect = posGridRef.current.getBoundingClientRect();
     if (rect.width <= 0) return;
     const pct = ((e.clientX - rect.left) / rect.width) * 100;
-    setSplitPct(Math.min(75, Math.max(25, Math.round(pct))));
+    setSplitPct(Math.min(75, Math.max(40, Math.round(pct))));
   }
   function handleSplitPointerUp(e) {
     draggingSplitRef.current = false;
@@ -1472,7 +1473,7 @@ export default function Pos() {
         {/* (2026-12-20) «Internet yo'q» belgisi shu yerga chiqadi (OfflineBar). */}
         <div id="pos-net-slot" className="pos-net-slot" />
         {shopTitle ? <div className="pos-shop-name" title={shopTitle}>{shopTitle}</div> : <div className="pos-shop-name-gap" />}
-        <BigClock />
+        <div className="pos-top-right"><QuickLogout busy={saving} /><BigClock /></div>
       </div>
 
       {message && (

@@ -2781,3 +2781,20 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .is-wide .pos-cart-panel .pay-fields { grid-template-columns: 1fr 1fr; }
 .is-wide .pos-cart-line > .pos-cart-name > div { white-space: nowrap; }
 .is-wide .pos-cart-line > .btn { min-width: 0 !important; width: 40px !important; }
+
+/* (2026-12-29) Kassa tepasidagi katta «Chiqish» tugmasi */
+.pos-top-right { display: flex; align-items: stretch; gap: 12px; }
+.quick-out { display: flex; align-items: center; gap: 10px; min-width: 158px; padding: 6px 18px; border: 2px solid #fca5a5; border-radius: 16px; background: #fff; color: #b91c1c; font: inherit; font-size: 20px; font-weight: 800; line-height: 1.15; text-align: left; cursor: pointer; }
+.quick-out small { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; opacity: .8; }
+.quick-out__icon { font-size: 28px; }
+.quick-out:hover { background: #fef2f2; }
+.quick-out.is-armed { background: #dc2626; border-color: #dc2626; color: #fff; }
+.quick-out { min-width: 204px; }
+/* Savat torayganda (chegara surilsa yoki ekran kichik) nomi alohida qatorda turadi. */
+.is-wide .pos-cart-list { container-type: inline-size; }
+@container (max-width: 660px) {
+  .is-wide .pos-cart-cols { display: none !important; }
+  .is-wide .pos-cart-line:not(.pos-cart-cols) { grid-template-columns: 26px auto minmax(0, 1fr) minmax(0, auto) 40px 40px 40px; }
+  .is-wide .pos-cart-line > .pos-cart-name { grid-column: 2 / -1 !important; }
+  .is-wide .pos-cart-line > .pos-cart-qty { grid-column: 1 / 3 !important; justify-content: start; }
+}
