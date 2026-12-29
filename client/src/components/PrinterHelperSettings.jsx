@@ -166,11 +166,11 @@ export default function PrinterHelperSettings() {
         <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>
           {cfg.enabled
             ? "Bu kompyuter — KASSA PRINTERI. Telefon, planshet va boshqa kompyuterlardan yuborilgan chek/etiketkalar shu yerdan chiqadi (Posway ochiq turishi kerak). Pastki chap burchakda «🖨️ Kassa printeri: tayyor» ko'rinadi."
-            : "Bu kompyuterda printer yo'q bo'lsa — belgilang: chek va etiketka kassa kompyuteridagi printerga yuboriladi. (Telegram Mini App'da bu o'zi yoqiq.)"}
+            : "Bu kompyuterda printer yo'q bo'lsa — belgilang: chek va etiketka kassa kompyuteridagi printerga yuboriladi. (Telefon va Telegram ichida bu o'zi yoqiq.)"}
         </div>
         {!cfg.enabled && (
           <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontWeight: 800, cursor: 'pointer' }}>
-            <input type="checkbox" checked={!!cfg.remote} onChange={(e) => update({ remote: e.target.checked })} style={{ width: 24, height: 24 }} />
+            <input type="checkbox" checked={!!cfg.remote} onChange={(e) => update({ remote: e.target.checked, remoteSet: true })} style={{ width: 24, height: 24 }} />
             Chek va etiketkani kassa printeriga yuborish
           </label>
         )}

@@ -28,12 +28,20 @@ const CFG_KEY = 'posway_printer_helper';
 // chizamiz — shunda shtrix-kod chiziqlari xiralashmaydi.
 const PRINTER_DPI = 203;
 
+// (2026-12-29) Telefon va planshetda printer yo'q: chek o'zi kassa printeriga ketadi.
+export function isHandheld() {
+  try {
+    const ua = navigator.userAgent;
+    return /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  } catch { return false; }
+}
+
 export function getHelperConfig() {
   try {
     const c = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
     if (c && typeof c === 'object') {
       return {
-        enabled: !!c.enabled,
+        enabled: !!c.enabled && !isHandheld(), // dastur faqat Windows'da ishlaydi
         chekPrinter: c.chekPrinter || '',
         labelPrinter: c.labelPrinter || '',
         // Etiketkani qo'lda nozik siljitish (mm): + o'ngga / pastga, − chapga / tepaga.
@@ -42,7 +50,9 @@ export function getHelperConfig() {
         // (2026-12-12) Chekni qo'lda chapga/o'ngga siljitish (mm).
         chekOffsetX: Number(c.chekOffsetX) || 0,
         // (2026-12-10) Bu qurilmada printer yo'q — kassa printeriga yuborish.
-        remote: !!c.remote,
+        // Odam o'zi tanlamagan bo'lsa (remoteSet) — telefonda yoqiq, kompyuterda o'chiq.
+        remote: c.remoteSet ? !!c.remote : !!c.remote || isHandheld(),
+        remoteSet: !!c.remoteSet,
         // (2026-12-21) Etiketka qog'ozi (40×30) o'lchamini Posway beradi — drayverda sozlanmagan bo'lsa.
         labelPaper: !!c.labelPaper,
       };
@@ -50,7 +60,7 @@ export function getHelperConfig() {
   } catch {
     // localStorage ishlamasa — yordamchisiz
   }
-  return { enabled: false, chekPrinter: '', labelPrinter: '', labelOffsetX: 0, labelOffsetY: 0, chekOffsetX: 0, remote: false, labelPaper: false };
+  return { enabled: false, chekPrinter: '', labelPrinter: '', labelOffsetX: 0, labelOffsetY: 0, chekOffsetX: 0, remote: isHandheld(), remoteSet: false, labelPaper: false };
 }
 
 export function setHelperConfig(cfg) {

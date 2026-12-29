@@ -9,7 +9,7 @@
 // ---------------------------------------------------------------------
 
 import { api } from '../api.js';
-import { queueChanged } from './printHold.js';
+import { holdPrint, queueChanged } from './printHold.js';
 import { getHelperConfig, printToast } from './printHelper.js';
 import { isMiniApp } from './telegramApp.js';
 
@@ -49,8 +49,13 @@ async function watch(job) {
   }
 }
 
+// Tugma ikki marta bosilsa, ikkita chek chiqmasin.
+let last = { html: '', at: 0 };
+
 // true — navbatga tushdi.
 export async function sendToKassaPrinter(html, { kind = 'chek', widthMm, copies = 1, title } = {}) {
+  if (last.html === html && Date.now() - last.at < 4000) return true;
+  last = { html, at: Date.now() };
   try {
     printToast('🖨️ Kassa printeriga yuborilmoqda...', 'info', 0);
     const job = await api.createPrintJob({ kind, html, widthMm, copies, title });
@@ -58,6 +63,12 @@ export async function sendToKassaPrinter(html, { kind = 'chek', widthMm, copies 
     watch(job);
     return true;
   } catch (e) {
+    // Internet yo'q: PDF oynasi ochilmaydi, internet kelganda ro'yxatga o'tadi.
+    if (e.network && await holdPrint(html, { kind, widthMm, copies, title }, "Yuborilganda internet yo'q edi")) {
+      printToast("⏳ Internet yo'q. Internet kelganda «Navbatdagi cheklar»ga o'tadi", 'warn', 7000);
+      return true;
+    }
+    last = { html: '', at: 0 };
     printToast(e.message || "Kassa printeriga yuborib bo'lmadi", 'warn', 5000);
     return false;
   }
