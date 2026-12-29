@@ -1,3 +1,4 @@
+import { noteDebtLimit } from '../lib/limits.js';
 import { hasPerm } from '../lib/permissions.js';
 import { anyPerm, CUSTOMERS, seesTotals } from '../lib/safety.js';
 import { Router } from 'express';
@@ -21,6 +22,7 @@ import { planSets, runSetPlan, isCombo, comboParts } from '../lib/kits.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost, saleSplit } from '../lib/returns.js';
 
 const router = Router();
+const money = (v) => `${String(Math.round(Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so'm`;
 
 // (2026-12-15) Internetsiz chek qurilmadan o'chirilishidan oldin u bazaga
 // ANIQ yozilgan bo'lishi shart. Yozilmagan bo'lsa — 503: qurilma chekni
@@ -349,6 +351,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   saved.cost_amount = Math.round(costTotal * 100) / 100;
   saved.margin = Math.round((total_amount - saved.cost_amount) * 100) / 100;
 
+  if (debt_amount > 0) noteDebtLimit(data, customer_id, { what: `Chek #${saleId}, nasiya ${money(debt_amount)}`, by: req.user?.full_name });
   recordTax(data, qr, { sale_id: saleId, by: req.user?.full_name, at: soldAt });
 
   if (botOrder) markBotOrderSold(data, botOrder.id, saleId, isPending && delivery?.type === 'olib_ketish');
@@ -517,6 +520,7 @@ router.post('/:id/settle', authRequired, permRequired('sotuv'), (req, res) => {
   if (result.error) return res.status(result.status || 400).json({ error: result.error });
 
   // (2026-12-13) Bot buyurtmasi (olib ketish): mijoz keldi, to'ladi — sotildi.
+  if (result.sale.debt_amount > 0) noteDebtLimit(data, result.sale.customer_id, { what: `Chek #${result.sale.id}, nasiya ${money(result.sale.debt_amount)}`, by: req.user?.full_name });
   if (result.sale.bot_order_id) markBotOrderPaid(data, result.sale.bot_order_id);
   writeData(data);
   res.json({ success: true, sale: result.sale });

@@ -16,6 +16,7 @@
 // Posway'da (har sahifada) ogohlantirish to'lov belgilanguncha turadi.
 // ---------------------------------------------------------------------
 
+import { addNotice } from './notices.js';
 import { readData, writeData, forEachBranch } from '../db/store.js';
 import { sendMessage, sendPhoto, copyMessage, answerCallbackQuery, editMessageReplyMarkup, getOwnerIds, isConfigured } from './telegram.js';
 import {
@@ -221,6 +222,7 @@ export async function handleCustomerReceipt(message) {
       ]],
     },
   };
+  addNotice(`🧾 Chek #${sale.id} — ${who} karta to'lov chekini yubordi.\nSumma: ${money(amount)}`);
   let delivered = 0;
   for (const ownerId of getOwnerIds()) {
     try {

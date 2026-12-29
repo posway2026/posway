@@ -21,6 +21,7 @@
 // Shu sabab kassadan chiqib, hali kirim qilinmagan pul Posway kassasida
 // turadi: moneyAway() uni tortma hisobidan (kassa yopish) chiqarib ko'rsatadi.
 // ---------------------------------------------------------------------
+import { noteStaffLimit } from './limits.js';
 import { nextId } from '../db/store.js';
 import { STAFF_CATEGORY } from './cashbook.js';
 import { supplierBalance } from './supplierReturns.js';
@@ -221,6 +222,7 @@ export function addLine(data, t, b, user, can) {
       const id = nextId(data, 'cash_movements');
       if (!Array.isArray(data.cash_movements)) data.cash_movements = [];
       data.cash_movements.push({ id, amount, category, employee, description: [tag, note].filter(Boolean).join(': '), recorded_by: by, date_time: now, created_at: now, updated_at: now, payment_method: method, is_inventory: false, trip_id: t.id });
+      noteStaffLimit(data, data.cash_movements.at(-1), by);
       return id;
     };
     if (kind === 'xarajat') {

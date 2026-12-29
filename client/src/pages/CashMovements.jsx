@@ -1,3 +1,4 @@
+import StaffLimits from '../components/StaffLimits.jsx';
 import { walletIcon } from '../lib/wallets.js';
 import WalletTransfer from '../components/WalletTransfer.jsx';
 import React, { useEffect, useState } from 'react';
@@ -111,11 +112,14 @@ export default function CashMovements() {
   const [saving, setSaving] = useState(false);
   const [wallets, setWallets] = useState([]); // QR hisoblar va ulardagi pul
   const [moving, setMoving] = useState(null);
+  const [limits, setLimits] = useState([]); // xodimlarning oylik limiti
+  const [limitsOpen, setLimitsOpen] = useState(false);
   const [msg, setMsg] = useState('');
 
   function load() {
     api.listCashMovements().then(setEntries).catch((e) => setMsg('❌ ' + e.message));
     api.walletBalances().then(setWallets).catch(() => {});
+    api.staffLimits().then(setLimits).catch(() => {});
     api.cashPeople().then(setPeople).catch(() => {});
     api.dashboard().then((d) => setBreakdown(d.todayBreakdown)).catch(() => {});
   }
@@ -133,6 +137,19 @@ export default function CashMovements() {
     const name = String(m.employee || '').trim() || NO_NAME;
     return map.set(name, [...(map.get(name) || []), m]);
   }, new Map())].sort(([a, x], [b, y]) => (a === NO_NAME) - (b === NO_NAME) || sumOf(y) - sumOf(x));
+
+  // Xodim shu oyda (yozuv sanasidagi oyda) jami qancha oldi; tahrirdagi yozuvning o'zi hisobga kirmaydi.
+  const low = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  function staffLimit(name, at, exceptId) {
+    const limit = limits.find((l) => low(l.name) === low(name))?.amount;
+    if (!name || !limit) return null;
+    const ym = localInput(new Date(at || Date.now())).slice(0, 7);
+    const taken = sumOf(entries.filter((m) => m.category === STAFF_CATEGORY && low(m.employee) === low(name) && m.id !== exceptId && localInput(new Date(m.date_time)).slice(0, 7) === ym));
+    return { limit, taken };
+  }
+  const formWho = form?.category === STAFF_CATEGORY ? (form.person === OTHER_PERSON ? form.otherPerson : form.person) : '';
+  const formLimit = form ? staffLimit(formWho, form.date_time, form.id) : null;
+  const formOver = formLimit ? formLimit.taken + (Number(form.amount) || 0) - formLimit.limit : 0;
 
   function openNew(category) {
     setError('');
@@ -156,6 +173,7 @@ export default function CashMovements() {
     const employee = form.category !== STAFF_CATEGORY ? '' : form.person === OTHER_PERSON ? form.otherPerson.trim() : form.person;
     if (!(Number(form.amount) > 0)) { setError(form.id ? "Summani yozing. Bu yozuv kerak bo'lmasa — ro'yxatdan O'chirish ni bosing." : 'Summani yozing'); return; }
     if (form.category === STAFF_CATEGORY && !employee) { setError('Pulni kim olganini tanlang'); return; }
+    if (formOver > 0 && !window.confirm(`⚠️ OYLIK LIMITIDAN OSHADI\n\n${employee}\nLimiti: ${money(formLimit.limit)}\nShu oy olgani: ${money(formLimit.taken)}\nHozir: ${money(form.amount)}\nLimitdan oshadi: ${money(formOver)}\n\nBaribir yozilsinmi?`)) return;
     // Sana tegilmagan bo'lsa — asl vaqti (soniyasi bilan) qoladi.
     const sameTime = form.orig_time && localInput(new Date(form.orig_time)) === form.date_time;
     const payload = {
@@ -234,6 +252,7 @@ export default function CashMovements() {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn" onClick={() => openNew(STAFF_CATEGORY)}>👨‍💼 Xodim pul oldi</button>
             <button type="button" className="btn" onClick={() => openNew(OTHER_CATEGORIES[0])}>🧾 Boshqa xarajat yozish</button>
+            {isAdmin && <button type="button" className="btn secondary" onClick={() => setLimitsOpen(true)}>👨‍💼 Oylik limiti</button>}
           </div>
         )}
           <PeriodPicker value={period} onChange={setPeriod} options={['today', 'month', 'all', 'range']} />
@@ -263,11 +282,13 @@ export default function CashMovements() {
 
 
 
+      {limitsOpen && <StaffLimits people={people} limits={limits} onClose={() => setLimitsOpen(false)} onSaved={(l) => { setLimits(l); setLimitsOpen(false); setMsg('✅ Limitlar saqlandi'); }} />}
       {moving && <WalletTransfer wallet={moving} onClose={() => setMoving(null)} onDone={(t) => { setMoving(null); setMsg(t); load(); }} />}
 
       <Fold id="staff" tone="blue" openKey={openKey} onOpen={setOpenKey} icon="👨‍💼" title="Xodimlar olgan pul" list={staff}>
         {byPerson.map(([name, rows]) => (
           <Fold key={name} id={name} openKey={openPerson} onOpen={setOpenPerson} tone="blue" small icon={name === NO_NAME ? '❔' : '👤'} title={name} list={rows}>
+            {(() => { const l = staffLimit(name); return l && <div className={`limit-note${l.taken > l.limit ? ' is-over' : ''}`}>Shu oy oldi: {money(l.taken)}, limiti {money(l.limit)}</div>; })()}
             <Rows list={rows} title={(m) => m.description || 'Pul oldi'} actions={editButtons} />
           </Fold>
         ))}
@@ -317,6 +338,7 @@ export default function CashMovements() {
                   <option value={OTHER_PERSON}>✍️ Boshqa odam — ismini yozaman</option>
                 </select>
                 {form.person === OTHER_PERSON && <input style={{ marginTop: 8 }} maxLength={60} placeholder="Ismi" aria-label="Ismi" value={form.otherPerson} onChange={(e) => set({ otherPerson: e.target.value })} />}
+                {formLimit && <div className={`limit-note${formOver > 0 ? ' is-over' : ''}`}>Shu oy oldi: {money(formLimit.taken)}, limiti {money(formLimit.limit)}. {formOver > 0 ? `Limitdan ${money(formOver)} oshadi` : `Yana ${money(-formOver)} qoladi`}</div>}
               </div>
             )}
             <div className="form-row">

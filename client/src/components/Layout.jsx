@@ -87,6 +87,7 @@ const sections = [
     links: [
       // (2026-12-25) Faqat Posway egasining serverida (POSWAY_VENDOR=1).
       { to: '/markaz', icon: '🖥️', label: 'Boshqaruv markazi', adminOnly: true, vendor: true },
+      { to: '/bildirishnomalar', icon: '🔔', label: 'Bildirishnomalar tarixi', adminOnly: true },
       { to: '/sozlamalar', icon: '⚙️', label: 'Sozlamalar' },
     ],
   },

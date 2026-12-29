@@ -18,6 +18,7 @@
 // yuboriladi.
 // ---------------------------------------------------------------------
 
+import { addNotice } from './notices.js';
 import { cardParts, partText, paymentText, payTypeText } from './wallets.js';
 import { isScript } from './alifbo.js';
 import { readData, writeData, nextId, currentBranchId } from '../db/store.js';
@@ -475,6 +476,7 @@ export function isBlockedError(err) {
 
 // Egasiga (TELEGRAM_OWNER_IDS) xabar. Xato bo'lsa — jim o'tamiz.
 export async function notifyOwners(text, extra = {}) {
+  addNotice(text);
   let sent = 0;
   for (const ownerId of getOwnerIds()) {
     try {

@@ -18,6 +18,7 @@
 // amal tugagandan keyin, alohida ishlaydi; xato bo'lsa faqat logga yoziladi.
 // ---------------------------------------------------------------------
 
+import { addNotice } from './notices.js';
 import { readData, writeData, nextId, currentBranchId, runInBranch } from '../db/store.js';
 import { isConfigured, getOwnerIds, sendMessage, editMessageText } from './telegram.js';
 import { locationName } from './locations.js';
@@ -126,6 +127,7 @@ async function sendAlert(data, p) {
     return false;
   }
   data.low_stock_alerts.push(alert);
+  addNotice(text, { kind: 'ombor', save: false });
   p.low_alert_active = true;
   p.low_alert_id = alert.id;
   return true;
@@ -154,6 +156,7 @@ async function sendOutAlert(data, p) {
   ];
   if (low && low.ordered_at) lines.push('', `✅ Zakaz qilingan: ${low.ordered_by || "Noma'lum"}, ${fmtNow(low.ordered_at)}`);
   else lines.push('', '❗ Hali zakaz qilinmagan');
+  addNotice(lines.join('\n'), { kind: 'ombor', save: false });
   let sent = false;
   for (const chatId of targets) {
     try {

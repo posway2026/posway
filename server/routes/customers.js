@@ -1,3 +1,5 @@
+import { cleanLimit, noteDebtLimit } from '../lib/limits.js';
+import { addNotice } from '../lib/notices.js';
 import { findWallet, recordTax } from '../lib/wallets.js';
 import { anyPerm, CUSTOMERS } from '../lib/safety.js';
 import { Router } from 'express';
@@ -100,7 +102,13 @@ router.get('/', authRequired, anyPerm(CUSTOMERS), (req, res) => {
 });
 
 // (2026-12-22) Botga ulanmagan, qarz muddati ertaga/bugun/o'tgan mijozlar.
-router.get('/due-alerts', authRequired, permRequired('qarz_tolov'), (req, res) => res.json({ rows: unlinkedDueDebts(readData()) }));
+router.get('/due-alerts', authRequired, permRequired('qarz_tolov'), (req, res) => {
+  const rows = unlinkedDueDebts(readData());
+  for (const r of rows) {
+    addNotice(`📞 Qarz muddati ${r.late > 0 ? "o'tdi" : r.late === 0 ? 'bugun' : 'ertaga'}: ${r.name}${r.phone ? ` (${r.phone})` : ''}\nQarzi: ${Math.round(r.amount).toLocaleString('ru-RU')} so'm, muddati: ${r.due.split('-').reverse().join('.')}. Botga ulanmagan.`, { kind: 'qarz', key: `muddat:${r.customer_id}:${r.due}:${Math.sign(r.late)}` });
+  }
+  res.json({ rows });
+});
 
 // Onlayn magazin shu mijozga ochiq/yopiq.
 router.put('/:id/shop', authRequired, permRequired('mijoz_tahrir'), async (req, res) => {
@@ -146,6 +154,7 @@ function phoneProblem(data, phone, selfId = null) {
 
 router.post('/', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   const { full_name, phone, note } = req.body;
+  const limit = cleanLimit(req.body.debt_limit);
   if (!full_name || !String(full_name).trim()) return res.status(400).json({ error: 'Ism majburiy' });
   const data = readData();
   const check = phoneProblem(data, phone);
@@ -157,6 +166,7 @@ router.post('/', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
       o.full_name = capFirst(full_name);
       o.phone = String(phone).trim();
       if (note) o.note = note;
+      if (limit) o.debt_limit = limit;
       o.source = 'posway';
       o.taken_over_from_bot_at = new Date().toISOString();
       o.bot_name = previousName;
@@ -166,7 +176,7 @@ router.post('/', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
     return res.status(400).json({ error: `Bu raqam allaqachon «${o.full_name}» mijozida bor — ikkinchi marta qo'shib bo'lmaydi.` });
   }
   const id = nextId(data, 'customers');
-  data.customers.push({ id, full_name: capFirst(full_name), phone: phone ? String(phone).trim() : '', note: note || '', source: 'posway', created_at: new Date().toISOString() });
+  data.customers.push({ id, full_name: capFirst(full_name), phone: phone ? String(phone).trim() : '', note: note || '', ...(limit ? { debt_limit: limit } : {}), source: 'posway', created_at: new Date().toISOString() });
   writeData(data);
   res.json({ id });
 });
@@ -176,6 +186,7 @@ router.put('/:id', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
   const idx = data.customers.findIndex((c) => c.id == req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Topilmadi' });
   const { full_name, phone, note } = req.body;
+  const limit = cleanLimit(req.body.debt_limit);
   if (!full_name || !String(full_name).trim()) return res.status(400).json({ error: 'Ism majburiy' });
   const check = phoneProblem(data, phone, data.customers[idx].id);
   if (check.error) return res.status(400).json({ error: check.error });
@@ -194,6 +205,7 @@ router.put('/:id', authRequired, permRequired('mijoz_tahrir'), (req, res) => {
     full_name: capFirst(full_name),
     phone: newPhone,
     note: note || '',
+    ...(limit === undefined ? {} : { debt_limit: limit }),
   };
   writeData(data);
   res.json({ success: true });
@@ -350,6 +362,7 @@ router.post('/:id/old-debt', authRequired, permRequired('eski_qarz'), (req, res)
     due_date: due_date ? String(due_date).slice(0, 10) : null,
     created_at,
   });
+  noteDebtLimit(data, customerId, { what: "Eski qarz qo'shildi", by: req.user?.full_name });
   writeData(data);
   res.json({ success: true, id: saleId });
   // (2026-12-08) Mijoz botga ulangan bo'lsa — eski qarzi yozilgani haqida xabar.

@@ -206,7 +206,7 @@ const WIPE = [
   'sales', 'sale_items', 'debt_payments', 'cash_movements', 'cash_adjustments', 'cash_closes',
   'supplier_debts', 'supplier_debt_payments', 'supplier_returns', 'kirim_documents', 'pending_kirims',
   'stock_movements', 'stock_transfers', 'stock_writeoffs', 'stock_losses', 'stock_counts', 'kit_disassemblies',
-  'low_stock_alerts', 'bot_orders', 'staff_days', 'staff_log',
+  'low_stock_alerts', 'bot_orders', 'staff_days', 'staff_log', 'notices',
 ];
 const WIPE_META = ['owner_bot_state', 'shop_bot_state', 'deleted_old_debts', 'product_merges', 'ad_counts'];
 

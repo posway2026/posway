@@ -8,6 +8,7 @@
 // bilinmaydi (begona odam loginlarni terib topa olmasin).
 // Kodlar faqat xotirada: server qayta yonsa — yangi kod so'raladi.
 // ---------------------------------------------------------------------
+import { addNotice } from './notices.js';
 import crypto from 'crypto';
 import { allBots, runWithBot, sendMessage, getOwnerIds } from './telegram.js';
 import { outsideBranch } from '../db/store.js';
@@ -68,6 +69,7 @@ export function checkReset(u, code) {
 
 // (2026-12-24) Xavfsizlik xabari — egasining botiga.
 export function alarm(text) {
+  addNotice(text, { kind: 'xavfsizlik' });
   if (!isConfigured()) return;
   for (const id of getOwnerIds()) sendAny(id, text).catch((e) => console.log(`⚠️ Xavfsizlik xabari yuborilmadi: ${e.message}`));
 }

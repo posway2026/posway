@@ -1,3 +1,4 @@
+import { confirmDebt, debtLimit } from '../lib/limits.js';
 import { useWallets } from '../lib/wallets.js';
 import { paymentLines, saleItemName } from '../lib/salePayment.js';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -155,14 +156,14 @@ export default function Customers() {
   function openCreate() {
     setRestored({});
     setEditing(null);
-    setForm({ full_name: '', phone: '', note: '' });
+    setForm({ full_name: '', phone: '', note: '', debt_limit: '' });
     setModalOpen(true);
   }
 
   function openEdit(c) {
     setRestored({});
     setEditing(c);
-    setForm({ full_name: c.full_name || '', phone: c.phone || '', note: c.note || '' });
+    setForm({ full_name: c.full_name || '', phone: c.phone || '', note: c.note || '', debt_limit: c.debt_limit ? String(c.debt_limit) : '' });
     setModalOpen(true);
   }
 
@@ -192,7 +193,7 @@ export default function Customers() {
       }
       closeCustomerForm();
       setEditing(null);
-      setForm({ full_name: '', phone: '', note: '' });
+      setForm({ full_name: '', phone: '', note: '', debt_limit: '' });
       load();
     } catch (err) {
       alert(err.message || 'Saqlashda xatolik yuz berdi');
@@ -247,6 +248,7 @@ export default function Customers() {
   // kuzatiladi.
   async function handleAddOldDebt(e) {
     e.preventDefault();
+    if (!confirmDebt(customers.find((c) => c.id === oldDebtModal.id), +oldDebtAmount)) return;
     try {
       await api.addOldDebt(oldDebtModal.id, { amount: +oldDebtAmount, date: canBackdate ? oldDebtDate : undefined, note: oldDebtNote, due_date: oldDebtDueDate || null });
       closeOldDebt();
@@ -479,6 +481,8 @@ export default function Customers() {
                 <td data-label="Qarzi">
                   <span className={`badge ${c.current_debt > 0 ? 'red' : 'green'}`}>{som(c.current_debt)}</span>
                   {c.overdue_debt && <span className="badge red" style={{ marginLeft: 4 }} title="Qarz muddati o'tgan">⛔ Qora ro'yxat</span>}
+                  {debtLimit(c)?.over > 0 && <span className="badge orange" style={{ marginLeft: 4 }}>⚠️ Limitdan oshgan</span>}
+                  {c.debt_limit > 0 && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>limiti: {som(c.debt_limit)}</div>}
                   {sortBy === 'oldest_debt' && c.oldest_debt_at && (
                     <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>qarz {shortDate(c.oldest_debt_at)} dan beri</div>
                   )}
@@ -541,6 +545,7 @@ export default function Customers() {
                 {phoneInfo.text}
               </div>
             )}
+            <div className="form-row"><label>Qarz limiti (so'm)</label><MoneyInput value={form.debt_limit || ''} placeholder="bo'sh bo'lsa, limitsiz" onFocus={(e) => e.target.select()} onChange={(v) => setForm({ ...form, debt_limit: v })} /></div>
             <div className="form-row"><label>Izoh</label><textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} rows={3} /></div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Telefon raqam yozilsa, mijoz Telegram botga o'z raqamini yuborganda shu yozuvga avtomatik ulanadi.

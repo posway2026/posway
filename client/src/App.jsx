@@ -25,6 +25,7 @@ import CustomerProfit from './pages/CustomerProfit.jsx';
 import BotOrders from './pages/BotOrders.jsx';
 import PendingKirims from './pages/PendingKirims.jsx';
 import BranchTotals from './pages/BranchTotals.jsx';
+import Notices from './pages/Notices.jsx';
 import PrintQueue from './pages/PrintQueue.jsx';
 import Markaz from './pages/Markaz.jsx';
 import Korik from './pages/Korik.jsx';
@@ -153,6 +154,7 @@ export default function App() {
           <Route path="kassa-yopish" element={<PermRoute perm="kassa_yopish"><CashClose /></PermRoute>} />
           <Route path="hisobotlar" element={<PermRoute perm={['hisobot', 'qaytarish']}><Reports /></PermRoute>} />
           <Route path="sozlamalar" element={<Settings />} />
+          <Route path="bildirishnomalar" element={<AdminRoute><Notices /></AdminRoute>} />
           <Route path="mijozlar-foydasi" element={<AdminRoute><CustomerProfit /></AdminRoute>} />
           {/* (2026-12-15) Xodimlar Sozlamalar ichiga ko'chdi — eski havola ham ishlaydi. */}
           <Route path="xodimlar" element={<Navigate to="/sozlamalar?bolim=users" replace />} />

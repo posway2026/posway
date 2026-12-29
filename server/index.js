@@ -1,3 +1,4 @@
+import noticeRoutes from './routes/notices.js';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -87,6 +88,7 @@ app.use('/api/web-shop', webShopRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/customers', customerRoutes);
+app.use('/api/notices', noticeRoutes);
 app.use('/api/sales', saleRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/cash-movements', cashMovementRoutes);

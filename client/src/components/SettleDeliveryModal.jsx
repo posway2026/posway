@@ -1,3 +1,4 @@
+import { confirmDebt } from '../lib/limits.js';
 import { qrPayload, qrSum, useWallets, walletIcon } from '../lib/wallets.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
@@ -145,6 +146,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
     if (permProblem) { alert(permProblem); return; }
     if (over) { alert("To'langan summa kutilayotgan summadan ko'p"); return; }
     if (nasiya > 0 && !customerId) { alert(`${money(nasiya)} nasiyaga qolmoqda — kimning qarzi ekanini (mijozni) tanlang`); return; }
+    if (!confirmDebt(selectedCustomer, nasiya)) return;
     setSaving(true);
     try {
       await api.settleSale(sale.id, {

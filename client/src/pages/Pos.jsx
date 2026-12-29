@@ -1,3 +1,4 @@
+import { confirmDebt, debtLimit } from '../lib/limits.js';
 import { qrPayload, qrSum, useWallets, walletIcon, payTypeName } from '../lib/wallets.js';
 import ScanButton from '../components/ScanCam.jsx';
 import { BatchAsk } from '../components/BatchEnded.jsx';
@@ -963,6 +964,10 @@ export default function Pos() {
       const bc = blacklistInfo(activeCart.customerId);
       if (bc && !window.confirm(`⛔ ${bc.name} — QORA RO'YXATDA!\n\nQarzining to'lov muddati o'tgan: ${bc.debt} (muddat: ${bc.due}).\n\nBaribir qarzga sotilsinmi?`)) return;
     }
+    if (mode === 'qarz') {
+      const paid = (Number(activeCart.debtPaidNaqd) || 0) + (Number(activeCart.debtPaidKarta) || 0) + qrSum(activeCart.debtPaidQr);
+      if (!confirmDebt(customers.find((c) => c.id == activeCart.customerId), Math.max(0, total - paid))) return; // eslint-disable-line eqeqeq
+    }
     const tooLow = cart.filter(isBelowCost);
     if (tooLow.length > 0) {
       const rows = tooLow.map((it) => `• ${it.product_name}: ${som(it.unit_price)}`).join('\n');
@@ -1121,6 +1126,9 @@ export default function Pos() {
         pickupAt: null,
       }));
       setCartDrawerOpen(false);
+      // Qarz limiti keyingi savatda ham to'g'ri hisoblansin.
+      const newDebt = Number((offlineReceipt ? offlineReceipt.sale : result).debt_amount) || 0;
+      if (newDebt > 0) setCustomers((l) => l.map((c) => (Number(c.id) === Number(payload.customer_id) ? { ...c, current_debt: Number(c.current_debt || 0) + newDebt } : c)));
       loadProducts(search);
       // Qidiruv yozilgan bo'lsa ham qurilmadagi to'liq nusxa yangi qoldiq bilan tursin.
       if (search && !offlineReceipt) api.listProducts().catch(() => {});
@@ -1576,12 +1584,15 @@ export default function Pos() {
             {(() => {
               const sc = activeCart.customerId ? customers.find((c) => c.id == activeCart.customerId) : null;
               if (!sc) return null;
+              let limBox = null;
+              const lim = debtLimit(sc);
+              if (lim) limBox = <div className={`limit-note${lim.left < 0 ? ' is-over' : ''}`}>📒 Qarz limiti {money(lim.limit)}, qarzi {money(lim.debt)}. {lim.left > 0 ? `Yana ${money(lim.left)} mumkin` : lim.left < 0 ? `Limitdan ${money(-lim.left)} oshgan` : "Limit to'ldi"}</div>;
               const bl = blacklistInfo(sc.id);
               const blBox = bl ? <div className="blacklist-warn">⛔ <b>Qora ro'yxatda</b> — qarz muddati o'tgan: {bl.debt} (muddat: {bl.due}). Qarzga sotishdan oldin o'ylab ko'ring.</div> : null;
-              if (blBox) return <>{blBox}{sc.telegram_blocked ? <div className="bot-warn">📵 Mijoz botni o'chirgan — xabar bormaydi</div> : !sc.telegram_linked ? <div className="bot-warn">📵 Botga ulanmagan — xabar bormaydi</div> : null}</>;
-              if (sc.telegram_blocked) return <div className="bot-warn">📵 Mijoz botni o'chirgan — xabar bormaydi</div>;
-              if (!sc.telegram_linked) return <div className="bot-warn">📵 Botga ulanmagan — xabar bormaydi</div>;
-              return <div style={{ fontSize: 13, color: 'var(--green)', fontWeight: 700, marginTop: 4 }}>📱 Botga ulangan — chek xabari boradi</div>;
+              if (blBox) return <>{limBox}{blBox}{sc.telegram_blocked ? <div className="bot-warn">📵 Mijoz botni o'chirgan — xabar bormaydi</div> : !sc.telegram_linked ? <div className="bot-warn">📵 Botga ulanmagan — xabar bormaydi</div> : null}</>;
+              if (sc.telegram_blocked) return <>{limBox}<div className="bot-warn">📵 Mijoz botni o'chirgan — xabar bormaydi</div></>;
+              if (!sc.telegram_linked) return <>{limBox}<div className="bot-warn">📵 Botga ulanmagan — xabar bormaydi</div></>;
+              return <>{limBox}<div style={{ fontSize: 13, color: 'var(--green)', fontWeight: 700, marginTop: 4 }}>📱 Botga ulangan — chek xabari boradi</div></>;
             })()}
           </div>
 

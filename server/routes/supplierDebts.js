@@ -21,7 +21,6 @@ import { returnable, createReturn, cancelReturn, arriveExchange, settleExchange,
 import { capFirst } from '../lib/textCase.js';
 import { cancelKirim, cancelNotice, openings, saysOpening } from '../lib/kirimCancel.js';
 import { notifyOwners } from '../lib/customerBot.js';
-import { isConfigured } from '../lib/telegram.js';
 
 const router = Router();
 
@@ -766,7 +765,7 @@ function sendCancel(req, res, data, entries) {
   writeData(data);
   res.json({ success: true, ...r });
   const text = cancelNotice(r, isMultiBranch() ? ` (${branchName()})` : '');
-  if (isConfigured()) notifyOwners(text).catch(() => {});
+  notifyOwners(text).catch(() => {});
   return undefined;
 }
 

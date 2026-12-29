@@ -257,6 +257,9 @@ export const api = {
   backupRestore: (source, password) => request('/backup/restore', { method: 'POST', body: JSON.stringify({ ...source, password }) }),
   unlockLicense: (code) => request('/settings/license/unlock', { method: 'POST', body: JSON.stringify({ code }) }),
   // (2026-12-15) Foyda foizi jadvali; do'kon nomi, logotipi, aloqasi.
+  notices: () => request('/notices'),
+  staffLimits: () => request('/cash-movements/staff-limits'),
+  saveStaffLimits: (limits) => request('/cash-movements/staff-limits', { method: 'PUT', body: JSON.stringify({ limits }) }),
   getWallets: () => request('/settings/wallets'),
   saveWallets: (wallets) => request('/settings/wallets', { method: 'PUT', body: JSON.stringify({ wallets }) }),
   walletBalances: () => request('/cash-movements/wallets'),

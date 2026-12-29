@@ -1,8 +1,9 @@
+import { noteStaffLimit, saveStaffLimits, staffLimits } from '../lib/limits.js';
 import { anyPerm, CASH } from '../lib/safety.js';
 import { Router } from 'express';
 import { readData, writeData, nextId, currentBranchId } from '../db/store.js';
 import { canEnter } from '../lib/branches.js';
-import { authRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
+import { authRequired, permRequired, roleRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { REFUND_CATEGORY, STAFF_CATEGORY } from '../lib/cashbook.js';
 import { TAX_CATEGORY, TRANSFER_CATEGORY, resolveMethod, transferToCard, walletBalances, walletName, walletRows } from '../lib/wallets.js';
 
@@ -91,6 +92,15 @@ router.post('/wallets/:key/transfer', authRequired, permRequired('kassa_harakat'
   res.json({ success: true, id: r.row.id, ...r.row.transfer, fee: r.row.amount, wallets: walletRows(data) });
 });
 
+// (2026-12-29) Xodimning bir oylik olishi mumkin bo'lgan puli. O'zgartirish faqat egasida.
+router.get('/staff-limits', authRequired, anyPerm(CASH), (req, res) => res.json(staffLimits(readData())));
+router.put('/staff-limits', authRequired, roleRequired('admin'), (req, res) => {
+  const data = readData();
+  const saved = saveStaffLimits(data, req.body?.limits);
+  writeData(data);
+  res.json(saved);
+});
+
 router.get('/people', authRequired, anyPerm(CASH), (req, res) => res.json(peopleNames(readData())));
 
 router.post('/', authRequired, permRequired('kassa_harakat'), (req, res) => {
@@ -127,6 +137,7 @@ router.post('/', authRequired, permRequired('kassa_harakat'), (req, res) => {
     ...how,
     is_inventory: false,
   });
+  noteStaffLimit(data, data.cash_movements.at(-1), req.user?.full_name);
 
   writeData(data);
   res.json({ id });
@@ -169,6 +180,7 @@ router.put('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) => {
     ...how,
   };
 
+  noteStaffLimit(data, data.cash_movements[idx], req.user?.full_name);
   writeData(data);
   res.json({ success: true });
 });
