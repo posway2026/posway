@@ -19,6 +19,7 @@ import { useOem } from '../lib/oem.js';
 import { useAuth } from '../AuthContext.jsx';
 import { productWarranty } from '../components/WarrantyInput.jsx';
 import { BigClock } from '../components/Clock.jsx';
+import { uiZoom } from '../lib/theme.js';
 import QuickLogout from '../components/QuickLogout.jsx';
 import { useShopInfo } from '../lib/shopInfo.js';
 import { PayChoiceBadge } from '../components/PaymentAlerts.jsx';
@@ -423,8 +424,42 @@ export default function Pos() {
     m.addEventListener('change', on);
     return () => m.removeEventListener('change', on);
   }, []);
+  // Topilganlar ro'yxati: qo'shilgandan keyin ham ochiq turadi (yana qo'shish uchun).
+  // Boshqa joy bosilsa yashirinadi, qidiruv maydoni bosilsa yana chiqadi.
+  const [findOpen, setFindOpen] = useState(true);
   function closeFind() { search_(''); setTimeout(focusForScan, 0); }
-  function pickFound(p, mode) { addToCart(p, mode); if (wide) closeFind(); }
+  function pickFound(p, mode) {
+    addToCart(p, mode);
+    if (wide) setTimeout(() => { searchRef.current?.focus(); searchRef.current?.select(); }, 0); // keyingi nom eskisining ustiga yoziladi
+  }
+  useEffect(() => {
+    const out = (e) => { if (!e.target.closest?.('.pos-find, .scan-row')) setFindOpen(false); };
+    document.addEventListener('pointerdown', out);
+    return () => document.removeEventListener('pointerdown', out);
+  }, []);
+  // Savatda shu mahsulotdan nechta turibdi.
+  const inCart = (p, mode) => {
+    const m = p.dual_mode ? (mode === 'whole' ? 'whole' : 'measure') : null;
+    return cart.filter((it) => it.product_id === p.id && (it.mode || null) === m).reduce((a, it) => a + Number(it.quantity || 0), 0);
+  };
+  const InCart = ({ p, mode, unit }) => {
+    const q = inCart(p, mode);
+    return q > 0 ? <span key={q} className="in-cart">🛒 Savatda {Math.round(q * 1000) / 1000} {unit || p.unit || 'dona'}</span> : null;
+  };
+  // (2026-12-29) Kassadagi yozuvlar kattaligi: shu qurilmaning o'zida eslab qolinadi.
+  const [posZoom, setPosZoom] = useState(() => { const z = Number(localStorage.getItem('posway_kassa_yozuv')); return z >= 70 && z <= 150 ? z : 100; });
+  function changeZoom(z) {
+    const next = Math.min(150, Math.max(70, z));
+    setPosZoom(next);
+    try { localStorage.setItem('posway_kassa_yozuv', String(next)); } catch { /* xotira to'lgan */ }
+  }
+  const zoomBox = (
+    <div className="pos-zoom" role="group" aria-label="Yozuvlar kattaligi">
+      <button type="button" title="Kichiklashtirish" aria-label="Kichiklashtirish" disabled={posZoom <= 70} onClick={() => changeZoom(posZoom - 5)}>A−</button>
+      <button type="button" className="pos-zoom__val" title="100% ga qaytarish" onClick={() => changeZoom(100)}>{posZoom}%</button>
+      <button type="button" title="Kattalashtirish" aria-label="Kattalashtirish" disabled={posZoom >= 150} onClick={() => changeZoom(posZoom + 5)}>A+</button>
+    </div>
+  );
   const cart = activeCart.cart;
 
   useEffect(() => {
@@ -1207,16 +1242,17 @@ export default function Pos() {
               <thead><tr><th>Nomi</th><th>Narx</th><th>Qoldiq</th><th></th></tr></thead>
               <tbody>
                 {products.filter((p) => (!typeFilter || p.part_type === typeFilter) && !(p.kit_parent && smallKits.has(p.kit_parent.id))).map((p) => (
-                  <tr key={p.id}>
+                  <tr key={p.id} className={cart.some((it) => it.product_id === p.id) ? 'is-in-cart' : undefined}>
                     <td>
                       {p.name}
+                      {p.dual_mode ? <><InCart p={p} mode="whole" unit={p.whole_label || 'butun'} /><InCart p={p} mode="measure" /></> : <InCart p={p} />}
                       {p.kit_parent && <div style={{ fontSize: 11, color: 'var(--blue)' }}>🔧 «{p.kit_parent.name}» qismi</div>}
                       {p.is_kit && <div style={{ fontSize: 11, color: 'var(--blue)' }}>🔧 komplekt (qismlarga ham sotiladi)</div>}
                       {p.is_combo && <div style={{ fontSize: 12, color: 'var(--blue)' }}>🎁 {(p.combo_parts_info || []).map((k) => `${k.name} ×${k.qty_per}`).join(', ')}</div>}
                       {oem.enabled && p.oem_codes?.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>🔩 {p.oem_codes.join(', ')}</div>}
                       {p.is_kit && (p.kit_parts_info || []).length <= 3 && (
                         <div className="side-adds">
-                          {(p.kit_parts_info || []).map((k) => { const part = partOf(p, k); return <button key={k.product_id} type="button" className="btn secondary" disabled={sellQty(part) <= 0} onClick={() => pickFound(part)}>+ {shortPart(p.name, k.name)} {som(k.sale_price)} <small>({Math.round(sellQty(part) * 1000) / 1000} ta)</small></button>; })}
+                          {(p.kit_parts_info || []).map((k) => { const part = partOf(p, k); return <button key={k.product_id} type="button" className="btn secondary" disabled={sellQty(part) <= 0} onClick={() => pickFound(part)}>+ {shortPart(p.name, k.name)} {som(k.sale_price)} <small>({Math.round(sellQty(part) * 1000) / 1000} ta)</small>{inCart(part) > 0 && <b> 🛒 {inCart(part)}</b>}</button>; })}
                         </div>
                       )}
                     </td>
@@ -1250,7 +1286,7 @@ export default function Pos() {
                           <button className="btn secondary" disabled={shopQty(p) <= 0} onClick={() => pickFound(p, 'measure')}>+ {p.unit}</button>
                         </div>
                       ) : (
-                        <button className="btn secondary" disabled={sellQty(p) <= 0} onClick={() => pickFound(p)}>+ Qo'shish</button>
+                        <button className="btn secondary" disabled={sellQty(p) <= 0 || inCart(p) >= sellQty(p)} onClick={() => pickFound(p)}>+ Qo'shish</button>
                       )}
                     </td>
                   </tr>
@@ -1291,6 +1327,7 @@ export default function Pos() {
               <button type="button" className="btn secondary" style={{ padding: '6px 12px', fontSize: 13 }} onClick={addNewCart}>+ Yangi</button>
             )}
             {wide && <button type="button" className="btn secondary today-btn" style={{ marginLeft: 'auto' }} onClick={() => { loadTodaySales(); setShowTodaySales(true); }}>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length})</button>}
+            {wide && zoomBox}
             <button
               type="button"
               className="btn secondary pos-kiosk-btn"
@@ -1489,7 +1526,7 @@ export default function Pos() {
       <div
         className={`pos-grid${wide ? ' is-wide' : ''}`}
         ref={posGridRef}
-        style={{ display: 'grid', gridTemplateColumns: `${splitPct}% 8px 1fr`, gap: 0 }}
+        style={{ display: 'grid', gridTemplateColumns: `${splitPct}% 8px 1fr`, gap: 0, '--kassa': posZoom / 100, ...(wide ? { '--zoom': uiZoom() * (posZoom / 100) } : {}) }}
       >
         <div className="card" style={{ marginRight: 8 }}>
           {/* (6) Shu maydon ham oddiy matn qidiruvi, ham shtrix-kod skaneri
@@ -1500,20 +1537,23 @@ export default function Pos() {
               ref={searchRef}
               placeholder="Mahsulot qidirish yoki shtrix-kodni skanerlash..."
               value={search}
-              onChange={(e) => search_(e.target.value)}
+              onChange={(e) => { setFindOpen(true); search_(e.target.value); }}
+              onFocus={() => setFindOpen(true)}
+              onClick={() => setFindOpen(true)}
               onKeyDown={handleSearchKeyDown}
             />
             <ScanButton multi text="Skaner" stop={camStop} note={message} foot={(activeCart?.cart || []).length ? `Tayyor · ${Math.round(total).toLocaleString('uz-UZ')} so'm` : 'Tayyor'} onOpen={() => copyAge().then((a) => { if (a > COPY_FRESH / 2) loadProducts(searchTextRef.current); })} onCode={(code) => processScannedCode(code, true, true)} />
           </div>
-          {wide && search.trim() && (
+          {wide && findOpen && search.trim() && (
             <div className="pos-find" role="listbox" aria-label="Topilgan mahsulotlar">
-              <div className="pos-find__head"><PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} /><button type="button" className="btn secondary" onClick={closeFind}>✕ Yopish <span className="key-hint">Esc</span></button></div>
+              <div className="pos-find__head"><PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />{cart.length > 0 && <b className="pos-find__sum">🛒 {cart.length} xil, {money(total)}</b>}<button type="button" className="btn secondary" onClick={closeFind}>✕ Yopish <span className="key-hint">Esc</span></button></div>
               {productBlock}
             </div>
           )}
           {!wide && <div style={{ marginBottom: 10, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />
             <button type="button" className="btn secondary today-btn" onClick={() => { loadTodaySales(); setShowTodaySales(true); }}>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length})</button>
+            {zoomBox}
           </div>}
           {/* (2026-12-07) Ro'yxat endi ekran balandligiga qarab cho'ziladi —
               avval 420px bilan cheklangani uchun pastda bo'sh joy qolardi. */}
@@ -1677,13 +1717,15 @@ export default function Pos() {
           </div>
 
           {/* (2026-12-20) Naqd · Karta · Aralash — bitta qatorda, katta (sensorli ekran). */}
-          <div className={`pos-pay-row${wallets.length ? ' has-qr' : ''}`}>
-            <button className="btn" onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}>💵 Naqd <span className="key-hint pay-key">F8</span></button>
-            <button className="btn" onClick={() => handleCheckout('karta')} disabled={cart.length === 0}>💳 Karta <span className="key-hint pay-key">F9</span></button>
-            {wallets.map((w) => <button key={w.key} className="btn" onClick={() => handleCheckout(`hisob:${w.key}`)} disabled={cart.length === 0}>{walletIcon(w.key)} {w.name}</button>)}
+          <div className="pos-pay-sq" style={{ '--ustun': !wide && posZoom > 130 ? 2 : 2 + wallets.length > 4 ? 3 : 2 + wallets.length }}>
+            <button className="btn" onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}><i>💵</i>Naqd<span className="key-hint pay-key">F8</span></button>
+            <button className="btn" onClick={() => handleCheckout('karta')} disabled={cart.length === 0}><i>💳</i>Karta<span className="key-hint pay-key">F9</span></button>
+            {wallets.map((w) => <button key={w.key} className="btn" onClick={() => handleCheckout(`hisob:${w.key}`)} disabled={cart.length === 0}><i>{walletIcon(w.key)}</i>{w.name}</button>)}
+          </div>
+          <div className="pos-pay-row is-one">
             <button
               type="button"
-              className={`btn ${activeCart.mixedOpen ? '' : 'secondary'}${wallets.length % 2 ? '' : ' is-wide'}`}
+              className={`btn ${activeCart.mixedOpen ? '' : 'secondary'}`}
               disabled={cart.length === 0}
               onClick={() => {
                 if (!activeCart.mixedOpen && !activeCart.mixedNaqd && !activeCart.mixedKarta) {

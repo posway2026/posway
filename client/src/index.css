@@ -2716,9 +2716,6 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .mk-links { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; } .mk-links a { display: block; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-weight: 700; text-decoration: none; color: inherit; }
 
 /* (2026-12-29) QR to'lov turlari: Paynet Xolis, Uzum Bank */
-.pos-pay-row.has-qr { grid-template-columns: 1fr 1fr; }
-.pos-pay-row.has-qr .btn { white-space: normal; line-height: 1.15; }
-.pos-pay-row.has-qr .btn.is-wide { grid-column: 1 / -1; }
 .pay-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .pay-fields .form-row { margin-bottom: 8px; }
 .wal-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -2759,9 +2756,9 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .is-wide .pos-cart-list { flex: 1 1 0; min-height: 320px; overflow-y: auto; }
 .is-wide .pos-cart-list .pos-cart-head { position: sticky; top: 0; z-index: 3; background: var(--panel); padding-bottom: 8px; margin-bottom: 0 !important; }
 .is-wide .pos-cart-item { margin: 0 !important; padding: 0 !important; border-bottom: 1px solid var(--border) !important; }
-.is-wide .pos-cart-line { display: grid !important; grid-template-columns: 26px minmax(0, 1fr) 132px 80px 100px 40px 40px 40px; gap: 6px !important; align-items: center; padding: 10px 6px; }
+.is-wide .pos-cart-line { display: grid !important; grid-template-columns: 26px minmax(0, 1fr) 126px 78px 116px 38px 38px 38px; gap: 6px !important; align-items: center; padding: 10px 6px; }
 .is-wide .pos-cart-line > * { grid-column: auto !important; grid-row: auto !important; }
-.is-wide .pos-cart-cols { grid-template-columns: 26px minmax(0, 1fr) 132px 80px 100px 132px; padding: 8px 6px; background: var(--panel-light); border-radius: 8px; color: var(--text-dim); font-size: 14px; font-weight: 800; }
+.is-wide .pos-cart-cols { grid-template-columns: 26px minmax(0, 1fr) 126px 78px 116px 126px; padding: 8px 6px; background: var(--panel-light); border-radius: 8px; color: var(--text-dim); font-size: 14px; font-weight: 800; }
 .is-wide .pos-cart-cols > :nth-child(3) { text-align: center; }
 .is-wide .pos-cart-cols > :nth-child(4), .is-wide .pos-cart-cols > :nth-child(5) { text-align: right; }
 .is-wide .pos-line-no { font-weight: 800; color: var(--text-dim); text-align: center; }
@@ -2780,7 +2777,7 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .is-wide .pos-cart-line .pos-cart-qty .btn { min-width: 38px; padding: 4px !important; }
 .is-wide .pos-cart-panel .pay-fields { grid-template-columns: 1fr 1fr; }
 .is-wide .pos-cart-line > .pos-cart-name > div { white-space: nowrap; }
-.is-wide .pos-cart-line > .btn { min-width: 0 !important; width: 40px !important; }
+.is-wide .pos-cart-line > .btn { min-width: 0 !important; width: 38px !important; }
 
 /* (2026-12-29) Kassa tepasidagi katta «Chiqish» tugmasi */
 .pos-top-right { display: flex; align-items: stretch; gap: 12px; }
@@ -2797,4 +2794,35 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
   .is-wide .pos-cart-line:not(.pos-cart-cols) { grid-template-columns: 26px auto minmax(0, 1fr) minmax(0, auto) 40px 40px 40px; }
   .is-wide .pos-cart-line > .pos-cart-name { grid-column: 2 / -1 !important; }
   .is-wide .pos-cart-line > .pos-cart-qty { grid-column: 1 / 3 !important; justify-content: start; }
+}
+
+/* (2026-12-29) To'lov tugmalari to'rtburchak, yozuv kattaligi, «savatda nechta» */
+.pos-pay-sq { display: grid; grid-template-columns: repeat(var(--ustun, 4), minmax(0, 1fr)); gap: 8px; margin: 6px 0 8px; }
+.pos-pay-sq .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 1; min-height: 88px; max-height: 132px; width: 100%; padding: 4px; border-radius: 14px; font-size: 16px; font-weight: 800; line-height: 1.1; white-space: normal; text-align: center; }
+.pos-pay-sq i { font-style: normal; font-size: 28px; line-height: 1; }
+.pos-pay-sq .pay-key { margin: 0; font-size: 12px; }
+.pos-pay-row.is-one { grid-template-columns: 1fr; margin-top: 0; }
+.pos-grid.is-wide { zoom: var(--kassa, 1); }
+@media (max-width: 900px) {
+  .pos-product-scroll, .pos-cart-panel > * { zoom: var(--kassa, 1); }
+  /* Savat qatori telefonda ekranga aynan sig'adi: tugmalar emas, yozuvlar kattalashadi. */
+  .pos-cart-panel > .pos-cart-list { zoom: min(var(--kassa, 1), 1); }
+  .pos-cart-line > .pos-cart-name, .pos-cart-line > .pos-cart-price { font-size: calc(16px * max(var(--kassa, 1), 1)) !important; }
+}
+.pos-zoom { display: inline-flex; align-items: stretch; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--panel); }
+.pos-zoom button { min-width: 44px; min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
+.pos-zoom button:hover:not(:disabled) { background: var(--panel-light); }
+.pos-zoom button:disabled { opacity: .35; }
+.pos-zoom .pos-zoom__val { min-width: 58px; font-size: 14px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+.in-cart { display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: #15803d; color: #fff; font-size: 14px; font-weight: 800; white-space: nowrap; animation: in-cart .35s ease-out; }
+@keyframes in-cart { from { transform: scale(1.35); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .in-cart { animation: none; } }
+tr.is-in-cart > td { background: #ecfdf3 !important; }
+[data-theme='tungi'] tr.is-in-cart > td, [data-theme='premium'] tr.is-in-cart > td { background: rgba(34, 197, 94, .16) !important; }
+.pos-find__head { align-items: center; flex-wrap: wrap; }
+.pos-find__sum { margin-left: auto; color: #15803d; font-size: 16px; white-space: nowrap; }
+.is-wide .pos-kiosk-long { display: none; }
+@media (max-width: 900px) {
+  .pos-due-row { flex-wrap: wrap; }
+  .pos-cart-panel { overflow-x: hidden; }
 }
