@@ -589,7 +589,7 @@ export default function PrintDesignSettings({ section = 'label' }) {
             {receipt.logo && <Num label="Logo eni" value={receipt.logoWidth} min={10} max={70} step={2} unit=" mm" onChange={(v) => rc({ logoWidth: v })} />}
             <div className="form-row">
               <label>Do'kon nomi ostidagi qatorlar (manzil, telefon, Telegram...)</label>
-              <textarea rows={3} maxLength={300} value={receipt.headerText} placeholder={"Urgut, avto bozor\nTel: +998 90 112 00 78"} onChange={(e) => rc({ headerText: e.target.value })} />
+              <textarea rows={3} maxLength={300} value={receipt.headerText} placeholder={"Urgut, avto bozor\nTel: +998 90 123 45 67"} onChange={(e) => rc({ headerText: e.target.value })} />
             </div>
             <div className="form-row">
               <label>Pastki yozuv</label>
