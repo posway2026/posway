@@ -10,7 +10,7 @@ import { isScript } from '../lib/alifbo.js';
 
 import { getOemSettings } from '../lib/oem.js';
 import { Router } from 'express';
-import { cleanWallets, getWallets } from '../lib/wallets.js';
+import { cleanPayLooks, cleanWallets, getPayLooks, getWallets } from '../lib/wallets.js';
 import { readData, writeData, mainData } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { ensureLicense, licenseState, checkUnlockCode } from '../lib/license.js';
@@ -92,11 +92,14 @@ export function resolvePartType(data, value) {
 // (2026-12-22) Mahsulot kodi (OEM) — yoqish/o'chirish va nomi.
 // (2026-12-29) QR to'lov turlari (Paynet Xolis, Uzum Bank...).
 router.get('/wallets', authRequired, (req, res) => res.json(getWallets(readData())));
+router.get('/pay-looks', authRequired, (req, res) => res.json(getPayLooks(readData())));
 router.put('/wallets', authRequired, roleRequired('admin'), (req, res) => {
   const data = readData();
   const r = cleanWallets(data, req.body?.wallets);
   if (r.error) return res.status(400).json({ error: r.error });
-  data.meta = { ...(data.meta || {}), wallets: r.wallets };
+  const l = cleanPayLooks(data, req.body?.looks);
+  if (l.error) return res.status(400).json({ error: l.error });
+  data.meta = { ...(data.meta || {}), wallets: r.wallets, pay_looks: l.looks };
   writeData(data);
   return res.json(r.wallets);
 });

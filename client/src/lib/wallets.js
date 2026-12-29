@@ -15,7 +15,16 @@ export function saveWallets(list) {
   try { localStorage.setItem(KEY(), JSON.stringify(list)); } catch { /* xotira to'lgan: ro'yxat serverdan olinaveradi */ }
   window.dispatchEvent(new Event(EVENT));
 }
-export const walletIcon = (key) => (key === 'karta' ? '💳' : key === 'uzum' ? '🏦' : '📱');
+// Naqd va karta tugmasining rasmi, rangi: { naqd: { image, color }, karta: {...} }.
+const LOOKS = () => `posway_tolov_rasm_${branchId()}`;
+export function savedLooks() {
+  try { return JSON.parse(localStorage.getItem(LOOKS())) || {}; } catch { return {}; }
+}
+export function saveLooks(looks) {
+  try { localStorage.setItem(LOOKS(), JSON.stringify(looks)); } catch { /* xotira to'lgan */ }
+  window.dispatchEvent(new Event(EVENT));
+}
+export const walletIcon = (key) => (key === 'naqd' ? '💵' : key === 'karta' ? '💳' : key === 'uzum' ? '🏦' : '📱');
 // Tugma rangi: hammasida oq yozuv yaxshi o'qiladi.
 export const WALLET_COLORS = { kok: ['Ko\'k', ''], yashil: ['Yashil', '#15803d'], binafsha: ['Binafsha', '#6d28d9'], moviy: ['Moviy', '#0369a1'], sariq: ['To\'q sariq', '#b45309'], qizil: ['Qizil', '#b91c1c'], qora: ['Qora', '#1f2937'] };
 export const walletColor = (w) => w.color || { xolis: 'yashil', uzum: 'binafsha' }[w.key] || 'kok';
@@ -29,6 +38,7 @@ export function useWallets() {
     const read = () => setList(savedWallets());
     window.addEventListener(EVENT, read);
     api.getWallets().then(saveWallets).catch(() => {});
+    api.getPayLooks().then(saveLooks).catch(() => {});
     return () => window.removeEventListener(EVENT, read);
   }, []);
   return list.filter((w) => w.on);

@@ -278,16 +278,16 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <div className="form-row">
-            <label>💵 Naqd olindi</label>
+            <label><WalletLogo id="naqd" size={28} /> Naqd olindi</label>
             <MoneyInput value={naqd} onFocus={(e) => e.target.select()} onChange={(v) => { setFullMode(null); setNaqd(v); }} />
           </div>
           <div className="form-row">
-            <label>💳 Karta olindi</label>
+            <label><WalletLogo id="karta" size={28} /> Karta olindi</label>
             <MoneyInput value={karta} onFocus={(e) => e.target.select()} onChange={(v) => { setFullMode(null); setKarta(v); }} />
           </div>
           {wallets.map((w) => (
             <div className="form-row" key={w.key}>
-              <label><WalletLogo id={w.key} size={20} /> {w.name}</label>
+              <label><WalletLogo id={w.key} size={28} /> {w.name}</label>
               <MoneyInput value={qr[w.key] || ''} onFocus={(e) => e.target.select()} onChange={(v) => { setFullMode(null); setQr({ ...qr, [w.key]: v }); }} />
             </div>
           ))}

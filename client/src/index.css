@@ -2838,3 +2838,9 @@ tr.is-in-cart > td { background: #ecfdf3 !important; }
 .wal-color { width: 40px; height: 40px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #94a3b8; cursor: pointer; }
 .wal-color[aria-pressed='true'] { box-shadow: 0 0 0 4px #0b1220; }
 .wal-crop { width: 100%; max-width: 320px; aspect-ratio: 1; margin: 0 auto; border-radius: 22%; overflow: hidden; border: 2px solid var(--border); }
+/* Rasm bor bo'lsa: katta rasm, tagida nomi */
+.pos-pay-sq.has-pics .btn { aspect-ratio: auto; max-height: none; padding: 6px 4px; justify-content: flex-start; font-size: 15px; }
+.pos-pay-sq.has-pics i { width: 100%; height: auto; aspect-ratio: 1; max-width: 88px; font-size: 44px; }
+.pos-pay-sq .wal-logo { width: 100%; height: auto; aspect-ratio: 1; max-width: 88px; }
+.pos-pay-sq.has-pics .pay-key { margin-top: auto; }
+.wal-look__btn.has-pic { height: auto; padding: 8px 4px; }

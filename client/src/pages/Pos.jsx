@@ -1,5 +1,5 @@
 import { confirmDebt, debtLimit } from '../lib/limits.js';
-import { qrPayload, qrSum, useWallets, walletIcon, walletStyle, payTypeName } from '../lib/wallets.js';
+import { qrPayload, qrSum, savedLooks, useWallets, walletIcon, walletStyle, payTypeName } from '../lib/wallets.js';
 import ScanButton from '../components/ScanCam.jsx';
 import { BatchAsk } from '../components/BatchEnded.jsx';
 import { branchKey } from '../lib/branch.js';
@@ -308,7 +308,9 @@ export default function Pos() {
   //   Enter yoki Esc — chop etmasdan yopadi.
   // Chrome "--kiosk-printing" bilan ochilgan bo'lsa, chek hech qanday
   // oynasiz to'g'ridan-to'g'ri printerga ketadi.
-  const wallets = useWallets(); // Paynet Xolis, Uzum Bank...
+  const wallets = useWallets();
+  const looks = savedLooks(); // naqd va karta tugmasining rasmi; useWallets yangilanganda qayta o'qiladi
+  const payPics = !!(looks.naqd?.image || looks.karta?.image || wallets.some((w) => w.image)); // Paynet Xolis, Uzum Bank...
   function lastReceiptData(r) {
     // (2026-12-09) Yangi chekda ham kim sotgani yoziladi.
     return buildSaleReceiptData(r.sale, r.items, { customerName: r.customerName, sellerName: r.sellerName || user?.full_name });
@@ -1718,10 +1720,10 @@ export default function Pos() {
           </div>
 
           {/* (2026-12-20) Naqd · Karta · Aralash — bitta qatorda, katta (sensorli ekran). */}
-          <div className="pos-pay-sq" style={{ '--ustun': !wide && posZoom > 130 ? 2 : 2 + wallets.length > 4 ? 3 : 2 + wallets.length }}>
-            <button className="btn" onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}><i>💵</i>Naqd<span className="key-hint pay-key">F8</span></button>
-            <button className="btn" onClick={() => handleCheckout('karta')} disabled={cart.length === 0}><i>💳</i>Karta<span className="key-hint pay-key">F9</span></button>
-            {wallets.map((w) => <button key={w.key} className="btn" style={walletStyle(w)} onClick={() => handleCheckout(`hisob:${w.key}`)} disabled={cart.length === 0}><i><WalletLogo id={w.key} image={w.image || ''} size={36} /></i>{w.name}</button>)}
+          <div className={`pos-pay-sq${payPics ? ' has-pics' : ''}`} style={{ '--ustun': !wide && posZoom > 130 ? 2 : 2 + wallets.length > 4 ? 3 : 2 + wallets.length }}>
+            <button className="btn" style={walletStyle({ ...looks.naqd, key: 'naqd' })} onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}><i><WalletLogo id="naqd" image={looks.naqd?.image || ''} size={80} /></i>Naqd<span className="key-hint pay-key">F8</span></button>
+            <button className="btn" style={walletStyle({ ...looks.karta, key: 'karta' })} onClick={() => handleCheckout('karta')} disabled={cart.length === 0}><i><WalletLogo id="karta" image={looks.karta?.image || ''} size={80} /></i>Karta<span className="key-hint pay-key">F9</span></button>
+            {wallets.map((w) => <button key={w.key} className="btn" style={walletStyle(w)} onClick={() => handleCheckout(`hisob:${w.key}`)} disabled={cart.length === 0}><i><WalletLogo id={w.key} image={w.image || ''} size={80} /></i>{w.name}</button>)}
           </div>
           <div className="pos-pay-row is-one">
             <button
@@ -1745,7 +1747,7 @@ export default function Pos() {
               <div className="card" style={{ marginTop: 8, background: 'var(--panel-light)' }}>
                 <div className="pay-fields">
                   <div className="form-row">
-                    <label>💵 Naqd</label>
+                    <label><WalletLogo id="naqd" size={28} /> Naqd</label>
                     <MoneyInput
                       value={activeCart.mixedNaqd}
                       onFocus={(e) => e.target.select()}
@@ -1755,7 +1757,7 @@ export default function Pos() {
                     />
                   </div>
                   <div className="form-row">
-                    <label>💳 Karta</label>
+                    <label><WalletLogo id="karta" size={28} /> Karta</label>
                     <MoneyInput
                       value={activeCart.mixedKarta}
                       onFocus={(e) => e.target.select()}
@@ -1766,7 +1768,7 @@ export default function Pos() {
                   </div>
                   {wallets.map((w) => (
                     <div className="form-row" key={w.key}>
-                      <label><WalletLogo id={w.key} size={20} /> {w.name}</label>
+                      <label><WalletLogo id={w.key} size={28} /> {w.name}</label>
                       <MoneyInput
                         value={activeCart.mixedQr?.[w.key] || ''}
                         onFocus={(e) => e.target.select()}
@@ -1986,7 +1988,7 @@ export default function Pos() {
       {payAsk && (
         <div className="modal-overlay">
           <div className="modal pay-ask" role="alertdialog" aria-label="Sotishni tasdiqlash">
-            <div className="pay-ask__way">{payAsk === 'naqd' ? '💵 Naqd' : payAsk === 'karta' ? '💳 Karta' : '📒 Qarzga'}</div>
+            <div className="pay-ask__way">{payAsk === 'naqd' ? <><WalletLogo id="naqd" size={48} /> Naqd</> : payAsk === 'karta' ? <><WalletLogo id="karta" size={48} /> Karta</> : '📒 Qarzga'}</div>
             <div className="pay-ask__sum">{money(payAsk === 'qarz' ? Math.max(0, total - askPaid) : total)}</div>
             {payAsk === 'qarz' && <div className="pay-ask__who">{askCustomer?.full_name}{askPaid > 0 ? <small>Hozir to'landi: {money(askPaid)}</small> : null}</div>}
             <div style={{ display: 'flex', gap: 10 }}>

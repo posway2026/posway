@@ -345,7 +345,7 @@ export default function CashMovements() {
             <div className="form-row">
               <label>Qaysi puldan?</label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {[['naqd', '💵 Naqd'], ['karta', '💳 Karta'], ...wallets.filter((w) => !w.only_card).map((w) => [w.key, `${walletIcon(w.key)} ${w.name}`])].map(([k, t]) => <button key={k} type="button" className={`btn ${form.method === k ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => set({ method: k })}>{t}</button>)}
+                {[['naqd', <><WalletLogo id="naqd" /> Naqd</>], ['karta', <><WalletLogo id="karta" /> Karta</>], ...wallets.filter((w) => !w.only_card).map((w) => [w.key, <><WalletLogo id={w.key} /> {w.name}</>])].map(([k, t]) => <button key={k} type="button" className={`btn ${form.method === k ? '' : 'secondary'}`} style={{ flex: 1 }} onClick={() => set({ method: k })}>{t}</button>)}
               </div>
             </div>
             <div className="form-row">

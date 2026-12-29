@@ -16,7 +16,7 @@ export default function PayPicker({ value, onChange, label = "Qanday to'landi? *
       <div className="pay-pick">
         {[...PAY_WAYS.filter(([k]) => !only || only.includes(k)), ...wallets.map((w) => [w.key, <WalletLogo id={w.key} />, w.name, ''])].map(([k, icon, name, hint]) => (
           <button key={k} type="button" aria-pressed={value === k} className={`btn ${value === k ? '' : 'secondary'}`} onClick={() => onChange(k)}>
-            <span>{icon} {name}</span>{hints && <small>{hint}</small>}
+            <span>{k === 'naqd' || k === 'karta' ? <WalletLogo id={k} /> : icon} {name}</span>{hints && <small>{hint}</small>}
           </button>
         ))}
       </div>

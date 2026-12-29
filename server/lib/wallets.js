@@ -63,6 +63,25 @@ export function cleanWallets(data, input) {
   return { wallets: out };
 }
 
+// Naqd va karta tugmasining rasmi va rangi (nomi va hisobi o'zgarmaydi): { naqd: { image, color }, karta: {} }.
+export function getPayLooks(data) {
+  const l = data?.meta?.pay_looks || {};
+  return { naqd: l.naqd || {}, karta: l.karta || {} };
+}
+export function cleanPayLooks(data, input) {
+  const old = getPayLooks(data);
+  const out = {};
+  for (const [key, name] of [['naqd', 'Naqd'], ['karta', 'Karta']]) {
+    const w = input?.[key];
+    if (!w) { out[key] = old[key]; continue; }
+    const image = w.image === undefined ? old[key].image : w.image;
+    if (image && !IMAGE.test(image)) return { error: `«${name}» rasmi noto'g'ri yoki juda katta. Boshqa rasm tanlang.` };
+    const color = COLORS.includes(w.color) ? w.color : old[key].color;
+    out[key] = { ...(color ? { color } : {}), ...(image ? { image } : {}) };
+  }
+  return { looks: out };
+}
+
 function hasHistory(data, key) {
   return arr(data.sales).some((s) => n(s.qr?.[key])) || arr(data.debt_payments).some((p) => p.wallet === key)
     || arr(data.cash_movements).some((m) => m.wallet === key) || arr(data.cash_adjustments).some((a) => a.wallet === key);

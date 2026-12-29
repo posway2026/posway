@@ -55,11 +55,11 @@ export default forwardRef(function BannerCrop({ img, crop, onChange, square = fa
   useImperativeHandle(out, () => ({
     icon() {
       const small = document.createElement('canvas');
-      small.width = 144;
-      small.height = 144;
+      small.width = 240;
+      small.height = 240;
       const g = small.getContext('2d');
       g.imageSmoothingQuality = 'high';
-      g.drawImage(ref.current, 0, 0, 144, 144);
+      g.drawImage(ref.current, 0, 0, 240, 240);
       const webp = small.toDataURL('image/webp', 0.9);
       return webp.startsWith('data:image/webp') ? webp : small.toDataURL('image/jpeg', 0.88);
     },

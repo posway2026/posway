@@ -72,7 +72,10 @@ await api('PUT','/settings/wallets',{wallets:w.slice(0,2)}).then(()=>eq('savdosi
 {const pic='data:image/webp;base64,'+'A'.repeat(400);let q=await api('GET','/settings/wallets');q=await api('PUT','/settings/wallets',{wallets:q.map((x,i)=>i?x:{...x,image:pic,color:'yashil'})});eq('rasm va rang saqlandi',[q[0].image===pic,q[0].color],[true,'yashil']);
 q=await api('PUT','/settings/wallets',{wallets:q.map(({image,...x})=>x)});eq("rasmsiz so'rov rasmni o'chirmaydi",q[0].image===pic,true);eq("bosh sahifaga rasm yuborilmaydi",JSON.stringify([await api('GET','/reports/dashboard'),await api('GET','/reports/dashboard-detail/hisob-xolis')]).includes(pic),false);
 eq('begona narsa rasm deb olinmaydi',[(await raw('PUT','/settings/wallets',{wallets:q.map(x=>({...x,image:'https://x.uz/a.png'}))})).s,(await raw('PUT','/settings/wallets',{wallets:q.map(x=>({...x,image:'data:image/svg+xml;base64,PHN2Zz4='}))})).s],[400,400]);
-q=await api('PUT','/settings/wallets',{wallets:q.map(x=>({...x,image:''}))});eq('olib tashlandi','image' in q[0],false)}
+q=await api('PUT','/settings/wallets',{wallets:q.map(x=>({...x,image:''}))});eq('olib tashlandi','image' in q[0],false);
+await api('PUT','/settings/wallets',{wallets:q,looks:{naqd:{image:pic,color:'yashil'}}});await api('PUT','/settings/wallets',{wallets:q});let l=await api('GET','/settings/pay-looks');eq('naqdga rasm, eski ekran o\'chirmaydi',[l.naqd.image===pic,l.naqd.color,l.karta],[true,'yashil',{}]);
+eq('begona rasm naqdga ham olinmaydi',(await raw('PUT','/settings/wallets',{wallets:q,looks:{karta:{image:'https://x.uz/a.png'}}})).s,400);
+await api('PUT','/settings/wallets',{wallets:q,looks:{naqd:{image:''}}});l=await api('GET','/settings/pay-looks');eq('naqd rasmi olindi',l.naqd,{color:'yashil'})}
 console.log('\n— Hamma tekshiruv');
 process.env.DATA_DIR=DIR;await new Promise(r=>setTimeout(r,700));
 const data=JSON.parse(fs.readFileSync(path.join(DIR,'shop-data.json'),'utf8'));
