@@ -1,3 +1,4 @@
+import WalletLogo from '../components/WalletLogo.jsx';
 import StaffLimits from '../components/StaffLimits.jsx';
 import { walletIcon } from '../lib/wallets.js';
 import WalletTransfer from '../components/WalletTransfer.jsx';
@@ -264,7 +265,7 @@ export default function CashMovements() {
         <div className="wal-cards">
           {wallets.map((w) => (
             <div className="wal-card" key={w.key}>
-              <span>{walletIcon(w.key)} {w.name} hisobida</span>
+              <span><WalletLogo id={w.key} /> {w.name} hisobida</span>
               <b>{money(w.amount)}</b>
               {canAdd && <button type="button" className="btn" disabled={!(w.amount > 0)} onClick={() => { setMsg(''); setMoving(w); }}>💳 Kartaga o'tkazish</button>}
             </div>

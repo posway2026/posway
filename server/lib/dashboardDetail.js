@@ -42,7 +42,7 @@ function walletDetail(data, key) {
     ['adjust_out', 'Kassa tuzatish (−)', 'out', adj.filter((a) => Number(a.amount) < 0).map(adjRow)],
   ].map(([k, label, direction, rows]) => ({ key: k, label, direction, count: rows.length, total: rows.reduce((s, r) => s + r.amount, 0), rows: rows.sort(byDateDesc) }));
   const sum = (d) => groups.filter((g) => g.direction === d).reduce((s, g) => s + g.total, 0);
-  const w = findWallet(data, key) || { key, name: walletName(data, key) };
+  const { image, ...w } = findWallet(data, key) || { key, name: walletName(data, key) };
   const expected = computeCashPosition(data).wallets[key] || 0;
   const total = sum('in') - sum('out');
   return { kind: `hisob-${key}`, title: w.name, type: 'cash', wallet: { ...w, suggest: transferNet(w, Math.max(0, expected)) }, totalIn: sum('in'), totalOut: sum('out'), total, expected, matches: Math.abs(total - expected) < 1, groups };

@@ -69,6 +69,10 @@ eq('«Karta» nomi band',(await raw('PUT','/settings/wallets',{wallets:[...w,{na
 await sale(1,{payment_type:'karta',paid_karta:100000,paid_qr:{qr1:100000}});eq('Click: 0,5%',(await api('GET','/cash-closes/expected')).wallets.map(x=>x.amount)[2],99500);
 await api('PUT','/settings/wallets',{wallets:w.slice(0,2)}).then(()=>eq('savdosi bor Click o\'chdi',1,0)).catch(()=>eq("savdosi bor Click o'chmaydi",1,1));
 
+{const pic='data:image/webp;base64,'+'A'.repeat(400);let q=await api('GET','/settings/wallets');q=await api('PUT','/settings/wallets',{wallets:q.map((x,i)=>i?x:{...x,image:pic,color:'yashil'})});eq('rasm va rang saqlandi',[q[0].image===pic,q[0].color],[true,'yashil']);
+q=await api('PUT','/settings/wallets',{wallets:q.map(({image,...x})=>x)});eq("rasmsiz so'rov rasmni o'chirmaydi",q[0].image===pic,true);eq("bosh sahifaga rasm yuborilmaydi",JSON.stringify([await api('GET','/reports/dashboard'),await api('GET','/reports/dashboard-detail/hisob-xolis')]).includes(pic),false);
+eq('begona narsa rasm deb olinmaydi',[(await raw('PUT','/settings/wallets',{wallets:q.map(x=>({...x,image:'https://x.uz/a.png'}))})).s,(await raw('PUT','/settings/wallets',{wallets:q.map(x=>({...x,image:'data:image/svg+xml;base64,PHN2Zz4='}))})).s],[400,400]);
+q=await api('PUT','/settings/wallets',{wallets:q.map(x=>({...x,image:''}))});eq('olib tashlandi','image' in q[0],false)}
 console.log('\n— Hamma tekshiruv');
 process.env.DATA_DIR=DIR;await new Promise(r=>setTimeout(r,700));
 const data=JSON.parse(fs.readFileSync(path.join(DIR,'shop-data.json'),'utf8'));

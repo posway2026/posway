@@ -16,6 +16,10 @@ export function saveWallets(list) {
   window.dispatchEvent(new Event(EVENT));
 }
 export const walletIcon = (key) => (key === 'karta' ? '💳' : key === 'uzum' ? '🏦' : '📱');
+// Tugma rangi: hammasida oq yozuv yaxshi o'qiladi.
+export const WALLET_COLORS = { kok: ['Ko\'k', ''], yashil: ['Yashil', '#15803d'], binafsha: ['Binafsha', '#6d28d9'], moviy: ['Moviy', '#0369a1'], sariq: ['To\'q sariq', '#b45309'], qizil: ['Qizil', '#b91c1c'], qora: ['Qora', '#1f2937'] };
+export const walletColor = (w) => w.color || { xolis: 'yashil', uzum: 'binafsha' }[w.key] || 'kok';
+export const walletStyle = (w) => { const c = WALLET_COLORS[walletColor(w)]?.[1]; return c ? { background: c, borderColor: c } : undefined; };
 export const walletName = (key) => savedWallets().find((w) => w.key === key)?.name || key;
 
 // Ochiq turlar.

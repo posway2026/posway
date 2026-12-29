@@ -20,6 +20,8 @@ export const TRANSFER_CATEGORY = "Kartaga o'tkazma (xizmat haqi)";
 
 const n = (v) => Number(v || 0) || 0;
 const arr = (x) => (Array.isArray(x) ? x : []);
+const COLORS = ['kok', 'yashil', 'binafsha', 'moviy', 'sariq', 'qizil', 'qora'];
+const IMAGE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]{20,45000}$/;
 const KEY = /^[a-z][a-z0-9]{1,19}$/;
 
 export const DEFAULT_WALLETS = [
@@ -47,7 +49,12 @@ export function cleanWallets(data, input) {
     const pct = (v) => Math.round(Math.min(20, Math.max(0, Number(String(v ?? 0).replace(',', '.')) || 0)) * 100) / 100;
     let key = old.some((x) => x.key === w.key) ? w.key : '';
     for (let i = 1; !key; i++) if (![...old, ...out].some((x) => x.key === `qr${i}`) && !used[`qr${i}`]) key = `qr${i}`;
-    out.push({ key, name, on: w.on !== false, tax: pct(w.tax), fee: pct(w.fee), only_card: w.only_card === true });
+    // Tugmadagi rasm (do'kon o'zi yuklaydi) va rang. So'rovda yo'q bo'lsa — eskisi qoladi.
+    const was = old.find((x) => x.key === key);
+    const image = w.image === undefined ? was?.image : w.image;
+    if (image && !IMAGE.test(image)) return { error: `«${name}» rasmi noto'g'ri yoki juda katta. Boshqa rasm tanlang.` };
+    const color = COLORS.includes(w.color) ? w.color : was?.color;
+    out.push({ key, name, on: w.on !== false, tax: pct(w.tax), fee: pct(w.fee), only_card: w.only_card === true, ...(color ? { color } : {}), ...(image ? { image } : {}) });
   }
   for (const w of old) {
     if (out.some((x) => x.key === w.key)) continue;
@@ -79,7 +86,7 @@ export function walletRows(data) {
   const b = walletBalances(data);
   const list = getWallets(data);
   return [
-    ...list.filter((w) => w.on || b[w.key]).map((w) => ({ ...w, amount: b[w.key] })),
+    ...list.filter((w) => w.on || b[w.key]).map(({ image, ...w }) => ({ ...w, amount: b[w.key] })), // rasm alohida keladi (/settings/wallets)
     ...Object.keys(b).filter((k) => b[k] && !list.some((w) => w.key === k)).map((k) => ({ key: k, name: k, on: false, tax: 0, fee: 0, only_card: false, amount: b[k] })),
   ];
 }

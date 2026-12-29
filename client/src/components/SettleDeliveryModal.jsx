@@ -1,3 +1,4 @@
+import WalletLogo from './WalletLogo.jsx';
 import { confirmDebt } from '../lib/limits.js';
 import { qrPayload, qrSum, useWallets, walletIcon } from '../lib/wallets.js';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -286,7 +287,7 @@ export default function SettleDeliveryModal({ sale, onClose, onDone }) {
           </div>
           {wallets.map((w) => (
             <div className="form-row" key={w.key}>
-              <label>{walletIcon(w.key)} {w.name}</label>
+              <label><WalletLogo id={w.key} size={20} /> {w.name}</label>
               <MoneyInput value={qr[w.key] || ''} onFocus={(e) => e.target.select()} onChange={(v) => { setFullMode(null); setQr({ ...qr, [w.key]: v }); }} />
             </div>
           ))}

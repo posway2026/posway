@@ -5,23 +5,22 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 // chiqadiganining AYNAN o'zi: ikkalasi ham shu kanvasdan olinadi.
 // crop: z — kattalik (1 = ramkani to'liq yopadi), x/y — surilish (ramka ulushi).
 // ---------------------------------------------------------------------
-const W = 1200;
-const H = 600;
 export const NO_CROP = { z: 1, x: 0, y: 0 };
-const cover = (img) => Math.max(W / img.naturalWidth, H / img.naturalHeight);
-export const minZoom = (img) => Math.min(W / img.naturalWidth, H / img.naturalHeight) / cover(img);
+const cover = (img, W = 1200, H = 600) => Math.max(W / img.naturalWidth, H / img.naturalHeight);
+export const minZoom = (img, W = 1200, H = 600) => Math.min(W / img.naturalWidth, H / img.naturalHeight) / cover(img, W, H);
 
-function fit(img, c) {
-  const z = Math.min(4, Math.max(minZoom(img), Number(c.z) || 1));
-  const w = img.naturalWidth * cover(img) * z;
-  const h = img.naturalHeight * cover(img) * z;
+function fit(img, c, W, H) {
+  const z = Math.min(4, Math.max(minZoom(img, W, H), Number(c.z) || 1));
+  const w = img.naturalWidth * cover(img, W, H) * z;
+  const h = img.naturalHeight * cover(img, W, H) * z;
   const mx = Math.max(0, (w - W) / 2 / W);
   const my = Math.max(0, (h - H) / 2 / H);
   return { z, x: Math.min(mx, Math.max(-mx, c.x)), y: Math.min(my, Math.max(-my, c.y)), w, h };
 }
 
 function paint(canvas, img, crop) {
-  const f = fit(img, crop);
+  const { width: W, height: H } = canvas;
+  const f = fit(img, crop, W, H);
   const g = canvas.getContext('2d');
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = 'high';
@@ -38,11 +37,13 @@ function paint(canvas, img, crop) {
   g.drawImage(img, (W - f.w) / 2 + f.x * W, (H - f.h) / 2 + f.y * H, f.w, f.h);
 }
 
-export default forwardRef(function BannerCrop({ img, crop, onChange }, out) {
+export default forwardRef(function BannerCrop({ img, crop, onChange, square = false }, out) {
+  const W = square ? 480 : 1200; // square — kichik belgi (to'lov tugmasi)
+  const H = square ? 480 : 600;
   const ref = useRef(null);
   const drag = useRef(null);
   useEffect(() => { paint(ref.current, img, crop); }, [img, crop]);
-  const set = (c) => { const f = fit(img, c); onChange({ z: f.z, x: f.x, y: f.y }); };
+  const set = (c) => { const f = fit(img, c, W, H); onChange({ z: f.z, x: f.x, y: f.y }); };
   const live = useRef(null);
   live.current = (d) => set({ ...crop, z: crop.z * (d > 0 ? 0.94 : 1.06) });
   useEffect(() => {
@@ -52,6 +53,16 @@ export default forwardRef(function BannerCrop({ img, crop, onChange }, out) {
     return () => el.removeEventListener('wheel', wheel);
   }, []);
   useImperativeHandle(out, () => ({
+    icon() {
+      const small = document.createElement('canvas');
+      small.width = 144;
+      small.height = 144;
+      const g = small.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(ref.current, 0, 0, 144, 144);
+      const webp = small.toDataURL('image/webp', 0.9);
+      return webp.startsWith('data:image/webp') ? webp : small.toDataURL('image/jpeg', 0.88);
+    },
     get() {
       const small = document.createElement('canvas');
       small.width = 360;

@@ -1,5 +1,5 @@
 import { confirmDebt, debtLimit } from '../lib/limits.js';
-import { qrPayload, qrSum, useWallets, walletIcon, payTypeName } from '../lib/wallets.js';
+import { qrPayload, qrSum, useWallets, walletIcon, walletStyle, payTypeName } from '../lib/wallets.js';
 import ScanButton from '../components/ScanCam.jsx';
 import { BatchAsk } from '../components/BatchEnded.jsx';
 import { branchKey } from '../lib/branch.js';
@@ -20,6 +20,7 @@ import { useAuth } from '../AuthContext.jsx';
 import { productWarranty } from '../components/WarrantyInput.jsx';
 import { BigClock } from '../components/Clock.jsx';
 import { uiZoom } from '../lib/theme.js';
+import WalletLogo from '../components/WalletLogo.jsx';
 import QuickLogout from '../components/QuickLogout.jsx';
 import { useShopInfo } from '../lib/shopInfo.js';
 import { PayChoiceBadge } from '../components/PaymentAlerts.jsx';
@@ -1720,7 +1721,7 @@ export default function Pos() {
           <div className="pos-pay-sq" style={{ '--ustun': !wide && posZoom > 130 ? 2 : 2 + wallets.length > 4 ? 3 : 2 + wallets.length }}>
             <button className="btn" onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}><i>💵</i>Naqd<span className="key-hint pay-key">F8</span></button>
             <button className="btn" onClick={() => handleCheckout('karta')} disabled={cart.length === 0}><i>💳</i>Karta<span className="key-hint pay-key">F9</span></button>
-            {wallets.map((w) => <button key={w.key} className="btn" onClick={() => handleCheckout(`hisob:${w.key}`)} disabled={cart.length === 0}><i>{walletIcon(w.key)}</i>{w.name}</button>)}
+            {wallets.map((w) => <button key={w.key} className="btn" style={walletStyle(w)} onClick={() => handleCheckout(`hisob:${w.key}`)} disabled={cart.length === 0}><i><WalletLogo id={w.key} image={w.image || ''} size={36} /></i>{w.name}</button>)}
           </div>
           <div className="pos-pay-row is-one">
             <button
@@ -1765,7 +1766,7 @@ export default function Pos() {
                   </div>
                   {wallets.map((w) => (
                     <div className="form-row" key={w.key}>
-                      <label>{walletIcon(w.key)} {w.name}</label>
+                      <label><WalletLogo id={w.key} size={20} /> {w.name}</label>
                       <MoneyInput
                         value={activeCart.mixedQr?.[w.key] || ''}
                         onFocus={(e) => e.target.select()}

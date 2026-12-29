@@ -1,8 +1,9 @@
+import WalletLogo from './WalletLogo.jsx';
 import React, { useState } from 'react';
 import { api } from '../api.js';
 import MoneyInput from './MoneyInput.jsx';
 import { som } from '../lib/som.js';
-import { transferNet, walletIcon } from '../lib/wallets.js';
+import { transferNet } from '../lib/wallets.js';
 
 // (2026-12-29) QR hisobdagi pulni kartaga o'tkazish. Xizmat haqi o'zi hisoblanadi.
 export default function WalletTransfer({ wallet, onClose, onDone }) {
@@ -30,7 +31,7 @@ export default function WalletTransfer({ wallet, onClose, onDone }) {
   return (
     <div className="modal-overlay">
       <form className="modal" style={{ maxWidth: 520 }} onSubmit={submit}>
-        <h3 style={{ marginTop: 0 }}>{walletIcon(wallet.key)} {wallet.name} pulini kartaga o'tkazish</h3>
+        <h3 style={{ marginTop: 0 }}><WalletLogo id={wallet.key} size={30} /> {wallet.name} pulini kartaga o'tkazish</h3>
         <div className="form-row"><label>Qancha o'tkaziladi</label><MoneyInput required value={gross} onFocus={(e) => e.target.select()} onChange={(v) => { setGross(v); setNet(null); }} /></div>
         <div className="form-row"><label>Kartaga tushadigan summa</label><MoneyInput required value={String(got || '')} onFocus={(e) => e.target.select()} onChange={setNet} /></div>
         <div className="wal-sum">
