@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>Kassada birinchi savdo · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef2fa;color:#101c38;font-family:system-ui,-apple-system,Roboto,Arial,sans-serif}
+main{max-width:560px;min-height:100vh;min-height:100dvh;margin:0 auto;padding:14px 14px 20px;display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:center;gap:10px}
+header img{width:40px;height:40px}
+h1{margin:0;font-size:21px;line-height:1.2;color:#0033a0}
+#oyna{position:relative;width:100%;aspect-ratio:1/1;overflow:hidden;border-radius:18px;background:#fff;border:3px solid #0033a0;box-shadow:0 10px 30px rgba(0,30,100,.18)}
+#kadr{position:absolute;left:0;top:0;width:960px;height:720px;transform-origin:0 0;transition:transform .8s cubic-bezier(.4,0,.2,1)}
+#kadr img{position:absolute;inset:0;width:960px;height:720px;opacity:0}
+#kadr img.bor{opacity:1}
+#nuqta{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(217,72,15,.35);border:3px solid #d9480f;opacity:0;transition:left .7s ease,top .7s ease,opacity .25s;pointer-events:none}
+#nuqta.bor{opacity:1}
+#nuqta.bos{animation:bos .5s ease}
+@keyframes bos{0%{transform:scale(1)}45%{transform:scale(.55);background:rgba(217,72,15,.8)}100%{transform:scale(1)}}
+#printer{position:absolute;inset:0;background:#dfe7f7;opacity:0;transition:opacity .4s;pointer-events:none;overflow:hidden}
+#printer.bor{opacity:1}
+#tirqish{position:absolute;left:12%;right:12%;top:9%;height:26px;border-radius:13px;background:#101c38;z-index:2}
+#qogoz{position:absolute;left:21%;width:58%;top:12.5%;height:87.5%;overflow:hidden}
+#qogoz img{display:block;width:100%;box-shadow:0 6px 18px rgba(0,0,0,.2);transform:translateY(-101%)}
+#printer.bor #qogoz img{transform:translateY(0);transition:transform 2.6s linear .4s}
+#gap{min-height:106px;display:flex;gap:12px;align-items:flex-start}
+#raqam{flex:none;width:44px;height:44px;border-radius:50%;background:#0033a0;color:#fff;font-size:22px;font-weight:800;line-height:44px;text-align:center}
+#gap h2{margin:0 0 4px;font-size:20px;line-height:1.25}
+#gap p{margin:0;font-size:18px;line-height:1.4}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button{min-height:52px;border:2px solid #0033a0;border-radius:12px;background:#fff;color:#0033a0;font-family:inherit;font-weight:700;font-size:16px;line-height:1.2;padding:6px;cursor:pointer}
+button[aria-current=true]{background:#0033a0;color:#fff}
+#yana{background:#0033a0;color:#fff;font-size:18px}
+button:focus-visible{outline:3px solid #d9480f;outline-offset:2px}
+footer{margin-top:auto;text-align:center;font-size:14px;color:#45506b}
+@media (prefers-reduced-motion:reduce){#kadr,#nuqta,#printer,#printer.bor #qogoz img{transition:none}#nuqta.bos{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>Kassada birinchi savdo</h1></header>
+<div id="oyna" role="img" aria-label="Posway kassasida savdo qilish harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"><div id="tirqish"></div><div id="qogoz"><img src="2/qogoz.webp" alt=""></div></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha">Mahsulotni toping</h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Topish</button>
+<button type="button" data-q="2">2. To'lov</button>
+<button type="button" data-q="3">3. Chek</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 2-sahifa</footer>
+</main>
+<script>
+(function () {
+  var W = 960, H = 720;
+  // cam: [x, y, eni] — ekranning qaysi joyi ko'rinadi. tap: [x, y] — barmoq qayerda.
+  var chap = [112, 98, 536], tugma = [330, 98, 330], ong = [664, 160, 300], butun = [0, 0, 960];
+  var S = [
+    { q: 1, img: '0', cam: chap, tap: [260, 144], bos: 1, t: 2600, h: 'Mahsulotni toping', m: "Qidiruv joyini bosing." },
+    { q: 1, img: 't', cam: chap, t: 500, m: "Mahsulot nomini yozing. To'liq yozish shart emas." },
+    { q: 1, img: 'tor', cam: chap, t: 700 },
+    { q: 1, img: 'tormoz', cam: chap, t: 2400 },
+    { q: 1, img: 'tormoz', cam: tugma, tap: [569, 347], bos: 1, t: 2800, m: "Keraklisining yonidagi + Qo'shish ni bosing." },
+    { q: 1, img: 'savat', cam: chap, t: 3000, m: "Mahsulot savatga tushdi. Skaner bo'lsa, etiketkani skanerlang: o'zi tushadi." },
+    { q: 2, img: 'savat', cam: ong, t: 2600, h: "To'lov turini bosing", m: "Jami summani mijozga ayting: 185\u00a0000\u00a0so'm." },
+    { q: 2, img: 'savat', cam: ong, tap: [711, 400], bos: 1, t: 2800, m: "Mijoz naqd berdi: Naqd ni bosing. Karta yoki QR bo'lsa, o'shanisini." },
+    { q: 3, img: 'chek', cam: [0, 120, 960], t: 2400, h: 'Chekni bering', m: "Savdo yozildi, mahsulot qoldiqdan ayrildi." },
+    { q: 3, img: 'chek', cam: [20, 240, 600], tap: [322, 434], bos: 1, t: 2600, m: "Chop etish ni bosing. Chek kerak bo'lmasa, Yopish ni." },
+    { q: 3, img: 'chek', cam: [20, 240, 600], printer: 1, t: 5200, m: "Chek chiqdi. Mijozga bering, savdo tugadi!" }
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  var oyna = $('oyna'), kadr = $('kadr'), nuqta = $('nuqta'), i = 0, soat = null, bosish = null, yuradi = true, rasm = {};
+  ['0', 't', 'tor', 'tormoz', 'savat', 'chek'].forEach(function (n) {
+    var e = new Image(); e.alt = ''; e.src = '2/' + n + '.webp'; kadr.appendChild(e); rasm[n] = e;
+  });
+  function joyla(s) {
+    var o = oyna.clientWidth, k = o / s.cam[2];
+    var y = Math.max(0, Math.min(s.cam[1], H - o / k));
+    if (o / k > H) y = -(o / k - H) / 2;
+    kadr.style.transform = 'translate(' + (-s.cam[0] * k) + 'px,' + (-y * k) + 'px) scale(' + k + ')';
+    if (s.tap) { nuqta.style.left = (s.tap[0] - s.cam[0]) * k + 'px'; nuqta.style.top = (s.tap[1] - y) * k + 'px'; }
+    nuqta.classList.toggle('bor', !!s.tap);
+  }
+  function och(n) {
+    clearTimeout(soat); clearTimeout(bosish);
+    i = n; var s = S[i], j = i, h = s.h, m = s.m;
+    while (!h || !m) { if (!m && S[j].m) m = S[j].m; if (!h && S[j].h) h = S[j].h; j--; }
+    Object.keys(rasm).forEach(function (k) { rasm[k].classList.toggle('bor', k === s.img); });
+    joyla(s);
+    $('printer').classList.toggle('bor', !!s.printer);
+    $('raqam').textContent = s.q; $('sarlavha').textContent = h; $('matn').textContent = m;
+    document.querySelectorAll('nav button').forEach(function (b) { b.setAttribute('aria-current', String(Number(b.dataset.q) === s.q)); });
+    nuqta.classList.remove('bos');
+    if (s.bos) bosish = setTimeout(function () { nuqta.classList.add('bos'); }, s.t - 900);
+    if (yuradi) soat = setTimeout(function () { if (i + 1 < S.length) och(i + 1); else { yuradi = false; belgi(); } }, s.t);
+  }
+  function belgi() { $('yana').textContent = yuradi ? "⏸ To'xtatish" : i === S.length - 1 ? "🔄 Qaytadan ko'rish" : '▶ Davom etish'; }
+  $('yana').onclick = function () {
+    yuradi = !yuradi;
+    if (yuradi) och(i === S.length - 1 ? 0 : i); else { clearTimeout(soat); clearTimeout(bosish); }
+    belgi();
+  };
+  document.querySelectorAll('nav button').forEach(function (b) {
+    b.onclick = function () { yuradi = true; och(S.findIndex(function (s) { return s.q === Number(b.dataset.q); })); belgi(); };
+  });
+  addEventListener('resize', function () { joyla(S[i]); });
+  var kut = Object.keys(rasm).map(function (k) { return rasm[k].decode ? rasm[k].decode().catch(function () {}) : null; });
+  Promise.race([Promise.all(kut), new Promise(function (r) { setTimeout(r, 6000); })]).then(function () { och(0); });
+})();
+</script>
+</body>
+</html>

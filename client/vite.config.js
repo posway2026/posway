@@ -20,7 +20,9 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        navigateFallbackDenylist: [/^\/magazin/],
+        // (2026-12-30) Qo'llanmaning harakatli sahifalari: QR orqali ochiladi, qurilmaga saqlanmaydi.
+        globIgnores: ['qollanma/**'],
+        navigateFallbackDenylist: [/^\/magazin/, /^\/qollanma/],
       },
       manifest: {
         name: 'Posway — Biznes boshqaruvi',
