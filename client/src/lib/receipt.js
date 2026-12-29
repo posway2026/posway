@@ -240,6 +240,11 @@ function receiptHtml(data, barcodeSvg, design, picks) {
         .join('')}</tr>${subHtml}${noteHtml}`;
     })
     .join('');
+  const draftHtml = (data.draftRows || []).map((r, i) => {
+    const subs = (data.rowSubs[i] || []).map((t) => `<tr><td colspan="2" style="border-bottom:none;padding:0 2px 2px 12px">${escapeHtml(t)}</td></tr>`).join('');
+    return `<tr><td colspan="2" style="border-bottom:none;padding:5px 2px 0;font-size:${pxs(14, 'items')};font-weight:700">${escapeHtml(r.name)}</td></tr>${subs}
+      <tr><td style="font-size:${pxs(14, 'items')};white-space:nowrap"><b>${escapeHtml(r.qty)}</b> × ${escapeHtml(r.price)}</td><td style="font-size:${pxs(14, 'items')};text-align:right;white-space:nowrap">${escapeHtml(r.sum)}</td></tr>`;
+  }).join('');
   const totalsHtml = (data.totals || [])
     .map(
       (t) => t.sep ? '<div style="border-top:2px dashed #000;margin:5px 0;"></div>' : `
@@ -327,7 +332,7 @@ function receiptHtml(data, barcodeSvg, design, picks) {
         (data.columns || []).length
           ? `<table><thead><tr>${(data.columns || [])
               .map((c, i) => `<th style="${i === 0 ? '' : 'text-align:right'}">${escapeHtml(c)}</th>`)
-              .join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>`
+              .join('')}</tr></thead><tbody>${draftHtml || rowsHtml}</tbody></table>`
           : ''
       }
       <div class="totals">${totalsHtml}</div>
@@ -588,6 +593,25 @@ export async function downloadReceiptPdf(data, filename) {
 }
 
 // Bitta sotuv (chek) uchun receipt.js formatiga mos ma'lumot tayyorlaydi.
+// (2026-12-30) QORALAMA — savdodan oldin, yuk yig'ish uchun. Hech qayerga yozilmaydi.
+// Faqat sotuvchi, vaqt, mahsulotlar, narxi va jami: shtrix-kod, reklama, kafolat yo'q —
+// haqiqiy chek bilan adashmasin.
+export function buildDraftData(cart, { sellerName, discount = 0 } = {}) {
+  const num = (v) => Math.round(Number(v) || 0).toLocaleString('uz-UZ');
+  const sum = cart.reduce((s, it) => s + it.quantity * it.unit_price, 0);
+  return {
+    kind: 'draft',
+    title: 'Qoralama',
+    titleDate: new Date().toLocaleString('uz-UZ'),
+    subtitleLines: sellerName ? [`Sotuvchi: ${sellerName}`] : [],
+    columns: ['Mahsulot', 'Summa'],
+    // Nomi alohida qatorda: tor qog'ozda raqamlar bo'linib ketmasin.
+    draftRows: cart.map((it) => ({ name: it.product_name, qty: `${it.quantity} ${it.unit || 'dona'}`, price: num(it.unit_price), sum: num(it.quantity * it.unit_price) })),
+    rowSubs: cart.map((it) => (Array.isArray(it.combo) ? it.combo.map((c) => `- ${c.name}: ${Math.round(c.qty_per * it.quantity * 1000) / 1000} ${c.unit || 'dona'}`) : null)),
+    totals: [...(discount > 0 ? [{ label: 'Chegirma', value: `-${money(discount)}` }] : []), { label: 'Jami', value: money(sum - discount), bold: true }],
+  };
+}
+
 export function buildSaleReceiptData(sale, items, { customerName, sellerName: sellerNameArg } = {}) {
   // (2026-12-09) Sotuvchi har doim yoziladi — berilmasa, sotuvning o'zidan olinadi.
   const sellerName = sellerNameArg || sale?.seller_name || '';

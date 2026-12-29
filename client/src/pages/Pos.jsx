@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { findPeople } from '../lib/personSearch.js';
-import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode, buildCostCode } from '../lib/receipt.js';
+import { printReceipt, downloadReceiptPdf, buildDraftData, buildSaleReceiptData, parseSaleBarcode, buildCostCode } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import { useLocations, stockAt } from '../components/Locations.jsx';
 import WeatherStrip from '../components/WeatherStrip.jsx';
@@ -1740,6 +1740,8 @@ export default function Pos() {
             >
               🔀 Aralash
             </button>
+            {/* (2026-12-30) Yuk yig'ish uchun qog'oz: sotuv yozilmaydi, savat joyida qoladi. */}
+            <button type="button" className="btn secondary" disabled={cart.length === 0} title="Sotmasdan ro'yxatni chiqarish: yuk yig'ish uchun" onClick={() => printReceipt(buildDraftData(cart, { sellerName: user?.full_name, discount: discountAmount }))}>📝 Qoralama</button>
           </div>
           {/* (34) Aralash to'lov — chekni naqd va karta o'rtasida bo'lib to'lash. */}
           <div>

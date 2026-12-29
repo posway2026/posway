@@ -2801,7 +2801,7 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .pos-pay-sq .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 1; min-height: 88px; max-height: 132px; width: 100%; padding: 4px; border-radius: 14px; font-size: 16px; font-weight: 800; line-height: 1.1; white-space: normal; text-align: center; }
 .pos-pay-sq i { font-style: normal; font-size: 28px; line-height: 1; }
 .pos-pay-sq .pay-key { margin: 0; font-size: 12px; }
-.pos-pay-row.is-one { grid-template-columns: 1fr; margin-top: 0; }
+.pos-pay-row.is-one { grid-template-columns: 1fr 1fr; margin-top: 0; }
 .pos-grid.is-wide { zoom: var(--kassa, 1); }
 @media (max-width: 900px) {
   .pos-product-scroll, .pos-cart-panel > * { zoom: var(--kassa, 1); }
