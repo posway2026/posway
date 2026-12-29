@@ -49,6 +49,10 @@ function activeAdmins(data) {
   return data.users.filter((u) => u.role === 'admin' && u.active !== false);
 }
 
+// (2026-12-29) Qurilma belgisini yubormaydigan — 24-dekabrdan eski nusxa. Unda kod
+// yozadigan joy yo'q: kod yuborilsa ham kira olmaydi. Shuning uchun yangilash so'raladi.
+const OLD_COPY = "Bu kompyuterda Posway'ning eski nusxasi ochilgan. Klaviaturada Ctrl va F5 ni birga bosing (telefonda Posway'ni yopib, qayta oching), keyin yana kiring.";
+
 const addDevice = (user, dev) => { if (dev && !knownDevice(user, dev)) user.devices = [...(user.devices || []), { h: dev, at: new Date().toISOString() }].slice(-30); };
 
 router.post('/login', async (req, res) => {
@@ -72,6 +76,7 @@ router.post('/login', async (req, res) => {
 
   // (2026-12-24) Admin notanish qurilmadan: paroldan keyin botga kelgan kod ham kerak.
   if (!known && codeNeeded(user)) {
+    if (!dev) return res.status(400).json({ error: OLD_COPY });
     const r = await sendLoginCode(user, 'login', deviceName(req));
     return r.error ? res.status(429).json(r) : res.json({ need_code: true, ticket: r.ticket });
   }
@@ -110,6 +115,8 @@ router.post('/forgot', (req, res) => {
 router.post('/reset', (req, res) => {
   const { username, code, new_password } = req.body || {};
   if (tooOften(`reset|${clientIp(req)}`, 30, 3600000)) return res.status(429).json({ error: "Juda ko'p urinildi. Bir soatdan keyin urinib ko'ring." });
+  // Eski nusxa: parol almashib qolib, baribir kira olmay qolmasin — hech narsa o'zgarmaydi.
+  if (!deviceHash(req.body?.device)) return res.status(400).json({ error: OLD_COPY });
   const data = readData();
   const u = data.users.find((x) => x.username === String(username || '').trim());
   // Avval parol tekshiriladi — oddiy parol yozilgani uchun kod urinishi kuymasin.

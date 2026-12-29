@@ -40,7 +40,9 @@ if (sw) {
   let had = !!sw.controller;
   sw.addEventListener('controllerchange', () => {
     if (!had) { had = true; return; }
-    if (!touched && performance.now() < FRESH_MS) { window.location.reload(); return; }
+    // Kirish sahifasida hali hech narsa yozilmagan bo'lsa ham o'zi yangilanadi.
+    const emptyLogin = window.location.pathname.startsWith('/login') && ![...document.querySelectorAll('#login-pass, #login-2, #login-code, #login-new')].some((x) => x.value);
+    if ((!touched && performance.now() < FRESH_MS) || emptyLogin) { window.location.reload(); return; }
     ready = true;
     if (notify) notify();
   });

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
+import UpdateBar from '../components/UpdateBar.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { useShopInfo } from '../lib/shopInfo.js';
 import { POSWAY_PHONE, POSWAY_PHONE_NOTE, INSTAGRAM, TELEGRAM } from '../lib/poswayContact.js';
@@ -99,7 +100,14 @@ export default function Login() {
         setInfo(r.message);
       } else {
         await api.resetPassword({ username: username.trim(), code: code.trim(), new_password: newPassword });
-        await login(username.trim(), newPassword);
+        const r = await login(username.trim(), newPassword);
+        if (r?.need_code) {
+          setPassword(newPassword);
+          go('code');
+          setTicket(r.ticket);
+          setInfo("Parol almashdi. Endi Telegram botingizga kelgan yangi 6 xonali kodni yozing.");
+          return;
+        }
         keepLogin(remember ? username.trim() : '');
         navigate('/');
       }
@@ -191,6 +199,7 @@ export default function Login() {
           </div>
         </form>
       </div>
+      <UpdateBar />
     </div>
   );
 }
