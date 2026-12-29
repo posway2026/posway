@@ -10,6 +10,7 @@ import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcod
 import { parseOfflineBarcode } from '../lib/offlineSales.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import SaleMoveModal from '../components/SaleMoveModal.jsx';
+import SalePayModal from '../components/SalePayModal.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import SaleDeliveryInfo, { ReturnedRows } from '../components/SaleDeliveryInfo.jsx';
 import { ListExportButtons } from '../lib/listExport.jsx';
@@ -98,6 +99,7 @@ export default function Reports() {
   const [viewModal, setViewModal] = useState(null);
   // (2026-12-24) Chekni mijozga o'tkazish; ro'yxatni mijozsizlarga va qidiruvga toraytirish.
   const [moveSale, setMoveSale] = useState(null);
+  const [paySale, setPaySale] = useState(null); // to'lov turini o'zgartirish
   const [onlyNoCustomer, setOnlyNoCustomer] = useState(false);
   const [listQuery, setListQuery] = useState('');
   // (Dastavka) To'lovni belgilash oynasi.
@@ -840,6 +842,11 @@ export default function Reports() {
                 ⬇️ PDF yuklab olish
               </button>
             </div>
+            {canReturn && !viewModal.sale.pay_block && (
+              <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => { setPaySale(viewModal.sale); setViewModal(null); }}>
+                💱 To'lov turini o'zgartirish
+              </button>
+            )}
             {canMove && !viewModal.sale.move_block && (
               <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => { setMoveSale(viewModal.sale); setViewModal(null); }}>
                 👤 {viewModal.sale.customer_name ? "Boshqa mijozga o'tkazish" : "Mijozga o'tkazish"}
@@ -860,6 +867,7 @@ export default function Reports() {
           </div>
         </div>
       )}
+      {paySale && <SalePayModal sale={paySale} onClose={() => setPaySale(null)} onDone={() => { const { id } = paySale; setPaySale(null); refreshReports(); openViewModal({ id }); }} />}
       {moveSale && <SaleMoveModal sale={moveSale} onClose={() => setMoveSale(null)} onDone={() => { const id = moveSale.id; setMoveSale(null); refreshReports(); openViewModal({ id }); }} />}
       {settleSale && (
         <SettleDeliveryModal

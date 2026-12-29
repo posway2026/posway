@@ -354,6 +354,7 @@ export const api = {
   rejectBotOrder: (id) => request(`/bot-orders/${id}/reject`, { method: 'POST', body: '{}' }),
   cancelBotOrder: (id, reason) => request(`/bot-orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   settleSale: (id, payload) => request(`/sales/${id}/settle`, { method: 'POST', body: JSON.stringify(payload) }),
+  changeSalePayment: (id, body) => request(`/sales/${id}/payment`, { method: 'POST', body: JSON.stringify(body) }),
   moveSale: (id, customer_id) => request(`/sales/${id}/customer`, { method: 'POST', body: JSON.stringify({ customer_id }) }),
   closeSaleDebt: (id, payload) => request(`/sales/${id}/close-debt`, { method: 'POST', body: JSON.stringify(payload || {}) }),
 

@@ -76,6 +76,26 @@ q=await api('PUT','/settings/wallets',{wallets:q.map(x=>({...x,image:''}))});eq(
 await api('PUT','/settings/wallets',{wallets:q,looks:{naqd:{image:pic,color:'yashil'}}});await api('PUT','/settings/wallets',{wallets:q});let l=await api('GET','/settings/pay-looks');eq('naqdga rasm, eski ekran o\'chirmaydi',[l.naqd.image===pic,l.naqd.color,l.karta],[true,'yashil',{}]);
 eq('begona rasm naqdga ham olinmaydi',(await raw('PUT','/settings/wallets',{wallets:q,looks:{karta:{image:'https://x.uz/a.png'}}})).s,400);
 await api('PUT','/settings/wallets',{wallets:q,looks:{naqd:{image:''}}});l=await api('GET','/settings/pay-looks');eq('naqd rasmi olindi',l.naqd,{color:'yashil'})}
+console.log("\n— To'lov turini o'zgartirish");{
+const pay=(id,b)=>api('POST',`/sales/${id}/payment`,b),payr=(id,b)=>raw('POST',`/sales/${id}/payment`,b);const c2=(await api('POST','/customers',{full_name:'Vali',phone:'+998907654321'})).id;const debtOf=async()=>(await api('GET','/customers')).find(c=>c.id===c2).current_debt;
+await api('PUT','/settings/wallets',{wallets:(await api('GET','/settings/wallets')).map(w=>w.key==='xolis'?{...w,tax:1}:w)});
+let z=await bal(),p0=await prof();s=await sale(2,{paid_naqd:200000});let p1=await prof();
+bot.length=0;await pay(s.id,{paid_naqd:0,paid_karta:200000});eq('naqd → karta',await bal(),[z[0],z[1]+200000,z[2],z[3]].concat((await bal()).slice(4)));
+await new Promise(r=>setTimeout(r,300));eq('egasiga xabar',/Chek to'lovi o'zgartirildi[\s\S]*Edi: naqd 200 000 so'm\nBo'ldi: karta 200 000 so'm/.test(bot.join('|')),true);
+await pay(s.id,{paid_naqd:0,paid_karta:200000,paid_qr:{xolis:200000}});eq('karta → Xolis: 1% soliq',(await bal()).slice(0,3),[z[0],z[1],z[2]+198000]);
+await pay(s.id,{paid_naqd:0,paid_karta:200000,paid_qr:{uzum:200000}});eq("Xolis → Uzum: soliq ham qaytdi",(await bal()).slice(0,4),[z[0],z[1],z[2],z[3]+200000]);
+eq('qarzga: mijoz kerak',(await payr(s.id,{paid_naqd:0,paid_karta:0})).s,400);
+await pay(s.id,{paid_naqd:0,paid_karta:0,customer_id:c2,due_date:'2027-01-15'});eq('Uzum → qarz',[(await bal()).slice(0,4),await debtOf()],[z.slice(0,4),200000]);let p2=await prof();eq("foyda kutilayotganga o'tdi",[Math.round(p2.realizedMargin-p0.realizedMargin),Math.round(p2.kutilayotganFoyda-p0.kutilayotganFoyda),p2.check.ok],[0,Math.round(p1.realizedMargin-p0.realizedMargin),true]);
+let g2=(await api('GET','/sales/'+s.id)).sale;eq('chekda qarz va muddat',[g2.payment_type,g2.debt_remaining,g2.due_date,g2.customer_id,g2.payment_changes.length],['qarz',200000,'2027-01-15',c2,4]);
+await pay(s.id,{paid_naqd:50000,paid_karta:100000,paid_qr:{xolis:40000}});eq('qarz → 50 naqd, 60 karta, 40 Xolis, 50 qarz',[(await bal()).slice(0,3),await debtOf()],[[z[0]+50000,z[1]+60000,z[2]+39600],50000]);
+eq('oshib ketsa rad',(await payr(s.id,{paid_naqd:200001})).s,400);eq("o'zgarmasa rad",(await payr(s.id,{paid_naqd:50000,paid_karta:100000,paid_qr:{xolis:40000}})).s,400);eq("noma'lum tur rad",(await payr(s.id,{paid_naqd:0,paid_karta:200000,paid_qr:{payme:9}})).s,400);
+await api('POST',`/customers/${c2}/pay`,{amount:10000,payment_method:'naqd'});eq("qarzidan to'langan chek o'zgarmaydi",(await payr(s.id,{paid_naqd:200000})).s,400);
+s=await sale(1,{paid_naqd:100000});await api('POST','/cash-closes',{actual_naqd:(await bal())[0]});z=await bal();let r9=await payr(s.id,{paid_naqd:0,paid_karta:100000});eq("kassa yopilgan: so'raydi, o'zgarmaydi",[r9.s,r9.j.need_confirm,await bal()],[409,true,z]);await pay(s.id,{paid_naqd:0,paid_karta:100000,confirm:true});eq('tasdiqlansa',(await bal()).slice(0,2),[z[0]-100000,z[1]+100000]);
+s=await sale(1,{paid_karta:100000,paid_qr:{xolis:100000}});await api('POST','/cash-movements/wallets/xolis/transfer',{});r9=await payr(s.id,{paid_naqd:100000,confirm:true});eq("Xolis puli kartaga o'tgan bo'lsa rad",[r9.s,/kartaga o'tkazilgan/.test(r9.j.error)],[400,true]);
+s=await sale(2,{payment_pending:true,delivery:{address:'x'}});eq('kutilayotgan dastavka rad',(await payr(s.id,{paid_naqd:200000})).s,400);await api('POST',`/sales/${s.id}/settle`,{paid_naqd:200000});z=await bal();await pay(s.id,{paid_naqd:0,paid_karta:200000});eq("to'langan dastavka",(await bal()).slice(0,2),[z[0]-200000,z[1]+200000]);
+s=await sale(2,{paid_naqd:200000});g=await api('GET','/sales/'+s.id);await api('DELETE','/sales/'+s.id,{returnItemIds:[g.items[0].id],returnQuantities:{[g.items[0].id]:1},refund:{naqd:100000}});eq('qaytarilgan chek rad',(await payr(s.id,{paid_naqd:0,paid_karta:100000})).s,400);
+s=await sale(2,{paid_naqd:200000});await pay(s.id,{paid_naqd:0,paid_karta:200000});z=await bal();await api('DELETE','/sales/'+s.id,{refund:{karta:200000}});eq("o'zgargan chekni qaytarish",(await bal()).slice(0,2),[z[0],z[1]-200000]);
+}
 console.log('\n— Hamma tekshiruv');
 process.env.DATA_DIR=DIR;await new Promise(r=>setTimeout(r,700));
 const data=JSON.parse(fs.readFileSync(path.join(DIR,'shop-data.json'),'utf8'));

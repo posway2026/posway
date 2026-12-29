@@ -595,6 +595,24 @@ export async function notifySaleMovedAway(saleId, customerId) {
   if (!ok) writeData(data);
 }
 
+// (2026-12-30) Chekning to'lov turi to'g'rilandi: mijoz qarzini to'g'ri bilsin.
+export async function notifySalePayment(saleId) {
+  const data = readData();
+  const settings = getBotSettings(data);
+  if (!settings.notify_sales) return;
+  const sale = data.sales.find((s) => Number(s.id) === Number(saleId));
+  const customer = sale && data.customers.find((c) => Number(c.id) === Number(sale.customer_id));
+  if (!isLinked(customer)) return;
+  const lines = [`✏️ ${settings.shop_name}: chekingiz to'lovi to'g'rilandi`, '', `Chek #${sale.id}, ${fmtDateTime(sale.created_at)}`, `Jami: ${money(sale.total_amount)}`];
+  const paid = [Number(sale.paid_naqd || 0) > 0 ? `naqd ${money(sale.paid_naqd)}` : '', ...cardParts(data, sale).map((p) => `${partText(p)} ${money(p.amount)}`)].filter(Boolean);
+  if (paid.length) lines.push(`To'landi: ${paid.join(', ')}`);
+  if (Number(sale.debt_amount || 0) > 0) lines.push(`Nasiyaga: ${money(sale.debt_amount)}${sale.due_date ? ` (muddat: ${fmtDay(sale.due_date)})` : ''}`);
+  const total = customerDebtTotal(data, [customer.id]);
+  lines.push('', total > 0 ? `Umumiy qarzingiz: ${money(total)}` : "Qarzingiz yo'q.");
+  const ok = await sendToCustomer(customer, lines.join('\n'), menuFor(customer), `to'lov to'g'rilandi, Chek #${sale.id}`);
+  if (!ok) writeData(data);
+}
+
 export async function notifyPayment(paymentId) {
   const data = readData();
   const settings = getBotSettings(data);

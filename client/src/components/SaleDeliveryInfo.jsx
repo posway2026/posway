@@ -153,7 +153,8 @@ export default function SaleDeliveryInfo({ sale }) {
   // (qisqa hisob) + jadvalda chizilgan qatorlar (ReturnedRows).
   const offline = sale?.offline?.ref ? [`📴 Internetsiz sotilgan (${sale.offline.ref})`] : [];
   const moves = (sale?.customer_moves || []).map((m) => `👤 ${m.from_name || 'Mijozsiz'} → ${m.to_name}: ${when(m.at)} (${m.by})`);
-  const lines = [...offline, ...deliveryInfoLines(sale), ...moves];
+  const pays = (sale?.payment_changes || []).map((m) => `💱 To'lovi o'zgartirildi: ${m.before} → ${m.after}, ${when(m.at)} (${m.by})`);
+  const lines = [...offline, ...deliveryInfoLines(sale), ...moves, ...pays];
   return (
     <>
       {lines.length > 0 && (

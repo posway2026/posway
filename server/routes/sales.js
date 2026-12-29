@@ -10,13 +10,14 @@ import { batchesBefore, markEndedBatches, batchRow } from '../lib/batchEnd.js';
 import { piecesUnit, piecesValue } from '../lib/costLayers.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { findOrder as findBotOrder, markSold as markBotOrderSold, markPaid as markBotOrderPaid } from '../lib/shopBot.js';
-import { notifyLater, notifySale, notifySaleMovedAway, notifyDelivery, notifyDeliveryCancelled, notifyReturn, notifyOwners, fmtDateTime } from '../lib/customerBot.js';
+import { notifyLater, notifySale, notifySaleMovedAway, notifySalePayment, notifyDelivery, notifyDeliveryCancelled, notifyReturn, notifyOwners, fmtDateTime } from '../lib/customerBot.js';
 import { cleanUid, readOffline, findOfflineSale, saleResult } from '../lib/offlineSale.js';
 import { liveProduct } from '../lib/productMerge.js';
 import { cardParts, cleanQr, recordTax } from '../lib/wallets.js';
 import { debtPaymentEvents } from '../lib/profit.js';
 import { settleSale } from '../lib/settle.js';
 import { moveSale, moveBlock } from '../lib/saleMove.js';
+import { changePayment, payBlock } from '../lib/salePayment.js';
 import { performSaleReturn } from '../lib/saleReturn.js';
 import { planSets, runSetPlan, isCombo, comboParts } from '../lib/kits.js';
 import { computeItemsValue, processReturnItems, computeReturnFinancials, applyReturnToSale, logRefundMovements, snapshotPaid, computeInflowRemoved, refreshSaleCost, itemUnitCost, saleSplit } from '../lib/returns.js';
@@ -434,6 +435,7 @@ router.get('/:id', authRequired, anyPerm([...CUSTOMERS, 'kirim', 'mahsulot_tahri
       customer_name: sale.customer_id ? data.customers.find((c) => c.id == sale.customer_id)?.full_name || null : null,
       seller_name: data.users.find((u) => u.id == sale.user_id)?.full_name || '',
       move_block: moveBlock(sale),
+      pay_block: payBlock(sale),
       ...(lastPay ? { debt_paid_at: lastPay } : {}),
     },
     items,
@@ -537,6 +539,20 @@ router.post('/:id(\\d+)/customer', authRequired, permRequired('sotuv'), (req, re
   res.json({ success: true, customer_name: r.to.full_name });
   notifyLater(() => notifySale(r.sale.id, { moved: true }));
   if (r.from) notifyLater(() => notifySaleMovedAway(r.sale.id, r.from.id));
+});
+
+// (2026-12-30) To'lov turini o'zgartirish. Kassadagi pul kamayishi mumkin, shuning uchun
+// qaytarish kabi ruxsat so'raladi va egasiga xabar boradi.
+router.post('/:id(\\d+)/payment', authRequired, permRequired('qaytarish'), (req, res) => {
+  const data = readData();
+  const by = req.user?.full_name || "Noma'lum";
+  const r = changePayment(data, req.params.id, req.body || {}, { by, can: (p) => (req.user?.permissions || []).includes(p) });
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, ...(r.need_confirm ? { need_confirm: true } : {}) });
+  if (r.more_debt) noteDebtLimit(data, r.sale.customer_id, { what: `Chek #${r.sale.id}, nasiya ${money(r.sale.debt_amount)}`, by });
+  writeData(data);
+  res.json({ success: true, before: r.before, after: r.after });
+  notifyLater(() => notifyOwners(`✏️ Chek to'lovi o'zgartirildi\n\nChek #${r.sale.id}, ${money(r.sale.total_amount)}\nEdi: ${r.before}\nBo'ldi: ${r.after}${r.customer ? `\nMijoz: ${r.customer.full_name}` : ''}\nO'zgartirdi: ${by}`));
+  if (r.sale.customer_id) notifyLater(() => notifySalePayment(r.sale.id));
 });
 
 router.post('/:id/close-debt', authRequired, permRequired('qarz_yopish'), (req, res) => {

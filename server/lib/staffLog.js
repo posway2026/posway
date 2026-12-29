@@ -108,6 +108,7 @@ const RULES = [
     return { x: p.x, a: left ? Math.max(0, p.a - num(left.total_amount)) : p.a };
   }],
   ['POST', /^\/sales\/(\d+)\/settle$/, 'tolov', (m) => ({ x: `Chek #${m[1]} — dastavka to'lovi` })],
+  ['POST', /^\/sales\/(\d+)\/payment$/, 'tolov', (m) => ({ x: `Chek #${m[1]}: to'lov turi o'zgartirildi` })],
   ['POST', /^\/sales\/(\d+)\/customer$/, 'mijoz', (m, b, d) => {
     const s = find(d, 'sales', m[1]);
     return { x: `Chek #${m[1]} mijozga o'tkazildi: ${customerName(d, s?.customer_id) || 'mijozsiz'} → ${customerName(d, b.customer_id)}`, a: num(s?.total_amount) };

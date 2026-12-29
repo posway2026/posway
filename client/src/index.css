@@ -2847,3 +2847,13 @@ tr.is-in-cart > td { background: #ecfdf3 !important; }
 /* (2026-12-29) Menyu yonidagi surish chizig'i: Windows'da oq bo'lib turmasin */
 .sidebar-nav { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.35) transparent; }
 .sidebar-collapsed .sidebar-nav { scrollbar-width: none; }
+/* (2026-12-30) Chekning to'lov turini o'zgartirish */
+.sp-types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sp-types .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 92px; padding: 8px 4px; font-size: 17px; font-weight: 800; white-space: normal; line-height: 1.15; }
+.sp-types .btn { font-size: 17px; } .sp-types i { font-style: normal; font-size: 32px; line-height: 1.2; }
+.sp-types .btn[aria-pressed='true'] { outline: 4px solid #f59e0b; outline-offset: 1px; }
+.sp-mix { display: grid; gap: 8px; margin-top: 12px; } .sp-mix label { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; font-weight: 700; } .sp-mix input { width: 100%; }
+.sp-debt { margin-top: 12px; padding: 12px; border: 2px solid var(--red); border-radius: 12px; } .sp-debt p { margin: 8px 0; } .sp-debt p .btn { margin-left: 10px; padding: 6px 12px; } .sp-debt > input { width: 100%; margin-top: 8px; }
+.sp-list { max-height: 26vh; } .sp-due { display: block; margin-top: 8px; font-weight: 700; } .sp-due span { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .sp-due .btn { padding: 8px 12px; } .sp-due input { flex: 1 1 140px; }
+.sp-diff { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--panel-light); display: grid; gap: 4px; } .sp-diff div { display: flex; justify-content: space-between; }
+.sp-err { margin: 10px 0 0; color: var(--red); font-weight: 800; }
