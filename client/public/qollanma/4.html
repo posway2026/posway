@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>To'lov turi xato bosilsa · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>To'lov turi xato bosilsa</h1></header>
+<div id="oyna" role="img" aria-label="To'lov turi xato bosilsa: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Chek</button>
+<button type="button" data-q="2">2. To'lov</button>
+<button type="button" data-q="3">3. Saqlash</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 4-sahifa</footer>
+</main>
+<script>
+var S = [
+  { q: 1, img: 'chek', cam: [50, 70, 760], t: 3000, h: 'Chekni oching', m: "Kassada Bugungi cheklar, keyin Ko'rish / qaytarish. Chekda naqd turibdi, aslida karta edi." },
+  { q: 1, img: 'chek', cam: [340, 260, 600], tap: [640, 464], bos: 1, t: 2800, m: "To'lov turini o'zgartirish ni bosing." },
+  { q: 2, img: 'tur', cam: [350, 180, 580], tap: [640, 333], bos: 1, t: 2800, h: "To'g'risini tanlang", m: "Aslida qanday to'langan bo'lsa, o'shani bosing." },
+  { q: 2, img: 'karta', cam: [350, 100, 580], t: 3400, m: "Hisob qanday o'zgarishini ko'rsatadi: naqd kamayadi, karta ko'payadi." },
+  { q: 3, img: 'karta', cam: [350, 100, 580], tap: [772, 573], bos: 1, t: 2600, h: 'Saqlang', m: "Saqlash ni bosing. Kassa, qarz va foyda birga to'g'rilanadi." },
+  { q: 3, img: 'oxir', cam: [50, 40, 760], t: 4000, m: "Kim va qachon o'zgartirgani chekda yozilib qoladi." }
+];
+window.SAHNA = { papka: '4', w: 1280, h: 760, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0033a0">
+<title>Katta yuk: avval qoralama · Posway qo'llanmasi</title>
+<link rel="icon" href="/icon-192.png">
+<!-- (2026-12-30) Qo'llanma sahifasidagi QR shu yerni ochadi. Manzil qog'ozga bosilgan: o'zgartirilmasin. -->
+<link rel="stylesheet" href="p.css">
+</head>
+<body>
+<main>
+<header><img src="/icon-192.png" alt="Posway"><h1>Katta yuk: avval qoralama</h1></header>
+<div id="oyna" role="img" aria-label="Katta yuk: avval qoralama: harakatda ko'rsatiladi">
+<div id="kadr"></div>
+<div id="printer"><div id="tirqish"></div><div id="qogoz"><img src="3/qogoz.webp" alt=""></div></div>
+<div id="nuqta"></div>
+</div>
+<div id="gap" aria-live="polite"><div id="raqam">1</div><div><h2 id="sarlavha"></h2><p id="matn"></p></div></div>
+<nav aria-label="Qadamlar">
+<button type="button" data-q="1">1. Qoralama</button>
+<button type="button" data-q="2">2. Yig'ish</button>
+<button type="button" data-q="3">3. Savdo</button>
+</nav>
+<button type="button" id="yana">⏸ To'xtatish</button>
+<footer>Posway qo'llanmasi, 3-sahifa</footer>
+</main>
+<script>
+var chap = [112, 98, 740], ong = [885, 170, 372];
+var S = [
+  { q: 1, img: 'savat', cam: chap, t: 2800, h: 'Qoralama chiqaring', m: "Mijoz so'ragan hamma mahsulotni savatga soling." },
+  { q: 1, img: 'savat', cam: ong, tap: [1154, 495], bos: 1, t: 2800, m: "Qoralama ni bosing. Savdo hali yozilmaydi." },
+  { q: 2, img: 'savat', cam: ong, printer: 1, t: 5000, h: "Yukni yig'ing", m: "Qog'oz chiqdi. Shunga qarab omborda yig'asiz, savat joyida turadi." },
+  { q: 2, img: 'savat', cam: [112, 98, 420], tap: [277, 200], bos: 1, t: 3200, m: "Shu orada boshqa mijoz kelsa, +\u00a0Yangi bilan ikkinchi savatni oching." },
+  { q: 3, img: 'savat', cam: chap, tap: [814, 517], bos: 1, t: 3200, h: 'Haqiqiy savdo qiling', m: "Yetmagan mahsulotni savatdan o'chiring." },
+  { q: 3, img: 'kam', cam: chap, t: 2200, m: "Savatda faqat mijozga beriladigani qoldi." },
+  { q: 3, img: 'kam', cam: ong, tap: [937, 414], bos: 1, t: 4200, m: "To'lov turini bosing. Savdo mana shunda yoziladi va chek chiqadi." }
+];
+window.SAHNA = { papka: '3', w: 1280, h: 760, s: S };
+</script>
+<script src="p.js"></script>
+</body>
+</html>
