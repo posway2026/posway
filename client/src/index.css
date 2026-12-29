@@ -2743,3 +2743,13 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .notice-row time { color: var(--text-dim); font-weight: 700; font-size: 14px; }
 .notice-row.is-limit { background: #fff7ed; }
 @media (max-width: 700px) { .notice-row { grid-template-columns: 1fr; gap: 4px; } }
+
+/* (2026-12-29) Kassadagi tezkor tugmalar: F8, F9, F10 */
+.pay-key { font-size: 13px; margin-left: 6px; vertical-align: middle; }
+@media (hover: none), (pointer: coarse), (max-width: 900px) { .pay-key { display: none; } }
+.pay-ask { max-width: 440px; text-align: center; }
+.pay-ask__way { font-size: 24px; font-weight: 800; }
+.pay-ask__sum { font-size: 40px; font-weight: 900; color: var(--blue); margin: 6px 0 14px; }
+.pay-ask__who { font-size: 20px; font-weight: 800; margin: -6px 0 16px; }
+.pay-ask__who small { display: block; font-size: 15px; font-weight: 600; color: var(--text-dim); }
+.pay-ask .btn { min-height: 58px; font-size: 19px; }

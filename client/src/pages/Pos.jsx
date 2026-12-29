@@ -954,6 +954,53 @@ export default function Pos() {
     };
   }
 
+  // (2026-12-29) Tezkor tugmalar (kompyuter): F8 naqd, F9 karta, F10 qarzga. Darrov
+  // sotilmaydi: avval summa so'raladi, Enter — sotish, Esc — qaytish.
+  const [payAsk, setPayAsk] = useState(null); // 'naqd' | 'karta' | 'qarz'
+  const askCustomer = customers.find((c) => c.id == activeCart.customerId) || null; // eslint-disable-line eqeqeq
+  const askPaid = (Number(activeCart.debtPaidNaqd) || 0) + (Number(activeCart.debtPaidKarta) || 0) + qrSum(activeCart.debtPaidQr);
+  const payKeysRef = useRef(null);
+  payKeysRef.current = {
+    ask(mode) {
+      if (savingRef.current || lastReceipt || document.querySelector('.modal-overlay')) return;
+      if (cart.length === 0) { setMessage("❌ Savat bo'sh"); return; }
+      if (mode === 'qarz' && !canNasiya) { setMessage("❌ Qarzga sotishga ruxsatingiz yo'q"); return; }
+      if (mode === 'qarz' && !askCustomer) { setMessage('❌ Qarzga sotish uchun mijoz tanlang'); return; }
+      setMessage('');
+      document.activeElement?.blur?.();
+      setPayAsk(mode);
+    },
+    open: !!payAsk,
+    yes() { const mode = payAsk; setPayAsk(null); handleCheckout(mode); },
+    no() { setPayAsk(null); setTimeout(focusForScan, 50); },
+  };
+  useEffect(() => {
+    const MODES = { F8: 'naqd', F9: 'karta', F10: 'qarz' };
+    let typed = 0; // skaner yozayotgan bo'lsa, uning Enter'i sotib yubormasin
+    function onKey(e) {
+      const k = payKeysRef.current;
+      if (MODES[e.key] && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        if (!e.repeat && !k.open) k.ask(MODES[e.key]);
+        return;
+      }
+      if (!k.open) return;
+      if (e.key === 'Enter' || e.code === 'NumpadEnter') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat && performance.now() - typed > 300) k.yes();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        k.no();
+      } else if (e.key?.length === 1) typed = performance.now();
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  // Savat o'zgarsa (skanerdan mahsulot tushsa) eski summa tasdiqlanmasin.
+  useEffect(() => { setPayAsk(null); }, [total, cart.length, activeIdx]);
+
   const mixedSum = (Number(activeCart.mixedNaqd) || 0) + (Number(activeCart.mixedKarta) || 0) + qrSum(activeCart.mixedQr);
 
   async function handleCheckout(mode) {
@@ -1598,8 +1645,8 @@ export default function Pos() {
 
           {/* (2026-12-20) Naqd · Karta · Aralash — bitta qatorda, katta (sensorli ekran). */}
           <div className={`pos-pay-row${wallets.length ? ' has-qr' : ''}`}>
-            <button className="btn" onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}>💵 Naqd</button>
-            <button className="btn" onClick={() => handleCheckout('karta')} disabled={cart.length === 0}>💳 Karta</button>
+            <button className="btn" onClick={() => handleCheckout('naqd')} disabled={cart.length === 0}>💵 Naqd <span className="key-hint pay-key">F8</span></button>
+            <button className="btn" onClick={() => handleCheckout('karta')} disabled={cart.length === 0}>💳 Karta <span className="key-hint pay-key">F9</span></button>
             {wallets.map((w) => <button key={w.key} className="btn" onClick={() => handleCheckout(`hisob:${w.key}`)} disabled={cart.length === 0}>{walletIcon(w.key)} {w.name}</button>)}
             <button
               type="button"
@@ -1750,7 +1797,7 @@ export default function Pos() {
             </div>
 
             <button className="btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => handleCheckout('qarz')} disabled={cart.length === 0 || !activeCart.customerId}>
-              📒 Qarzga yozish
+              📒 Qarzga yozish <span className="key-hint pay-key">F10</span>
             </button>
             {!activeCart.customerId && <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>Qarzga sotish uchun mijoz tanlang</div>}
             </>)}
@@ -1860,6 +1907,19 @@ export default function Pos() {
       {/* Bugungi cheklar — mijoz o'sha kuni tovar qaytarsa, chekni shu
           yerning o'zidan tez topib ochish uchun (Hisobotlar sahifasiga
           izlab borish shart emas). */}
+      {payAsk && (
+        <div className="modal-overlay">
+          <div className="modal pay-ask" role="alertdialog" aria-label="Sotishni tasdiqlash">
+            <div className="pay-ask__way">{payAsk === 'naqd' ? '💵 Naqd' : payAsk === 'karta' ? '💳 Karta' : '📒 Qarzga'}</div>
+            <div className="pay-ask__sum">{money(payAsk === 'qarz' ? Math.max(0, total - askPaid) : total)}</div>
+            {payAsk === 'qarz' && <div className="pay-ask__who">{askCustomer?.full_name}{askPaid > 0 ? <small>Hozir to'landi: {money(askPaid)}</small> : null}</div>}
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn secondary" style={{ flex: 1 }} onClick={() => payKeysRef.current.no()}>Yo'q <span className="key-hint">Esc</span></button>
+              <button type="button" className="btn" style={{ flex: 2 }} onClick={() => payKeysRef.current.yes()}>Sotish <span className="key-hint">Enter</span></button>
+            </div>
+          </div>
+        </div>
+      )}
       {showTodaySales && (
         <div className="modal-overlay" onClick={() => setShowTodaySales(false)}>
           <div className="modal modal--wide today-sales" role="dialog" aria-label="Bugungi cheklar" onClick={(e) => e.stopPropagation()}>
