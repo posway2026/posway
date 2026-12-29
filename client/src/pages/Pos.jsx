@@ -369,13 +369,13 @@ export default function Pos() {
   // kompyuterda — mobilda .pos-grid CSS orqali bitta ustunga aylanadi).
   // Tanlangan nisbat localStorage'da saqlanadi, shunda har safar sahifa
   // ochilganda qayta sozlash shart bo'lmaydi.
-  const POS_SPLIT_KEY = 'gm0064_pos_split_pct';
+  const POS_SPLIT_KEY = 'posway_kassa_kenglik';
   const [splitPct, setSplitPct] = useState(() => {
     try {
       const v = parseFloat(localStorage.getItem(POS_SPLIT_KEY));
-      return Number.isFinite(v) && v >= 25 && v <= 75 ? v : 44;
+      return Number.isFinite(v) && v >= 25 && v <= 75 ? v : 66;
     } catch {
-      return 44;
+      return 66;
     }
   });
   const posGridRef = useRef(null);
@@ -415,6 +415,15 @@ export default function Pos() {
 
   const activeIdx = activeIndex < carts.length ? activeIndex : 0;
   const activeCart = carts[activeIdx];
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 901px)').matches);
+  useEffect(() => {
+    const m = window.matchMedia('(min-width: 901px)');
+    const on = () => setWide(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  function closeFind() { search_(''); setTimeout(focusForScan, 0); }
+  function pickFound(p, mode) { addToCart(p, mode); if (wide) closeFind(); }
   const cart = activeCart.cart;
 
   useEffect(() => {
@@ -678,6 +687,7 @@ export default function Pos() {
     return true;
   }
   async function handleSearchKeyDown(e) {
+    if (e.key === 'Escape' && search) { e.preventDefault(); search_(''); return; }
     if (e.key !== 'Enter') return;
     processScannedCode(search, false);
   }
@@ -1188,70 +1198,9 @@ export default function Pos() {
     }
   }
 
-  return (
-    <div className="pos-page">
-      {touchScan && (
-        <input
-          ref={scanFieldRef}
-          type="text"
-          inputMode="none"
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          tabIndex={-1}
-          aria-label="Skaner maydoni"
-          onKeyDown={handleScanFieldKeyDown}
-          style={{ position: 'fixed', top: 0, left: 0, width: 1, height: 1, minHeight: 0, padding: 0, margin: 0, border: 0, opacity: 0, pointerEvents: 'none', fontSize: 16 }}
-        />
-      )}
-      {/* (2026-12-08) Kassa doim ochiq turadi — Bosh sahifadagidek katta soat. */}
-      {/* (2026-12-18) Pastga aylantirilganda ham sarlavha, do'kon nomi va soat
-          tepada qotib turadi. */}
-      <div className="topbar pos-topbar">
-        <h2 style={{ margin: 0 }}>Sotuv (kassa)</h2>
-        <WeatherStrip busy={cart.length > 0} />
-        {/* (2026-12-20) «Internet yo'q» belgisi shu yerga chiqadi (OfflineBar). */}
-        <div id="pos-net-slot" className="pos-net-slot" />
-        {shopTitle ? <div className="pos-shop-name" title={shopTitle}>{shopTitle}</div> : <div className="pos-shop-name-gap" />}
-        <BigClock />
-      </div>
-
-      {message && (
-        <div className="card" style={{ marginBottom: 14, borderColor: message.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>
-          {message}
-        </div>
-      )}
-
-      {/* (2026-09-18) Savat oldin juda tor bo'lib qolayotgan edi (1.3fr/1fr)
-          — standart nisbat endi savatga ko'proq joy beradi (44%/56%).
-          (2026-09-20) Bu nisbatni endi o'rtadagi chegarani (divider)
-          sudrab o'zgartirish ham mumkin — tanlov localStorage'da saqlanadi. */}
-      <div
-        className="pos-grid"
-        ref={posGridRef}
-        style={{ display: 'grid', gridTemplateColumns: `${splitPct}% 8px 1fr`, gap: 0 }}
-      >
-        <div className="card" style={{ marginRight: 8 }}>
-          {/* (6) Shu maydon ham oddiy matn qidiruvi, ham shtrix-kod skaneri
-              kirishi sifatida ishlaydi — skaner Enter yuborganda aniq
-              moslikni tekshiramiz. */}
-          <div className="scan-row" style={{ marginBottom: 8 }}>
-            <input
-              ref={searchRef}
-              placeholder="Mahsulot qidirish yoki shtrix-kodni skanerlash..."
-              value={search}
-              onChange={(e) => search_(e.target.value)}
-              onKeyDown={handleSearchKeyDown}
-            />
-            <ScanButton multi text="Skaner" stop={camStop} note={message} foot={(activeCart?.cart || []).length ? `Tayyor · ${Math.round(total).toLocaleString('uz-UZ')} so'm` : 'Tayyor'} onOpen={() => copyAge().then((a) => { if (a > COPY_FRESH / 2) loadProducts(searchTextRef.current); })} onCode={(code) => processScannedCode(code, true, true)} />
-          </div>
-          <div style={{ marginBottom: 10, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />
-            <button type="button" className="btn secondary today-btn" onClick={() => { loadTodaySales(); setShowTodaySales(true); }}>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length})</button>
-          </div>
-          {/* (2026-12-07) Ro'yxat endi ekran balandligiga qarab cho'ziladi —
-              avval 420px bilan cheklangani uchun pastda bo'sh joy qolardi. */}
+  // (2026-12-29) Keng ekran: chapda qidiruv va savat, o'ngda mijoz va to'lov.
+  // Mahsulotlar ro'yxati faqat qidiruvga yozilganda ochiladi.
+  const productBlock = (
           <div className="pos-product-scroll">
             <table className="pos-product-row xl-table pos-xl">
               <thead><tr><th>Nomi</th><th>Narx</th><th>Qoldiq</th><th></th></tr></thead>
@@ -1266,7 +1215,7 @@ export default function Pos() {
                       {oem.enabled && p.oem_codes?.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>🔩 {p.oem_codes.join(', ')}</div>}
                       {p.is_kit && (p.kit_parts_info || []).length <= 3 && (
                         <div className="side-adds">
-                          {(p.kit_parts_info || []).map((k) => { const part = partOf(p, k); return <button key={k.product_id} type="button" className="btn secondary" disabled={sellQty(part) <= 0} onClick={() => addToCart(part)}>+ {shortPart(p.name, k.name)} {som(k.sale_price)} <small>({Math.round(sellQty(part) * 1000) / 1000} ta)</small></button>; })}
+                          {(p.kit_parts_info || []).map((k) => { const part = partOf(p, k); return <button key={k.product_id} type="button" className="btn secondary" disabled={sellQty(part) <= 0} onClick={() => pickFound(part)}>+ {shortPart(p.name, k.name)} {som(k.sale_price)} <small>({Math.round(sellQty(part) * 1000) / 1000} ta)</small></button>; })}
                         </div>
                       )}
                     </td>
@@ -1296,11 +1245,11 @@ export default function Pos() {
                           litr) bo'yicha qo'shish, alohida tugmalar bilan. */}
                       {p.dual_mode ? (
                         <div className="dual-add">
-                          <button className="btn secondary" disabled={shopQty(p) < p.whole_size} onClick={() => addToCart(p, 'whole')}>+ {p.whole_label || 'Butun'}</button>
-                          <button className="btn secondary" disabled={shopQty(p) <= 0} onClick={() => addToCart(p, 'measure')}>+ {p.unit}</button>
+                          <button className="btn secondary" disabled={shopQty(p) < p.whole_size} onClick={() => pickFound(p, 'whole')}>+ {p.whole_label || 'Butun'}</button>
+                          <button className="btn secondary" disabled={shopQty(p) <= 0} onClick={() => pickFound(p, 'measure')}>+ {p.unit}</button>
                         </div>
                       ) : (
-                        <button className="btn secondary" disabled={sellQty(p) <= 0} onClick={() => addToCart(p)}>+ Qo'shish</button>
+                        <button className="btn secondary" disabled={sellQty(p) <= 0} onClick={() => pickFound(p)}>+ Qo'shish</button>
                       )}
                     </td>
                   </tr>
@@ -1308,30 +1257,9 @@ export default function Pos() {
               </tbody>
             </table>
           </div>
-        </div>
-
-        {/* (2026-09-20) Sudrab kengligini o'zgartirish uchun chegara —
-            faqat kompyuterda ko'rinadi (mobilda index.css orqali
-            yashiriladi, chunki u yerda .pos-grid bitta ustunga aylanadi). */}
-        <div
-          className="pos-resize-handle"
-          onPointerDown={handleSplitPointerDown}
-          onPointerMove={handleSplitPointerMove}
-          onPointerUp={handleSplitPointerUp}
-          title="Sudrab kenglikni o'zgartiring"
-        />
-
-        {/* (20) Mobilda savat "drawer" sifatida ochiladi — tashqarisiga
-            (shu qoraytirilgan qatlamga) bosilsa yopiladi. Katta ekranda bu
-            qatlam ko'rinmaydi va savat doim ochiq turadi. */}
-        {cartDrawerOpen && <div className="pos-cart-overlay" onClick={() => setCartDrawerOpen(false)} />}
-
-        <div className={`card pos-cart-panel${cartDrawerOpen ? ' open' : ''}`}>
-          {/* (2026-12-12) Telefonda savat butun ekranni egallaydi — yopish tugmasi
-              tepada (kompyuterda ko'rinmaydi). */}
-          <button type="button" className="pos-cart-close" onClick={() => setCartDrawerOpen(false)}>
-            ⬇️ Savatni yopish
-          </button>
+  );
+  const cartBlock = (
+    <div className="pos-cart-list">
           {/* (36) Bir nechta savat — tablar orqali almashtiriladi, "+"
               bilan yangisi ochiladi (eng ko'pi bilan 5 ta). */}
           <div className="pos-cart-head" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
@@ -1361,6 +1289,7 @@ export default function Pos() {
             {carts.length < MAX_CARTS && (
               <button type="button" className="btn secondary" style={{ padding: '6px 12px', fontSize: 13 }} onClick={addNewCart}>+ Yangi</button>
             )}
+            {wide && <button type="button" className="btn secondary today-btn" style={{ marginLeft: 'auto' }} onClick={() => { loadTodaySales(); setShowTodaySales(true); }}>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length})</button>}
             <button
               type="button"
               className="btn secondary pos-kiosk-btn"
@@ -1372,7 +1301,9 @@ export default function Pos() {
             </button>
           </div>
 
-          {cart.length === 0 && <div className="pos-cart-empty" style={{ color: 'var(--text-dim)' }}>Savat bo'sh</div>}
+          {wide && cart.length === 0 && <div className="pos-empty-big"><span>🛒</span><b>Savat bo'sh</b>Mahsulot nomini yozing yoki shtrix-kodini skanerlang</div>}
+          {wide && cart.length > 0 && <div className="pos-cart-line pos-cart-cols"><span>№</span><span>Mahsulot</span><span>Soni</span><span>Narxi</span><span>Summa</span><span /></div>}
+          {!wide && cart.length === 0 && <div className="pos-cart-empty" style={{ color: 'var(--text-dim)' }}>Savat bo'sh</div>}
           {cart.map((it, idx) => {
             const isDiscounted = it.unit_price !== it.original_price;
             const isEditingPrice = editingField?.id === it.line_id && editingField?.field === 'price';
@@ -1380,8 +1311,9 @@ export default function Pos() {
             const hasWarranty = Number(it.warranty_days) > 0;
             const decimal = isDecimalLine(it);
             return (
-              <div key={it.line_id} style={{ marginBottom: 10, paddingBottom: 10, borderBottom: '1px dashed var(--border)' }}>
+              <div key={it.line_id} className="pos-cart-item" style={{ marginBottom: 10, paddingBottom: 10, borderBottom: '1px dashed var(--border)' }}>
                 <div className="pos-cart-line" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {wide && <span className="pos-line-no">{idx + 1}</span>}
                   <div className="pos-cart-name" style={{ flex: '1 1 140px', fontSize: 14, fontWeight: 700, minWidth: 100 }}>
                     {it.product_name}
                     {/* (3/c) Bitta mahsulot ikki xil rejimda savatda bo'lishi
@@ -1434,9 +1366,10 @@ export default function Pos() {
                     />
                   )}
 
+                  {wide && <div className="pos-line-one">{isDiscounted && <s>{som(it.original_price)}</s>}{som(it.unit_price)}</div>}
                   {(
                     <div className="pos-cart-price" style={{ width: 90, fontSize: 13, textAlign: 'right' }}>
-                      {isDiscounted && (
+                      {isDiscounted && !wide && (
                         <div style={{ textDecoration: 'line-through', color: 'var(--text-dim)', fontSize: 11 }}>
                           {som(it.quantity * it.original_price)}
                         </div>
@@ -1444,7 +1377,7 @@ export default function Pos() {
                       <div style={{ color: isDiscounted ? 'var(--accent)' : undefined, fontWeight: isDiscounted ? 700 : undefined }}>
                         {som(it.quantity * it.unit_price)}
                       </div>
-                      {Number(it.quantity) !== 1 && <div className="cart-one">1 tasi {som(it.unit_price)}</div>}
+                      {!wide && Number(it.quantity) !== 1 && <div className="cart-one">1 tasi {som(it.unit_price)}</div>}
                     </div>
                   )}
 
@@ -1510,8 +1443,107 @@ export default function Pos() {
               </div>
             );
           })}
+    </div>
+  );
 
-          <hr style={{ borderColor: 'var(--border)' }} />
+  return (
+    <div className="pos-page">
+      {touchScan && (
+        <input
+          ref={scanFieldRef}
+          type="text"
+          inputMode="none"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          tabIndex={-1}
+          aria-label="Skaner maydoni"
+          onKeyDown={handleScanFieldKeyDown}
+          style={{ position: 'fixed', top: 0, left: 0, width: 1, height: 1, minHeight: 0, padding: 0, margin: 0, border: 0, opacity: 0, pointerEvents: 'none', fontSize: 16 }}
+        />
+      )}
+      {/* (2026-12-08) Kassa doim ochiq turadi — Bosh sahifadagidek katta soat. */}
+      {/* (2026-12-18) Pastga aylantirilganda ham sarlavha, do'kon nomi va soat
+          tepada qotib turadi. */}
+      <div className="topbar pos-topbar">
+        <h2 style={{ margin: 0 }}>Sotuv (kassa)</h2>
+        <WeatherStrip busy={cart.length > 0} />
+        {/* (2026-12-20) «Internet yo'q» belgisi shu yerga chiqadi (OfflineBar). */}
+        <div id="pos-net-slot" className="pos-net-slot" />
+        {shopTitle ? <div className="pos-shop-name" title={shopTitle}>{shopTitle}</div> : <div className="pos-shop-name-gap" />}
+        <BigClock />
+      </div>
+
+      {message && (
+        <div className="card" style={{ marginBottom: 14, borderColor: message.startsWith('✅') ? 'var(--green)' : 'var(--red)' }}>
+          {message}
+        </div>
+      )}
+
+      {/* (2026-09-18) Savat oldin juda tor bo'lib qolayotgan edi (1.3fr/1fr)
+          — standart nisbat endi savatga ko'proq joy beradi (44%/56%).
+          (2026-09-20) Bu nisbatni endi o'rtadagi chegarani (divider)
+          sudrab o'zgartirish ham mumkin — tanlov localStorage'da saqlanadi. */}
+      <div
+        className={`pos-grid${wide ? ' is-wide' : ''}`}
+        ref={posGridRef}
+        style={{ display: 'grid', gridTemplateColumns: `${splitPct}% 8px 1fr`, gap: 0 }}
+      >
+        <div className="card" style={{ marginRight: 8 }}>
+          {/* (6) Shu maydon ham oddiy matn qidiruvi, ham shtrix-kod skaneri
+              kirishi sifatida ishlaydi — skaner Enter yuborganda aniq
+              moslikni tekshiramiz. */}
+          <div className="scan-row" style={{ marginBottom: 8 }}>
+            <input
+              ref={searchRef}
+              placeholder="Mahsulot qidirish yoki shtrix-kodni skanerlash..."
+              value={search}
+              onChange={(e) => search_(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+            />
+            <ScanButton multi text="Skaner" stop={camStop} note={message} foot={(activeCart?.cart || []).length ? `Tayyor · ${Math.round(total).toLocaleString('uz-UZ')} so'm` : 'Tayyor'} onOpen={() => copyAge().then((a) => { if (a > COPY_FRESH / 2) loadProducts(searchTextRef.current); })} onCode={(code) => processScannedCode(code, true, true)} />
+          </div>
+          {wide && search.trim() && (
+            <div className="pos-find" role="listbox" aria-label="Topilgan mahsulotlar">
+              <div className="pos-find__head"><PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} /><button type="button" className="btn secondary" onClick={closeFind}>✕ Yopish <span className="key-hint">Esc</span></button></div>
+              {productBlock}
+            </div>
+          )}
+          {!wide && <div style={{ marginBottom: 10, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />
+            <button type="button" className="btn secondary today-btn" onClick={() => { loadTodaySales(); setShowTodaySales(true); }}>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length})</button>
+          </div>}
+          {/* (2026-12-07) Ro'yxat endi ekran balandligiga qarab cho'ziladi —
+              avval 420px bilan cheklangani uchun pastda bo'sh joy qolardi. */}
+          {wide ? cartBlock : productBlock}
+        </div>
+
+        {/* (2026-09-20) Sudrab kengligini o'zgartirish uchun chegara —
+            faqat kompyuterda ko'rinadi (mobilda index.css orqali
+            yashiriladi, chunki u yerda .pos-grid bitta ustunga aylanadi). */}
+        <div
+          className="pos-resize-handle"
+          onPointerDown={handleSplitPointerDown}
+          onPointerMove={handleSplitPointerMove}
+          onPointerUp={handleSplitPointerUp}
+          title="Sudrab kenglikni o'zgartiring"
+        />
+
+        {/* (20) Mobilda savat "drawer" sifatida ochiladi — tashqarisiga
+            (shu qoraytirilgan qatlamga) bosilsa yopiladi. Katta ekranda bu
+            qatlam ko'rinmaydi va savat doim ochiq turadi. */}
+        {cartDrawerOpen && <div className="pos-cart-overlay" onClick={() => setCartDrawerOpen(false)} />}
+
+        <div className={`card pos-cart-panel${cartDrawerOpen ? ' open' : ''}`}>
+          {/* (2026-12-12) Telefonda savat butun ekranni egallaydi — yopish tugmasi
+              tepada (kompyuterda ko'rinmaydi). */}
+          <button type="button" className="pos-cart-close" onClick={() => setCartDrawerOpen(false)}>
+            ⬇️ Savatni yopish
+          </button>
+          {!wide && cartBlock}
+
+          {!wide && <hr style={{ borderColor: 'var(--border)' }} />}
 
           {/* (2026-12-22) Umumiy chegirma — belgi bosish shart emas:
               1–2 xonali son — foiz (4 → 4%), 3 va undan ko'p xonali — summa

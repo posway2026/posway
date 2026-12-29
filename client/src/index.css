@@ -2753,3 +2753,31 @@ table.pos-product-row.xl-table.pos-xl .dual-add .btn { white-space: normal; line
 .pay-ask__who { font-size: 20px; font-weight: 800; margin: -6px 0 16px; }
 .pay-ask__who small { display: block; font-size: 15px; font-weight: 600; color: var(--text-dim); }
 .pay-ask .btn { min-height: 58px; font-size: 19px; }
+
+/* (2026-12-29) Yangi kassa: chapda qidiruv + savat, o'ngda mijoz va to'lov */
+.pos-grid.is-wide > .card:first-child { position: relative; display: flex; flex-direction: column; }
+.is-wide .pos-cart-list { flex: 1 1 0; min-height: 320px; overflow-y: auto; }
+.is-wide .pos-cart-list .pos-cart-head { position: sticky; top: 0; z-index: 3; background: var(--panel); padding-bottom: 8px; margin-bottom: 0 !important; }
+.is-wide .pos-cart-item { margin: 0 !important; padding: 0 !important; border-bottom: 1px solid var(--border) !important; }
+.is-wide .pos-cart-line { display: grid !important; grid-template-columns: 26px minmax(0, 1fr) 132px 80px 100px 40px 40px 40px; gap: 6px !important; align-items: center; padding: 10px 6px; }
+.is-wide .pos-cart-line > * { grid-column: auto !important; grid-row: auto !important; }
+.is-wide .pos-cart-cols { grid-template-columns: 26px minmax(0, 1fr) 132px 80px 100px 132px; padding: 8px 6px; background: var(--panel-light); border-radius: 8px; color: var(--text-dim); font-size: 14px; font-weight: 800; }
+.is-wide .pos-cart-cols > :nth-child(3) { text-align: center; }
+.is-wide .pos-cart-cols > :nth-child(4), .is-wide .pos-cart-cols > :nth-child(5) { text-align: right; }
+.is-wide .pos-line-no { font-weight: 800; color: var(--text-dim); text-align: center; }
+.is-wide .pos-cart-line > .pos-cart-name { font-size: 19px !important; }
+.is-wide .pos-cart-line > .pos-cart-qty { justify-content: center; }
+.is-wide .pos-cart-line .pos-cart-qty .btn { min-width: 42px; min-height: 42px; }
+.is-wide .pos-line-one { text-align: right; font-size: 17px; font-weight: 700; }
+.is-wide .pos-line-one s { display: block; font-size: 13px; color: var(--text-dim); font-weight: 500; }
+.is-wide .pos-cart-line > .pos-cart-price { width: auto !important; font-size: 20px !important; font-weight: 900; white-space: nowrap; }
+.is-wide .pos-cart-line > .btn { min-height: 42px; padding: 4px !important; }
+.pos-empty-big { display: grid; justify-items: center; gap: 6px; padding: 70px 16px; color: var(--text-dim); font-size: 18px; text-align: center; }
+.pos-empty-big span { font-size: 58px; opacity: .5; } .pos-empty-big b { font-size: 24px; color: var(--text); }
+.pos-find { position: absolute; z-index: 30; top: 76px; left: 12px; right: 12px; max-height: calc(100% - 90px); display: flex; flex-direction: column; padding: 10px; background: var(--panel); border: 2px solid var(--blue); border-radius: 14px; box-shadow: 0 18px 50px rgba(15, 23, 42, .32); }
+.pos-find__head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pos-find .pos-product-scroll { flex: 0 1 auto !important; min-height: 0; max-height: 60vh !important; overflow-y: auto; }
+.is-wide .pos-cart-line .pos-cart-qty .btn { min-width: 38px; padding: 4px !important; }
+.is-wide .pos-cart-panel .pay-fields { grid-template-columns: 1fr 1fr; }
+.is-wide .pos-cart-line > .pos-cart-name > div { white-space: nowrap; }
+.is-wide .pos-cart-line > .btn { min-width: 0 !important; width: 40px !important; }
