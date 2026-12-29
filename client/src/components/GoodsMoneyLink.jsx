@@ -38,7 +38,7 @@ export default function GoodsMoneyLink({ supplier, open, value, onChange }) {
         </label>
       )}
       {open.trips.length > 0 && (
-        <label>🚚 Mahsulotga olingan puldanmi?
+        <label>💼 Mahsulotga olingan puldanmi?
           <select value={value.trip_id || ''} onChange={(e) => onChange({ ...value, trip_id: Number(e.target.value) || null })}>
             <option value="">Yo'q, kassadan</option>
             {open.trips.map((t) => <option key={t.id} value={t.id}>№{t.id} {t.taken_by}: {som(t.naqd + t.karta)} olgan</option>)}

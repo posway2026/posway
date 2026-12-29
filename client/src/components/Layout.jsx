@@ -73,7 +73,7 @@ const sections = [
     links: [
       { to: '/kassa-harakatlari', icon: '💸', label: 'Kassa harakati', perm: SEES.cash },
       // (2026-12-23) Yukka olingan pul va oldindan to'lovlar.
-      { to: '/yuk-puli', icon: '🚚', label: 'Mahsulot puli', perm: 'kassa_harakat' },
+      { to: '/yuk-puli', icon: '💼', label: 'Mahsulot puli', perm: 'kassa_harakat' },
       { to: '/kassa-yopish', icon: '🔒', label: 'Kunlik kassa yopish', perm: 'kassa_yopish' },
       { to: '/hisobotlar', icon: '📈', label: 'Hisobotlar', perm: ['hisobot', 'qaytarish'] },
       // (2026-12-12) Faqat do'kon egasi, alohida PIN bilan.

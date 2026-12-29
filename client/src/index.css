@@ -2844,3 +2844,6 @@ tr.is-in-cart > td { background: #ecfdf3 !important; }
 .pos-pay-sq .wal-logo { width: 100%; height: auto; aspect-ratio: 1; max-width: 88px; }
 .pos-pay-sq.has-pics .pay-key { margin-top: auto; }
 .wal-look__btn.has-pic { height: auto; padding: 8px 4px; }
+/* (2026-12-29) Menyu yonidagi surish chizig'i: Windows'da oq bo'lib turmasin */
+.sidebar-nav { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.35) transparent; }
+.sidebar-collapsed .sidebar-nav { scrollbar-width: none; }

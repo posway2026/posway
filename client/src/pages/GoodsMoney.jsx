@@ -8,7 +8,7 @@ import { useXlHead } from '../lib/xlHead.js';
 import { som } from '../lib/som.js';
 
 // ---------------------------------------------------------------------
-// (2026-12-23) 🚚 YUK PULI.
+// (2026-12-23) 💼 YUK PULI.
 //  1) Yukka olingan pul — kim qancha olib ketdi va har so'mi qayerga ketdi.
 //     Farq naqdda ham, kartada ham 0 bo'lmaguncha yopilmaydi.
 //  2) Oldindan to'lovlar — yuk kelmasdan berilgan pul, kelguncha eslatadi.
@@ -78,7 +78,7 @@ function Trip({ t, all, run, isAdmin, canDelete, navigate }) {
     <div className="card gm-trip">
       <div className="gm-top">
         <div>
-          <div className="gm-title">🚚 Safar №{t.id} · {t.taken_by}{t.to ? ` · ${t.to}` : ''} <span className={`badge ${open ? 'orange' : t.ok ? 'green' : 'red'}`}>{open ? 'ochiq' : t.ok ? '✅ yopilgan' : "⚠️ farq qayta chiqdi"}</span></div>
+          <div className="gm-title">💼 Safar №{t.id} · {t.taken_by}{t.to ? ` · ${t.to}` : ''} <span className={`badge ${open ? 'orange' : t.ok ? 'green' : 'red'}`}>{open ? 'ochiq' : t.ok ? '✅ yopilgan' : "⚠️ farq qayta chiqdi"}</span></div>
           <div className="gm-dim">{when(t.taken_at)}{t.note ? ` · ${t.note}` : ''}{t.closed_at && !open ? ` · yopdi: ${t.closed_by}, ${when(t.closed_at)}` : ''}</div>
         </div>
         <div className="gm-took">Olib ketildi<b>{money(t.naqd + t.karta)}</b><small>naqd {som(t.naqd)} · karta {som(t.karta)}</small></div>
@@ -269,9 +269,9 @@ export default function GoodsMoney() {
   return (
     <div className="xl-page">
       <div className="topbar xl-head" ref={head}>
-        <h2 style={{ margin: 0 }}>🚚 Mahsulot puli</h2>
+        <h2 style={{ margin: 0 }}>💼 Mahsulot puli</h2>
         <div className="xl-filters">
-          <button type="button" className={`btn ${tab === 'safar' ? '' : 'secondary'}`} onClick={() => setParams({})}>🚚 Mahsulotga olingan pul ({all.trips.filter((t) => t.status === 'ochiq').length})</button>
+          <button type="button" className={`btn ${tab === 'safar' ? '' : 'secondary'}`} onClick={() => setParams({})}>💼 Mahsulotga olingan pul ({all.trips.filter((t) => t.status === 'ochiq').length})</button>
           <button type="button" className={`btn ${tab === 'avans' ? '' : 'secondary'}`} onClick={() => setParams({ bolim: 'avans' })}>⏳ Oldindan to'lovlar ({all.advances.filter((a) => a.status === 'ochiq').length})</button>
           <button type="button" className="btn" onClick={() => setForm(tab === 'safar' ? { kind: 'safar', taken_by: user?.full_name || '', naqd: '', karta: '', to: '', note: '' } : { kind: 'avans', supplier_name: '', naqd: '', karta: '', goods: '', expect_date: '' })}>＋ {tab === 'safar' ? 'Pul olib ketildi' : "Oldindan to'ladim"}</button>
         </div>
@@ -286,7 +286,7 @@ export default function GoodsMoney() {
       <datalist id="gm-people">{all.people.map((s) => <option key={s} value={s} />)}</datalist>
       {form && (
         <div className="modal-overlay"><form className="modal" onSubmit={create}>
-          <h3 style={{ marginTop: 0 }}>{form.kind === 'safar' ? '🚚 Mahsulotga pul olib ketildi' : "⏳ Oldindan to'lov"}</h3>
+          <h3 style={{ marginTop: 0 }}>{form.kind === 'safar' ? '💼 Mahsulotga pul olib ketildi' : "⏳ Oldindan to'lov"}</h3>
           <div className="gm-dim" style={{ marginBottom: 10 }}>Bu eslatma: kassa, qarz va foydaga tegmaydi. Kassa harakatiga alohida yozmang, ikki marta ayrilib qoladi.</div>
           {form.kind === 'safar'
             ? <div className="form-row"><label>Kim oldi *</label><input required list="gm-people" value={form.taken_by} onChange={(e) => set({ taken_by: e.target.value })} /></div>
