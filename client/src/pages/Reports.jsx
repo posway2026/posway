@@ -763,18 +763,19 @@ export default function Reports() {
             </div>
             <SaleDeliveryInfo sale={viewModal.sale} />
             <table className="xl-table xl-flat">
-              <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
+              <thead><tr><th>Mahsulot</th><th>Brend</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
               <tbody>
                 {viewModal.items.map((it) => (
                   <tr key={it.id}>
                     <td>{saleItemName(it)}</td>
+                    <td>{it.brand || '-'}</td>
                     <td>{it.display_quantity ?? it.quantity} {it.display_unit || ''}</td>
                     <td>{som(it.display_unit_price ?? it.unit_price)}</td>
                     <td>{som(it.total_price)}</td>
                   </tr>
                 ))}
-                <ReturnedRows sale={viewModal.sale} />
-                {viewModal.items.length === 0 && (!viewModal.sale?.return_history || !viewModal.sale.return_history.length) && <tr><td colSpan={4} style={{ color: 'var(--text-dim)', fontWeight: 700 }}>{viewModal.sale.is_manual_debt ? "Mahsulot yo'q (qo'lda kiritilgan qarz)" : "↩️ Barcha mahsulotlar qaytarilgan — tafsiloti yuqorida"}</td></tr>}
+                <ReturnedRows sale={viewModal.sale} brand />
+                {viewModal.items.length === 0 && (!viewModal.sale?.return_history || !viewModal.sale.return_history.length) && <tr><td colSpan={5} style={{ color: 'var(--text-dim)', fontWeight: 700 }}>{viewModal.sale.is_manual_debt ? "Mahsulot yo'q (qo'lda kiritilgan qarz)" : "↩️ Barcha mahsulotlar qaytarilgan — tafsiloti yuqorida"}</td></tr>}
               </tbody>
             </table>
             <div className="card" style={{ background: 'var(--panel-light)', padding: 12, margin: '12px 0' }}>

@@ -14,7 +14,7 @@ import WeatherStrip from '../components/WeatherStrip.jsx';
 import SaleMoveModal from '../components/SaleMoveModal.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
 import { usePartTypes, PartTypeFilter } from '../lib/partTypes.jsx';
-import { saleItemName } from '../lib/salePayment.js';
+import { saleItemName, saleBrand } from '../lib/salePayment.js';
 import { useOem } from '../lib/oem.js';
 import { useAuth } from '../AuthContext.jsx';
 import { productWarranty } from '../components/WarrantyInput.jsx';
@@ -197,6 +197,7 @@ export default function Pos() {
 
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState([]);
+  const brandById = (id) => products.find((p) => p.id == id)?.brand || '';
   // O'ng/chap komplekt qatoridagi tugmada bor — alohida qator qilib takrorlanmaydi.
   const smallKits = new Set(products.filter((p) => p.is_kit && (p.kit_parts_info || []).length <= 3).map((p) => p.id));
   // (2026-12-21) Savatdagi har qator yonida tan narx yashirin kodda (etiketkadagidek,
@@ -1148,6 +1149,7 @@ export default function Pos() {
       const customerName = activeCart.customerId ? customers.find((c) => c.id == activeCart.customerId)?.full_name || null : null;
       const displayItems = cart.map((it) => ({
         product_name: it.product_name,
+        brand: brandById(it.product_id),
         combo: it.combo,
         quantity: it.quantity,
         unit_price: it.unit_price,
@@ -1741,7 +1743,7 @@ export default function Pos() {
               🔀 Aralash
             </button>
             {/* (2026-12-30) Yuk yig'ish uchun qog'oz: sotuv yozilmaydi, savat joyida qoladi. */}
-            <button type="button" className="btn secondary" disabled={cart.length === 0} title="Sotmasdan ro'yxatni chiqarish: yuk yig'ish uchun" onClick={() => printReceipt(buildDraftData(cart, { sellerName: user?.full_name, discount: discountAmount }))}>📝 Qoralama</button>
+            <button type="button" className="btn secondary" disabled={cart.length === 0} title="Sotmasdan ro'yxatni chiqarish: yuk yig'ish uchun" onClick={() => printReceipt(buildDraftData(cart.map((it) => ({ ...it, brand: brandById(it.product_id) })), { sellerName: user?.full_name, discount: discountAmount }))}>📝 Qoralama</button>
           </div>
           {/* (34) Aralash to'lov — chekni naqd va karta o'rtasida bo'lib to'lash. */}
           <div>
@@ -2117,6 +2119,7 @@ export default function Pos() {
                   <tr key={i}>
                     <td>
                       {saleItemName(it)}
+                      {saleBrand(it) && <div style={{ fontWeight: 800 }}>{saleBrand(it)}</div>}
                       {Number(it.warranty_days) > 0 && (
                         <div style={{ fontSize: 11, color: 'var(--accent)' }}>🛡️ {it.warranty_days} kun kafolat</div>
                       )}

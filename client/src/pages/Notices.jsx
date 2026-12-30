@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import PeriodPicker, { makePeriod, inPeriod } from '../components/PeriodPicker.jsx';
+import Eslatmalar from '../components/Eslatmalar.jsx';
 import { useXlHead } from '../lib/xlHead.js';
 
 // (2026-12-29) Bildirishnomalar tarixi: egasiga borgan hamma xabar shu yerda qoladi.
 const PAGE = 50;
-const KINDS = [['', '🔔 Hamma turdagi'], ['limit', '⚠️ Limitlar'], ['ombor', '📦 Kam qolgan'], ['qarz', '📞 Qarz muddati'], ['xavfsizlik', '🔐 Xavfsizlik'], ['xabar', '🔔 Boshqa']];
+const KINDS = [['', '🔔 Hamma turdagi'], ['eslatma', '📌 Eslatmalar'], ['limit', '⚠️ Limitlar'], ['ombor', '📦 Kam qolgan'], ['qarz', '📞 Qarz muddati'], ['xavfsizlik', '🔐 Xavfsizlik'], ['xabar', '🔔 Boshqa']];
 
 export default function Notices() {
   const headRef = useXlHead();
@@ -23,7 +24,7 @@ export default function Notices() {
   return (
     <div className="xl-page">
       <div className="topbar xl-head" ref={headRef}>
-        <h2 style={{ margin: 0 }}>Bildirishnomalar tarixi</h2>
+        <h2 style={{ margin: 0 }}>Bildirishnomalar</h2>
         <button type="button" className="btn secondary" onClick={load}>🔄 Yangilash</button>
         <div className="xl-filters">
           <input className="xl-search" type="search" placeholder="🔍 Xabar ichidan qidirish" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -31,6 +32,7 @@ export default function Notices() {
           <PeriodPicker value={period} onChange={setPeriod} options={['today', 'month', 'all', 'range']} />
         </div>
       </div>
+      <Eslatmalar onChange={load} />
       {error && <div className="card" role="alert" style={{ color: 'var(--red)', fontWeight: 700 }}>❌ {error}</div>}
       {!rows && !error && <div className="card">Yuklanmoqda...</div>}
       {rows && (

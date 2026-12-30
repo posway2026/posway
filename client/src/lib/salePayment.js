@@ -31,6 +31,12 @@ export function paymentLines(sale, money) {
   return out;
 }
 
+// Chekdagi brend: nomining o'zida yozilgan bo'lsa takrorlanmaydi.
+export function saleBrand(it) {
+  const b = String(it?.brand || '').trim();
+  return b && !String(it.product_name || '').toLowerCase().includes(b.toLowerCase()) ? b : '';
+}
+
 // Kombo nomi yonida ichidagilari: «Moy + filtr (Moy ×1, Filtr ×1)».
 export function saleItemName(it) {
   const inside = Array.isArray(it?.combo) ? it.combo.map((c) => `${c.name} ×${c.qty_per}`).join(', ') : '';

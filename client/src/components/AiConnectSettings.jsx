@@ -72,8 +72,17 @@ export default function AiConnectSettings() {
         </div>
         <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 8 }}>
           Shu manzilni Claude yoki ChatGPT'ga qo'shing. Ulanayotganda Posway oynasi ochiladi — do'kon egasining login va parolini yozib «Ruxsat berish» ni bosasiz.
-          Ular ma'lumotni <b>faqat o'qiydi</b>: hech narsani o'zgartira, o'chira yoki sota olmaydi.
+          Ular ma'lumotni <b>faqat o'qiydi</b>: hech narsani o'zgartira, o'chira yoki sota olmaydi. Faqat ikki narsa yoza oladi: eslatma va siz tasdiqlaydigan kutilayotgan kirim.
         </div>
+      </div>
+
+      <div className="card" style={{ borderLeft: '5px solid var(--accent)' }}>
+        <h3 style={{ marginTop: 0 }}>📌 Ovozli eslatma</h3>
+        <ol style={{ paddingLeft: 20, margin: 0 }}>
+          <li style={step}>Telefonda Claude yoki ChatGPT'ga gapiring: <i>«Posway'ga eslatma yoz: Damas oyna narxini 380 mingga o'zgartirish kerak, ertaga soat 10 da eslat»</i>.</li>
+          <li style={step}>Eslatma <b>Bildirishnomalar</b> bo'limida bajarilguncha turadi va Telegram botingizga ham boradi.</li>
+          <li style={step}>Narx o'zi o'zgarmaydi. O'zgartirgach, <b>✅ Bajarildi</b> ni bosing.</li>
+        </ol>
       </div>
 
       <div className="card" style={{ borderLeft: '5px solid var(--accent)' }}>
@@ -155,7 +164,7 @@ export default function AiConnectSettings() {
           <h3 style={{ margin: 0 }}>🕘 So'nggi so'rovlar</h3>
           <button type="button" className="btn secondary" onClick={load}>🔄 Yangilash</button>
         </div>
-        <div style={{ fontSize: 14, color: 'var(--text-dim)', margin: '6px 0 10px' }}>Faqat o'qiydi, hech narsani o'zgartirmaydi.</div>
+        <div style={{ fontSize: 14, color: 'var(--text-dim)', margin: '6px 0 10px' }}>Claude va ChatGPT nimani so'ragani.</div>
         {info.log.length === 0 ? (
           <div>Hali so'rov bo'lmagan.</div>
         ) : (

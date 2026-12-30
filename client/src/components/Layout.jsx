@@ -88,7 +88,7 @@ const sections = [
     links: [
       // (2026-12-25) Faqat Posway egasining serverida (POSWAY_VENDOR=1).
       { to: '/markaz', icon: '🖥️', label: 'Boshqaruv markazi', adminOnly: true, vendor: true },
-      { to: '/bildirishnomalar', icon: '🔔', label: 'Bildirishnomalar tarixi', adminOnly: true },
+      { to: '/bildirishnomalar', icon: '🔔', label: 'Bildirishnomalar', adminOnly: true },
       { to: '/sozlamalar', icon: '⚙️', label: 'Sozlamalar' },
     ],
   },
@@ -134,6 +134,16 @@ export default function Layout() {
   const [botOrderCount, setBotOrderCount] = useState(0);
   const [printCount, setPrintCount] = useState(0);
   const [pendingKirimCount, setPendingKirimCount] = useState(0);
+  const [eslatmaCount, setEslatmaCount] = useState(0); // bajarilmagan eslatmalar
+  const watchEslatma = user?.role === 'admin' && !user?.must_change_password;
+  useEffect(() => {
+    if (!watchEslatma) return undefined;
+    const check = () => { if (isOnline()) api.eslatmalar().then((r) => setEslatmaCount(r.length)).catch(() => {}); };
+    check();
+    const t = setInterval(check, 60000);
+    window.addEventListener('posway:eslatma', check);
+    return () => { clearInterval(t); window.removeEventListener('posway:eslatma', check); };
+  }, [watchEslatma]);
   // (2026-12-21) Qabul qilinishi kutilayotgan jo'natmalar (menyuda qizil raqam).
   const [transferInfo, setTransferInfo] = useState({ count: 0 });
   const transferCount = transferInfo.count;
@@ -452,6 +462,7 @@ export default function Layout() {
                       {l.to === '/bot-buyurtmalar' && botOrderCount > 0 && <span className="nav-badge">{botOrderCount}</span>}
                       {l.to === '/filialga-jonatish' && transferCount > 0 && <span className="nav-badge">{transferCount}</span>}
                       {l.to === '/navbatdagi-cheklar' && printCount > 0 && <span className="nav-badge">{printCount}</span>}
+                      {l.to === '/bildirishnomalar' && eslatmaCount > 0 && <span className="nav-badge">{eslatmaCount}</span>}
                       {l.to === '/kutilayotgan-kirimlar' && pendingKirimCount > 0 && <span className="nav-badge">{pendingKirimCount}</span>}
                     </NavLink>
                   );

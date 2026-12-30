@@ -81,6 +81,7 @@ const SAMPLE_RECEIPT = {
     ['Damas sharavoy', '2 dona', "100,000 so'm"],
     ['Moy filtr', '1 dona', "30,000 so'm"],
   ],
+  rowBrands: ['Premium Glass', ''],
   rowNotes: ['Kafolat: 7 kun / Гарантия: 7 дней', null],
   totals: [
     { label: 'Oraliq summa', value: "130,000 so'm" },

@@ -2,7 +2,8 @@
 // (2026-12-12) CLAUDE / CHATGPT UCHUN BUYRUQLAR (MCP "tools").
 //
 // HAMMASI FAQAT O'QIYDI — hech narsani o'zgartirmaydi, o'chirmaydi,
-// sotmaydi. (2026-12-14) Yagona istisno — «kirim_yuborish»: u ham
+// sotmaydi. (2026-12-30) «eslatma_yozish» va «eslatma_bajarildi» faqat eslatma
+// ro'yxatiga yozadi. (2026-12-14) Yana bir istisno — «kirim_yuborish»: u ham
 // kirim QILMAYDI, faqat «kutilayotgan kirim» qoldiradi; haqiqiy kirim
 // Posway'da odam tekshirib «Saqlash» bosgandagina bo'ladi. Raqamlar ilovadagi bilan bir xil funksiyalardan olinadi
 // (Bosh sahifa, Hisobotlar, Mijozlar foydasi, bot).
@@ -21,6 +22,7 @@ import { customerProfitList } from '../routes/customerProfit.js';
 import { summarize as summarizeSuppliers } from '../routes/supplierDebts.js';
 import { buildKirimDraft, draftShortText, createPendingKirim, pendingList, money as kMoney, MAX_KIRIM_ITEMS } from './pendingKirim.js';
 import { notifyNewPendingKirim } from './pendingKirimNotify.js';
+import { addEslatma, dueText, finishEslatma, openEslatma, tellNew } from './eslatma.js';
 
 const num = (v) => Number(v || 0) || 0;
 const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -309,6 +311,46 @@ export const TOOLS = [
         for (const p of closed) lines.push(`- #${p.id} ${p.supplier_name}, ${kMoney(p.total)} — ${p.status === 'done' ? `✅ kirim qilindi (${fmtDateTime(p.done_at)}${p.done_by ? `, ${p.done_by}` : ''})` : `❌ bekor qilindi${p.cancel_reason ? ` (${p.cancel_reason})` : ''}`}`);
       }
       return lines.join('\n');
+    },
+  },
+  {
+    name: 'eslatma_yozish',
+    title: "Posway'ga eslatma qo'shish",
+    readOnly: false,
+    description: "Do'kon egasi «eslatib qo'y», «eslatma yoz», «narxini o'zgartirish kerak», «shuni qilish kerak» desa — Posway'ga eslatma yozadi. Eslatma Posway'dagi Bildirishnomalar bo'limida bajarilguncha turadi va egasining Telegram botiga boradi. Bu FAQAT ESLATMA: narx, qoldiq, kassa va boshqa hech narsa o'zgarmaydi, foydalanuvchiga o'zgardi demang. Foydalanuvchi aytgan bo'lsa darhol chaqiring, qayta so'ramang. Bir gapda bir nechta ish bo'lsa, har biriga alohida chaqiring.",
+    inputSchema: { type: 'object', properties: {
+      matn: { type: 'string', description: "Nima qilish kerakligi, foydalanuvchi aytganidek, qisqa va aniq: mahsulot nomi, eski va yangi narxi, kimning yuki. Aytilmagan raqamni qo'shmang." },
+      vaqt: { type: 'string', description: "Qachon eslatish kerak, Toshkent vaqti: YYYY-MM-DD HH:MM yoki YYYY-MM-DD (09:00 da eslatadi). Foydalanuvchi vaqt aytmagan bo'lsa qo'ymang." },
+    }, required: ['matn'], additionalProperties: false },
+    run(data, args, ctx) {
+      const r = addEslatma(data, { text: args.matn, due: args.vaqt, by: ctx?.userName || '', source: ctx?.client || 'AI' });
+      if (r.error) return `❌ Yozilmadi: ${r.error}.`;
+      if (r.dup) return `ℹ️ Bu eslatma allaqachon bor (#${r.row.id}). Qayta yozilmadi.`;
+      ctx?.after?.push(() => tellNew(r.row));
+      return `✅ Eslatma yozildi (#${r.row.id}): ${r.row.text}${r.row.due ? `\n⏰ ${dueText(r.row.due)} da eslatadi` : ''}\nPosway'da hech narsa o'zgarmadi, bu faqat eslatma.`;
+    },
+  },
+  {
+    name: 'eslatmalar',
+    title: 'Bajarilmagan eslatmalar',
+    readOnly: true,
+    description: "Posway'dagi hali bajarilmagan eslatmalar ro'yxati (raqami, matni, vaqti). «Nima ishlarim bor?», «eslatmalarim» deganda. Faqat o'qiydi.",
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    run(data) {
+      const list = openEslatma(data);
+      if (!list.length) return "Bajarilmagan eslatma yo'q.";
+      return [`Bajarilmagan eslatmalar: ${list.length} ta`, ...list.map((x) => `#${x.id} ${x.text}${x.due ? ` — ⏰ ${dueText(x.due)}${x.late ? " (vaqti o'tdi)" : ''}` : ''}`)].join('\n');
+    },
+  },
+  {
+    name: 'eslatma_bajarildi',
+    title: 'Eslatmani bajarildi deb belgilash',
+    readOnly: false,
+    description: "Foydalanuvchi biror eslatma bajarilganini aytsa — uni ro'yxatdan yopadi. Raqamini eslatmalar buyrug'idan oling; qaysi biri ekani aniq bo'lmasa, so'rang. Mahsulot, narx va kassaga tegmaydi.",
+    inputSchema: { type: 'object', properties: { raqam: { type: 'integer', description: 'Eslatma raqami (#)' } }, required: ['raqam'], additionalProperties: false },
+    run(data, args, ctx) {
+      const r = finishEslatma(data, args.raqam, ctx?.userName || '');
+      return r.error ? `❌ ${r.error}.` : `✅ Bajarildi: ${r.row.text}`;
     },
   },
 ];

@@ -1,5 +1,5 @@
 import { tilOf } from './til.js';
-import { paymentLines, saleItemName } from './salePayment.js';
+import { paymentLines, saleItemName, saleBrand } from './salePayment.js';
 import { deliveryInfoLines } from '../components/SaleDeliveryInfo.jsx';
 import { shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
 // (40) Chek/hujjatlarni CHOP ETISH va PDF QILIB YUKLAB OLISH uchun umumiy,
@@ -236,13 +236,13 @@ function receiptHtml(data, barcodeSvg, design, picks) {
       const subs = (data.rowSubs || [])[i] || [];
       const subHtml = subs.map((t, k) => `<tr><td colspan="${r.length}" style="${note || k < subs.length - 1 ? 'border-bottom:none;' : ''}padding:0 2px 2px 12px; font-size:${pxs(11, 'items')}; color:#000;">${escapeHtml(t)}</td></tr>`).join('');
       return `<tr>${r
-        .map((c, ci) => `<td style="${ci === 0 ? '' : 'text-align:right'}${note || subs.length ? ';border-bottom:none' : ''}${isStruck ? ';text-decoration:line-through;text-decoration-thickness:2px' : ''}">${escapeHtml(c)}</td>`)
+        .map((c, ci) => `<td style="${ci === 0 ? '' : 'text-align:right'}${note || subs.length ? ';border-bottom:none' : ''}${isStruck ? ';text-decoration:line-through;text-decoration-thickness:2px' : ''}">${escapeHtml(c)}${ci === 0 && data.rowBrands?.[i] ? `<div style="font-weight:700">${escapeHtml(data.rowBrands[i])}</div>` : ''}</td>`)
         .join('')}</tr>${subHtml}${noteHtml}`;
     })
     .join('');
   const draftHtml = (data.draftRows || []).map((r, i) => {
     const subs = (data.rowSubs[i] || []).map((t) => `<tr><td colspan="2" style="border-bottom:none;padding:0 2px 2px 12px">${escapeHtml(t)}</td></tr>`).join('');
-    return `<tr><td colspan="2" style="border-bottom:none;padding:5px 2px 0;font-size:${pxs(14, 'items')};font-weight:700">${escapeHtml(r.name)}</td></tr>${subs}
+    return `<tr><td colspan="2" style="border-bottom:none;padding:5px 2px 0;font-size:${pxs(14, 'items')};font-weight:700">${escapeHtml(r.name)}${r.brand ? ` <span style="font-weight:400">(${escapeHtml(r.brand)})</span>` : ''}</td></tr>${subs}
       <tr><td style="font-size:${pxs(14, 'items')};white-space:nowrap"><b>${escapeHtml(r.qty)}</b> × ${escapeHtml(r.price)}</td><td style="font-size:${pxs(14, 'items')};text-align:right;white-space:nowrap">${escapeHtml(r.sum)}</td></tr>`;
   }).join('');
   const totalsHtml = (data.totals || [])
@@ -311,6 +311,7 @@ function receiptHtml(data, barcodeSvg, design, picks) {
       .sub2 span:last-child{ text-align:right; }
       th,td{text-align:left; padding:4px 2px; border-bottom:2px dashed #000; font-size:${pxs(12, 'items')}; color:#000;}
       th{font-weight:700;}
+      .items th:not(:first-child),.items td:not(:first-child){ white-space:nowrap; padding-left:8px; }
       .totals{border-top:2px solid #000; padding-top:6px; margin-top:6px;}
       .qrs{ display:flex; justify-content:center; gap:6mm; margin-top:10px; }
       .qri{ text-align:center; }
@@ -330,7 +331,7 @@ function receiptHtml(data, barcodeSvg, design, picks) {
         : `<div class="sub">${escapeHtml(l)}</div>`)).join('')}
       ${
         (data.columns || []).length
-          ? `<table><thead><tr>${(data.columns || [])
+          ? `<table${data.kind === 'sale' || data.kind === 'return' ? ' class="items"' : ''}><thead><tr>${(data.columns || [])
               .map((c, i) => `<th style="${i === 0 ? '' : 'text-align:right'}">${escapeHtml(c)}</th>`)
               .join('')}</tr></thead><tbody>${draftHtml || rowsHtml}</tbody></table>`
           : ''
@@ -429,7 +430,7 @@ export async function downloadReceiptPdf(data, filename) {
   // (2026-12-10) Kafolatsiz tovar ogohlantirishi PDF'da ham — pastki qatorlar boshida.
   const footerLines = [...(data.warningLines || []), ...(data.footerLines || [])];
   const hasTable = (data.columns || []).length > 0;
-  const noteCount = rowNotes.filter(Boolean).length + (data.rowSubs || []).reduce((s, x) => s + (x ? x.length : 0), 0);
+  const noteCount = rowNotes.filter(Boolean).length + (data.rowSubs || []).reduce((s, x) => s + (x ? x.length : 0), 0) + (data.rowBrands || []).filter(Boolean).length;
 
   // (Chek) Shtrix-kod rasmi — PDF oxirida. Yuklab bo'lmasa (internet yo'q)
   // PDF shtrix-kodsiz chiqadi.
@@ -538,6 +539,12 @@ export async function downloadReceiptPdf(data, filename) {
       // (2026-12-19) Qaytgan qator — ustidan chiziladi.
       if (data.struck && data.struck[i]) { doc.setLineWidth(0.8); doc.line(leftX, y - 3, rightX, y - 3); }
       y += lineHeight;
+      if (data.rowBrands?.[i]) {
+        doc.setFont('DejaVuSans', 'bold');
+        doc.text(String(data.rowBrands[i]), leftX, y - 3);
+        doc.setFont('DejaVuSans', 'normal');
+        y += noteLineHeight;
+      }
       for (const t of (data.rowSubs || [])[i] || []) {
         doc.setFontSize(8);
         doc.text(String(t), leftX + 8, y - 3);
@@ -606,7 +613,7 @@ export function buildDraftData(cart, { sellerName, discount = 0 } = {}) {
     subtitleLines: sellerName ? [`Sotuvchi: ${sellerName}`] : [],
     columns: ['Mahsulot', 'Summa'],
     // Nomi alohida qatorda: tor qog'ozda raqamlar bo'linib ketmasin.
-    draftRows: cart.map((it) => ({ name: it.product_name, qty: `${it.quantity} ${it.unit || 'dona'}`, price: num(it.unit_price), sum: num(it.quantity * it.unit_price) })),
+    draftRows: cart.map((it) => ({ name: it.product_name, brand: saleBrand(it), qty: `${it.quantity} ${it.unit || 'dona'}`, price: num(it.unit_price), sum: num(it.quantity * it.unit_price) })),
     rowSubs: cart.map((it) => (Array.isArray(it.combo) ? it.combo.map((c) => `- ${c.name}: ${Math.round(c.qty_per * it.quantity * 1000) / 1000} ${c.unit || 'dona'}`) : null)),
     totals: [...(discount > 0 ? [{ label: 'Chegirma', value: `-${money(discount)}` }] : []), { label: 'Jami', value: money(sum - discount), bold: true }],
   };
@@ -642,6 +649,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     return [it.product_name, `${qty}${unitLabel}`, money(it.total_price ?? it.unit_price * it.quantity)];
   });
   // (2026-12-24) Kombo: nomlari pastida, summasi bitta (kombo narxi).
+  const rowBrands = (items || []).map(saleBrand);
   const rowSubs = (items || []).map((it) => (Array.isArray(it.combo) ? it.combo.map((c) => `- ${c.name}: ${Math.round(c.qty_per * (Number(it.quantity) || 1) * 1000) / 1000} ${c.unit || 'dona'}`) : null));
   // (37) Kafolat — faqat kafolat kuni belgilangan qatorlarga alohida izoh
   // qo'shiladi (bilingual O'zbek/Rus); qolgan qatorlarga hech narsa
@@ -662,6 +670,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     for (const i of r.items || []) {
       const q = i.display_quantity != null ? i.display_quantity : i.quantity;
       rows.push([i.product_name, `${q} ${i.display_unit || 'dona'}`, money(i.line_total != null ? i.line_total : Number(i.unit_price || 0) * Number(i.quantity || 0))]);
+      rowBrands.push(saleBrand(i));
       rowNotes.push(`↩ QAYTGAN ${day}${i.condition === 'defective' ? ' (yaroqsiz)' : ''}`);
       struck.push(true);
     }
@@ -708,6 +717,7 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
     subtitleLines,
     columns: ['Mahsulot', 'Miqdor', 'Summa'],
     rows,
+    rowBrands,
     rowNotes,
     rowSubs,
     struck,
@@ -749,6 +759,7 @@ export function buildReturnReceiptData({ sale, items, conditions, refund, fromDe
     subtitleLines,
     columns: ['Mahsulot', 'Miqdor', 'Summa'],
     rows,
+    rowBrands: (items || []).map(saleBrand),
     rowNotes,
     totals,
     warningLines: [],

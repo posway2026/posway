@@ -108,7 +108,7 @@ export function processReturnItems(data, {
     returnedSubtotal += lineTotal;
 
     if (!product) {
-      returnedSummary.push({ product_name: it.product_name, quantity, condition: isDefective ? 'defective' : 'sellable', ...lineDisplay(it, quantity) });
+      returnedSummary.push({ product_name: it.product_name, brand: it.brand ?? '', quantity, condition: isDefective ? 'defective' : 'sellable', ...lineDisplay(it, quantity) });
       continue;
     }
 
@@ -167,7 +167,7 @@ export function processReturnItems(data, {
         note: writeoffNote,
       });
     }
-    returnedSummary.push({ product_name: it.product_name || product.name, quantity, condition: isDefective ? 'defective' : 'sellable', ...lineDisplay(it, quantity) });
+    returnedSummary.push({ product_name: it.product_name || product.name, brand: it.brand ?? product.brand ?? '', quantity, condition: isDefective ? 'defective' : 'sellable', ...lineDisplay(it, quantity) });
   }
 
   return { returnedSubtotal, returnedCost, writtenOff, returnedSummary, restockedCount, writtenOffCount };

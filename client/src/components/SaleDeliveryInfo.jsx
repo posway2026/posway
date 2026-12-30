@@ -106,7 +106,7 @@ export function saleInfoLines(sale) {
 
 // (2026-12-19) Chek oynalarida: qaytgan tovarlar jadvalda QOLADI — ustidan
 // chizilgan, "↩ qaytgan" belgisi bilan. cols — jadvaldagi ustunlar soni (4).
-export function ReturnedRows({ sale, cols = 4 }) {
+export function ReturnedRows({ sale, cols = 4, brand = false }) {
   const hist = Array.isArray(sale && sale.return_history) ? sale.return_history : [];
   const rows = [];
   hist.forEach((r, ri) => (r.items || []).forEach((i, ii) => {
@@ -117,6 +117,7 @@ export function ReturnedRows({ sale, cols = 4 }) {
           <s>{i.product_name}</s>{' '}
           <span className="badge red" style={{ textDecoration: 'none' }}>↩ qaytgan {r.at ? new Date(r.at).toLocaleDateString('uz-UZ') : ''}{i.condition === 'defective' ? ' · yaroqsiz' : ''}</span>
         </td>
+        {brand && <td><s>{i.brand || '-'}</s></td>}
         <td><s>{fmtQty(q)} {i.display_unit || 'dona'}</s></td>
         {cols >= 4 && <td><s>{i.unit_price != null ? som(i.unit_price) : ''}</s></td>}
         <td><s>{som(i.line_total != null ? i.line_total : Number(i.unit_price || 0) * Number(i.quantity || 0))}</s></td>

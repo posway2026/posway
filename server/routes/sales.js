@@ -298,6 +298,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
       sale_id: saleId,
       product_id: it.product_id,
       product_name: it.product_name || p?.name || '',
+      brand: p?.brand || '',
       quantity: it.quantity,
       unit_price: it.unit_price,
       total_price: Math.round(Number(it.quantity) * Number(it.unit_price)),
@@ -422,7 +423,8 @@ router.get('/:id', authRequired, anyPerm([...CUSTOMERS, 'kirim', 'mahsulot_tahri
   const data = readData();
   const sale = data.sales.find((s) => s.id == req.params.id);
   if (!sale) return res.status(404).json({ error: 'Topilmadi' });
-  const items = data.sale_items.filter((it) => it.sale_id == req.params.id);
+  // Eski cheklarda brend yozilmagan: mahsulotning o'zidan olinadi.
+  const items = data.sale_items.filter((it) => it.sale_id == req.params.id).map((it) => ({ ...it, brand: it.brand ?? data.products.find((p) => p.id == it.product_id)?.brand ?? '' }));
   // Nasiya to'liq to'langan bo'lsa — oxirgi to'lov sanasi (chekda ko'rinadi).
   const debtPaid = Number(sale.debt_amount || 0) > 0 && !(Number(sale.debt_remaining ?? sale.debt_amount) > 0);
   const lastPay = debtPaid ? (debtPaymentEvents(data)[String(sale.id)] || []).map((e) => e.at).sort().pop() : null;

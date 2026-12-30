@@ -73,18 +73,19 @@ export function MovementDocModal({ doc, onClose }) {
             </div>
             <SaleDeliveryInfo sale={d.sale} />
             <table className="xl-table xl-flat">
-              <thead><tr><th>Mahsulot</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
+              <thead><tr><th>Mahsulot</th><th>Brend</th><th>Miqdor</th><th>Narx</th><th>Summa</th></tr></thead>
               <tbody>
                 {d.items.map((it) => (
                   <tr key={it.id}>
                     <td>{it.product_name}</td>
+                    <td>{it.brand || '-'}</td>
                     <td>{it.display_quantity ?? it.quantity} {it.display_unit || ''}</td>
                     <td>{som(it.display_unit_price ?? it.unit_price)}</td>
                     <td>{som(it.total_price)}</td>
                   </tr>
                 ))}
-                <ReturnedRows sale={d.sale} />
-                {d.items.length === 0 && (!d.sale?.return_history || !d.sale.return_history.length) && <tr><td colSpan={4}>↩️ Barcha mahsulotlar qaytarilgan</td></tr>}
+                <ReturnedRows sale={d.sale} brand />
+                {d.items.length === 0 && (!d.sale?.return_history || !d.sale.return_history.length) && <tr><td colSpan={5}>↩️ Barcha mahsulotlar qaytarilgan</td></tr>}
               </tbody>
             </table>
             <div className="card doc-sum">

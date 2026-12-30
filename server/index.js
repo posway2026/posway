@@ -1,4 +1,6 @@
 import noticeRoutes from './routes/notices.js';
+import eslatmaRoutes from './routes/eslatma.js';
+import { startEslatmaWatch } from './lib/eslatma.js';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -89,6 +91,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/notices', noticeRoutes);
+app.use('/api/eslatmalar', eslatmaRoutes);
 app.use('/api/sales', saleRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/cash-movements', cashMovementRoutes);
@@ -136,6 +139,7 @@ app.listen(PORT, () => {
   startPickupWatch();
   startWebShopWatch();
   startGoodsMoneyWatch();
+  startEslatmaWatch();
   // (2026-12-14) Kutilayotgan kirim 1 kun tasdiqlanmasa — egasining botiga eslatma.
   startPendingKirimWatch();
   // (2026-12-15) Har kecha to'liq zaxira nusxa: bazaga va egasining botiga.
