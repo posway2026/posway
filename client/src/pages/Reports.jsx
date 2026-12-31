@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
 import { parseOfflineBarcode } from '../lib/offlineSales.js';
+import ProfitSheet from '../components/ProfitSheet.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 import SaleMoveModal from '../components/SaleMoveModal.jsx';
 import SalePayModal from '../components/SalePayModal.jsx';
@@ -78,7 +79,6 @@ export default function Reports() {
   const [from, setFrom] = useState(todayStr());
   const [to, setTo] = useState(todayStr());
   const [sales, setSales] = useState([]);
-  const [daily, setDaily] = useState([]);
   const [profitData, setProfitData] = useState(null);
   // "Jami xarajat" bosilganda — qaysi yozuvlardan iboratligi.
   const [showExpenses, setShowExpenses] = useState(false);
@@ -140,7 +140,6 @@ export default function Reports() {
 
   function refreshReports() {
     load();
-    if (canProfit) api.dailyReport().then(setDaily).catch(() => {});
   }
 
   useEffect(() => {
@@ -328,7 +327,7 @@ export default function Reports() {
     || (!/^\d+$/.test(lqDigits) && textScore(lq, [s.customer_name, s.seller_name])?.weak === false)
     || (/^\d+$/.test(lqDigits) && (String(s.id) === lqDigits || String(Math.round(s.total_amount)).startsWith(lqDigits)))));
 
-  const maxDaily = Math.max(1, ...daily.map((d) => d.total));
+  const pays = [{ name: 'Naqd', amount: Math.round(cashTotal), always: true }, ...[...ways.values()].map((w) => ({ name: w.name, amount: Math.round(w.amount) })), { name: 'Qarzga berilgan', amount: Math.round(debtTotal) }];
 
   return (
     <div className="xl-page">
@@ -349,39 +348,6 @@ export default function Reports() {
         </div>
       </div>
 
-      {canProfit && <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h4 style={{ margin: 0 }}>📑 Umumiy hisobot (to'liq, PDF)</h4>
-          <div style={{ color: 'var(--text-dim)', marginTop: 4 }}>
-            Boshidan bugungacha: har bir mahsulot tarixi, qarzdorlar, to'lovlar, ta'minotchilar, kassa — tekshiruvlar bilan. Qog'ozga chiqarish mumkin.
-          </div>
-        </div>
-        <button className="btn" onClick={downloadFullReport} disabled={fullReportBusy}>
-          {fullReportBusy ? 'Tayyorlanmoqda...' : 'PDF yuklab olish'}
-        </button>
-      </div>}
-
-      {canProfit && <div className="card" style={{ marginBottom: 16 }}>
-        <h4 style={{ marginTop: 0 }}>Oxirgi 14 kunlik savdo</h4>
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 140 }}>
-          {daily.map((d) => (
-            <div key={d.day} style={{ flex: 1, textAlign: 'center' }}>
-              <div
-                title={money(d.total)}
-                style={{
-                  background: 'var(--accent)',
-                  height: `${Math.max(4, (d.total / maxDaily) * 110)}px`,
-                  borderRadius: 4,
-                  marginBottom: 4,
-                }}
-              />
-              <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>{d.day.slice(5)}</div>
-            </div>
-          ))}
-          {daily.length === 0 && <div style={{ color: 'var(--text-dim)' }}>Ma'lumot yo'q</div>}
-        </div>
-      </div>}
-
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="form-row" style={{ marginBottom: 0 }}>
           <label>🔎 Chekni topish — shtrix-kodini skanerlang yoki chek raqamini yozib Enter bosing</label>
@@ -398,56 +364,24 @@ export default function Reports() {
 
 
       {canProfit && <div className="card" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <h3 style={{ margin: 0 }}>Foyda hisoboti</h3>
-        </div>
-
         {profitData && (
           <div>
-            <div className="stat-grid" style={{ marginTop: 16 }}>
-              <div className="stat-card"><div className="label">Jami savdo</div><div className="value">{money(profitData.totalSales)}</div></div>
-              <div className="stat-card"><div className="label">Jami tan narx</div><div className="value">{money(profitData.totalCost)}</div></div>
-              <div
-                className="stat-card"
-                role="button"
-                title="Bosing — qaysi xarajatlardan iboratligini ko'rish"
-                style={{ cursor: 'pointer' }}
-                onClick={() => setShowExpenses(true)}
-              >
-                <div className="label">Jami xarajat <span style={{ fontSize: 12 }}>({(profitData.expenses || []).length} ta) — 🔍 ko'rish</span></div>
-                <div className="value" style={{ color: 'var(--red)' }}>{money(profitData.totalExpenses)}</div>
-              </div>
-              <div className="stat-card">
-                <div className="label">Real (kassa) foyda</div>
-                <div className="value" style={{ color: profitData.kassaFoyda >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(profitData.kassaFoyda)}</div>
-              </div>
-            </div>
-            {profitData.realizedMargin !== undefined && (
+            <ProfitSheet data={profitData.sheet} pays={pays} expenseCount={(profitData.expenses || []).length} onExpenses={() => setShowExpenses(true)} />
+            <details className="ps-more">
+              <summary>Batafsil: kutilayotgan foyda, yo'qotishlar, tekshiruv</summary>
               <div className="card" style={{ marginTop: 12, padding: '12px 16px' }}>
-                <div style={{ fontWeight: 800, marginBottom: 6 }}>Real foyda qanday chiqdi (shu davrda QO'LGA TUSHGAN pul bo'yicha):</div>
-                <div style={{ fontSize: 16, lineHeight: 1.8 }}>
-                  Tushgan pul <b>{money(profitData.realizedRevenue)}</b>
-                  {' '}− shu pulning tan narxi <b>{money(profitData.realizedCost)}</b>
-                  {' '}− xarajat <b>{money(profitData.totalExpenses)}</b>
-                  {' '}= <b style={{ color: profitData.kassaFoyda >= 0 ? 'var(--green)' : 'var(--red)' }}>{money(profitData.kassaFoyda)}</b>
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
-                  Yuqoridagi "Jami savdo" va "Jami tan narx" — shu davrda yozilgan cheklar (qarzga va dastavkaga ketganlari bilan), pastdagi "Jami savdo" bilan bir xil. Qarz qismi to'langan kuni o'z tan narxi bilan birga o'sha kunning real foydasiga o'tadi.
-                  {' '}Shu davr cheklarining to'liq foydasi: <b>{money(profitData.periodMargin)}</b>
-                  {Number(profitData.manualDebtInPeriod || 0) > 0 && <> • Shu davrda to'langan eski (Posway'dan oldingi) qarz — savdoga qo'shilmagan, foydasiz: <b>{money(profitData.manualDebtInPeriod)}</b></>}
-                </div>
+                {Number(profitData.manualDebtInPeriod || 0) > 0 && <div>Shu davrda to'langan eski (Posway'dan oldingi) qarz: <b>{money(profitData.manualDebtInPeriod)}</b>. Foydaga qo'shilmaydi.</div>}
                 {profitData.check && (
-                  <div style={{ color: profitData.check.ok ? 'var(--green)' : 'var(--red)', fontWeight: 700, marginTop: 4 }}>
-                    {profitData.check.ok ? '✅' : '⚠️'} Tekshiruv (butun davr): real {money(profitData.check.realizedAllTime)} + kutilayotgan {money(profitData.check.kutilayotgan)} = jami foyda {money(profitData.check.totalMargin)}
+                  <div style={{ color: profitData.check.ok ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>
+                    {profitData.check.ok ? '✅' : '⚠️'} Tekshiruv, hamma cheklar, xarajatsiz: qo'lga tekkan {money(profitData.check.realizedAllTime)} + kutilayotgan {money(profitData.check.kutilayotgan)} = {money(profitData.check.totalMargin)}
                   </div>
                 )}
               </div>
-            )}
             <div className="card" style={{ marginTop: 12, background: 'var(--panel-light)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>📒 Kutilayotgan foyda (hali qaytarilmagan qarzlardan)</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>Mijoz qarzni to'laganda, to'lagan qismining foyda ulushi o'sha kuni real foydaga o'tadi</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>📒 Kutilayotgan foyda (hozirgi hamma qarzlardan)</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>Mijoz qarzni to'laganda, to'lagan qismining foyda ulushi o'sha kuni «Qo'lga tekkan foyda»ga o'tadi</div>
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>{money(profitData.kutilayotganFoyda)}</div>
               </div>
@@ -518,16 +452,11 @@ export default function Reports() {
                 </table>
               </div>
             )}
+            </details>
           </div>
         )}
       </div>}
 
-      {canProfit && <div className="stat-grid">
-        <div className="stat-card"><div className="label">Jami savdo</div><div className="value">{money(total)}</div></div>
-        <div className="stat-card"><div className="label">Naqd</div><div className="value">{money(cashTotal)}</div></div>
-        {[...ways.values()].map((w) => <div key={w.key} className="stat-card"><div className="label">{w.name}</div><div className="value">{money(w.amount)}</div></div>)}
-        <div className="stat-card"><div className="label">Qarzga berilgan</div><div className="value" style={{ color: 'var(--red)' }}>{money(debtTotal)}</div></div>
-      </div>}
       {!canProfit && <p style={{ color: 'var(--text-dim)' }}>Sizga oxirgi 31 kunning cheklari ko'rinadi. Eskirog'ini raqami yoki shtrix-kodi bilan toping.</p>}
 
       <div className="card">
@@ -595,6 +524,19 @@ export default function Reports() {
           </tbody>
         </table>
       </div>
+
+      {canProfit && <div className="card" style={{ marginTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h4 style={{ margin: 0 }}>📑 Umumiy hisobot (to'liq, PDF)</h4>
+          <div style={{ color: 'var(--text-dim)', marginTop: 4 }}>
+            Boshidan bugungacha: har bir mahsulot tarixi, qarzdorlar, to'lovlar, ta'minotchilar, kassa — tekshiruvlar bilan. Qog'ozga chiqarish mumkin.
+          </div>
+        </div>
+        <button className="btn" onClick={downloadFullReport} disabled={fullReportBusy}>
+          {fullReportBusy ? 'Tayyorlanmoqda...' : 'PDF yuklab olish'}
+        </button>
+      </div>}
+
 
       {returnModal && (() => {
         const preview = computeReturnPreview(returnModal);

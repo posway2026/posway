@@ -5,6 +5,7 @@ import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed
 import { computeShopSnapshot, getPeriodRange, TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { walletName } from '../lib/wallets.js';
 import { computeDashboardDetail } from '../lib/dashboardDetail.js';
+import { profitSheet } from '../lib/profitSheet.js';
 import { computeProfit } from '../lib/profit.js';
 import { movementText } from '../lib/cashbook.js';
 import { lossSummary } from '../lib/stockLosses.js';
@@ -183,6 +184,7 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
     expenseCount: expensesInPeriod.length,
     expenses,
     totalSalesWithOldDebt,
+    sheet: profitSheet(data, start, end, { realizedMargin, totalExpenses }),
   });
 });
 
