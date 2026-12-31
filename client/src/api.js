@@ -323,6 +323,7 @@ export const api = {
   dismissPrintJobs: (ids) => request('/print-jobs/dismiss', { method: 'POST', body: JSON.stringify({ ids }) }),
   createSupplier: (payload) => request('/supplier-debts/supplier', { method: 'POST', body: JSON.stringify(payload) }),
   markKirimLabelsPrinted: (id) => request(`/supplier-debts/kirim-document/${id}/labels-printed`, { method: 'POST' }),
+  findSales: (p) => request(`/sales/find?${new URLSearchParams(p)}`),
   listSales: (from, to) => request(`/sales${from && to ? `?from=${from}&to=${to}` : ''}`),
   getSale: (id) => request(`/sales/${id}`),
   // (2026-12-15) 12 soniyada javob kelmasa — kassa chekni o'zida saqlaydi

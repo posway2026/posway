@@ -153,7 +153,9 @@ export default function Reports() {
   useEffect(() => {
     const id = Number(searchParams.get('chek'));
     if (id > 0) {
-      openViewModal({ id });
+      if (searchParams.get('qaytar')) openReturnModal({ id });
+      else openViewModal({ id });
+      searchParams.delete('qaytar');
       searchParams.delete('chek');
       setSearchParams(searchParams, { replace: true });
     }

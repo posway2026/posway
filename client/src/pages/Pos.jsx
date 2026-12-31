@@ -10,6 +10,8 @@ import { findPeople } from '../lib/personSearch.js';
 import { printReceipt, downloadReceiptPdf, buildDraftData, buildSaleReceiptData, parseSaleBarcode, buildCostCode } from '../lib/receipt.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import { useLocations, stockAt } from '../components/Locations.jsx';
+import AllCheks from '../components/AllCheks.jsx';
+import HolidayStrip, { useHoliday } from '../components/HolidayStrip.jsx';
 import WeatherStrip from '../components/WeatherStrip.jsx';
 import SaleMoveModal from '../components/SaleMoveModal.jsx';
 import SettleDeliveryModal from '../components/SettleDeliveryModal.jsx';
@@ -161,6 +163,7 @@ export default function Pos() {
   const canDiscount = can('chegirma');
   const canNasiya = can('nasiya');
   const canAddCustomer = can('mijoz_tahrir');
+  const [bayram, tabrik] = useHoliday();
   const canOpenSale = can('qaytarish') || can('hisobot');
   // Joylar: kassa FAQAT do'kon qoldig'idan sotadi — ro'yxatda ham shu
   // qoldiq ko'rsatiladi (omborda bori alohida eslatiladi).
@@ -177,6 +180,7 @@ export default function Pos() {
   // Bugungi cheklar — kassa qidiruv ostidagi tugma bilan oynada ochiladi (qaytarish uchun tez topish).
   const [todaySales, setTodaySales] = useState([]);
   const [showTodaySales, setShowTodaySales] = useState(false);
+  const [allCheks, setAllCheks] = useState(false); // «Qaytarish»: hamma cheklar
   const [moveSale, setMoveSale] = useState(null); // (2026-12-24) chekni mijozga o'tkazish
   function loadTodaySales() {
     const day = localDayStr();
@@ -1332,6 +1336,7 @@ export default function Pos() {
               <button type="button" className="btn secondary" style={{ padding: '6px 12px', fontSize: 13 }} onClick={addNewCart}>+ Yangi</button>
             )}
             {wide && <button type="button" className="btn secondary today-btn" style={{ marginLeft: 'auto' }} onClick={() => { loadTodaySales(); setShowTodaySales(true); }}>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length})</button>}
+            {wide && canOpenSale && <button type="button" className="btn secondary all-cheks-btn" title="Hamma cheklar: topish, ko'rish, qaytarish" onClick={() => setAllCheks(true)}>↩️ Qaytarish</button>}
             {wide && zoomBox}
             <button
               type="button"
@@ -1512,9 +1517,10 @@ export default function Pos() {
       <div className="topbar pos-topbar">
         <h2 style={{ margin: 0 }}>Sotuv (kassa)</h2>
         <WeatherStrip busy={cart.length > 0} />
+        {bayram && <HolidayStrip day={bayram} busy={cart.length > 0} />}
         {/* (2026-12-20) «Internet yo'q» belgisi shu yerga chiqadi (OfflineBar). */}
         <div id="pos-net-slot" className="pos-net-slot" />
-        {shopTitle ? <div className="pos-shop-name" title={shopTitle}>{shopTitle}</div> : <div className="pos-shop-name-gap" />}
+        {bayram && tabrik && !cart.length ? <div className={`pos-tabrik${bayram.art ? '' : ' is-sokin'}`} style={{ '--n': bayram.text.length }}><b>{bayram.text}</b></div> : shopTitle ? <div className="pos-shop-name" title={shopTitle}>{shopTitle}</div> : <div className="pos-shop-name-gap" />}
         <div className="pos-top-right"><QuickLogout busy={saving} /><BigClock /></div>
       </div>
 
@@ -1558,6 +1564,7 @@ export default function Pos() {
           {!wide && <div style={{ marginBottom: 10, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <PartTypeFilter types={partTypes} value={typeFilter} onChange={setTypeFilter} />
             <button type="button" className="btn secondary today-btn" onClick={() => { loadTodaySales(); setShowTodaySales(true); }}>🧾 Bugungi cheklar ({todaySales.length + offlineQueue.length})</button>
+            {canOpenSale && <button type="button" className="btn secondary all-cheks-btn" onClick={() => setAllCheks(true)}>↩️ Qaytarish</button>}
             {zoomBox}
           </div>}
           {/* (2026-12-07) Ro'yxat endi ekran balandligiga qarab cho'ziladi —
@@ -2059,6 +2066,7 @@ export default function Pos() {
         </div>
       )}
 
+      {allCheks && <AllCheks canReturn={can('qaytarish')} onClose={() => setAllCheks(false)} onOpen={(id, back) => navigate(`/hisobotlar?${new URLSearchParams(back ? { chek: id, qaytar: 1 } : { chek: id })}`)} />}
       {moveSale && <SaleMoveModal sale={moveSale} onClose={() => setMoveSale(null)} onDone={() => { setMoveSale(null); loadTodaySales(); }} />}
 
       {/* (20) Mobilda savatni ochish uchun pastda suzuvchi tugma. Katta

@@ -11,6 +11,7 @@ import { piecesUnit, piecesValue } from '../lib/costLayers.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 import { findOrder as findBotOrder, markSold as markBotOrderSold, markPaid as markBotOrderPaid } from '../lib/shopBot.js';
 import { notifyLater, notifySale, notifySaleMovedAway, notifySalePayment, notifyDelivery, notifyDeliveryCancelled, notifyReturn, notifyOwners, fmtDateTime } from '../lib/customerBot.js';
+import { searchList } from '../lib/searchText.js';
 import { cleanUid, readOffline, findOfflineSale, saleResult } from '../lib/offlineSale.js';
 import { liveProduct } from '../lib/productMerge.js';
 import { cardParts, cleanQr, recordTax } from '../lib/wallets.js';
@@ -410,6 +411,52 @@ router.get('/', authRequired, anyPerm(CUSTOMERS), (req, res) => {
     seller_name: data.users.find((u) => u.id == s.user_id)?.full_name || '',
   }));
   res.json(withNames);
+});
+
+// (2026-12-31) Kassadagi «Qaytarish»: hamma cheklar ichidan topish. Qog'oz chek yo'q,
+// kuni ham esda yo'q bo'lsa — mahsulot, mijoz, telefon, summa yoki chek raqami bilan.
+router.get('/find', authRequired, anyPerm(['qaytarish', 'hisobot']), (req, res) => {
+  const { q = '', from = '', to = '' } = req.query;
+  const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 50));
+  const data = readData();
+  const dayOf = (s) => new Date(Date.parse(s.created_at) + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
+  const itemsOf = new Map();
+  for (const it of data.sale_items || []) {
+    if (!itemsOf.has(Number(it.sale_id))) itemsOf.set(Number(it.sale_id), []);
+    itemsOf.get(Number(it.sale_id)).push(it);
+  }
+  const products = new Map((data.products || []).map((p) => [Number(p.id), p]));
+  const customers = new Map((data.customers || []).map((c) => [Number(c.id), c]));
+  let rows = (data.sales || []).filter((s) => !s.is_manual_debt);
+  // Umumiy hisobot ruxsati yo'q xodim — oxirgi 31 kun (ro'yxatdagi bilan bir xil).
+  const all = seesTotals(req.user);
+  if (!all) rows = rows.filter((s) => Date.now() - Date.parse(s.created_at) < 31 * 86400000);
+  if (from) rows = rows.filter((s) => dayOf(s) >= from);
+  if (to) rows = rows.filter((s) => dayOf(s) <= to);
+  rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id);
+
+  const text = String(q).trim().replace(/^#/, '').slice(0, 100);
+  const digits = /^[\d\s.,+]+$/.test(text) ? text.replace(/\D/g, '') : '';
+  const goods = (s) => [...(itemsOf.get(Number(s.id)) || []), ...(s.return_history || []).flatMap((h) => h.items || [])];
+  if (digits) {
+    const hit = (s) => String(s.id) === digits || String(Math.round(Number(s.total_amount) || 0)) === digits
+      || goods(s).some((i) => String(Math.round(Number(i.unit_price) || 0)) === digits)
+      || (digits.length >= 4 && String(customers.get(Number(s.customer_id))?.phone || '').replace(/\D/g, '').includes(digits));
+    rows = rows.filter(hit).sort((a, b) => (String(b.id) === digits) - (String(a.id) === digits));
+  } else if (text) {
+    rows = searchList(rows, text, (s) => [customers.get(Number(s.customer_id))?.full_name, ...goods(s).flatMap((i) => [i.product_name, i.brand ?? products.get(Number(i.product_id))?.brand])]);
+  }
+  const names = new Map((data.users || []).map((u) => [Number(u.id), u.full_name]));
+  res.json({
+    count: rows.length,
+    days: all ? null : 31,
+    rows: rows.slice(0, limit).map((s) => ({
+      id: s.id, created_at: s.created_at, total_amount: s.total_amount, payment_type: s.payment_type, payment_status: s.payment_status,
+      card_parts: cardParts(data, s, saleSplit(s).karta), customer_name: customers.get(Number(s.customer_id))?.full_name || null, seller_name: names.get(Number(s.user_id)) || '',
+      fully_returned: !!s.fully_returned, returned: (s.return_history || []).reduce((t, h) => t + Number(h.returnedValue || 0), 0),
+      items: goods(s).map((i) => ({ name: i.product_name, brand: i.brand ?? products.get(Number(i.product_id))?.brand ?? '', qty: i.display_quantity ?? i.quantity, unit: i.display_unit || i.unit || 'dona', returned: !!i.condition })),
+    })),
+  });
 });
 
 // (2026-12-15) Internetsiz chiqqan chekdagi shtrix-kod (98...) yoki "OFF-3".

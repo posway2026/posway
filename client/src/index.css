@@ -2885,3 +2885,32 @@ button.ps-row small { color: var(--accent); text-decoration: underline; }
 .ps-more { margin-top: 14px; }
 .ps-more > summary { cursor: pointer; padding: 6px 0; font-size: 17px; font-weight: 700; color: var(--accent); }
 @media (max-width: 800px) { .ps-cols { grid-template-columns: 1fr; } .ps-row { font-size: 17px; } .ps-row.ps-real { font-size: 19px; } .ps-prod :is(th, td):is(:nth-child(2), :nth-child(4), :nth-child(5)) { display: none; } }
+
+.all-cheks > input[type="search"] { width: 100%; font-size: 18px; }
+.ac-range { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.ac-range input[type="date"] { width: auto; flex: 0 1 180px; }
+.ac-note { color: var(--text-dim); font-weight: 600; margin: 8px 0; }
+.ac-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 16px; padding: 10px 4px; border-top: 1px solid var(--border); }
+.ac-top { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 16px; font-weight: 600; }
+.ac-goods { margin-top: 2px; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.ac-goods .is-back { text-decoration: line-through; color: var(--text-dim); }
+.ac-sum { font-size: 19px; white-space: nowrap; }
+.ac-act { display: flex; gap: 8px; }
+@media (max-width: 700px) { .ac-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; } .ac-act .btn { padding: 8px 12px; } .ac-main { grid-column: 1 / -1; } .all-cheks-btn { flex: 1 1 100%; } }
+.topbar.pos-topbar > .bayram.bayram { position: absolute; z-index: 0; inset: 0 0 auto; height: 36px; pointer-events: none; transition: opacity 0.5s; }
+.pos-topbar > .bayram.is-busy { opacity: 0.45; }
+.pos-topbar:has(> .bayram) { position: relative; }
+@media (min-width: 769px) { .main-content .topbar.pos-topbar:has(> .bayram) { position: sticky; } }
+.b-lamp { animation: b-lamp 2.4s ease-in-out infinite; }
+.bayram.is-busy .b-lamp { animation: none; }
+@keyframes b-lamp { 50% { opacity: 0.35; } }
+.pos-topbar:has(> .bayram) > :not(.sky, .bayram) { position: relative; z-index: 1; }
+/* Tabrik joyiga qarab kichrayadi: uzun matn ham kesilmaydi, soat pastga tushmaydi. */
+.pos-tabrik { flex: 1 1 0; min-width: 0; container-type: inline-size; text-align: center; animation: b-in 0.8s ease-out; }
+.pos-tabrik b { display: block; white-space: nowrap; font-weight: 900; font-style: italic; line-height: 1.2; padding-top: 12px; color: #c62828; font-size: min(40px, calc(150cqw / var(--n))); }
+/* Quyosh yoki oy yozuvning ostida qolmasin. */
+.pos-topbar[data-sky='ochiq'] > .pos-tabrik, .pos-topbar[data-sky='kecha'] > .pos-tabrik { margin-left: 80px; }
+.pos-tabrik.is-sokin b { color: #1c3c78; }
+[data-theme='tungi'] .pos-tabrik b, [data-theme='premium'] .pos-tabrik b { color: #ffd54f; }
+@keyframes b-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .b-lamp, .pos-tabrik { animation: none; } }

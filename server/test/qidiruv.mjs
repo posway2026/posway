@@ -40,4 +40,15 @@ console.log("\n— Kombo qoldig'i qidiruvda (bot va AI)");
 {const{buildSearchText}=await import('../lib/productSearch.js');const D=(b)=>({locations:[{id:1,name:"Do'kon",type:'dokon',is_active:true}],products:[{id:1,name:'Bar onex',quantity:7,stock:{1:7},sale_price:180000,costPrice:150000},{id:2,name:'Sharavoy',quantity:b,stock:{1:b},sale_price:50000,costPrice:30000},{id:3,name:'Test kombo',is_combo:true,combo_parts:[{product_id:1,qty_per:1},{product_id:2,qty_per:2}],quantity:0,sale_price:210000,costPrice:210000}]});
 const a=buildSearchText(D(17),'test kombo'),b=buildSearchText(D(1),'test kombo');
 ok('7 ta sotsa bo\'ladi',/yana 7 ta sotsa bo'ladi/.test(a)&&!/Qolmagan/.test(a),a);ok('yetmasa aytadi',/yetmaydi/.test(b),b);ok("ichidagilari ko'rinadi",/Bar onex ×1, Sharavoy ×2/.test(a),a);}
+console.log("\n— Kassadagi «Qaytarish»: hamma cheklar ichidan topish");
+{const o=await mk({name:'Matiz oyna',brand:'Timsoll',sale_price:360000});const m=await mk({name:'Matiz moyi',sale_price:180000});const c=await api('POST','/customers',{full_name:'Aziz Karimov',phone:'+998901234567'});
+const sale=(l,x)=>api('POST','/sales',{items:l.map(([p,q,nm,pr])=>({product_id:p.id,product_name:nm,quantity:q,unit_price:pr})),paid_naqd:0,paid_karta:0,...x});
+const a=await sale([[o,1,'Matiz oyna',360000],[m,1,'Matiz moyi',180000]],{paid_naqd:540000}),b=await sale([[m,2,'Matiz moyi',180000]],{customer_id:c.id,paid_naqd:360000});const A=a.id||a.sale?.id,B=b.id||b.sale?.id;
+const f=async(q,x='')=>(await api('GET','/sales/find?q='+encodeURIComponent(q)+x)).rows?.map(r=>r.id);const is=(t,g,w)=>ok(t,JSON.stringify(g)===JSON.stringify(w),g);
+is('nomi bilan',await f('matiz oyna'),[A]);is('brendi bilan',await f('timsol'),[A]);is('mijozi bilan',await f('karimov'),[B]);is('telefon oxiri bilan',await f('4567'),[B]);is('summasi bilan',await f('540 000'),[A]);is('raqami bilan',await f('#'+A),[A]);is('boshqa kunda yo\'q',await f('','&from=2020-01-01&to=2020-01-02'),[]);
+const adm=tok;const user=async(u,permissions)=>{tok=adm;await api('POST','/auth/users',{full_name:u,username:u,password:'zx81qw',role:'kassir',permissions});tok=(await api('POST','/auth/login',{username:u,password:'zx81qw'})).token};
+await user('sotuvchi',['sotuv']);ok('ruxsatsiz xodimga ochilmaydi',!!(await api('GET','/sales/find')).error);
+await user('qaytaruvchi',['sotuv','qaytarish']);const r=await api('GET','/sales/find');ok("qaytarish ruxsati bor xodimga: 31 kun, tan narxsiz",r.days===31&&r.count===2&&!/cost|margin|profit/i.test(JSON.stringify(r)),r);
+tok=adm;const it=(await api('GET','/sales/'+A)).items.find(x=>x.product_id===o.id);const ret=await api('DELETE','/sales/'+A,{returnItemIds:[it.id],itemConditions:{[it.id]:'sellable'},refund:{naqd:360000,karta:0}});const row=(await api('GET','/sales/find?q=oyna')).rows?.[0];
+ok("qisman qaytgan chek ham topiladi, qaytgani belgilangan",!ret.error&&row?.id===A&&row.returned===360000&&!row.fully_returned&&row.items.some(x=>x.returned&&/oyna/.test(x.name)),[ret,row]);}
 console.log(`\n${n-fail}/${n} to'g'ri`);process.exit(fail?1:0);
