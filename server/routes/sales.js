@@ -619,7 +619,7 @@ router.post('/:id/close-debt', authRequired, permRequired('qarz_yopish'), (req, 
 
   if (refundNaqd > 0 || refundKarta > 0 || removed.naqd > 0 || removed.karta > 0) {
     const refundNote = `Chek #${sale.id}${customerName ? ' — ' + customerName : ''} qarzi yopildi, oldindan to'langan qism qaytarildi`;
-    logRefundMovements(data, { refundNaqd, refundKarta, removed, note: refundNote, user: req.user });
+    logRefundMovements(data, { refundNaqd, refundKarta, removed, note: refundNote, user: req.user, sale_id: sale.id });
   }
 
   sale.debt_remaining = 0;

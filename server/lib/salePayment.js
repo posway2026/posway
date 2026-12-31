@@ -108,6 +108,6 @@ export function changePayment(data, saleId, input, { by, can }) {
   }
   const after = payText(data, sale);
   if (!Array.isArray(sale.payment_changes)) sale.payment_changes = [];
-  sale.payment_changes.push({ at: now, by, before, after });
+  sale.payment_changes.push({ at: now, by, before, after, naqd: naqd - old.paid_naqd });
   return { sale, before, after, customer, more_debt: debt > old.debt_amount };
 }

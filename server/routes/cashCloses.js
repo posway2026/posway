@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { computeCashPosition } from '../lib/cashbook.js';
+import { daySummary } from '../lib/dayCash.js';
 import { moneyAway } from '../lib/goodsMoney.js';
 import { findWallet, walletRows } from '../lib/wallets.js';
 
@@ -65,6 +66,7 @@ router.post('/', authRequired, permRequired('kassa_yopish'), (req, res) => {
     ...(walletRows(data).some((w) => w.amount) ? { expected_wallets: walletRows(data).filter((w) => w.amount).map(({ key, name, amount }) => ({ key, name, amount })) } : {}),
     actual_naqd: actual,
     difference,
+    day: daySummary(data),
     note: note || '',
     resolved: false,
     closed_by: req.user?.full_name || "Noma'lum",

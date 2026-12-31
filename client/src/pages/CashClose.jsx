@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import { useAuth } from '../AuthContext.jsx';
 import { useXlHead } from '../lib/xlHead.js';
+import { buildCashCloseReceiptData, printReceipt } from '../lib/receipt.js';
 import { som } from '../lib/som.js';
 
 function money(n) {
@@ -196,6 +197,7 @@ export default function CashClose() {
           <div style={{ marginTop: 16, padding: 12, borderRadius: 10, background: 'var(--panel-light)', border: '1px solid var(--border)' }}>
             ✅ Saqlandi — {formatDateTime(result.created_at)}: kutilgan {money(result.expected_naqd)}, sanalgan {money(result.actual_naqd)}, farq{' '}
             <b style={{ color: result.difference === 0 ? 'var(--green)' : 'var(--red)' }}>{money(result.difference)}</b>
+            <div style={{ marginTop: 10 }}><button type="button" className="btn" onClick={() => printReceipt(buildCashCloseReceiptData(result))}>🖨️ Chek chiqarish</button></div>
             {isAdmin && result.difference !== 0 && (
               <div style={{ marginTop: 10 }}>
                 <button
@@ -333,6 +335,7 @@ export default function CashClose() {
                 </td>
                 <td>{h.closed_by || '-'}</td>
                 <td style={{ display: 'flex', gap: 4 }}>
+                  <button type="button" className="btn secondary" style={{ fontSize: 12, padding: '4px 8px' }} title="Kassa chekini chiqarish" onClick={() => printReceipt(buildCashCloseReceiptData(h))}>🖨️ Chek</button>
                   {editingId !== h.id && (
                     <button type="button" className="btn secondary" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => openEdit(h)}>Tahrirlash</button>
                   )}

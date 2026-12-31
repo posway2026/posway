@@ -284,7 +284,7 @@ export function refreshSaleCost(data, sale) {
 // allaqachon sale.total_amount/margin to'g'ridan-to'g'ri kamaytirilishi
 // orqali hisobga olingan — bu yangi xarajat emas, oldingi tushumning
 // bekor qilinishi).
-export function logRefundCashMovement(data, { amount, payment_method, note, user, inflow_removed_naqd = 0, inflow_removed_karta = 0 }) {
+export function logRefundCashMovement(data, { amount, payment_method, note, user, sale_id, inflow_removed_naqd = 0, inflow_removed_karta = 0 }) {
   if (!Array.isArray(data.cash_movements)) data.cash_movements = [];
   const now = new Date().toISOString();
   const id = nextId(data, 'cash_movements');
@@ -299,6 +299,7 @@ export function logRefundCashMovement(data, { amount, payment_method, note, user
     updated_at: now,
     payment_method: payment_method === 'karta' ? 'karta' : 'naqd',
     is_inventory: true,
+    ...(sale_id ? { sale_id: Number(sale_id) } : {}),
     // Kirim tomonidan (sotuv yozuvidan) allaqachon ayrilgan qism — kassa
     // hisobida qaytarilgan pul ikki marta ayirilmasligi uchun (cashbook.js).
     inflow_removed_naqd: round(inflow_removed_naqd),
@@ -310,7 +311,7 @@ export function logRefundCashMovement(data, { amount, payment_method, note, user
 // Bir qaytarish uchun kerakli (naqd va/yoki karta) harakatlarni yozadi.
 // "Kirimdan ayrilgan" summalar faqat BIRINCHI yozilgan harakatda saqlanadi
 // (ikkinchisida 0) — kassa hisobi barcha harakatlar bo'yicha yig'adi.
-export function logRefundMovements(data, { refundNaqd, refundKarta, removed, note, user }) {
+export function logRefundMovements(data, { refundNaqd, refundKarta, removed, note, user, sale_id }) {
   const parts = [];
   if (refundNaqd > 0) parts.push({ amount: refundNaqd, payment_method: 'naqd' });
   if (refundKarta > 0) parts.push({ amount: refundKarta, payment_method: 'karta' });
@@ -324,6 +325,7 @@ export function logRefundMovements(data, { refundNaqd, refundKarta, removed, not
       ...part,
       note,
       user,
+      sale_id,
       inflow_removed_naqd: index === 0 ? removed.naqd : 0,
       inflow_removed_karta: index === 0 ? removed.karta : 0,
     });

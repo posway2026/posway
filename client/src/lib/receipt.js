@@ -729,6 +729,41 @@ export function buildSaleReceiptData(sale, items, { customerName, sellerName: se
   };
 }
 
+// (2026-12-31) Kassa cheki: kun yakuni. Foyda yozilmaydi: chekni xodim ham ko'radi.
+export function buildCashCloseReceiptData(c) {
+  const d = c.day;
+  const line = (label, v, x) => ({ label, value: money(v), ...x });
+  const sep = { sep: true };
+  const signed = (v) => `${v < 0 ? '-' : '+'}${money(Math.abs(v))}`;
+  const totals = [];
+  if (d) {
+    const s = d.sales;
+    totals.push(line(`Savdo (${s.count} ta chek)`, s.total, { bold: true }));
+    if (s.naqd) totals.push(line('Naqd', s.naqd));
+    if (s.karta) totals.push(line('Karta', s.karta));
+    for (const w of s.qr) totals.push(line(w.name, w.amount));
+    if (s.qarz) totals.push(line('Qarzga', s.qarz));
+    if (s.old) totals.push(line("Eski qarz to'lovi", s.old));
+    totals.push(sep, line('Naqd: kun boshida', d.cash.start, { bold: true }));
+    for (const r of d.cash.rows) totals.push({ label: r.label, value: signed(r.amount) });
+    if (d.cash.away) totals.push(line('Posway kassasida', d.cash.end), { label: 'Yukka olingan, oldindan berilgan', value: signed(-d.cash.away) });
+  }
+  totals.push(line("Bo'lishi kerak", c.expected_naqd, { bold: true }), line('Sanaldi', c.actual_naqd, { bold: true }));
+  totals.push(c.difference ? { label: c.difference > 0 ? 'ORTIQCHA' : 'KAMOMAD', value: money(Math.abs(c.difference)), bold: true, danger: true } : { label: 'Farq', value: "yo'q", bold: true });
+  const cards = [['Karta', c.expected_karta], ...(c.expected_wallets || []).map((w) => [w.name, w.amount])].filter(([, v]) => v);
+  if (cards.length) totals.push(sep, ...cards.map(([k, v]) => line(`${k} hisobida`, v)));
+  return {
+    kind: 'cash',
+    showBrand: true,
+    title: `Kassa №${c.id}`,
+    titleDate: new Date(c.created_at).toLocaleString('uz-UZ'),
+    subtitleLines: [`Yopdi: ${c.closed_by || '-'}`],
+    totals,
+    warningLines: c.note ? [`Izoh: ${c.note}`] : [],
+    footerLines: ['Imzo: ____________________'],
+  };
+}
+
 // (2026-12-18) Qaytarish cheki — "Qaytarishni tasdiqlash" bosilgach
 // avtomatik chiqadi: qaysi chekdan, nima qaytdi (holati bilan), mijozga
 // qancha pul qaytarildi (naqd/karta) va qancha qarz/kutilayotgan to'lovdan

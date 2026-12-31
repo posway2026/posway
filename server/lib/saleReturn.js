@@ -97,7 +97,7 @@ export function performSaleReturn(data, sale, opts = {}, user = null) {
 
   if (refundNaqd > 0 || refundKarta > 0 || removed.naqd > 0 || removed.karta > 0) {
     const refundNote = `Chek #${sale.id}${customerName ? ' — ' + customerName : ''} qaytarildi: ${returnedSummary.map((r) => `${r.product_name} x${r.quantity}`).join(', ')}`;
-    logRefundMovements(data, { refundNaqd, refundKarta, removed, note: refundNote, user });
+    logRefundMovements(data, { refundNaqd, refundKarta, removed, note: refundNote, user, sale_id: sale.id });
   }
 
   // (2026-12-08) Chek HECH QACHON o'chirilmaydi — mijoz tarixida nima olgani,
