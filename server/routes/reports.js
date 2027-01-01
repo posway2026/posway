@@ -6,6 +6,7 @@ import { computeShopSnapshot, getPeriodRange, TASHKENT_OFFSET_MS } from '../lib/
 import { walletName } from '../lib/wallets.js';
 import { computeDashboardDetail } from '../lib/dashboardDetail.js';
 import { profitSheet } from '../lib/profitSheet.js';
+import { lossRange, lossSheet } from '../lib/lossSheet.js';
 import { archiveView, currentView, workStart } from '../lib/workStart.js';
 import { computeProfit } from '../lib/profit.js';
 import { movementText } from '../lib/cashbook.js';
@@ -159,6 +160,10 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
   // Eski nom (netProfit) muvofiqlik uchun endi "kassaFoyda" bilan bir xil qiymatni bildiradi.
   const netProfit = kassaFoyda;
 
+  const sheet = profitSheet(data, start, end, { realizedMargin, totalExpenses });
+  const lossIn = lossRange(begun, archive, start, end);
+  sheet.loss = lossSheet(data, lossIn, sheet.profit);
+
   res.json({
     work_start: begun ? { at: begun.at, archive, first: archiveView(readData()).sales.filter((s) => !s.is_manual_debt).reduce((m, s) => (s.created_at < m ? s.created_at : m), begun.at) } : null,
     period,
@@ -177,7 +182,7 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
     manualDebtInPeriod,
     // (2026-12-10) Yaroqsiz / yo'qolgan / topilgan tovar shu davrda — faqat
     // ombor qiymatiga ta'sir qiladi (savdo, kassa, foyda o'zgarmaydi).
-    losses: lossSummary(data, start, end),
+    losses: lossSummary(data, lossIn.start, lossIn.end),
     check: {
       realizedAllTime: profit.realizedAllTime,
       kutilayotgan: profit.kutilayotganFoyda,
@@ -189,7 +194,7 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
     expenseCount: expensesInPeriod.length,
     expenses,
     totalSalesWithOldDebt,
-    sheet: profitSheet(data, start, end, { realizedMargin, totalExpenses }),
+    sheet,
   });
 });
 

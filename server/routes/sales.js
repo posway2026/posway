@@ -167,6 +167,12 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   const qr = qrIn.qr || null;
   const debt_amount = isPending ? 0 : Math.max(0, total_amount - paid);
   const pending_amount = isPending ? total_amount : 0;
+  // (2027-01-01) Qarz kimniki ekani noma'lum qolmasin. Internetsiz chekda mahsulot
+  // berib yuborilgan: rad etilmaydi, egasiga ogohlantirish boradi.
+  if (debt_amount > 0 && !data.customers.some((c) => c.id == customer_id)) {
+    if (!offline) return res.status(400).json({ error: 'Qarzga sotish uchun mijozni tanlang' });
+    offlineWarnings.push('Qarzga sotilgan, lekin mijoz yozilmagan');
+  }
 
   // Sotuvning umumiy "turi" — hisobotlarda va chekda ko'rsatish uchun.
   // Qarz qoldig'i bo'lsa har doim 'qarz' (upfront qismning naqd/karta
@@ -619,6 +625,7 @@ router.post('/:id/close-debt', authRequired, permRequired('qarz_yopish'), (req, 
 
   if (allItems.length === 0) {
     sale.debt_remaining = 0;
+    sale.debt_forgiven = remaining;
     sale.debt_closed_at = now;
     sale.debt_closed_by = req.user.id;
     sale.debt_resolution = 'forgiven';

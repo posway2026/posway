@@ -31,6 +31,15 @@ export default function ProfitSheet({ data, pays, expenseCount, onExpenses }) {
           {data.waiting !== 0 && <Row label="Hali olinmagan foyda" hint="qarzda va yo'lda" sign="−" value={data.waiting} />}
           {data.earlier !== 0 && <Row label="Oldingi qarzlardan tushgan foyda" sign="+" value={data.earlier} />}
           <Row label="Qo'lga tekkan foyda" value={data.real} kind={`ps-real${tone(data.real)}`} />
+          {data.loss?.rows.length > 0 && (
+            <div className="ps-loss">
+              <h3>Zarar</h3>
+              <Row label="Foyda" value={data.profit} />
+              {data.loss.rows.map((r) => <Row key={r.key} label={r.name} sign={r.amount > 0 ? '−' : '+'} value={Math.abs(r.amount)} />)}
+              <Row label="Zarardan keyin qolgani" value={data.loss.left} kind={`ps-sum${tone(data.loss.left)}`} />
+              <p>Faqat ma'lumot: zarar yuqoridagi foydadan ayrilmagan.</p>
+            </div>
+          )}
         </section>
         <section>
           <h3>Savdo qanday to'landi</h3>

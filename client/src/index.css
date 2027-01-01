@@ -2876,6 +2876,8 @@ tr.is-in-cart > td { background: #ecfdf3 !important; }
 .ps-row b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ps-row small { margin-left: 8px; color: var(--text-dim); font-size: 14px; }
 button.ps-row { cursor: pointer; }
+.ps-loss { margin-top: 18px; }
+.ps-loss p { margin: 2px 4px 0; color: var(--text-dim); font-size: 14px; }
 button.ps-row small { color: var(--accent); text-decoration: underline; }
 .ps-row.ps-sum { border-top: 2px solid var(--text); border-bottom-color: transparent; font-weight: 800; }
 .ps-row.ps-real { margin-top: 6px; padding: 12px; border: 0; border-radius: 10px; background: var(--panel-light); font-size: 22px; font-weight: 800; }
