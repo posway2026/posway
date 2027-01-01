@@ -119,6 +119,11 @@ export function claimJobs(station, kinds, limit = 5) {
   return out;
 }
 
+// Shu filialda kassa kompyuteri hozir ishlab turibdimi (yangi qurilmaga taklif qilish uchun).
+export function stationReady(kind) {
+  return Date.now() - (seen.get(`${currentBranchId()}:${kind}`) || 0) <= ALIVE_MS;
+}
+
 export function finishJob(id, ok, error) {
   const j = mine(id);
   if (!j) return { error: 'Buyruq topilmadi' };

@@ -1,7 +1,7 @@
 import { tilOf } from './til.js';
 import { paymentLines, saleItemName, saleBrand } from './salePayment.js';
 import { deliveryInfoLines } from '../components/SaleDeliveryInfo.jsx';
-import { shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
+import { askWhereToPrint, shouldSendRemote, sendToKassaPrinter } from './remotePrint.js';
 // (40) Chek/hujjatlarni CHOP ETISH va PDF QILIB YUKLAB OLISH uchun umumiy,
 // qayta ishlatiladigan modul — Sotuv (kassa), Hisobotlar, Mijozlar/Qarz va
 // Ta'minotchilarga qarzim sahifalarining barchasida bir xil ishlaydi.
@@ -138,6 +138,11 @@ export function printHtmlSilently(html, opts = {}) {
     printViaHelper(html, { kind, widthMm, copies: opts.copies || 1, title: opts.title || (kind === 'label' ? 'Etiketka' : 'Chek') }).then((ok) => {
       if (!ok) printViaIframe(html, opts);
     });
+    return;
+  }
+  // Yangi qurilma: qayerdan chiqishi hali tanlanmagan.
+  if ((kind === 'chek' || kind === 'label') && !cfg.enabled && !cfg.remoteSet) {
+    askWhereToPrint(kind).then((remote) => (remote ? printHtmlSilently(html, opts) : printViaIframe(html, opts)));
     return;
   }
   printViaIframe(html, opts);
@@ -1192,6 +1197,7 @@ export async function printLabelsBatch(jobs) {
     const svg = await labelBarcodeSvg(j.data, design);
     parts.push({ html: buildLabelHtml(j.data, svg, design, j.copies), copies: Math.max(1, Math.min(200, Math.round(Number(j.copies) || 1))) });
   }
+  await askWhereToPrint('label');
   const cfg = getHelperConfig();
   let rest = parts;
   // (2026-12-10) Telefon / Mini App — hammasi kassa printeriga (har mahsulot bitta buyruq).

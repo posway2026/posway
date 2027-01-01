@@ -123,7 +123,12 @@ export default function WorkStartSettings() {
           </tbody>
         </table>
         <p style={{ fontSize: 16, color: 'var(--text-dim)' }}>Oldingi cheklar: <Link to="/hisobotlar">Hisobotlar</Link> → «Arxiv». Chekni raqami yoki shtrix-kodi bilan topib, qaytarsa ham bo'ladi.</p>
-        <button type="button" className="btn secondary" onClick={() => { setErr(''); setAsk('cancel'); }}>Adashib bosilgan bo'lsa, bekor qilish</button>
+        {data.started.undo_until && (
+          <>
+            <button type="button" className="btn secondary" onClick={() => { setErr(''); setAsk('cancel'); }}>Adashib bosilgan bo'lsa, bekor qilish</button>
+            <p style={{ fontSize: 15, color: 'var(--text-dim)', margin: '8px 0 0' }}>{`Bekor qilish ${when(data.started.undo_until)} gacha ishlaydi, keyin yopiladi.`}</p>
+          </>
+        )}
         {modal}
       </div>
     );

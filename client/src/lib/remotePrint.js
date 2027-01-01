@@ -10,13 +10,49 @@
 
 import { api } from '../api.js';
 import { holdPrint, queueChanged } from './printHold.js';
-import { getHelperConfig, printToast } from './printHelper.js';
+import { getHelperConfig, printToast, setHelperConfig } from './printHelper.js';
 import { isMiniApp } from './telegramApp.js';
 
 export function shouldSendRemote() {
   const cfg = getHelperConfig();
   if (cfg.enabled) return false; // bu kompyuterning o'zida printer bor
   return isMiniApp() || !!cfg.remote;
+}
+
+// (2027-01-01) Yangi kompyuter: printeri tanlanmagan, kassa kompyuteri esa ishlab turibdi.
+// PDF oynasi ochilib qolmasin: birinchi chekda bir marta so'raladi, javob shu qurilmada
+// saqlanadi (Sozlamalar → Posway printer da o'zgaradi). true — kassa printeriga.
+let asking = null;
+export function askWhereToPrint(kind) {
+  const cfg = getHelperConfig();
+  if (cfg.enabled || cfg.remote || cfg.remoteSet) return Promise.resolve(shouldSendRemote());
+  if (!asking) asking = ask(kind).catch(() => false).finally(() => { asking = null; });
+  return asking;
+}
+async function ask(kind) {
+  const st = await Promise.race([api.printStation(), new Promise((r) => setTimeout(() => r(null), 3000))]);
+  if (!st?.[kind]) return false;
+  return new Promise((done) => {
+    const el = document.createElement('div');
+    el.className = 'modal-overlay';
+    el.style.zIndex = 400;
+    el.innerHTML = `<div class="modal where-print" role="alertdialog" aria-labelledby="where-print-h">
+      <h3 id="where-print-h">🖨️ Chek qayerdan chiqsin?</h3>
+      <p>Bir marta tanlaysiz, shu qurilma eslab qoladi.</p>
+      <button type="button" class="btn" data-v="1">Kassa printeridan</button>
+      <button type="button" class="btn secondary" data-v="0">Shu qurilmaga ulangan printerdan</button>
+    </div>`;
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const remote = b.dataset.v === '1';
+      setHelperConfig({ ...getHelperConfig(), remote, remoteSet: true });
+      el.remove();
+      done(remote);
+    });
+    document.body.appendChild(el);
+    el.querySelector('button').focus();
+  });
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

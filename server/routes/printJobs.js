@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authRequired } from '../middleware/auth.js';
-import { addJob, claimJobs, finishJob, releaseJobs, dismissJobs, getJob, listWaiting } from '../lib/printQueue.js';
+import { addJob, stationReady, claimJobs, finishJob, releaseJobs, dismissJobs, getJob, listWaiting } from '../lib/printQueue.js';
 
 // (2026-12-10) Umumiy printer navbati — lib/printQueue.js'ga qarang.
 const router = Router();
@@ -31,6 +31,8 @@ router.post('/:id/done', (req, res) => {
 });
 
 router.get('/', (req, res) => res.json({ jobs: listWaiting() }));
+
+router.get('/station', (req, res) => res.json({ chek: stationReady('chek'), label: stationReady('label') }));
 
 router.get('/:id', (req, res) => {
   const j = getJob(req.params.id, req.query.html === '1');

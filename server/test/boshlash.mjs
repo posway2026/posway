@@ -57,6 +57,7 @@ const k=(await api('GET','/cash-closes/expected')).cashOnHand;const close=await 
 const pdf=await fetch(`http://127.0.0.1:${P}/api/reports/full-pdf`,{headers:{authorization:'Bearer '+tok}});eq("to'liq hisobot PDF",[pdf.status,(await pdf.arrayBuffer()).byteLength>5000],[200,true]);
 const u=await api('POST','/auth/users',{username:'sotuvchi',password:'Parol12345',full_name:'Sotuvchi',role:'kassir'});tok=(await api('POST','/auth/login',{username:'sotuvchi',password:'Parol12345'})).token;
 eq("xodimga yopiq",[(await raw('GET','/work-start')).s,(await raw('POST','/work-start/cancel',{password:'Parol12345'})).s],[403,403]);tok=admin;
+const{canUndo}=await import('../lib/workStart.js'),W={at:'2027-01-01T10:00:00Z'};eq('bekor qilish faqat 1 kun',[canUndo(W,Date.parse('2027-01-02T09:59:59Z')),canUndo(W,Date.parse('2027-01-02T10:00:00Z')),!!(await api('GET','/work-start')).started.undo_until],[true,false,true]);
 await api('POST','/work-start/cancel',{password:PW});eq("bekor qilinsa hammasi qo'shiladi",await prof(),[400000,25000,140000+28000-28000,115000,20000,true]);
 await new Promise(r=>setTimeout(r,200));v=await api('GET','/work-start');await api('POST','/work-start',{password:PW,actual:Object.fromEntries(v.now.cash.map(c=>[c.key,c.drawer])),seen:v.seen});
 eq('farq bo\'lmasa tuzatish yozilmaydi',(await api('GET','/cash-closes/adjustments')).length,3);

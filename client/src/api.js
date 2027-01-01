@@ -317,6 +317,7 @@ export const api = {
   createPrintJob: (payload) => request('/print-jobs', { method: 'POST', body: JSON.stringify(payload) }),
   getPrintJob: (id, html = false) => request(`/print-jobs/${id}${html ? '?html=1' : ''}`),
   listPrintJobs: () => request('/print-jobs'),
+  printStation: () => request('/print-jobs/station'),
   claimPrintJobs: (station, kinds) => request('/print-jobs/claim', { method: 'POST', body: JSON.stringify({ station, kinds }) }),
   finishPrintJob: (id, ok, error) => request(`/print-jobs/${id}/done`, { method: 'POST', body: JSON.stringify({ ok, error }) }),
   releasePrintJobs: (ids) => request('/print-jobs/release', { method: 'POST', body: JSON.stringify({ ids }) }),

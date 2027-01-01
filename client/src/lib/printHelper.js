@@ -32,7 +32,8 @@ const PRINTER_DPI = 203;
 export function isHandheld() {
   try {
     const ua = navigator.userAgent;
-    return /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    // Katta planshetda Chrome o'zini kompyuter deb tanitadi (Macintosh yoki X11; Linux): sensorli ekrandan bilinadi.
+    return /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh|X11; Linux/.test(ua) && navigator.maxTouchPoints > 1);
   } catch { return false; }
 }
 

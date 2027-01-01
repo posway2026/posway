@@ -20,6 +20,10 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 const KINDS = ['sales', 'cash_movements', 'debt_payments'];
 
 export const workStart = (data) => data?.meta?.work_start || null;
+// Adashib bosilgan bo'lsa bekor qilish faqat bir kun ochiq: keyin haqiqiy savdo hisobi aralashib ketmasin.
+export const UNDO_MS = 24 * 3600 * 1000;
+export const undoUntil = (w) => new Date(Date.parse(w.at) + UNDO_MS).toISOString();
+export const canUndo = (w, now = Date.now()) => !!w && now < Date.parse(w.at) + UNDO_MS;
 export const inArchive = (data, kind, row) => { const w = workStart(data); return !!w && n(row?.id) <= n(w.last?.[kind]); };
 
 // Yangi hisob: arxiv cheklari "eski qarz"ga aylanadi, arxiv xarajatlari tushib qoladi.

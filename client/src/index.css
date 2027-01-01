@@ -2923,3 +2923,9 @@ button.ps-row small { color: var(--accent); text-decoration: underline; }
 [data-theme='tungi'] .pos-tabrik b, [data-theme='premium'] .pos-tabrik b { color: #ffd54f; }
 @keyframes b-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .b-lamp, .pos-tabrik { animation: none; } }
+
+/* (2027-01-01) Yangi qurilmada birinchi chek: qayerdan chiqsin */
+.where-print { max-width: 440px; }
+.where-print h3 { margin-top: 0; }
+.where-print p { font-size: 17px; }
+.where-print .btn { display: block; width: 100%; min-height: 56px; margin-top: 10px; font-size: 18px; }

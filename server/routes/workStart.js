@@ -4,7 +4,7 @@ import { authRequired, roleRequired } from '../middleware/auth.js';
 import { createBackup } from '../lib/backup.js';
 import { alarm } from '../lib/passwordReset.js';
 import { findWallet } from '../lib/wallets.js';
-import { markStart, startWarnings, statement, workStart } from '../lib/workStart.js';
+import { canUndo, markStart, startWarnings, statement, undoUntil, workStart } from '../lib/workStart.js';
 import { addAdjustment } from './cashCloses.js';
 import { passwordOk } from './backup.js';
 
@@ -19,7 +19,7 @@ router.get('/', (req, res) => {
   const data = readData();
   const now = statement(data);
   const w = workStart(data);
-  res.json({ started: w ? { at: w.at, by: w.by, statement: w.statement } : null, now, seen: mark(now), warnings: w ? [] : startWarnings(data) });
+  res.json({ started: w ? { at: w.at, by: w.by, statement: w.statement, undo_until: canUndo(w) ? undoUntil(w) : null } : null, now, seen: mark(now), warnings: w ? [] : startWarnings(data) });
 });
 
 let busy = false;
@@ -63,6 +63,7 @@ router.post('/', async (req, res) => {
 router.post('/cancel', (req, res) => {
   const data = readData();
   if (!workStart(data)) return res.status(400).json({ error: 'Ish boshlash kuni belgilanmagan' });
+  if (!canUndo(workStart(data))) return res.status(400).json({ error: "Bir kundan oshdi, endi bekor qilib bo'lmaydi" });
   if (!passwordOk(req, res)) return undefined;
   delete data.meta.work_start;
   writeData(data);
