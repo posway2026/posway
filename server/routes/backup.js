@@ -19,7 +19,7 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((err) => {
   if (!res.headersSent) res.status(500).json({ error: "Bajarib bo'lmadi — hech narsa o'chirilmadi. Birozdan keyin qayta urinib ko'ring." });
 });
 
-function passwordOk(req, res) {
+export function passwordOk(req, res) {
   const u = readData().users.find((x) => Number(x.id) === Number(req.user.id));
   const ip = clientIp(req);
   const wait = waitMinutes(ip, u?.username, true);

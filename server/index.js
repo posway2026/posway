@@ -26,6 +26,7 @@ import pendingKirimRoutes from './routes/pendingKirims.js';
 import backupRoutes from './routes/backup.js';
 import stockCountRoutes from './routes/stockCounts.js';
 import staffRoutes from './routes/staff.js';
+import workStartRoutes from './routes/workStart.js';
 import serverPaymentRoutes from './routes/serverPayment.js';
 import branchRoutes from './routes/branches.js';
 import shopRoutes from './routes/shop.js';
@@ -111,6 +112,7 @@ app.use('/api/bot-orders', botOrderRoutes);
 app.use('/api/pending-kirims', pendingKirimRoutes);
 // (2026-12-15) Zaxira nusxa va tiklash — faqat admin.
 app.use('/api/backup', backupRoutes);
+app.use('/api/work-start', workStartRoutes);
 app.use('/api/staff', staffRoutes);
 app.use('/api/stock-counts', stockCountRoutes);
 // Server hamma filialga bitta — to'lovi ham bitta joyda.

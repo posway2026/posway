@@ -2883,6 +2883,13 @@ button.ps-row small { color: var(--accent); text-decoration: underline; }
 .ps-row.is-minus b { color: var(--red); }
 .ps-total td { border-top: 2px solid var(--text); font-weight: 800; }
 .ps-more { margin-top: 14px; }
+/* (2027-01-01) Ish boshlash kuni */
+.ws-cash { align-items: center; }
+.ws-cash small { display: block; margin: 0; }
+.ws-cash input { flex: 0 0 auto; width: 170px; min-width: 0; text-align: right; font-size: 18px; }
+.ws-table th { position: static !important; }
+.ws-zero { border-color: #fcd34d; background: #fffbeb; }
+.ws-note { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: var(--text-dim); }
 .ps-more > summary { cursor: pointer; padding: 6px 0; font-size: 17px; font-weight: 700; color: var(--accent); }
 @media (max-width: 800px) { .ps-cols { grid-template-columns: 1fr; } .ps-row { font-size: 17px; } .ps-row.ps-real { font-size: 19px; } .ps-prod :is(th, td):is(:nth-child(2), :nth-child(4), :nth-child(5)) { display: none; } }
 

@@ -16,6 +16,7 @@
 import { computeCashPosition } from './cashbook.js';
 import { cardParts, walletRows } from './wallets.js';
 import { manualDebtCollections } from './profit.js';
+import { currentView } from './workStart.js';
 import { isLow } from './lowRule.js';
 import { saleSplit } from './returns.js';
 
@@ -56,21 +57,23 @@ export function getPeriodRange(period = 'daily') {
   return { start, end };
 }
 
-export function computeShopSnapshot(data) {
+// whole: ish boshlangan kunning kassa chekida o'sha kungi hamma savdo ko'rinsin.
+export function computeShopSnapshot(data, { whole = false } = {}) {
   const { start: todayStart, end: todayEnd } = getPeriodRange('daily');
   const { start: monthStart, end: monthEnd } = getPeriodRange('monthly');
 
   const currentSales = Array.isArray(data.sales) ? data.sales : [];
   const currentSaleItems = Array.isArray(data.sale_items) ? data.sale_items : [];
-  const currentSaleIds = new Set(currentSales.map((s) => Number(s.id)));
 
   // (2026-12-08) Eski qarz kiritilishi savdo emas; uning to'lovi esa
   // to'langan kunning savdosi (naqd/karta bo'yicha).
-  const todaySalesArr = currentSales.filter((s) => !s.is_manual_debt && !s.fully_returned).filter((s) => {
+  // Savdo ish boshlash kunidan sanaladi; kassa va qarzlar esa to'liq hisobdan.
+  const newSales = whole ? currentSales : currentView(data).sales;
+  const todaySalesArr = newSales.filter((s) => !s.is_manual_debt && !s.fully_returned).filter((s) => {
     const d = new Date(s.created_at);
     return d >= todayStart && d <= todayEnd;
   });
-  const monthSalesArr = currentSales.filter((s) => !s.is_manual_debt && !s.fully_returned).filter((s) => {
+  const monthSalesArr = newSales.filter((s) => !s.is_manual_debt && !s.fully_returned).filter((s) => {
     const d = new Date(s.created_at);
     return d >= monthStart && d <= monthEnd;
   });
@@ -84,6 +87,7 @@ export function computeShopSnapshot(data) {
   const activeProducts = (data.products || []).filter((p) => !p.is_deleted);
   const lowStockCount = activeProducts.filter(isLow).length;
 
+  const currentSaleIds = new Set(newSales.filter((s) => !s.archived).map((s) => Number(s.id)));
   const validSaleItems = currentSaleItems.filter((it) => currentSaleIds.has(Number(it.sale_id)));
   const productAgg = {};
   for (const it of validSaleItems) {

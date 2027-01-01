@@ -19,6 +19,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { readData, writeData } from '../db/store.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
+import { currentView } from '../lib/workStart.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
 
 const router = Router();
@@ -108,7 +109,7 @@ router.post('/unlock', (req, res) => {
 
 // Hisobga kiradigan cheklar (mahsulotli, to'liq qaytarilmagan).
 function productSales(data) {
-  return (data.sales || []).filter((s) => !s.is_manual_debt && !s.fully_returned && num(s.total_amount) > 0);
+  return (currentView(data).sales || []).filter((s) => !s.is_manual_debt && !s.fully_returned && num(s.total_amount) > 0);
 }
 
 function emptyAgg() {

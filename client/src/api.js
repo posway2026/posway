@@ -372,7 +372,10 @@ export const api = {
   dashboardDetail: (kind) => request(`/reports/dashboard-detail/${encodeURIComponent(kind)}`),
   dailyReport: () => request('/reports/daily'),
   // (2026-12-09) Foyda hisoboti sahifadagi Dan/Gacha sanalari bo'yicha.
-  profitReport: (from, to) => request(`/reports/profit?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+  profitReport: (from, to, archive) => request(`/reports/profit?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${archive ? '&arxiv=1' : ''}`),
+  workStart: () => request('/work-start'),
+  workStartSet: (payload) => request('/work-start', { method: 'POST', body: JSON.stringify(payload) }),
+  workStartCancel: (password) => request('/work-start/cancel', { method: 'POST', body: JSON.stringify({ password }) }),
   // Umumiy (to'liq) hisobot — server PDF tayyorlab beradi, biz uni faylga
   // saqlaymiz. JSON emas, fayl qaytgani uchun request() o'rniga alohida.
   downloadFullReport: async () => {

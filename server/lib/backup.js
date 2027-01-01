@@ -208,7 +208,7 @@ const WIPE = [
   'stock_movements', 'stock_transfers', 'stock_writeoffs', 'stock_losses', 'stock_counts', 'kit_disassemblies',
   'low_stock_alerts', 'bot_orders', 'staff_days', 'staff_log', 'notices',
 ];
-const WIPE_META = ['owner_bot_state', 'shop_bot_state', 'deleted_old_debts', 'product_merges', 'ad_counts'];
+const WIPE_META = ['owner_bot_state', 'shop_bot_state', 'deleted_old_debts', 'product_merges', 'ad_counts', 'work_start'];
 
 // Toza ma'lumotni hisoblab beradi (berilgan obyektni o'zgartirmaydi).
 export function cleanStart(source, { keepProducts = true, keepCustomers = true, keepSuppliers = true } = {}) {

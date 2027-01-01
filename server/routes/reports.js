@@ -6,6 +6,7 @@ import { computeShopSnapshot, getPeriodRange, TASHKENT_OFFSET_MS } from '../lib/
 import { walletName } from '../lib/wallets.js';
 import { computeDashboardDetail } from '../lib/dashboardDetail.js';
 import { profitSheet } from '../lib/profitSheet.js';
+import { archiveView, currentView, workStart } from '../lib/workStart.js';
 import { computeProfit } from '../lib/profit.js';
 import { movementText } from '../lib/cashbook.js';
 import { lossSummary } from '../lib/stockLosses.js';
@@ -43,7 +44,7 @@ router.get('/full-pdf', authRequired, permRequired('hisobot'), async (req, res) 
 });
 
 router.get('/daily', authRequired, permRequired('hisobot'), (req, res) => {
-  const data = readData();
+  const data = currentView(readData());
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - 14);
   const recent = data.sales.filter((s) => !s.is_manual_debt && new Date(s.created_at) >= cutoff);
@@ -60,7 +61,10 @@ router.get('/daily', authRequired, permRequired('hisobot'), (req, res) => {
 
 router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
   const { period = 'daily', from, to } = req.query;
-  const data = readData();
+  // (2027-01-01) Ish boshlash kunidan keyingi hisob; arxiv=1 — tayyorgarlik davri.
+  const begun = workStart(readData());
+  const archive = !!begun && req.query.arxiv === '1';
+  const data = archive ? archiveView(readData()) : currentView(readData());
   // (2026-12-09) Hisobotlar sahifasidagi BITTA sana filtri (Dan/Gacha) endi
   // foyda hisobotiga ham ta'sir qiladi: from/to — Toshkent kunlari
   // (YYYY-MM-DD). Berilmasa — eski period (daily/monthly/yearly) ishlaydi.
@@ -156,6 +160,7 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
   const netProfit = kassaFoyda;
 
   res.json({
+    work_start: begun ? { at: begun.at, archive, first: archiveView(readData()).sales.filter((s) => !s.is_manual_debt).reduce((m, s) => (s.created_at < m ? s.created_at : m), begun.at) } : null,
     period,
     start: start.toISOString(),
     end: end.toISOString(),

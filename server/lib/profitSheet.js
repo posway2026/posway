@@ -6,6 +6,7 @@
 //   foyda − hali olinmagan (qarzda) + oldingi qarzlardan tushgani = qo'lga tekkan foyda
 // ---------------------------------------------------------------------
 import { debtPaymentEvents, saleCollectionEvents, saleMargin } from './profit.js';
+import { currentView } from './workStart.js';
 import { itemPieces } from './returns.js';
 import { piecesValue } from './costLayers.js';
 
@@ -24,7 +25,8 @@ function share(total, weights) {
   return out;
 }
 
-export function profitSheet(data, start, end, { realizedMargin, totalExpenses }) {
+export function profitSheet(source, start, end, { realizedMargin, totalExpenses }) {
+  const data = currentView(source);
   const from = start.getTime();
   const to = end.getTime();
   const inside = (iso) => { const t = Date.parse(iso || 0); return t >= from && t <= to; };

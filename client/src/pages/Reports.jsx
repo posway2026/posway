@@ -4,10 +4,11 @@ import { paymentLines, saleItemName } from '../lib/salePayment.js';
 import { textScore } from '../lib/searchText.js';
 import { useScanSearch } from '../lib/scanSearch.js';
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { printReceipt, downloadReceiptPdf, buildSaleReceiptData, parseSaleBarcode } from '../lib/receipt.js';
 import { parseOfflineBarcode } from '../lib/offlineSales.js';
+import { when } from '../components/WorkStartSettings.jsx';
 import ProfitSheet from '../components/ProfitSheet.jsx';
 import MoneyInput from '../components/MoneyInput.jsx';
 import SaleMoveModal from '../components/SaleMoveModal.jsx';
@@ -78,7 +79,11 @@ export default function Reports() {
   const canReturn = can('qaytarish');
   const [from, setFrom] = useState(todayStr());
   const [to, setTo] = useState(todayStr());
-  const [sales, setSales] = useState([]);
+  const [allSales, setSales] = useState([]);
+  // (2027-01-01) Ish boshlash kunidan oldingi cheklar faqat «Arxiv»da ko'rinadi.
+  const [archive, setArchive] = useState(false);
+  const sales = allSales.filter((s) => !!s.archived === archive);
+  const hidden = archive ? 0 : allSales.length - sales.length;
   const [profitData, setProfitData] = useState(null);
   // "Jami xarajat" bosilganda — qaysi yozuvlardan iboratligi.
   const [showExpenses, setShowExpenses] = useState(false);
@@ -119,10 +124,11 @@ export default function Reports() {
 
   // (2026-12-09) BITTA davr butun sahifaga: foyda hisoboti, savdo kartalari
   // va cheklar ro'yxati hammasi shu Dan/Gacha bo'yicha.
-  function loadRange(f, t) {
+  function loadRange(f, t, arx = archive) {
+    setArchive(arx);
     setShownRange([f, t]);
     api.listSales(f, t).then(setSales);
-    if (canProfit) api.profitReport(f, t).then(setProfitData).catch(() => setProfitData(null));
+    if (canProfit) api.profitReport(f, t, arx).then(setProfitData).catch(() => setProfitData(null));
   }
   function load() {
     loadRange(from, to);
@@ -135,7 +141,16 @@ export default function Reports() {
     setFrom(f);
     setTo(t);
     setActivePeriod(kind);
-    loadRange(f, t);
+    loadRange(f, t, false);
+  }
+  const begun = profitData?.work_start;
+  function showArchive() {
+    const t = ymd(new Date(begun.at));
+    const f = ymd(new Date(begun.first));
+    setFrom(f);
+    setTo(t);
+    setActivePeriod('arxiv');
+    loadRange(f, t, true);
   }
 
   function refreshReports() {
@@ -344,8 +359,9 @@ export default function Reports() {
           {[['daily', 'Bugun'], ['yesterday', 'Kecha'], ['monthly', 'Shu oy'], ['yearly', 'Shu yil']].map(([k, label]) => (
             <button key={k} type="button" className={`btn ${activePeriod === k ? '' : 'secondary'}`} onClick={() => showPeriod(k)}>{label}</button>
           ))}
+          {begun && <button type="button" className={`btn ${archive ? '' : 'secondary'}`} onClick={showArchive}>Arxiv</button>}
           <span style={{ fontWeight: 800, color: 'var(--accent)' }}>
-            📅 {shownRange[0] === shownRange[1] ? fmtDay(shownRange[0]) : `${fmtDay(shownRange[0])} – ${fmtDay(shownRange[1])}`}
+            📅 {archive ? 'Tayyorgarlik davri: ' : ''}{shownRange[0] === shownRange[1] ? fmtDay(shownRange[0]) : `${fmtDay(shownRange[0])} – ${fmtDay(shownRange[1])}`}
           </span>
         </div>
       </div>
@@ -368,6 +384,8 @@ export default function Reports() {
       {canProfit && <div className="card" style={{ marginBottom: 16 }}>
         {profitData && (
           <div>
+            {user?.role === 'admin' && !begun && <p className="ws-note">⏳ Tayyorgarlik davri: hamma mahsulot kiritilmaguncha foyda to'liq emas. Kiritib bo'lgach <Link to="/sozlamalar?bolim=boshlash">ish boshlash kunini belgilang</Link>.</p>}
+            {begun && <p className="ws-note">{archive ? `📦 Arxiv: ish boshlangunga qadar (${when(begun.at)}) bo'lgan savdo va foyda.` : `🚀 Hisob ish boshlangan paytdan: ${when(begun.at)}`}</p>}
             <ProfitSheet data={profitData.sheet} pays={pays} expenseCount={(profitData.expenses || []).length} onExpenses={() => setShowExpenses(true)} />
             <details className="ps-more">
               <summary>Batafsil: kutilayotgan foyda, yo'qotishlar, tekshiruv</summary>
@@ -463,7 +481,7 @@ export default function Reports() {
 
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-          <h3 style={{ margin: 0 }}>🧾 Cheklar — {from === to ? fmtDay(from) : `${fmtDay(from)} – ${fmtDay(to)}`} ({sales.length} ta)</h3>
+          <h3 style={{ margin: 0 }}>🧾 Cheklar — {from === to ? fmtDay(from) : `${fmtDay(from)} – ${fmtDay(to)}`} ({sales.length} ta){hidden > 0 && <small style={{ marginLeft: 10, color: 'var(--text-dim)' }}>yana {hidden} tasi arxivda</small>}</h3>
           {canProfit && <ListExportButtons
             getData={() => ({
               title: 'Sotuvlar (cheklar)',

@@ -13,6 +13,7 @@ import { manualDebtCollections } from './profit.js';
 import { computeCashPosition, isRefundMovement, refundNetting, movementText } from './cashbook.js';
 import { cardParts, findWallet, realCard, transferNet, walletName, walletRows } from './wallets.js';
 import { getPeriodRange } from './snapshot.js';
+import { currentView } from './workStart.js';
 import { isLow } from './lowRule.js';
 import { avgCost, layersValue } from './costLayers.js';
 
@@ -179,7 +180,7 @@ function salesList(data, kind) {
   const { start, end } = getPeriodRange(kind === 'oy' ? 'monthly' : 'daily');
   // (2026-12-08) Eski qarz kiritilishi savdo emas — uning o'rniga shu davrda
   // to'langan eski qarzlar savdo qatori bo'lib chiqadi.
-  const rows = (data.sales || [])
+  const rows = (currentView(data).sales || [])
     .filter((s) => !s.is_manual_debt)
     .filter((s) => {
       const d = new Date(s.created_at);
@@ -301,7 +302,7 @@ function productsDetail(data, kind) {
 // hozir mavjud sotuvlarning bandlari hisoblanadi.
 function topProductsDetail(data) {
   const names = customerNameMap(data);
-  const salesById = new Map((data.sales || []).map((s) => [Number(s.id), s]));
+  const salesById = new Map((currentView(data).sales || []).filter((s) => !s.archived).map((s) => [Number(s.id), s]));
   const byProduct = new Map();
   for (const it of data.sale_items || []) {
     const sale = salesById.get(Number(it.sale_id));

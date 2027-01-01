@@ -15,6 +15,7 @@ import { searchList } from '../lib/searchText.js';
 import { cleanUid, readOffline, findOfflineSale, saleResult } from '../lib/offlineSale.js';
 import { liveProduct } from '../lib/productMerge.js';
 import { cardParts, cleanQr, recordTax } from '../lib/wallets.js';
+import { inArchive } from '../lib/workStart.js';
 import { debtPaymentEvents } from '../lib/profit.js';
 import { settleSale } from '../lib/settle.js';
 import { moveSale, moveBlock } from '../lib/saleMove.js';
@@ -405,6 +406,7 @@ router.get('/', authRequired, anyPerm(CUSTOMERS), (req, res) => {
   const withNames = rows.map((s) => ({
     ...s,
     split: saleSplit(s),
+    ...(inArchive(data, 'sales', s) ? { archived: true } : {}),
     card_parts: cardParts(data, s, saleSplit(s).karta),
     can_move: !moveBlock(s),
     customer_name: data.customers.find((c) => c.id == s.customer_id)?.full_name || null,

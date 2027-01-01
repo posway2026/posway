@@ -10,6 +10,7 @@ import {
 } from '../db/store.js';
 import { computeShopSnapshot, getPeriodRange } from './snapshot.js';
 import { computeProfit } from './profit.js';
+import { currentView } from './workStart.js';
 import { layersValue } from './costLayers.js';
 
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -97,7 +98,7 @@ function branchRow(b) {
   const s = computeShopSnapshot(data);
   const { start, end } = getPeriodRange('monthly');
   // Hisobotlar → Foyda bilan bir xil: tushgan foyda − shu oy xarajatlari.
-  const expenses = arr(data.cash_movements).filter((m) => {
+  const expenses = arr(currentView(data).cash_movements).filter((m) => {
     const d = new Date(m.date_time || m.created_at || 0);
     return d >= start && d <= end && !m.is_inventory;
   }).reduce((x, m) => x + (Number(m.amount) || 0), 0);

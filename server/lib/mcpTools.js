@@ -12,6 +12,7 @@ import { cardParts, partText } from './wallets.js';
 import { saleSplit } from './returns.js';
 import { computeShopSnapshot, TASHKENT_OFFSET_MS } from './snapshot.js';
 import { computeProfit } from './profit.js';
+import { currentView, workStart } from './workStart.js';
 import { movementText } from './cashbook.js';
 import { debtorRows, buildDebtorDetail } from './ownerBot.js';
 import { buildLowListText } from './lowStock.js';
@@ -83,6 +84,8 @@ export const TOOLS = [
       const from = isDay(args.from) ? args.from : todayTashkent();
       const to = isDay(args.to) ? args.to : from;
       const { a, b, start, end } = dayRange(from, to);
+      const begun = workStart(data);
+      data = currentView(data);
       const sales = (data.sales || []).filter((s) => {
         const d = new Date(s.created_at);
         return d >= start && d <= end && !s.is_manual_debt;
@@ -103,6 +106,7 @@ export const TOOLS = [
       const p = computeProfit(data, start, end);
       const lines = [
         `Davr: ${a}${a !== b ? ` — ${b}` : ''}`,
+        ...(begun ? [`Hisob ish boshlangan paytdan: ${fmtDateTime(begun.at)} (oldingisi arxivda)`] : []),
         `Cheklar: ${live.length} ta; jami savdo ${money(revenue)} (sotuv paytida naqd ${money(naqd)}, ${waysText})`,
         `Tannarx: ${money(cost)}; cheklar foydasi (marja): ${money(margin)}${revenue > 0 ? ` (${Math.round((margin / revenue) * 1000) / 10}%)` : ''}`,
         `Shu davrda tushgan pulning foydasi (real foyda): ${money(p.realizedMargin)}`,

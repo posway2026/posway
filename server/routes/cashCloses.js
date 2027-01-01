@@ -24,7 +24,7 @@ const router = Router();
 // umuman hisobga olmasdi, qarzga sotuvda oldindan to'langan kartani ham
 // naqd deb olardi va qaytarilgan pulni noto'g'ri hisoblardi — natijada hech
 // narsa yo'qolmagan bo'lsa ham "kassa farqi" chiqib qolishi mumkin edi.
-function computeExpected(data) {
+export function computeExpected(data) {
   const { cashOnHand, cardOnHand, wallets } = computeCashPosition(data);
   // (2026-12-23) Yukka olingan / oldindan berilgan, hali kirim qilinmagan pul
   // Posway kassasida turadi, lekin tortmada yo'q. Sanash TORTMA bilan solishtiriladi.
@@ -126,6 +126,26 @@ router.get('/adjustments', authRequired, anyPerm(CASH), (req, res) => {
   res.json(rows);
 });
 
+// Haqiqatda bor pulga tenglash yozuvi (ish boshlash kuni ham shundan foydalanadi).
+export function addAdjustment(data, { method, wallet = null, kind = 'tuzatish', expected, actual, note = '', cash_close_id = null, by }) {
+  if (!Array.isArray(data.cash_adjustments)) data.cash_adjustments = [];
+  const record = {
+    id: nextId(data, 'cash_adjustments'),
+    kind,
+    method: wallet ? 'karta' : method,
+    ...(wallet ? { wallet: wallet.key, wallet_name: wallet.name } : {}),
+    amount: Math.round(actual - expected),
+    expected_before: Math.round(expected),
+    actual,
+    note,
+    cash_close_id: cash_close_id ? Number(cash_close_id) : null,
+    created_by: by || "Noma'lum",
+    created_at: new Date().toISOString(),
+  };
+  data.cash_adjustments.push(record);
+  return record;
+}
+
 router.post('/adjust', authRequired, permRequired('kassa_tuzatish'), (req, res) => {
   const { method, actual, kind, note, cash_close_id } = req.body || {};
   const wallet = ['naqd', 'karta'].includes(method) ? null : findWallet(readData(), method);
@@ -145,22 +165,7 @@ router.post('/adjust', authRequired, permRequired('kassa_tuzatish'), (req, res) 
   const amount = Math.round(actualNum - expected);
   if (Math.abs(amount) < 1) return res.status(400).json({ error: "Farq yo'q — Posway allaqachon shu summani ko'rsatyapti" });
 
-  if (!Array.isArray(data.cash_adjustments)) data.cash_adjustments = [];
-  const id = nextId(data, 'cash_adjustments');
-  const record = {
-    id,
-    kind: resolvedKind,
-    method: wallet ? 'karta' : method,
-    ...(wallet ? { wallet: wallet.key, wallet_name: wallet.name } : {}),
-    amount,
-    expected_before: Math.round(expected),
-    actual: actualNum,
-    note: trimmedNote,
-    cash_close_id: cash_close_id ? Number(cash_close_id) : null,
-    created_by: req.user?.full_name || "Noma'lum",
-    created_at: new Date().toISOString(),
-  };
-  data.cash_adjustments.push(record);
+  const record = addAdjustment(data, { method, wallet, kind: resolvedKind, expected, actual: actualNum, note: trimmedNote, cash_close_id, by: req.user?.full_name });
 
   // Kunlik kassa yopishdagi farq shu orqali tenglangan bo'lsa — o'sha
   // yozuv "hal qilindi" deb belgilanadi.
@@ -168,7 +173,7 @@ router.post('/adjust', authRequired, permRequired('kassa_tuzatish'), (req, res) 
     const close = (data.cash_closes || []).find((c) => Number(c.id) === record.cash_close_id);
     if (close) {
       close.resolved = true;
-      close.adjustment_id = id;
+      close.adjustment_id = record.id;
     }
   }
 

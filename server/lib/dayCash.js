@@ -6,6 +6,7 @@
 import { computeCashPosition, isRefundMovement, refundNetting } from './cashbook.js';
 import { computeShopSnapshot, getPeriodRange } from './snapshot.js';
 import { manualDebtCollections } from './profit.js';
+import { workStart } from './workStart.js';
 import { moneyAway } from './goodsMoney.js';
 
 const n = (v) => Number(v || 0) || 0;
@@ -48,7 +49,8 @@ export function daySummary(data) {
 
   const pos = computeCashPosition(data);
   const onHand = Math.round(pos.cashOnHand);
-  const snap = computeShopSnapshot(data);
+  // Ish boshlangan kuni chekda kunning hamma savdosi turadi (kassa ham shunday).
+  const snap = computeShopSnapshot(data, { whole: today(workStart(data)?.at) });
   const oldDebt = (w) => sum(manualDebtCollections(data, start, end).filter((e) => (e.method === 'karta' ? e.wallet || 'karta' : 'naqd') === w), (e) => e.amount);
   const b = snap.todayBreakdown;
   return {

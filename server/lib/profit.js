@@ -23,6 +23,8 @@
 // hisoblanadi.
 // ---------------------------------------------------------------------
 
+import { beforeStart, currentView } from './workStart.js';
+
 const num = (v) => Number(v || 0) || 0;
 const round2 = (v) => Math.round(v * 100) / 100;
 const time = (iso) => {
@@ -148,8 +150,10 @@ export function saleCollectionEvents(sale, payEvents) {
   return out;
 }
 
-// start/end — Date (yoki null = butun davr).
-export function computeProfit(data, start = null, end = null) {
+// start/end — Date (yoki null = butun davr). Ish boshlash kuni belgilangan bo'lsa —
+// faqat shundan keyingi hisob (lib/workStart.js); arxivi: archiveView(data) beriladi.
+export function computeProfit(source, start = null, end = null) {
+  const data = currentView(source);
   const inRange = (iso) => {
     const t = time(iso);
     if (start && t < start.getTime()) return false;
@@ -183,6 +187,7 @@ export function computeProfit(data, start = null, end = null) {
     kutilayotganFoyda += margin * (Math.min(unpaid, total) / total);
 
     for (const e of saleCollectionEvents(sale, payEvents)) {
+      if (beforeStart(data, sale, e)) continue;
       const part = e.amount * ratio;
       realizedAllTime += part;
       if (inRange(e.at)) {
@@ -211,12 +216,14 @@ export function computeProfit(data, start = null, end = null) {
 // savdo EMAS (mijoz hali pul bermagan). To'langan kuni — o'sha kunning
 // savdosiga qo'shiladi, foydaga hech narsa qo'shilmaydi.
 // Natija: [{ sale_id, customer_id, at, amount, method }]
-export function manualDebtCollections(data, start = null, end = null) {
+export function manualDebtCollections(source, start = null, end = null) {
+  const data = currentView(source);
   const payEvents = debtPaymentEvents(data);
   const out = [];
   for (const sale of data.sales || []) {
     if (!sale.is_manual_debt) continue;
     for (const e of saleCollectionEvents(sale, payEvents)) {
+      if (beforeStart(data, sale, e)) continue;
       const t = time(e.at);
       if (start && t < start.getTime()) continue;
       if (end && t > end.getTime()) continue;
