@@ -8,6 +8,7 @@ import { computeDashboardDetail } from '../lib/dashboardDetail.js';
 import { profitSheet } from '../lib/profitSheet.js';
 import { lossRange, lossSheet } from '../lib/lossSheet.js';
 import { archiveView, currentView, workStart } from '../lib/workStart.js';
+import { firstArchived } from '../lib/yearArchive.js';
 import { computeProfit } from '../lib/profit.js';
 import { movementText } from '../lib/cashbook.js';
 import { lossSummary } from '../lib/stockLosses.js';
@@ -165,7 +166,7 @@ router.get('/profit', authRequired, permRequired('hisobot'), (req, res) => {
   sheet.loss = lossSheet(data, lossIn, sheet.profit);
 
   res.json({
-    work_start: begun ? { at: begun.at, archive, first: archiveView(readData()).sales.filter((s) => !s.is_manual_debt).reduce((m, s) => (s.created_at < m ? s.created_at : m), begun.at) } : null,
+    work_start: begun ? { at: begun.at, archive, first: archiveView(readData()).sales.filter((s) => !s.is_manual_debt).reduce((m, s) => (s.created_at < m ? s.created_at : m), firstArchived(readData()) || begun.at) } : null,
     period,
     start: start.toISOString(),
     end: end.toISOString(),

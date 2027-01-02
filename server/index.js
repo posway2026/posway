@@ -26,6 +26,8 @@ import pendingKirimRoutes from './routes/pendingKirims.js';
 import backupRoutes from './routes/backup.js';
 import stockCountRoutes from './routes/stockCounts.js';
 import staffRoutes from './routes/staff.js';
+import yearArchiveRoutes from './routes/yearArchive.js';
+import { archiveAccess } from './lib/yearArchive.js';
 import workStartRoutes from './routes/workStart.js';
 import serverPaymentRoutes from './routes/serverPayment.js';
 import branchRoutes from './routes/branches.js';
@@ -74,6 +76,7 @@ app.use(mcpRoutes);
 app.use('/api', branchContext); // (2026-12-21) filiallar
 app.use('/api', guard); // ikki marta yozilmasin, yangilanishda yo'qolmasin
 app.use('/api', askFirst);
+app.use('/api', archiveAccess); // yillik arxivdagi eski yozuvlar
 app.use('/api', hideCost); // tannarx va foyda faqat ruxsati borga
 app.use('/api', staffLogger);
 // (2026-12-25) Ustaning har bir o'zgarishi yoziladi (staffLogger nomini bilmagani ham).
@@ -116,6 +119,7 @@ app.use('/api/pending-kirims', pendingKirimRoutes);
 // (2026-12-15) Zaxira nusxa va tiklash — faqat admin.
 app.use('/api/backup', backupRoutes);
 app.use('/api/work-start', workStartRoutes);
+app.use('/api/year-archive', yearArchiveRoutes);
 app.use('/api/staff', staffRoutes);
 app.use('/api/stock-counts', stockCountRoutes);
 // Server hamma filialga bitta — to'lovi ham bitta joyda.

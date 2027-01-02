@@ -16,6 +16,7 @@ export default function AllCheks({ canReturn, onOpen, onClose }) {
   const [range, setRange] = useState('');
   const [date, setDate] = useState('');
   const [limit, setLimit] = useState(STEP);
+  const [old, setOld] = useState(false); // yillik arxivdagilar ham
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const box = useRef(null);
@@ -24,10 +25,10 @@ export default function AllCheks({ canReturn, onOpen, onClose }) {
     let alive = true;
     const [from, to] = date ? [date, date] : rangeOf(range);
     const t = setTimeout(() => {
-      api.findSales({ q, from, to, limit }).then((r) => { if (alive) { setData(r); setError(''); } }).catch((e) => { if (alive) setError(e.message); });
+      api.findSales({ q, from, to, limit }, old).then((r) => { if (alive) { setData(r); setError(''); } }).catch((e) => { if (alive) setError(e.message); });
     }, q ? 250 : 0);
     return () => { alive = false; clearTimeout(t); };
-  }, [q, range, date, limit]);
+  }, [q, range, date, limit, old]);
   useEffect(() => {
     const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     window.addEventListener('keydown', esc, true);
@@ -54,6 +55,7 @@ export default function AllCheks({ canReturn, onOpen, onClose }) {
           <input type="date" value={date} max={day(0)} aria-label="Kunini tanlash" onChange={(e) => pick(() => setDate(e.target.value))} />
         </div>
         {data?.days && <p className="ac-note">Oxirgi {data.days} kunlik cheklar.</p>}
+        {data?.has_archive && !old && <button type="button" className="btn secondary ac-old" onClick={() => setOld(true)}>📚 O'tgan yillar arxividan ham qidirish</button>}
         {error && <p role="alert" style={{ color: 'var(--red)', fontWeight: 700 }}>❌ {error}</p>}
         <div className="ac-list">
           {(data?.rows || []).map((s) => (

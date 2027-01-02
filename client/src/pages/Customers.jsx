@@ -622,6 +622,7 @@ export default function Customers() {
         <div className="modal-overlay" onClick={() => setDetail(null)}>
           <div className="modal hist-modal" onClick={(e) => e.stopPropagation()}>
             <h3 style={{ marginTop: 0 }}>{detail.customer.full_name} — xaridlar tarixi</h3>
+            {detail.archived > 0 && <button type="button" className="btn secondary" style={{ marginBottom: 12 }} onClick={() => api.getCustomer(detail.customer.id, true).then(setDetail).catch((e) => alert(e.message))}>📚 O'tgan yillardagi {detail.archived} ta chekni ham ko'rsatish</button>}
             <table className="xl-table xl-flat hist-table">
               <thead><tr><th>Sana</th><th>Jami</th><th>To'langan</th><th>Qarz qoldig'i</th><th>Muddat</th><th></th></tr></thead>
               <tbody>

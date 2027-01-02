@@ -13,6 +13,7 @@ import BotOrderAlerts from './BotOrderAlerts.jsx';
 import KirimAlerts from './KirimAlerts.jsx';
 import OfflineBar from './OfflineBar.jsx';
 import UpdateBar from './UpdateBar.jsx';
+import { archiveOpen, setArchiveOpen } from '../lib/archiveMode.js';
 import { GoodsMoneyAlert, ExchangeAlert } from './GoodsMoneyLink.jsx';
 import DebtAlerts from './DebtAlerts.jsx';
 import { BatchAlert } from './BatchEnded.jsx';
@@ -487,6 +488,7 @@ export default function Layout() {
         </div>
       </div>
       <div className="main-content">
+        {archiveOpen() && <div className="arxiv-bar" role="status"><span>📚 Arxiv ochiq: o'tgan yillar yozuvlari ham ko'rinyapti</span><button type="button" className="btn" onClick={() => setArchiveOpen(false)}>Yopish</button></div>}
         <div className="mobile-toggle" style={{ marginBottom: 16 }} ref={toggleRef}>
           <button className="btn secondary" onClick={() => setOpen(!open)}>☰ Menyu</button>
           {/* (2026-12-20) Telefonda: bo'lim nomi menyu yonida kichik — sahifaning katta sarlavhasi yashiriladi. */}

@@ -13,6 +13,7 @@ import BotConnect from '../components/BotConnect.jsx';
 import BotSettingsPanel from '../components/BotSettingsPanel.jsx';
 import AiConnectSettings from '../components/AiConnectSettings.jsx';
 import BackupSettings from '../components/BackupSettings.jsx';
+import YearArchiveSettings from '../components/YearArchiveSettings.jsx';
 import WorkStartSettings from '../components/WorkStartSettings.jsx';
 import StartCleanSettings from '../components/StartCleanSettings.jsx';
 import ShopInfoSettings from '../components/ShopInfoSettings.jsx';
@@ -43,7 +44,7 @@ const COLOR_OPTIONS = [
 ];
 
 // Ustaga («Posway ko'rik») yopiq bo'limlar — serverda ham yopiq (server/lib/korik.js).
-const CLOSED = ['users', 'password', 'devices', 'bot', 'ai', 'server', 'backup', 'clean', 'boshlash', 'qr', 'mavzu'];
+const CLOSED = ['users', 'password', 'devices', 'bot', 'ai', 'server', 'backup', 'clean', 'boshlash', 'arxiv', 'qr', 'mavzu'];
 
 export default function Settings() {
   const { user, can } = useAuth();
@@ -133,6 +134,7 @@ export default function Settings() {
       { key: 'shop', icon: '🏪', title: "Do'kon nomi", hint: "Nomi, logotipi, telefoni — hamma joyda shu chiqadi", admin: true },
       { key: 'branches', icon: '🏢', title: 'Filiallar', hint: "Yangi filial ochish, nomini o'zgartirish, yopish", admin: true },
       { key: 'boshlash', icon: '🚀', title: 'Ish boshlash kuni', hint: "Hamma mahsulot kiritilgach: foyda 0 dan, mahsulot, pul va qarzlar joyida", admin: true },
+      { key: 'arxiv', icon: '📚', title: 'Yillik hisobot va arxiv', hint: "Yil yakuni PDF'da, eski yozuvlar arxivga: Posway tez ishlaydi, hech narsa o'chmaydi", admin: true },
       { key: 'markup', icon: '💰', title: 'Foyda foizi', hint: "Sotish narxi jadvali va «narx past» ogohlantirishi", admin: true },
       { key: 'kurs', icon: '💵', title: 'Dollar kursi', hint: "1 dollar necha so'm — tannarxi dollarda yozilgan mahsulotlar uchun", show: canRate },
       { key: 'types', icon: '🗂️', title: 'Mahsulot turlari va kodi', hint: 'GM / OEM XITOY / B/U, OEM kodi', admin: true },
@@ -299,6 +301,7 @@ export default function Settings() {
       {isAdmin && section === 'ai' && <AiConnectSettings />}
       {isAdmin && section === 'backup' && <BackupSettings />}
       {isAdmin && section === 'boshlash' && <WorkStartSettings />}
+      {isAdmin && section === 'arxiv' && <YearArchiveSettings />}
       {isAdmin && section === 'clean' && <StartCleanSettings />}
       {isAdmin && ['label', 'receipt', 'promos', 'ads'].includes(section) && <PrintDesignSettings key={section} section={section} />}
     </div>

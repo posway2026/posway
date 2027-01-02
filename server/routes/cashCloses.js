@@ -122,7 +122,7 @@ router.delete('/:id', authRequired, permRequired('kassa_ochirish'), (req, res) =
 // ---------------------------------------------------------------------
 router.get('/adjustments', authRequired, anyPerm(CASH), (req, res) => {
   const data = readData();
-  const rows = [...(data.cash_adjustments || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const rows = (data.cash_adjustments || []).filter((a) => a.kind !== 'arxiv').sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   res.json(rows);
 });
 

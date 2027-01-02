@@ -31,7 +31,7 @@ function walletDetail(data, key) {
   const mine = (data.cash_movements || []).filter((m) => m.wallet === key);
   const line = (m) => ({ date: m.date_time || m.created_at, text: `${m.category || 'Chiqim'}${movementText(m) ? ' · ' + movementText(m) : ''}`, amount: Number(m.amount || 0) });
   const adj = (data.cash_adjustments || []).filter((a) => a.wallet === key);
-  const adjRow = (a) => ({ date: a.created_at, text: `Kassa tuzatish${a.note ? ' · ' + a.note : ''}${a.created_by ? ' · ' + a.created_by : ''}`, amount: Math.abs(Number(a.amount || 0)) });
+  const adjRow = (a) => ({ date: a.created_at, text: `${a.kind === 'arxiv' ? 'Arxiv' : 'Kassa tuzatish'}${a.note ? ' · ' + a.note : ''}${a.created_by ? ' · ' + a.created_by : ''}`, amount: Math.abs(Number(a.amount || 0)) });
   const groups = [
     ['adjust_in', "Boshlang'ich kassa / tuzatish (+)", 'in', adj.filter((a) => Number(a.amount) > 0).map(adjRow)],
     ['sales', 'Sotuvdan tushgan pul', 'in', (data.sales || []).filter((s) => Number(s.qr?.[key]) > 0).map((s) => ({ date: s.settled_at || s.created_at, text: `Chek №${s.id}${who(s.customer_id)}`, amount: Number(s.qr[key]) }))],
@@ -136,7 +136,7 @@ function cashDetail(data, method) {
     .filter((a) => (a.method || 'naqd') === method && !a.wallet);
   const adjustRow = (a) => ({
     date: a.created_at,
-    text: `${a.kind === 'boshlangich' ? "Boshlang'ich kassa" : 'Kassa tuzatish'}${a.note ? ' · ' + a.note : ''}${a.created_by ? ' · ' + a.created_by : ''}`,
+    text: `${a.kind === 'boshlangich' ? "Boshlang'ich kassa" : a.kind === 'arxiv' ? 'Arxiv' : 'Kassa tuzatish'}${a.note ? ' · ' + a.note : ''}${a.created_by ? ' · ' + a.created_by : ''}`,
     amount: Math.abs(Number(a.amount || 0)),
   });
   const adjustInRows = adjustments.filter((a) => Number(a.amount) > 0).map(adjustRow);

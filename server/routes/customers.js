@@ -8,6 +8,7 @@ import { capFirst } from '../lib/textCase.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { notifyLater, notifyPayment, notifyOldDebt, notifyOldDebtDeleted, unlinkCustomer, phoneKey, overdueDebtTemplate, sendOwnerMessage, isLinked, ensureShopAccess, setShopAccess, unlinkedDueDebts } from '../lib/customerBot.js';
 import { allocateFifo } from '../lib/profit.js';
+import { archivedTotals } from '../lib/yearArchive.js';
 
 const router = Router();
 
@@ -50,14 +51,13 @@ function debtDueSummary(data, customerId) {
 function totalPurchasesFor(data, customerId) {
   return data.sales
     .filter((s) => s.customer_id == customerId && !s.is_manual_debt && s.payment_status !== 'pending')
-    .reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
+    .reduce((sum, s) => sum + Number(s.total_amount || 0), archivedTotals(data, customerId).total);
 }
 
 // Saralash uchun: oxirgi xarid sanasi, xaridlar soni va eng eski
 // to'lanmagan qarz sanasi.
 function purchaseDates(data, customerId) {
-  let last = null;
-  let count = 0;
+  let { last, count } = archivedTotals(data, customerId);
   let oldestDebt = null;
   for (const s of data.sales) {
     if (s.customer_id != customerId) continue;
@@ -129,7 +129,7 @@ router.get('/:id', authRequired, anyPerm(CUSTOMERS), (req, res) => {
   const payments = data.debt_payments
     .filter((p) => p.customer_id == req.params.id)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  res.json({ customer, sales, payments });
+  res.json({ customer, sales, payments, archived: archivedTotals(data, req.params.id).count });
 });
 
 // (2026-12-08) Telefon qoidalari (birlashtirish YO'Q):

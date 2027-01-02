@@ -349,6 +349,8 @@ async function initPostgres() {
   await pool.query('CREATE TABLE IF NOT EXISTS product_photos (key TEXT PRIMARY KEY, full_img BYTEA NOT NULL, small_img BYTEA NOT NULL, created_at TIMESTAMPTZ DEFAULT now())');
   await pool.query('ALTER TABLE shop_backups ADD COLUMN IF NOT EXISTS branch_id INTEGER NOT NULL DEFAULT 1');
 
+  // (2027-01-02) Yillik arxiv (lib/yearArchive.js): yopilgan yillar, asosiy daftardan alohida.
+  await pool.query('CREATE TABLE IF NOT EXISTS shop_archives (key TEXT PRIMARY KEY, branch_id INTEGER NOT NULL, content BYTEA NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())');
   await pool.query('CREATE TABLE IF NOT EXISTS shop_lease (id INTEGER PRIMARY KEY, epoch BIGINT NOT NULL DEFAULT 0, beat TIMESTAMPTZ NOT NULL DEFAULT now())');
   await takeOver();
   setInterval(() => { heartbeat().catch(() => {}); }, BEAT_MS).unref();
@@ -547,7 +549,18 @@ if (DATABASE_URL) {
 
 // ---------- OMMAVIY (PUBLIC) FUNKSIYALAR — avvalgi API bilan bir xil ----------
 export function readData() {
+  const v = view.getStore();
+  if (v && v.id === currentBranchId()) return v.data;
   return docs.get(currentBranchId());
+}
+
+// (2027-01-02) Arxiv ochiq ko'rinish: shu so'rov ichida readData() joriy daftar + arxivni
+// beradi. Yozilsa, arxiv emas, joriy daftarning o'zi yoziladi.
+const view = new AsyncLocalStorage();
+const liveOf = new WeakMap();
+export function runWithView(live, data, fn) {
+  liveOf.set(data, live);
+  return view.run({ id: currentBranchId(), data }, fn);
 }
 
 function save(id) {
@@ -561,7 +574,8 @@ function save(id) {
 }
 
 let usersSig = null;
-export function writeData(data) {
+export function writeData(given) {
+  const data = liveOf.get(given) || given;
   // Xavfsizlik to'ri: har saqlashdan oldin har bir mahsulotning joylar
   // bo'yicha qoldig'i yig'indisi jami qoldiq bilan mosligini tekshiradi.
   ensureLocations(data);
@@ -752,6 +766,26 @@ export async function markSnapshotSent(id) {
   if (!fs.existsSync(f)) return;
   const j = JSON.parse(fs.readFileSync(f, 'utf-8'));
   fs.writeFileSync(f, JSON.stringify({ ...j, info: { ...j.info, sent: true } }));
+}
+
+// ---------- Yillik arxivlar (o'chirilmaydi: eski zaxira nusxa ham ulardan foydalanadi) ----------
+const ARCHIVE_DIR = path.join(DATA_DIR, 'shop-archives');
+const ARCHIVE_KEY = /^[a-z0-9-]{3,60}$/;
+export async function saveArchive(key, buffer) {
+  if (!ARCHIVE_KEY.test(key)) throw new Error("Arxiv nomi noto'g'ri");
+  if (pool) {
+    await pool.query('INSERT INTO shop_archives (key, branch_id, content) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING', [key, currentBranchId(), buffer]);
+    return;
+  }
+  fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
+  const f = path.join(ARCHIVE_DIR, `${key}.gz`);
+  if (!fs.existsSync(f)) fs.writeFileSync(f, buffer);
+}
+export async function readArchive(key) {
+  if (!ARCHIVE_KEY.test(key)) return null;
+  if (pool) return (await pool.query('SELECT content FROM shop_archives WHERE key = $1', [key])).rows[0]?.content || null;
+  const f = path.join(ARCHIVE_DIR, `${key}.gz`);
+  return fs.existsSync(f) ? fs.readFileSync(f) : null;
 }
 
 export function nextId(data, table) {

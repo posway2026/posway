@@ -4,7 +4,7 @@ import { readData, listSnapshots, readSnapshot, currentBranchId } from '../db/st
 import { openTransfersOf } from '../lib/branches.js';
 import { authRequired, roleRequired } from '../middleware/auth.js';
 import { isConfigured } from '../lib/telegram.js';
-import { buildBackup, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup, startFromZero, removeBackup } from '../lib/backup.js';
+import { buildFile, backupFileName, parseBackup, describeData, createBackup, sendBackupToOwners, restoreBackup, startFromZero, removeBackup } from '../lib/backup.js';
 import { clientIp, waitMinutes, waitText, failed, passed } from '../lib/loginGuard.js';
 import { alarm } from '../lib/passwordReset.js';
 import { photoState, photoPart, sendPhotosToOwners, restorePhotos } from '../lib/photoBackup.js';
@@ -97,7 +97,7 @@ router.delete('/:id', wrap(async (req, res) => {
 router.post('/file', wrap(async (req, res) => {
   if (!passwordOk(req, res)) return;
   alarm(`💾 Posway zaxira nusxasi yuklab olindi (${req.user.full_name}).\n\nBu siz bo'lmasangiz, parolni darhol almashtiring: botda /parol.`);
-  const b = buildBackup(readData(), { forFile: true });
+  const b = await buildFile(readData());
   res.json({ name: backupFileName(b.created_at), file: b.buffer.toString('base64') });
 }));
 
@@ -110,7 +110,9 @@ router.post('/restore', wrap(async (req, res) => {
   if (!passwordOk(req, res) || !transfersClosed(res)) return;
   const p = await pick(req, res);
   if (!p) return;
-  res.json({ success: true, ...(await restoreBackup(p, req.user.id)) });
+  const r = await restoreBackup(p, req.user.id);
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ success: true, ...r });
   alarm(`↩️ Posway nusxadan tiklandi (${req.user.full_name}). Oldingi holat ham saqlab qo'yildi.`);
 }));
 

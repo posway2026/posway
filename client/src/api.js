@@ -1,6 +1,7 @@
 import { deviceId } from './lib/device.js';
 import { BASE, isOnline, markOnline, checkNow, markOffline } from './lib/net.js';
 import { branchHeader, leaveBranch } from './lib/branch.js';
+import { archiveHeader } from './lib/archiveMode.js';
 import { cacheGet, cachePut } from './lib/offlineCache.js';
 import { offlineProducts, offlineByBarcode } from './lib/offlineSales.js';
 
@@ -97,6 +98,7 @@ async function send(path, token, strict, options) {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...branchHeader(),
+        ...archiveHeader(),
         ...(options.headers || {}),
       },
     });
@@ -146,6 +148,26 @@ async function withCopy(key, path, save, fallback) {
     if (copy == null) throw err;
     return copy;
   }
+}
+// PDF'ni yuklab oladi. Server boshqa domenda bo'lgani uchun fayl nomi shu yerda beriladi.
+async function downloadPdf(path, fileName) {
+  const token = getToken();
+  let res;
+  try {
+    res = await fetch(BASE + path, { headers: { ...branchHeader(), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  } catch {
+    throw networkError();
+  }
+  if (res.status === 401) handleUnauthorized();
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Hisobotni yuklab bo'lmadi");
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 const copyOf = (key) => async () => (await cacheGet(key))?.value ?? null;
 
@@ -319,7 +341,7 @@ export const api = {
   savePartTypes: (types) => request('/settings/part-types', { method: 'PUT', body: JSON.stringify({ types }) }),
 
   listCustomers: () => withCopy('customers', '/customers', true, copyOf('customers')),
-  getCustomer: (id) => request(`/customers/${id}`),
+  getCustomer: (id, old) => request(`/customers/${id}`, old ? { headers: { 'X-Arxiv': '1' } } : {}),
   createCustomer: (payload) => request('/customers', { method: 'POST', body: JSON.stringify(payload) }),
   updateCustomer: (id, payload) => request(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   unlinkCustomerTelegram: (id) => request(`/customers/${id}/telegram-unlink`, { method: 'POST' }),
@@ -366,7 +388,8 @@ export const api = {
   dismissPrintJobs: (ids) => request('/print-jobs/dismiss', { method: 'POST', body: JSON.stringify({ ids }) }),
   createSupplier: (payload) => request('/supplier-debts/supplier', { method: 'POST', body: JSON.stringify(payload) }),
   markKirimLabelsPrinted: (id) => request(`/supplier-debts/kirim-document/${id}/labels-printed`, { method: 'POST' }),
-  findSales: (p) => request(`/sales/find?${new URLSearchParams(p)}`),
+  // old — yillik arxivdagilar bilan birga.
+  findSales: (p, old) => request(`/sales/find?${new URLSearchParams(p)}`, old ? { headers: { 'X-Arxiv': '1' } } : {}),
   listSales: (from, to) => request(`/sales${from && to ? `?from=${from}&to=${to}` : ''}`),
   getSale: (id) => request(`/sales/${id}`),
   // (2026-12-15) 12 soniyada javob kelmasa — kassa chekni o'zida saqlaydi
@@ -421,34 +444,16 @@ export const api = {
   workStartCancel: (password) => request('/work-start/cancel', { method: 'POST', body: JSON.stringify({ password }) }),
   // Umumiy (to'liq) hisobot — server PDF tayyorlab beradi, biz uni faylga
   // saqlaymiz. JSON emas, fayl qaytgani uchun request() o'rniga alohida.
-  downloadFullReport: async () => {
-    const token = getToken();
-    let res;
-    try {
-      res = await fetch(BASE + '/reports/full-pdf', { headers: { ...branchHeader(), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
-    } catch {
-      throw networkError();
-    }
-    if (res.status === 401) handleUnauthorized();
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || 'Hisobotni yuklab bo\'lmadi');
-    }
-    const blob = await res.blob();
-    // Server boshqa domenda bo'lgani uchun brauzer fayl nomini (sarlavhani)
-    // ko'rsatmasligi mumkin — shuning uchun nomni shu yerda sana bilan yasaymiz.
+  yearArchive: () => request('/year-archive'),
+  yearArchiveMake: (password) => request('/year-archive', { method: 'POST', body: JSON.stringify({ password }) }),
+  yearArchiveUndo: (key, password) => request('/year-archive/undo', { method: 'POST', body: JSON.stringify({ key, password }) }),
+  yearReport: (year) => downloadPdf(`/year-archive/pdf/${year}`, `Posway-yillik-hisobot-${year}.pdf`),
+  downloadFullReport: () => {
     const d = new Date();
     const p2 = (x) => String(x).padStart(2, '0');
-    const fileName = `Posway-umumiy-hisobot-${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}-${p2(d.getHours())}-${p2(d.getMinutes())}.pdf`;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    return downloadPdf('/reports/full-pdf', `Posway-umumiy-hisobot-${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}-${p2(d.getHours())}-${p2(d.getMinutes())}.pdf`);
   },
+
 
   listStockMovements: (params = {}) => {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();

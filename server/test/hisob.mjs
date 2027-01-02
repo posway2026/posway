@@ -1,6 +1,7 @@
 // Hisob-kitob sinovi: vaqtinchalik bo'sh do'konda (haqiqiy bazaga tegmaydi) 2 filial bilan
 // tasodifiy savdo o'ynatiladi va kassa, qarz, qoldiq, foyda alohida hisob bilan solishtiriladi.
 // Ishga tushirish: SEED=1 DAYS=30 node test/hisob.mjs
+// ARXIV=1 — 15-dekabrdan boshlanadi, yil almashgach ikki marta yillik arxiv qilinadi, oxirida qaytariladi.
 import os from 'os';import path from 'path';import {fileURLToPath,pathToFileURL} from 'url';
 import http from 'http';import {fork} from 'child_process';import fs from 'fs';import crypto from 'crypto';
 const S=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),DIR=path.join(os.tmpdir(),'posway-hisob'),P=4333;const SEED=Number(process.env.SEED||1),DAYS=Number(process.env.DAYS||30);
@@ -13,7 +14,7 @@ for(let i=0;i<60;i++){try{await fetch(`http://127.0.0.1:${P}/api/health`);break}
 let tok;const raw=async(f,m,p,b)=>{const r=await fetch(`http://127.0.0.1:${P}/api${p}`,{method:m,headers:{'content-type':'application/json',...(tok?{authorization:'Bearer '+tok}:{}),'x-filial':String(f)},body:b?JSON.stringify(b):undefined});return{s:r.status,j:await r.json().catch(()=>({}))}};
 const api=async(f,m,p,b)=>{const r=await raw(f,m,p,b);if(r.s!==200)throw new Error(`${m} ${p} ${r.s} ${JSON.stringify(r.j).slice(0,300)} body=${JSON.stringify(b||{}).slice(0,400)}`);return r.j};
 const q6=n=>Math.round(n*1e6)/1e6;const problems=new Map();const bad=(k,d)=>{if(!problems.has(k))problems.set(k,{n:0,d});problems.get(k).n++};const near=(a,b,e=1)=>Math.abs(a-b)<=e;
-const DAY0=Date.parse('2026-11-01T00:00:00+05:00');await setTime(DAY0+8*36e5);
+const AR=!!process.env.ARXIV;const DAY0=Date.parse(AR?'2026-12-15T00:00:00+05:00':'2026-11-01T00:00:00+05:00');await setTime(DAY0+8*36e5);
 const login=async()=>{tok=null;tok=(await api(1,'POST','/auth/login',{username:'admin',password:'admin123'})).token};await login();
 const b2=(await api(1,'POST','/branches',{name:'Buxoro'})).id;
 const B={};const counts={};const cnt=k=>counts[k]=(counts[k]||0)+1;
@@ -128,8 +129,11 @@ async function check(m,tag){const d=await api(m.f,'GET','/reports/dashboard');co
  return pr}
 const ops=[];
 for(let d=0;d<DAYS;d++){await setTime(DAY0+d*864e5+7*36e5+1000);await login();const N=ri(35,55);for(let i=0;i<N;i++){await setTime(DAY0+d*864e5+(7+i*16.8/N)*36e5+ri(0,60000));const m=pick(Object.values(B));const k=pick(bag);try{await OPS[k](m)}catch(e){bad('XATO '+k,e.message)}}
+ if(AR&&(d===19||d===24))for(const m of Object.values(B)){const r=await raw(m.f,'POST','/year-archive',{password:'admin123'});if(r.s!==200){if(d===19||!/eski yozuv yo/.test(r.j.error||''))bad('arxiv',r.j)}else console.log('arxiv',m.f,r.j.archive.sales,'chek',r.j.archive.rows,'yozuv');m.kdocs=[];
+  for(const u of ['/customers','/reports/dashboard','/supplier-debts','/cash-closes/expected']){const a=(await raw(m.f,'GET',u)).j,b=await (await fetch(`http://127.0.0.1:${P}/api${u}`,{headers:{authorization:'Bearer '+tok,'x-filial':String(m.f),'x-arxiv':'1'}})).json();if(u==='/reports/dashboard'){delete a.topProducts;delete b.topProducts}if(JSON.stringify(a)!==JSON.stringify(b))bad('arxiv ochiq/yopiq farq '+u,[JSON.stringify(a).slice(0,200),JSON.stringify(b).slice(0,200)])}}
  for(const m of Object.values(B)){await OPS.count(m).catch(e=>bad('XATO count',e.message));await check(m,'kun'+(d+1))}}
 for(const m of Object.values(B)){let r=0,s=0,x=0,o=0;const pr=await check(m,'oxir');for(let d=0;d<DAYS;d++){const D=new Date(DAY0+d*864e5+5*36e5).toISOString().slice(0,10);const p=await api(m.f,'GET',`/reports/profit?from=${D}&to=${D}`);r+=p.realizedMargin;s+=p.totalSales;x+=p.totalExpenses;const h=p.sheet;if(h.revenue-h.cost-h.expenses!==h.profit||h.profit-h.waiting+h.earlier!==h.real||h.products.reduce((a,z)=>a+z.profit,0)!==h.revenue-h.cost)bad('kunlik varaq',[D,h]);if(!near(h.real,p.kassaFoyda,1))bad('kunlik varaq real',[D,h.real,p.kassaFoyda]);o+=h.waiting-h.earlier}if(!near(o,pr.sheet.waiting,DAYS+5))bad('kunlar: qarzda − oldingi',[o,pr.sheet.waiting]);if(!near(r,pr.realizedMargin,5)||!near(s,pr.totalSales)||!near(x,pr.totalExpenses))bad("kunlar yig'indisi = oy",[m.f,r,pr.realizedMargin,s,pr.totalSales])}
+if(AR)for(const m of Object.values(B)){const L=(await api(m.f,'GET','/year-archive')).list;console.log('qaytgan cheklar',m.f,L.map(x=>x.back));for(const a of L){const r=await raw(m.f,'POST','/year-archive/undo',{password:'admin123',key:a.key});if(r.s!==200)bad('arxivni qaytarish',r.j)}await check(m,'arxiv qaytdi')}
 await new Promise(r=>setTimeout(r,1500));
 // Partiyalar: soni qoldiqqa teng, eskisi birinchi; jurnaldagi hamma kirim-chiqim qiymati = ombor qiymati.
 let exact=0;for(const m of Object.values(B)){const j=JSON.parse(fs.readFileSync(DIR+'/'+(m.f===1?'shop-data.json':`shop-data-f${m.f}.json`)));m.value=0;

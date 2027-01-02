@@ -18,6 +18,7 @@
 // ---------------------------------------------------------------------
 
 import { original } from '../lib/botTil.js';
+import { fullView } from '../lib/yearArchive.js';
 import crypto from 'crypto';
 import { Router } from 'express';
 import {
@@ -201,7 +202,7 @@ async function sendOwnerLow(chatId) {
 async function sendOwnerReport(chatId) {
   await sendMessage(chatId, '⏳ Umumiy hisobot tayyorlanmoqda...');
   try {
-    const { buffer, report } = await renderFullReportPdf(readData());
+    const { buffer, report } = await renderFullReportPdf(await fullView());
     const bad = report.checks.filter((c) => !c.ok).length;
     await sendDocument(chatId, buffer, fullReportFileName(),
       bad === 0 ? "✅ Barcha tekshiruvlar mos keldi." : `⚠️ ${bad} ta tekshiruvda farq bor — PDF'ning 2-bo'limiga qarang.`);
@@ -1239,7 +1240,7 @@ async function eachBranch(list, fn) {
 
 async function sendAutoReport() {
   const data = readData();
-  const { buffer, report } = await renderFullReportPdf(data);
+  const { buffer, report } = await renderFullReportPdf(await fullView(data));
   const bad = report.checks.filter((c) => !c.ok).length;
   const caption = `🗓 Avtomatik umumiy hisobot\n${bad === 0 ? '✅ Barcha tekshiruvlar mos keldi.' : `⚠️ ${bad} ta tekshiruvda farq bor — PDF'ning 2-bo'limiga qarang.`}`;
   let sent = 0;

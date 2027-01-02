@@ -1,6 +1,7 @@
 import { noteDebtLimit } from '../lib/limits.js';
 import { hasPerm } from '../lib/permissions.js';
 import { anyPerm, CUSTOMERS, seesTotals } from '../lib/safety.js';
+import { archives, fullView } from '../lib/yearArchive.js';
 import { Router } from 'express';
 import { readData, writeData, nextId, whenSaved } from '../db/store.js';
 import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
@@ -428,10 +429,17 @@ router.get('/', authRequired, anyPerm(CUSTOMERS), (req, res) => {
 
 // (2026-12-31) Kassadagi «Qaytarish»: hamma cheklar ichidan topish. Qog'oz chek yo'q,
 // kuni ham esda yo'q bo'lsa — mahsulot, mijoz, telefon, summa yoki chek raqami bilan.
-router.get('/find', authRequired, anyPerm(['qaytarish', 'hisobot']), (req, res) => {
+router.get('/find', authRequired, anyPerm(['qaytarish', 'hisobot']), (req, res, next) => {
+  const first = findSales(readData(), req);
+  if (!archives(readData()).length) return res.json(first);
+  // Joriy daftarda topilmasa, yillik arxivlardan ham qidiriladi; topilsa — tugma chiqadi.
+  if (first.count || !String(req.query.q || '').trim()) return res.json({ ...first, has_archive: true });
+  return fullView().then((v) => res.json(findSales(v, req))).catch(next);
+});
+
+function findSales(data, req) {
   const { q = '', from = '', to = '' } = req.query;
   const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 50));
-  const data = readData();
   const dayOf = (s) => new Date(Date.parse(s.created_at) + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
   const itemsOf = new Map();
   for (const it of data.sale_items || []) {
@@ -460,7 +468,7 @@ router.get('/find', authRequired, anyPerm(['qaytarish', 'hisobot']), (req, res) 
     rows = searchList(rows, text, (s) => [customers.get(Number(s.customer_id))?.full_name, ...goods(s).flatMap((i) => [i.product_name, i.brand ?? products.get(Number(i.product_id))?.brand])]);
   }
   const names = new Map((data.users || []).map((u) => [Number(u.id), u.full_name]));
-  res.json({
+  return {
     count: rows.length,
     days: all ? null : 31,
     rows: rows.slice(0, limit).map((s) => ({
@@ -469,14 +477,15 @@ router.get('/find', authRequired, anyPerm(['qaytarish', 'hisobot']), (req, res) 
       fully_returned: !!s.fully_returned, returned: (s.return_history || []).reduce((t, h) => t + Number(h.returnedValue || 0), 0),
       items: goods(s).map((i) => ({ name: i.product_name, brand: i.brand ?? products.get(Number(i.product_id))?.brand ?? '', qty: i.display_quantity ?? i.quantity, unit: i.display_unit || i.unit || 'dona', returned: !!i.condition })),
     })),
-  });
-});
+  };
+}
 
 // (2026-12-15) Internetsiz chiqqan chekdagi shtrix-kod (98...) yoki "OFF-3".
-router.get('/offline/:code', authRequired, (req, res) => {
+router.get('/offline/:code', authRequired, (req, res, next) => {
+  const send = (sale) => (sale ? res.json({ id: sale.id }) : res.status(404).json({ error: "Bu chek topilmadi — balki u sotilgan qurilmadan hali yuborilmagandir" }));
   const sale = findOfflineSale(readData(), req.params.code);
-  if (!sale) return res.status(404).json({ error: "Bu chek topilmadi — balki u sotilgan qurilmadan hali yuborilmagandir" });
-  res.json({ id: sale.id });
+  if (sale || !archives(readData()).length) return send(sale);
+  return fullView().then((v) => send(findOfflineSale(v, req.params.code))).catch(next);
 });
 
 router.get('/:id', authRequired, anyPerm([...CUSTOMERS, 'kirim', 'mahsulot_tahrir', 'kassa_harakat', 'qoldiq_tuzatish']), (req, res) => {

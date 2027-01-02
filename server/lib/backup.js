@@ -13,6 +13,7 @@
 import crypto from 'crypto';
 import zlib from 'zlib';
 import { readData, writeData, replaceData, saveSnapshot, whenSaved, dataVersion, currentBranchId, branchName, isMultiBranch, allBranches, sharedData, writeShared, createBranchDoc, findBranch, runInBranch, MAIN_BRANCH, forEachBranch, listSnapshots, readSnapshot, deleteSnapshot, markSnapshotSent } from '../db/store.js';
+import { archives, packArchives, unpackArchives } from './yearArchive.js';
 import { computeCashPosition } from './cashbook.js';
 import { TASHKENT_OFFSET_MS } from './snapshot.js';
 import { isConfigured, getOwnerIds, sendDocument } from './telegram.js';
@@ -34,12 +35,14 @@ export function describeData(data) {
   const products = arr(data.products).filter((p) => !p.is_deleted);
   const cash = computeCashPosition(data);
   const sales = arr(data.sales).filter((s) => !s.is_manual_debt);
+  // Yillik arxivga o'tgan cheklar ham shu do'konniki: nusxa bilan birga yuradi.
+  const old = archives(data).reduce((s, a) => s + (Number(a.sales) || 0) - arr(a.revived?.sales).length, 0);
   return {
     products: products.length,
     units: Math.round(products.reduce((s, p) => s + (Number(p.quantity) || 0), 0) * 1000) / 1000,
     customers: arr(data.customers).filter((c) => !c.is_deleted).length,
-    sales: sales.length,
-    last_sale_id: sales.reduce((m, s) => Math.max(m, Number(s.id) || 0), 0),
+    sales: sales.length + old,
+    last_sale_id: sales.reduce((m, s) => Math.max(m, Number(s.id) || 0), archives(data).reduce((m, a) => Math.max(m, Number(a.last_sale) || 0), 0)),
     debt: Math.round(arr(data.sales).reduce((s, x) => s + Number(x.debt_remaining ?? x.debt_amount ?? 0), 0)),
     cash: Math.round(cash.cashOnHand),
     card: Math.round(cash.cardOnHand),
@@ -48,7 +51,12 @@ export function describeData(data) {
   };
 }
 
-export function buildBackup(data, { forFile = false, created_at = new Date().toISOString() } = {}) {
+// Fayl uchun nusxa yillik arxivlari bilan: bitta fayldan hammasi tiklanadi.
+export async function buildFile(data, created_at) {
+  return buildBackup(data, { forFile: true, created_at, packed: await packArchives(data) });
+}
+
+function buildBackup(data, { forFile = false, created_at = new Date().toISOString(), packed } = {}) {
   // Xodimlar umumiy ro'yxati filial nusxasiga ham kiradi (tiklashda faqat
   // asosiy filial nusxasidan olinadi).
   let src = { ...data, users: data.users };
@@ -62,7 +70,7 @@ export function buildBackup(data, { forFile = false, created_at = new Date().toI
   const id = currentBranchId();
   // Asosiy filial nusxasida filiallar ro'yxati va jo'natmalar ham bor.
   const shared = id === MAIN_BRANCH && allBranches().length > 1 ? { ...sharedData(), bots: undefined, jwt_secret: undefined } : undefined; // bot tokeni nusxaga kirmaydi
-  const buffer = zlib.gzipSync(JSON.stringify({ format: FORMAT, version: VERSION, created_at, info, branch: { id, name: branchName(id) }, shared, sha256: sha(payload), payload }));
+  const buffer = zlib.gzipSync(JSON.stringify({ format: FORMAT, version: VERSION, created_at, info, branch: { id, name: branchName(id) }, shared, archives: packed?.length ? packed : undefined, sha256: sha(payload), payload }));
   return { buffer, info, created_at };
 }
 
@@ -91,7 +99,7 @@ export function parseBackup(buffer) {
   // Bir filialning nusxasi boshqasining ustiga tiklanib ketmasin.
   const from = box.branch || { id: MAIN_BRANCH, name: 'asosiy filial' };
   if (Number(from.id) !== currentBranchId()) return { error: `Bu nusxa «${from.name}» filialiniki. Avval o'sha filialga o'tib, keyin tiklang` };
-  return { data, created_at: box.created_at, info: describeData(data), shared: box.shared };
+  return { data, created_at: box.created_at, info: describeData(data), shared: box.shared, archives: box.archives };
 }
 
 // Hozirgi holatni bazaga nusxalaydi. Nusxa yozilayotganda sotuv bo'lib
@@ -111,7 +119,7 @@ export async function createBackup(reason = "qo'lda") {
 
 export async function sendBackupToOwners(title, prepared = null) {
   if (!isConfigured()) return 0;
-  const b = prepared || buildBackup(readData(), { forFile: true });
+  const b = prepared || await buildFile(readData());
   const i = b.info;
   const caption = [
     `💾 ${title} — ${fmtDateTime(b.created_at)}`,
@@ -149,7 +157,7 @@ export async function removeBackup(id) {
     if (!row.info?.sent && isConfigured() && getOwnerIds().length > 0) {
       const parsed = parseBackup(await readSnapshot(row.id));
       if (!parsed.error) {
-        const file = buildBackup(parsed.data, { forFile: true, created_at: parsed.created_at });
+        const file = await buildFile(parsed.data, parsed.created_at);
         if ((await sendBackupToOwners("Ro'yxatdan o'chirilgan nusxa", file)) === 0) return { status: 400, error: "Nusxani botga yuborib bo'lmadi, shuning uchun o'chirilmadi. Birozdan keyin qayta urinib ko'ring." };
         sent = true;
       }
@@ -163,6 +171,8 @@ export async function removeBackup(id) {
 
 // ---------- Tiklash ----------
 export async function restoreBackup(parsed, adminId) {
+  const lost = await unpackArchives(parsed.data, parsed.archives);
+  if (lost) return { error: lost };
   const before = await snapshotNow('tiklashdan oldin');
   const cur = readData();
   const next = parsed.data;
@@ -208,7 +218,7 @@ const WIPE = [
   'stock_movements', 'stock_transfers', 'stock_writeoffs', 'stock_losses', 'stock_counts', 'kit_disassemblies',
   'low_stock_alerts', 'bot_orders', 'staff_days', 'staff_log', 'notices',
 ];
-const WIPE_META = ['owner_bot_state', 'shop_bot_state', 'deleted_old_debts', 'product_merges', 'ad_counts', 'work_start'];
+const WIPE_META = ['owner_bot_state', 'shop_bot_state', 'deleted_old_debts', 'product_merges', 'ad_counts', 'work_start', 'archives'];
 
 // Toza ma'lumotni hisoblab beradi (berilgan obyektni o'zgartirmaydi).
 export function cleanStart(source, { keepProducts = true, keepCustomers = true, keepSuppliers = true } = {}) {
@@ -262,7 +272,7 @@ export function cleanStart(source, { keepProducts = true, keepCustomers = true, 
 export async function startFromZero(options, byName) {
   // Nusxa bazaga yozilmasa — xato chiqadi va hech narsa o'chirilmaydi.
   const before = await snapshotNow('noldan boshlashdan oldin');
-  const file = buildBackup(readData(), { forFile: true });
+  const file = await buildFile(readData());
   const next = cleanStart(readData(), options);
   next.meta.started_clean_at = new Date().toISOString();
   next.meta.started_clean_by = byName || '';
