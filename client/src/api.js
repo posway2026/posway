@@ -33,9 +33,49 @@ function networkError() {
   return err;
 }
 
+// (2027-01-02) Bir amal ikki marta yozilmasin: sekin internetda tugma ikki marta
+// bosilsa, ikkinchisi birinchisining javobini oladi. Javob kelmay uzilgan bo'lsa,
+// qayta bosilganda ham o'sha raqam ketadi — server uni takror yozmaydi.
+const inFlight = new Map(); // amal → { id, at, wait }
+const RETRY_MS = 10 * 60000;
+// Bularda ketma-ket bir xil so'rov tabiiy: har biri alohida bajariladi.
+const REPEATABLE = /^\/(print-jobs|stock-counts|auth)/;
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+async function request(path, options = {}) {
+  if (!options.method || options.method === 'GET' || REPEATABLE.test(path)) return ask(path, options);
+  const key = `${options.method} ${path} ${options.body || ''}`;
+  const last = inFlight.get(key);
+  if (last?.wait) return last.wait;
+  const op = { id: last && Date.now() - last.at < RETRY_MS ? last.id : newId(), at: Date.now(), wait: null };
+  op.wait = ask(path, { ...options, headers: { ...options.headers, 'X-Amal': op.id } });
+  inFlight.set(key, op);
+  try {
+    const r = await op.wait;
+    inFlight.delete(key);
+    return r;
+  } catch (err) {
+    if (err.network) op.wait = null; // yetib borganmi, noma'lum: raqami saqlanadi
+    else inFlight.delete(key);
+    throw err;
+  }
+}
+
+// Server «rostdanmi?» deb so'rasa (pul yetmaydi, kurs keskin) — so'raymiz va qayta yuboramiz.
+async function ask(path, options) {
+  const write = options.method && options.method !== 'GET';
+  try {
+    return await call(path, write ? { ...options, headers: { ...options.headers, 'X-Tasdiq': 'sora' } } : options);
+  } catch (err) {
+    if (err.status !== 409 || !err.data?.tasdiq) throw err;
+    if (!window.confirm(err.data.tasdiq)) { const no = new Error('Yozilmadi'); no.cancelled = true; throw no; }
+    return call(path, { ...options, headers: { ...options.headers, 'X-Tasdiq': 'ha' } });
+  }
+}
+
 // timeoutMs — shu vaqtda javob kelmasa kutmaymiz. strict — javob yarmida
 // uzilib qolsa ham "bo'ldi" deb hisoblanmaydi (sotuv uchun).
-async function request(path, { timeoutMs = 0, strict = false, ...options } = {}) {
+async function call(path, { timeoutMs = 0, strict = false, ...options } = {}) {
   const token = getToken();
   // Internet yo'qligi ma'lum bo'lsa, o'qish so'rovlari kutib o'tirmaydi.
   if (!isOnline() && (!options.method || options.method === 'GET')) throw networkError();
@@ -71,7 +111,9 @@ async function send(path, token, strict, options) {
   }
   if (res.status >= 502 && res.status <= 504) {
     checkNow();
-    throw networkError();
+    const err = networkError();
+    if (res.status === 503 && (await res.json().catch(() => null))?.updating) err.message = 'Posway yangilanyapti. Bir daqiqadan keyin qaytadan bosing.';
+    throw err;
   }
   markOnline();
   const data = await res.json().catch(() => {

@@ -25,6 +25,9 @@ const EPS = 1e-6;
 
 // Kasr miqdorlar (litr, kg) qo'shilib-ayirilganda 0.30000000000000004
 // kabi suzuvchi nuqta "chiqindilari" to'planib qolmasligi uchun.
+// Dona mahsulot butun son bo'ladi (litr, metr, kg emas).
+export const wrongDona = (unit, q) => (unit || 'dona') === 'dona' && Math.abs(Number(q) - Math.round(Number(q))) > 1e-6;
+
 export function roundQty(n) {
   return Math.round((Number(n) || 0) * 1e6) / 1e6;
 }
@@ -133,7 +136,7 @@ export function removeStockClamped(product, preferredLocationId, qty, take = {})
   syncTotal(product);
   const total = roundQty(portions.reduce((s, x) => s + x.quantity, 0));
   // Haqiqatda qaysi tannarxdagi mol chiqqani — jurnal uchun.
-  if (total > 0) portions.unit_cost = piecesUnit(takeLayers(product, total, take));
+  if (total > 0) { portions.pieces = takeLayers(product, total, take); portions.unit_cost = piecesUnit(portions.pieces); }
   syncLayers(product);
   return portions;
 }

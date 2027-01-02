@@ -149,6 +149,7 @@ export function processReturnItems(data, {
         quantity,
         unit_cost: unitCost,
         total_cost: unitCost * quantity,
+        ...(pieces ? { cost_layers: pieces } : {}),
         reason: writeoffReason,
         created_at: now,
       });

@@ -33,6 +33,7 @@ import shopRoutes from './routes/shop.js';
 import webShopRoutes from './routes/webShop.js';
 import { branchContext, tokenUser } from './middleware/auth.js';
 import { headers, flood, hideCost, onError } from './lib/safety.js';
+import { askFirst, guard } from './lib/guard.js';
 import { resealVaults } from './lib/passwords.js';
 import { readData, writeData } from './db/store.js';
 import { runInBranch, MAIN_BRANCH } from './db/store.js';
@@ -71,6 +72,8 @@ app.use((req, res, next) => (Number(req.headers['content-length']) > 300 * 1024 
 app.use(mcpRoutes);
 // (2026-12-16) Kim nima qilgani (Xodimlar → Ish vaqti) — hamma yo'llardan oldin.
 app.use('/api', branchContext); // (2026-12-21) filiallar
+app.use('/api', guard); // ikki marta yozilmasin, yangilanishda yo'qolmasin
+app.use('/api', askFirst);
 app.use('/api', hideCost); // tannarx va foyda faqat ruxsati borga
 app.use('/api', staffLogger);
 // (2026-12-25) Ustaning har bir o'zgarishi yoziladi (staffLogger nomini bilmagani ham).

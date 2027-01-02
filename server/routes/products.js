@@ -22,7 +22,7 @@ import { getMarkup, minPercent } from '../lib/markup.js';
 import { seesCost } from '../lib/safety.js';
 import { costCode } from '../lib/costCode.js';
 import { avgCost, nextCost, recostNewest, rerateLayers } from '../lib/costLayers.js';
-import { saleLocationId, cleanWarranty } from '../lib/locations.js';
+import { saleLocationId, cleanWarranty, wrongDona } from '../lib/locations.js';
 import { adjustStock, markFound, allLosses } from '../lib/stockLosses.js';
 import { findPending } from '../lib/pendingKirim.js';
 
@@ -589,7 +589,8 @@ router.get('/:id/kirim-summary', authRequired, (req, res) => {
   const data = readData();
   const product = data.products.find((p) => p.id == req.params.id);
   if (!product) return res.status(404).json({ error: 'Topilmadi' });
-  res.json(kirimSummaryFor(data, product.id));
+  const sum = kirimSummaryFor(data, product.id);
+  res.json(seesCost(req.user) ? sum : { count: sum.count });
 });
 
 router.get('/:id', authRequired, (req, res) => {
@@ -799,6 +800,7 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
   const resolvedCost = resolveCost(data, { cost_currency, cost_usd, costPrice: parseNumber(costPrice ?? purchase_price) });
   if (resolvedCost.error) return res.status(400).json({ error: resolvedCost.error });
   const normalizedCostPrice = resolvedCost.costPrice;
+  if (!(normalizedCostPrice >= 0) || Number(sale_price) < 0) return res.status(400).json({ error: "Narx manfiy bo'lmaydi" });
 
   // Joylar: yangi sahifa har bir joy uchun miqdorni alohida yuboradi
   // ({ [location_id]: miqdor }). Avval HAMMASINI tekshiramiz — hech narsa
@@ -811,6 +813,8 @@ router.put('/:id', authRequired, permRequired('mahsulot_tahrir'), (req, res) => 
       if (!loc) return res.status(400).json({ error: "Joy (do'kon/ombor) noto'g'ri" });
       const v = Number(value);
       if (!Number.isFinite(v) || v < 0) return res.status(400).json({ error: `${loc.name} uchun miqdor noto'g'ri` });
+      // Oldindan kasr turgan qoldiq o'zgarmasa, tahrirlashga xalaqit bermaydi.
+      if (wrongDona(req.body.unit ?? data.products[idx].unit, v) && Math.abs(v - getStock(data.products[idx], loc.id)) > 1e-6) return res.status(400).json({ error: `${loc.name}: dona butun son bo'lishi kerak` });
       stockTargets[String(loc.id)] = roundQty(v);
     }
   }

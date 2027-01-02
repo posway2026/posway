@@ -126,6 +126,11 @@ export function ensurePerm(req, res, key, message) {
 
 // O'tgan / boshqa sana bilan yozish faqat ruxsati borlarga.
 export function ensureDateAllowed(req, res, value) {
+  if (value !== undefined && value !== null && value !== '') {
+    const t = new Date(value).getTime();
+    if (Number.isNaN(t)) { res.status(400).json({ error: "Sana noto'g'ri yozilgan" }); return false; }
+    if (t > Date.now() + 864e5) { res.status(400).json({ error: 'Kelajak sana bilan yozib bo\'lmaydi' }); return false; }
+  }
   if (!isOtherDay(value) || hasPerm(req.user, 'orqa_sana')) return true;
   res.status(403).json({ error: "O'tgan (yoki boshqa) sana bilan yozishga ruxsatingiz yo'q — bugungi sanani qoldiring." });
   return false;

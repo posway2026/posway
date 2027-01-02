@@ -335,7 +335,12 @@ export default function SupplierDebts() {
 
   async function handlePay(e) {
     e.preventDefault();
-    await api.paySupplierDebt({ supplier_name: payModal.supplier_name, amount: +payAmount, payment_method: payMethod });
+    try {
+      await api.paySupplierDebt({ supplier_name: payModal.supplier_name, amount: +payAmount, payment_method: payMethod });
+    } catch (err) {
+      if (!err.cancelled) alert(err.message);
+      return;
+    }
     setPayModal(null);
     setPayAmount('');
     setPayMethod('naqd');
@@ -1265,13 +1270,13 @@ export default function SupplierDebts() {
                 <div className="form-row"><label>Mahsulot</label><input disabled value={editingEntry.product_name} /></div>
                 <div className="form-row">
                   <label>Soni</label>
-                  <input required type="number" value={editForm.quantity} onFocus={(e) => e.target.select()} onChange={(e) => setEditForm({ ...editForm, quantity: e.target.value })} />
+                  <input required type="number" step="any" min="0" value={editForm.quantity} onFocus={(e) => e.target.select()} onChange={(e) => setEditForm({ ...editForm, quantity: e.target.value })} />
                 </div>
                 <div className="form-row">
                   <label>Tan narx (dona uchun)</label>
                   <MoneyInput required value={editForm.unit_cost} onFocus={(e) => e.target.select()} onChange={(v) => setEditForm({ ...editForm, unit_cost: v })} />
                   {String(editForm.unit_cost) !== String(editForm.orig_cost) && (
-                    <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>Avval: {money(editForm.orig_cost)} — yangi tan narx hozirgi qoldiqqa yoziladi, oldin sotilganlar o'zgarmaydi.</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>Avval: {money(editForm.orig_cost)} — yangi tan narx shu kirimning qolganiga ham, sotilganiga ham yoziladi: foyda to'g'ri chiqadi.</div>
                   )}
                 </div>
                 <div className="form-row">

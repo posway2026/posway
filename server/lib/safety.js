@@ -10,6 +10,7 @@ const any = (user, keys) => user?.role === 'admin' || keys.some((k) => (user?.pe
 export const seesCost = (u) => any(u, ['hisobot', 'kirim', 'kirim_bekor', 'mahsulot_tahrir']);
 export const seesTotals = (u) => any(u, ['hisobot']);
 export const CASH = ['hisobot', 'kassa_harakat', 'kassa_ochirish', 'kassa_yopish', 'kassa_tuzatish'];
+export const seesCash = (u) => any(u, CASH);
 export const SUPPLIERS = ['hisobot', 'kirim', 'kirim_bekor', 'taminotchi_tolov', 'mahsulot_tahrir'];
 export const CUSTOMERS = ['hisobot', 'sotuv', 'nasiya', 'qaytarish', 'mijoz_tahrir', 'qarz_tolov', 'eski_qarz', 'qarz_yopish'];
 export const DEBTS = ['hisobot', 'qarz_tolov', 'eski_qarz', 'qarz_yopish'];

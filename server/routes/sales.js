@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId, whenSaved } from '../db/store.js';
 import { authRequired, permRequired, ensurePerm } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
-import { saleLocationId, getStock, addStock, activeLocations, roundQty, cleanWarranty } from '../lib/locations.js';
+import { saleLocationId, getStock, addStock, activeLocations, roundQty, cleanWarranty, wrongDona } from '../lib/locations.js';
 import { batchesBefore, markEndedBatches, batchRow } from '../lib/batchEnd.js';
 import { piecesUnit, piecesValue } from '../lib/costLayers.js';
 import { TASHKENT_OFFSET_MS } from '../lib/snapshot.js';
@@ -82,6 +82,11 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
     const p = data.products.find((pp) => pp.id == it.product_id);
     if (!p) return res.status(400).json({ error: `Mahsulot topilmadi (ID: ${it.product_id})` });
     if (!(Number(it.quantity) > 0)) return res.status(400).json({ error: `"${p.name}" miqdori noto'g'ri` });
+    if (!offline && wrongDona(p.unit, it.quantity)) return res.status(400).json({ error: `"${p.name}": dona butun son bo'lishi kerak` });
+    if (!Number.isFinite(Number(it.unit_price)) || Number(it.unit_price) < 0) {
+      if (!offline) return res.status(400).json({ error: `"${p.name}" narxi noto'g'ri` });
+      it.unit_price = 0;
+    }
     neededByProduct[p.id] = roundQty((neededByProduct[p.id] || 0) + Number(it.quantity));
   }
   // Razborka, yig'ish va kombo (lib/kits.js). Avval faqat REJA tuziladi (hech
@@ -169,7 +174,7 @@ router.post('/', authRequired, permRequired('sotuv'), (req, res) => {
   const pending_amount = isPending ? total_amount : 0;
   // (2027-01-01) Qarz kimniki ekani noma'lum qolmasin. Internetsiz chekda mahsulot
   // berib yuborilgan: rad etilmaydi, egasiga ogohlantirish boradi.
-  if (debt_amount > 0 && !data.customers.some((c) => c.id == customer_id)) {
+  if (debt_amount > 0 && !data.customers.some((c) => c.id == customer_id && (offline || !c.is_deleted))) {
     if (!offline) return res.status(400).json({ error: 'Qarzga sotish uchun mijozni tanlang' });
     offlineWarnings.push('Qarzga sotilgan, lekin mijoz yozilmagan');
   }

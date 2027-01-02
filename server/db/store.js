@@ -300,6 +300,7 @@ export const branchName = (id = currentBranchId()) => findBranch(id)?.name || `F
 // Har faol filial ichida ketma-ket bajaradi; bittasidagi xato qolganini to'xtatmaydi.
 export async function forEachBranch(fn) {
   const out = [];
+  if (retired) return out; // eslatma va xabarlarni yangi server yuboradi
   for (const b of activeBranches()) {
     try {
       out.push(await runInBranch(b.id, () => fn(b)));
@@ -348,21 +349,86 @@ async function initPostgres() {
   await pool.query('CREATE TABLE IF NOT EXISTS product_photos (key TEXT PRIMARY KEY, full_img BYTEA NOT NULL, small_img BYTEA NOT NULL, created_at TIMESTAMPTZ DEFAULT now())');
   await pool.query('ALTER TABLE shop_backups ADD COLUMN IF NOT EXISTS branch_id INTEGER NOT NULL DEFAULT 1');
 
-  const res = await pool.query('SELECT id, data FROM shop_data ORDER BY id');
+  await pool.query('CREATE TABLE IF NOT EXISTS shop_lease (id INTEGER PRIMARY KEY, epoch BIGINT NOT NULL DEFAULT 0, beat TIMESTAMPTZ NOT NULL DEFAULT now())');
+  await takeOver();
+  setInterval(() => { heartbeat().catch(() => {}); }, BEAT_MS).unref();
+
+  console.log('✅ Ma\'lumotlar bazasi: Postgres (Supabase) ga ulandi — ma\'lumotlar doimiy saqlanadi');
+}
+
+// ---------------------------------------------------------------------
+// (2027-01-02) YANGILANISH PAYTIDA SAVDO YO'QOLMASIN. Render yangi serverni
+// yoqib, eskisini biroz keyin o'chiradi: ikkalasi bir bazada ishlab, biri
+// ikkinchisining cheki ustiga yozib yuborardi. Endi daftar BITTA serverniki:
+//  - yangi server yonganda daftarni o'ziga oladi (epoch oshadi) va shu lahzadagi
+//    eng oxirgi holatni o'qiydi;
+//  - eski server har yozishdan oldin epoch'ni tekshiradi; o'zgargan bo'lsa yozmaydi
+//    va amallarga 503 qaytaradi: kassa chekni qurilmada saqlab, o'zi qayta yuboradi;
+//  - yangi server ishga tushmay qolsa (45 soniya belgisi yo'q), eskisi daftarni
+//    bazadan qayta o'qib, ishni davom ettiradi.
+// ---------------------------------------------------------------------
+const BEAT_MS = Number(process.env.LEASE_BEAT_MS) || 10000;
+const LEASE_LOST_MS = Number(process.env.LEASE_LOST_MS) || 45000;
+let epoch = 0;
+let retired = false;
+export const isRetired = () => retired;
+
+function retire() {
+  if (retired) return;
+  retired = true;
+  dirty.clear();
+  savedVersion = wantedVersion;
+  for (const w of saveWaiters) w.done(false);
+  saveWaiters = [];
+  console.log('ℹ️ Daftar yangi serverga o\'tdi, bu server endi yozmaydi');
+}
+
+async function heartbeat() {
+  if (!retired) {
+    const r = await pool.query('UPDATE shop_lease SET beat = now() WHERE id = 1 AND epoch = $1', [epoch]);
+    if (r.rowCount === 0) retire();
+    return;
+  }
+  const r = await pool.query("SELECT beat < now() - ($1::int * interval '1 millisecond') AS lost FROM shop_lease WHERE id = 1", [LEASE_LOST_MS]);
+  if (!r.rows[0]?.lost || writerRunning) return;
+  await takeOver();
+  retired = false;
+  console.log('✅ Daftar qaytib olindi: yangi server ishga tushmagan');
+}
+
+// Daftarni o'ziga oladi va bazadagi eng oxirgi holatni o'qiydi (bitta tranzaksiyada).
+async function takeOver() {
+  const client = await pool.connect();
+  let rows;
+  try {
+    await client.query('BEGIN');
+    await client.query('INSERT INTO shop_lease (id) VALUES (1) ON CONFLICT (id) DO NOTHING');
+    epoch = (await client.query('UPDATE shop_lease SET epoch = epoch + 1, beat = now() WHERE id = 1 RETURNING epoch')).rows[0].epoch;
+    rows = await readRows(client);
+    await client.query('COMMIT');
+    client.release();
+  } catch (err) {
+    client.release(true);
+    throw err;
+  }
+  docs.clear();
+  loadDoc(MAIN_BRANCH, rows.get(MAIN_BRANCH));
+  loadDoc(SHARED, rows.get(SHARED));
+  for (const [id, raw] of rows) if (id > MAIN_BRANCH) loadDoc(id, raw);
+}
+
+async function readRows(client) {
+  const res = await client.query('SELECT id, data FROM shop_data ORDER BY id');
   const rows = new Map(res.rows.map((r) => [Number(r.id), r.data]));
   if (!rows.has(MAIN_BRANCH)) {
     // Asosiy daftar yo'q, lekin filiallar bor — bu yangi baza emas. Bo'sh
     // daftar ochib, ustidan yozib yubormaymiz.
     if (rows.size > 0) throw new Error("Bazada asosiy filial daftari topilmadi");
     const initialData = emptyData();
-    await pool.query('INSERT INTO shop_data (id, data) VALUES (1, $1)', [JSON.stringify(initialData)]);
+    await client.query('INSERT INTO shop_data (id, data) VALUES (1, $1)', [JSON.stringify(initialData)]);
     rows.set(MAIN_BRANCH, initialData);
   }
-  loadDoc(MAIN_BRANCH, rows.get(MAIN_BRANCH));
-  loadDoc(SHARED, rows.get(SHARED));
-  for (const [id, raw] of rows) if (id > MAIN_BRANCH) loadDoc(id, raw);
-
-  console.log('✅ Ma\'lumotlar bazasi: Postgres (Supabase) ga ulandi — ma\'lumotlar doimiy saqlanadi');
+  return rows;
 }
 
 // (2026-12-15) Yozishlar endi NAVBAT bilan, bittadan boradi. Avval har bir
@@ -390,6 +456,13 @@ async function runWriter() {
       const rows = ids.map((id) => [id, JSON.stringify(docs.get(id))]);
       client = await pool.connect();
       await client.query('BEGIN');
+      const mine = (await client.query('SELECT epoch FROM shop_lease WHERE id = 1 FOR SHARE')).rows[0]?.epoch;
+      if (mine !== epoch) {
+        await client.query('ROLLBACK');
+        client.release();
+        retire();
+        break;
+      }
       for (const row of rows) {
         await client.query('INSERT INTO shop_data (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()', row);
       }
@@ -413,7 +486,7 @@ async function runWriter() {
 }
 
 function persistToPostgres() {
-  if (!pool) return;
+  if (!pool || retired) return;
   wantedVersion += 1;
   runWriter();
 }

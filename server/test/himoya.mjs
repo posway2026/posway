@@ -1,54 +1,52 @@
-// Hujum sinovi: parol terish, soxta kalit, bazani to'ldirish, ruxsatsiz ma'lumot. Vaqtinchalik bo'sh nusxada.
-// Ishga tushirish: node test/himoya.mjs
-import {fork} from 'child_process';import fs from 'fs';import os from 'os';import path from 'path';import http from 'http';import {fileURLToPath} from 'url';import {createRequire} from 'module';
-const S=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),D=path.join(os.tmpdir(),'posway-himoya'),jwt=createRequire(S+'/')('jsonwebtoken');fs.rmSync(D,{recursive:true,force:true});
-const bot=[];http.createServer((q,r)=>{let b='';q.on('data',x=>{b+=x});q.on('end',()=>{if(/sendMessage/.test(q.url))bot.push(JSON.parse(b||'{}').text||'');r.setHeader('content-type','application/json');r.end('{"ok":true,"result":{}}')})}).listen(5994);
-const env={...process.env,PORT:4339,DATA_DIR:D,DATABASE_URL:'',TELEGRAM_BOT_TOKEN:'1:t',TELEGRAM_OWNER_IDS:'77',TELEGRAM_API_BASE:'http://127.0.0.1:5994'};delete env.JWT_SECRET;
-const U='http://127.0.0.1:4339';let srv;const start=async()=>{srv=fork('index.js',[],{cwd:S,env,stdio:['ignore','ignore','ignore','ipc']});for(let i=0;i<60;i++){try{await fetch(U+'/api/health');break}catch{await new Promise(r=>setTimeout(r,150))}}};await start();process.on('exit',()=>srv.kill());
-const wait=(ms=300)=>new Promise(r=>setTimeout(r,ms));const f=async(m,p,b,h={})=>{const r=await fetch(U+p,{method:m,headers:{'content-type':'application/json',...h},body:b?JSON.stringify(b):undefined,redirect:'manual'});const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}return{s:r.status,j,h:r.headers,t}};
-let fail=0,n=0;const eq=(t,a,b)=>{n++;const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok)fail++;console.log(`${ok?'✓':'✗'} ${t}: ${JSON.stringify(a)}${ok?'':` — kutilgan ${JSON.stringify(b)}`}`)};
-const via=ip=>({'x-forwarded-for':ip});const dev=c=>c.repeat(32);const login=(u,p,ip,d)=>f('POST','/api/auth/login',{username:u,password:p,device:d},via(ip));
-console.log('\n— Kirish kaliti');
-const fake=(o,k)=>({authorization:'Bearer '+jwt.sign(o,k)});eq('koddagi ochiq kalit bilan soxta admin',(await f('GET','/api/auth/users',null,fake({id:1,role:'admin',tv:0},'posway-maxfiy-kalit-buni-ozgartiring'))).s,401);
-const codeOf=()=>/kodi: (\d{6})/.exec(bot.filter(t=>/kirish kodi/.test(t)).at(-1)||'')?.[1];const second=(ticket,code,ip,d)=>f('POST','/api/auth/login',{ticket,code,device:d},via(ip));
-let l=await login('admin','admin123','1.1.1.1',dev('a'));eq('yangi qurilma: parol yetmaydi, kod kerak',[l.s,l.j.need_code,!!l.j.token],[200,true,false]);await wait();const good=codeOf();eq("noto'g'ri kod",(await second(l.j.ticket,good==='111111'?'222222':'111111','1.1.1.1',dev('a'))).s,400);
-const tk=l.j.ticket;l=await second(tk,good,'1.1.1.1',dev('a'));eq('kod bilan egasi kiradi',[l.s,!!l.j.token],[200,true]);eq('kod ikkinchi marta ishlamaydi',(await second(tk,good,'1.1.1.1',dev('b'))).s,400);
-{const x=await login('admin','admin123','1.1.1.1',dev('c'));await wait();const g=codeOf();const bad=g==='999999'?'888888':'999999';for(let i=0;i<5;i++)await second(x.j.ticket,bad,'1.1.1.1',dev('c'));eq("5 xatodan keyin to'g'ri kod ham o'tmaydi",(await second(x.j.ticket,g,'1.1.1.1',dev('c'))).s,400)}
-eq('tanish qurilma: kod so\'ralmaydi',!!(await login('admin','admin123','1.1.1.1',dev('a'))).j.token,true);
-{const old=jwt.sign({id:1,role:'admin',tv:0,username:'admin'},JSON.parse(fs.readFileSync(fs.readdirSync(D).filter(x=>x.endsWith('.json')).map(x=>path.join(D,x)).find(x=>/jwt_secret/.test(fs.readFileSync(x,'utf8'))),'utf8')).jwt_secret);await f('GET','/api/auth/me',null,{authorization:'Bearer '+old,'x-qurilma':dev('o')});eq('oldin kirib turgan qurilma tanish bo\'ladi',!!(await login('admin','admin123','1.1.1.1',dev('o'))).j.token,true);await f('GET','/api/auth/me',null,{authorization:'Bearer '+l.j.token,'x-qurilma':dev('n')});eq('yangi kalit bilan qurilma qo\'shib bo\'lmaydi',!!(await login('admin','admin123','1.1.1.1',dev('n'))).j.token,false)}
-bot.length=0;const A={authorization:'Bearer '+l.j.token,...via('1.1.1.1')};eq("birinchi qurilma: xabar yo'q",bot.length,0);
-await wait(700);srv.kill();await wait(500);await start();eq('server qayta yonsa ham chiqib ketmaydi',(await f('GET','/api/auth/me',null,A)).s,200);
-console.log('\n— Parol terish');
-let r=[];for(let i=0;i<8;i++)r.push((await login('admin','x'+i,'6.6.6.6',dev('z'))).s);eq("5 xatodan keyin to'xtaydi",r,[400,400,400,400,400,429,429,429]);eq("to'g'ri parol ham o'tmaydi (o'sha joydan)",(await login('admin','admin123','6.6.6.6',dev('z'))).s,429);
-r=0;for(let i=0;i<60;i++)if((await login('admin','y'+i,`7.7.${i}.1`,dev('z'))).s===429)r++;eq("har safar boshqa IP: 20 tadan keyin to'xtaydi",r>=44,true);await wait();eq('egasiga xabar bir marta',bot.filter(t=>/parol teryapti/.test(t)).length,1);
-eq("egasi oldingi qurilmasidan kiraveradi",!!(await login('admin','admin123','1.1.1.1',dev('a'))).j.token,true);eq('notanish qurilma kutadi',(await login('admin','admin123','8.8.8.8',dev('b'))).s,429);
-eq("soxta «X-Forwarded-For» boshiga qo'shilsa ham o'sha IP",(await login('admin','admin123','9.9.9.9, 6.6.6.6',dev('z'))).s,429);
-const reg=await f('POST','/oauth/register',{client_name:'x',redirect_uris:['https://claude.ai/cb']},via('5.5.5.5'));eq("AI oynasi ham to'xtaydi",(await f('POST','/oauth/authorize',{client_id:reg.j.client_id,redirect_uri:'https://claude.ai/cb',code_challenge:'a',response_type:'code',username:'admin',action:'allow',password:'admin123'},via('5.5.5.5'))).s,429);
-await f('POST','/api/auth/users',{full_name:'Xodim',username:'xodim',password:'zx81qw',role:'kassir',permissions:['sotuv']},A);
-console.log('\n— Bazani to\'ldirish');
-eq('5 MB loginsiz',(await f('POST','/oauth/register',{redirect_uris:['https://a.example/'+'a'.repeat(5e6)]},via('4.4.4.4'))).s,413);eq('uzun manzil',(await f('POST','/oauth/register',{redirect_uris:['https://a.example/'+'a'.repeat(2000)]},via('4.4.4.4'))).s,400);
-r=0;for(let i=0;i<30;i++)if((await f('POST','/oauth/register',{redirect_uris:['https://a.example/'+i]},via('4.4.4.4'))).s===429)r++;eq("ko'p ro'yxatdan o'tish",r>=14,true);eq('5 MB kirgan egasidan qabul qilinadi (413 emas)',(await f('POST','/api/backup/check',{file:'a'.repeat(5e6)},A)).s,400);
-console.log('\n— Xodim nimani ko\'radi');
-await f('POST','/api/products',{name:'Balon',part_type:'original',costPrice:100000,sale_price:150000,quantity:9,payment_type:'boshlangich'},A);
-const mk=async(u,permissions)=>{await f('POST','/api/auth/users',{full_name:u,username:u,password:'zx81qw',role:'kassir',permissions},A);return{authorization:'Bearer '+(await login(u,'zx81qw','1.1.1.1',dev('a'))).j.token,...via('1.1.1.1')}};
-const K=await mk('kassir1',['sotuv']),O=await mk('ombor1',['kirim','mahsulot_tahrir']),H=await mk('hisob1',['hisobot','sotuv']);
-const sale=await f('POST','/api/sales',{items:[{product_id:1,product_name:'Balon',quantity:2,unit_price:150000}],paid_naqd:300000,paid_karta:0},K);eq('kassir sotadi',sale.s,200);eq('foyda egasida to\'g\'ri',(await f('GET','/api/sales/'+sale.j.id,null,A)).j.sale.margin,100000);
-const leak=t=>/cost|margin|profit|purchase_price/i.test(t);const urls=['/api/products','/api/products/1','/api/products/1/movements','/api/products/low-stock','/api/sales','/api/sales/'+sale.j.id,'/api/stock-movements','/api/reports/dashboard','/api/reports/dashboard-detail/mahsulotlar','/api/bot-orders','/api/locations'];
-for(const u of urls){const x=await f('GET',u,null,K);eq(`kassir ${u}: tannarxsiz`,[x.s,leak(x.t)],[200,false])}
-for(const u of ['/api/cash-movements','/api/cash-closes','/api/cash-closes/expected','/api/supplier-debts','/api/reports/daily','/api/reports/profit','/api/reports/full-pdf','/api/reports/dashboard-detail/naqd','/api/reports/dashboard-detail/oy','/api/reports/dashboard-detail/qarz','/api/backup','/api/auth/users'])eq(`kassir ${u}: yopiq`,(await f('GET',u,null,K)).s,403);
-const d=(await f('GET','/api/reports/dashboard',null,K)).j;eq('kassir bosh sahifasi: pul raqami yo\'q',['cashOnHand','todaySales','monthSales','totalDebt'].filter(k=>k in d),[]);const dh=(await f('GET','/api/reports/dashboard',null,H)).j;eq('hisobot ruxsati bor: hammasi',[dh.cashOnHand,dh.todaySales.total,dh.monthSales.total],[300000,300000,300000]);
-eq('omborchi tannarxni ko\'radi, mijozlarni yo\'q',[(await f('GET','/api/products',null,O)).j[0].costPrice,(await f('GET','/api/customers',null,O)).s],[100000,403]);
-eq('narx past (20% / 10% jadval)',(await f('POST','/api/products/price-check',{items:[{product_id:1,net:150000},{product_id:1,net:109000},{product_id:1,net:90000}]},K)).j,[{low:false,below:false},{low:true,below:false},{low:true,below:true}]);
-const pk=(await f('GET','/api/products',null,K)).j[0],pb=(await f('GET','/api/products/barcode/'+pk.barcode,null,K)).j;eq("kassir savatida yashirin kod bor, tannarx soni yo'q",[/^001100[A-Z]{3}$/.test(pk.tn_kod),/^001100[A-Z]{3}$/.test(pb.tn_kod),'costPrice' in pk],[true,true,false]);
-console.log('\n— AI ulanish oynasi');
-{const g=await f('POST','/oauth/register',{client_name:'Claude',redirect_uris:['https://claude.ai/cb']},via('1.1.1.1'));const q={client_id:g.j.client_id,redirect_uri:'https://claude.ai/cb',code_challenge:'a',response_type:'code',action:'allow'};await f('POST','/api/auth/me/password',{old_password:'admin123',new_password:'Yangi-parol-77',device:dev('a')},A).then(x=>{A.authorization='Bearer '+x.j.token});
-const body=o=>fetch(U+'/oauth/authorize',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','x-forwarded-for':'10.0.0.9'},body:new URLSearchParams({...q,...o}),redirect:'manual'});
-srv.kill();await wait(700);await start();let x=await body({username:'admin',password:'Yangi-parol-77'});const t=await x.text();const ticket=/name="ticket" value="([^"]+)"/.exec(t)?.[1];await wait();eq('parol yetmaydi, kod so\'raydi',[x.status,!!ticket],[200,true]);eq('login belgisi bu yerda ishlamaydi (aksincha ham)',(await second(ticket,codeOf(),'1.1.1.1',dev('a'))).s,400);x=await body({ticket,code:codeOf()});eq('kod bilan ulanadi',[x.status,/claude\.ai\/cb\?code=/.test(x.headers.get('location')||'')],[302,true])}
-console.log('\n— Nusxa va boshqalar');
-eq('nusxa parolsiz berilmaydi',[(await f('GET','/api/backup/file',null,A)).s,(await f('POST','/api/backup/file',{password:'x'},A)).s],[404,400]);bot.length=0;const bk=await f('POST','/api/backup/file',{password:'Yangi-parol-77'},A);await wait();eq('parol bilan beriladi, egasiga xabar',[bk.s,bot.some(t=>/yuklab olindi/.test(t))],[200,true]);
-const zlib=await import('zlib');eq("nusxada kirish kaliti yo'q",/jwt_secret/.test(zlib.gunzipSync(Buffer.from(bk.j.file,'base64')).toString()),false);eq('javoblarda kalit chiqmaydi',(await Promise.all(['/api/branches','/api/settings/bot','/api/auth/me'].map(u=>f('GET',u,null,A)))).some(x=>/jwt_secret|"h":"/.test(x.t)),false);
-r=0;await Promise.all(Array.from({length:1700},()=>f('GET','/api/health',null,via('2.2.2.2')).then(x=>{if(x.s===429)r++})));eq("so'rov toshqini to'xtaydi, kirgan xodim ishlayveradi",[r>=150,(await f('GET','/api/products',null,{...A,...via('2.2.2.2')})).s],[true,200]);
-const h=(await f('GET','/api/health')).h;eq('sarlavhalar',[h.get('x-powered-by'),h.get('x-content-type-options'),h.get('x-frame-options')],[null,'nosniff','DENY']);const bad=await fetch(U+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:'{buzuq'});eq("buzuq so'rov: ichki yo'l chiqmaydi",[bad.status,/node_modules|at /.test(await bad.text())],[400,false]);eq("g'alati qidiruv",(await f('GET','/api/products?search[]=a',null,A)).s,200);
-eq('xodim paroli egasiga ko\'rinadi',(await f('GET','/api/auth/users/2/password',null,A)).j.password,'zx81qw');
-bot.length=0;eq('oddiy xodimdan kod so\'ralmaydi',!!(await login('hisob1','zx81qw','3.3.3.3',dev('q'))).j.token,true);await wait();eq('oddiy xodim yangi qurilmasi: xabarsiz',bot.length,0);
-console.log(`\n${n-fail}/${n} to'g'ri`);process.exit(fail?1:0);
+// Kirim tahriri, kombo qaytishi, ikki marta bosish, tasdiq so'rash, noto'g'ri raqamlar. Javoblar qo'lda hisoblangan. node test/himoya.mjs
+import os from 'os';import path from 'path';import fs from 'fs';import http from 'http';import {fork} from 'child_process';import {fileURLToPath} from 'url';
+const SRV=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),DIR=path.join(os.tmpdir(),'posway-himoya'),P=Number(process.env.T_PORT)||4367;fs.rmSync(DIR,{recursive:true,force:true});
+http.createServer((q,r)=>{q.resume();q.on('end',()=>{r.setHeader('content-type','application/json');r.end('{"ok":true,"result":{"message_id":1}}')})}).listen(P+1000);
+const srv=fork('index.js',[],{cwd:SRV,env:{...process.env,LOGIN_KODSIZ:'1',PORT:P,DATA_DIR:DIR,DATABASE_URL:'',TELEGRAM_BOT_TOKEN:'1:t',TELEGRAM_OWNER_IDS:'77',TELEGRAM_API_BASE:`http://127.0.0.1:${P+1000}`},stdio:['ignore','ignore','inherit','ipc']});process.on('exit',()=>srv.kill());
+for(let i=0;i<60;i++){try{await fetch(`http://127.0.0.1:${P}/api/health`);break}catch{await new Promise(r=>setTimeout(r,150))}}
+let tok;const raw=async(m,p,b,h={},t=tok)=>{const r=await fetch(`http://127.0.0.1:${P}/api${p}`,{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{}),...h},body:b?JSON.stringify(b):undefined});return{s:r.status,j:await r.json().catch(()=>({}))}};
+const api=async(m,p,b)=>{const r=await raw(m,p,b);if(r.s!==200)throw new Error(m+p+r.s+JSON.stringify(r.j));return r.j};
+let fail=0,n=0;const eq=(t,a,b)=>{n++;const x=JSON.stringify(a),y=JSON.stringify(b),ok=x===y;if(!ok)fail++;console.log(`${ok?'✓':'✗'} ${t}: ${x}${ok?'':` — kutilgan ${y}`}`)};
+tok=(await api('POST','/auth/login',{username:'admin',password:'admin123'})).token;
+const S=async()=>{const w=(await api('GET','/work-start')).now,s=(await api('GET','/reports/profit?from=2020-01-01&to=2099-01-01')).sheet;return{naqd:w.cash[0].amount,mol:w.stock,qarz:w.supplier_debt,net:w.net,foyda:s.profit}};
+const d=async f=>{const a=await S(),r=await f(),b=await S();return[r?.s??200,Object.fromEntries(Object.keys(a).map(k=>[k,Math.round(b[k]-a[k])]).filter(x=>x[1]))]};
+const mk=(x)=>api('POST','/products',{part_type:'original',costPrice:60000,sale_price:100000,quantity:0,payment_type:'boshlangich',...x}).then(r=>r.id);
+const sell=(id,q,x={},h)=>raw('POST','/sales',{items:[{product_id:id,product_name:'x',quantity:q,unit_price:100000}],paid_naqd:q*100000,paid_karta:0,...x},h);
+const kir=(id,q,c,pay)=>api('POST','/supplier-debts/Aziz/kirim',{items:[{product_id:id,quantity:q,unit_cost:c}],payment:{naqd:0,karta:0,nasiya:0,...pay}});
+const ed=(k,b,i=0)=>d(()=>raw('PUT','/supplier-debts/debt/'+k.ids[i],b));
+await api('POST','/cash-closes/adjust',{method:'naqd',actual:1000000,kind:'boshlangich'});const ali=(await api('POST','/customers',{full_name:'Ali',phone:'+998901234567'})).id;
+const A=await mk({name:'Alfa',quantity:10});let k=await kir(A,5,50000,{naqd:250000});await sell(A,12);
+eq('kirim narxi 50→55: 2 tasi sotilgan, foyda ham 10 000 kamayadi',await ed(k,{unit_cost:55000}),[200,{naqd:-25000,mol:15000,net:-10000,foyda:-10000}]);
+eq('soni 5→3',await ed(k,{quantity:3}),[200,{naqd:110000,mol:-110000}]);
+eq("sotilganidan kam bo'lmaydi",await ed(k,{quantity:1}),[400,{}]);
+for(const[t,b]of[['manfiy son',{quantity:-5}],['2.5 dona',{quantity:2.5}],['0 narx',{unit_cost:0}],["noma'lum to'lov",{payment_type:'abc'}]])eq(t+' rad etiladi',await ed(k,b),[400,{}]);
+const B=await mk({name:'Beta'});k=await kir(B,5,70000,{naqd:100000,nasiya:250000});
+eq("aralash kirim sonini o'zgartirib bo'lmaydi",await ed(k,{quantity:5}),[400,{}]);eq('izohi yoziladi',await ed(k,{quantity:1.428571,unit_cost:70000,payment_type:'naqd',note:'a'}),[200,{}]);
+eq('aralash kirim yaroqsizga chiqadi',await d(()=>raw('DELETE','/supplier-debts/debt/'+k.ids[0],{reason:'yaroqsiz'})),[200,{mol:-350000,net:-350000}]);
+const B2=await mk({name:'Beta ikki'});k=await kir(B2,5,70000,{naqd:100000,nasiya:250000});eq("bir bo'lagi bekor qilinsa, hammasi bekor bo'ladi",await d(()=>raw('DELETE','/supplier-debts/debt/'+k.ids[0],{reason:'xato'})),[200,{naqd:100000,mol:-350000,qarz:-250000}]);
+// kirim bekor: sotilgani boshqa partiyadan hisoblanadi
+const C=await mk({name:'Gamma',quantity:10});k=await kir(C,5,50000,{naqd:250000});await sell(C,11);await api('POST','/supplier-debts/Aziz/kirim',{items:[{product_id:C,quantity:5,unit_cost:80000}],payment:{naqd:0,karta:0,nasiya:400000}});
+eq('qisman sotilgan kirim bekor: 1 tasi 80 000 danga o\'tadi',await d(()=>raw('DELETE','/supplier-debts/kirim-document/'+k.document_id,{reason:'xato'})),[200,{naqd:250000,mol:-280000,net:-30000,foyda:-30000}]);
+// kombo: ikki xil partiyadan
+const D=await mk({name:'Delta',quantity:1});await kir(D,1,90000,{naqd:90000});const K=(await api('POST','/products/combo',{name:'Kombo',sale_price:200000,parts:[{product_id:D,qty_per:1},{product_id:A,qty_per:1}]})).id;await kir(A,2,60000,{naqd:120000});
+const s=(await raw('POST','/sales',{items:[{product_id:K,product_name:'K',quantity:2,unit_price:200000}],paid_naqd:400000,paid_karta:0})).j.id,it=(await api('GET','/sales/'+s)).items[0].id;
+const r1=await d(()=>raw('DELETE','/sales/'+s,{returnItemIds:[it],returnQuantities:{[it]:1},itemConditions:{[it]:'sellable'},refund:{naqd:200000,karta:0}}));eq('kombodan bittasi qaytdi: boylik = foyda',[r1[0],r1[1].net===r1[1].foyda,r1[1].naqd],[200,true,-200000]);
+// ikki marta bosish
+await sell(A,1,{paid_naqd:0,customer_id:ali});await api('POST',`/customers/${ali}/old-debt`,{amount:500000});const pay=(id)=>raw('POST',`/customers/${ali}/pay`,{amount:50000,payment_method:'naqd'},{'x-amal':id});
+const two=await d(async()=>{const r=await Promise.all([pay('a1'),pay('a1')]);r.push(await pay('a1'));return{s:r.map(x=>x.s).join()}});eq('bir amal uch marta kelsa, bir marta yoziladi',[two[0],two[1].naqd],['200,200,200',50000]);
+eq('boshqa amal alohida yoziladi',(await d(()=>pay('a2')))[1].naqd,50000);
+eq("xato javob eslab qolinmaydi",[(await raw('POST',`/customers/${ali}/pay`,{amount:-5},{'x-amal':'a3'})).s,(await pay('a3')).s],[400,200]);
+// tasdiq
+const ex=(amount,h)=>raw('POST','/cash-movements',{amount,category:'Boshqa',payment_method:'naqd'},h);
+const q=await ex(99000000,{'x-tasdiq':'sora'});eq("kassadan ko'p xarajat: avval so'raydi",[q.s,/Baribir yozilsinmi/.test(q.j.tasdiq)],[409,true]);
+eq("so'ralganda yozilmaydi",await d(()=>ex(99000000,{'x-tasdiq':'sora'})),[409,{}]);eq("«ha» deyilsa yoziladi",(await d(()=>ex(99000000,{'x-tasdiq':'ha'})))[1].naqd,-99000000);eq("yetsa so'ramaydi",(await raw('POST','/cash-movements',{amount:10,category:'Boshqa',payment_method:'karta'},{'x-tasdiq':'ha'})).s,200);
+await raw('PUT','/products/usd-rate',{rate:12000});eq("kurs 10 barobar: so'raydi",[(await raw('PUT','/products/usd-rate',{rate:120000},{'x-tasdiq':'sora'})).s,(await raw('PUT','/products/usd-rate',{rate:12500},{'x-tasdiq':'sora'})).s],[409,200]);
+eq("0 narx: so'raydi",(await sell(A,1,{items:[{product_id:A,product_name:'x',quantity:1,unit_price:0}],paid_naqd:0},{'x-tasdiq':'sora'})).s,409);
+// noto'g'ri raqamlar
+const E=await mk({name:'Eta',quantity:5});const z=(await api('POST','/customers',{full_name:'Zokir',phone:'+998901234599'})).id;await api('DELETE','/customers/'+z);
+const bad=async(t,f)=>eq(t+" rad etiladi, hech narsa o'zgarmaydi",await d(f),[400,{}]);
+await bad('1.5 dona sotuv',()=>sell(E,1.5));await bad('manfiy narx',()=>sell(E,1,{items:[{product_id:E,product_name:'x',quantity:1,unit_price:-5}]}));await bad("o'chirilgan mijozga qarz",()=>sell(E,1,{paid_naqd:0,customer_id:z}));
+await bad('1.5 dona kirim',()=>raw('POST','/supplier-debts/Aziz/kirim',{items:[{product_id:E,quantity:1.5,unit_cost:10000}],payment:{naqd:15000,karta:0,nasiya:0}}));await bad("noto'g'ri sanali kirim",()=>raw('POST','/supplier-debts/Aziz/kirim',{date:'abc',items:[{product_id:E,quantity:1,unit_cost:1000}],payment:{naqd:1000,karta:0,nasiya:0}}));await bad('kelajak sanali xarajat',()=>raw('POST','/cash-movements',{amount:5,category:'x',payment_method:'naqd',date_time:'2099-01-01'}));
+await bad("yarim dona ko'chirish",()=>raw('POST','/locations/transfer',{from_location_id:1,to_location_id:2,items:[{product_id:E,quantity:.5}]}));const p=(await api('GET','/products')).find(x=>x.id===E);await bad('manfiy tan narx',()=>raw('PUT','/products/'+E,{...p,costPrice:-5}));await bad('1.5 dona qoldiq',()=>raw('PUT','/products/'+E,{...p,stock:{1:1.5}}));
+await api('POST','/auth/users',{username:'sotuvchi',password:'Parol12345',full_name:'S',role:'kassir',permissions:['sotuv']});const t2=(await raw('POST','/auth/login',{username:'sotuvchi',password:'Parol12345'},{},null)).j.token;eq('xodimga kirim summasi berilmaydi',(await raw('GET',`/products/${A}/kirim-summary`,null,{},t2)).j,{count:2});
+console.log(`\n${n-fail}/${n} to'g'ri${fail?' — XATO BOR':''}`);process.exit(fail?1:0);

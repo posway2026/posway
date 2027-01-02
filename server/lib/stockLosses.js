@@ -95,6 +95,7 @@ export function adjustStock(data, { productId, locationId, actualQty, reason, no
     reason,
     quantity: diff,
     unit_cost: unitCost,
+    cost_layers: pieces,
     system_qty: system,
     counted_qty: actual,
     note: trimmedNote,
@@ -127,10 +128,11 @@ export function writeOffLost(data, { product, locationId, quantity, unitCost, no
   const id = nextId(data, 'stock_losses');
   const system = getStock(product, locationId);
   // Qaysi partiyadan chiqqan bo'lsa — o'sha tannarx (eski partiya birinchi).
-  unitCost = piecesUnit(addStock(product, locationId, -quantity, { take: { pieces } }), unitCost);
+  const out = addStock(product, locationId, -quantity, { take: { pieces } });
+  unitCost = piecesUnit(out, unitCost);
   list(data).push({
     id, product_id: product.id, product_name: product.name, unit: product.unit || 'dona', location_id: locationId,
-    reason, quantity, unit_cost: unitCost, system_qty: system, counted_qty: roundQty(system - quantity),
+    reason, quantity, unit_cost: unitCost, cost_layers: out, system_qty: system, counted_qty: roundQty(system - quantity),
     note, performed_by: performedBy || "Noma'lum", created_at: now, found: [],
   });
   product.updated_at = now;

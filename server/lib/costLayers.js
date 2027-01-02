@@ -83,6 +83,12 @@ function cut(piece, q) {
     const share = num(piece.q) > EPS ? q / piece.q : 0;
     out.parts = piece.parts.map((x) => ({ product_id: x.product_id, pieces: headPieces(x.pieces, piecesQty(x.pieces) * share) }));
     piece.parts = piece.parts.map((x) => ({ product_id: x.product_id, pieces: tailPieces(x.pieces, piecesQty(x.pieces) * (1 - share)) }));
+    // Har bo'lak tannarxi o'z ichidagi mollardan (o'rtacha emas): 2 kombodan
+    // bittasi qaytsa, qaytgan mol qiymati va chekdan ayrilgan tannarx bir xil.
+    const inside = (ps) => ps.reduce((s, x) => s + piecesValue(x.pieces), 0);
+    const rest = r6(num(piece.q) - num(q));
+    const [a, b] = [inside(out.parts), inside(piece.parts)];
+    if (rest > EPS && Math.abs(a + b - num(piece.c) * num(piece.q)) < 1) { out.c = a / q; piece.c = b / rest; }
   }
   return out;
 }

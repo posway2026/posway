@@ -18,6 +18,7 @@ import { liveProduct } from './productMerge.js';
 import { kirimLocationId, getStock, roundQty, locationName } from './locations.js';
 import { removeStockAndLog, logStockMovement } from './stockMovements.js';
 import { costFromNewest } from './costLayers.js';
+import { swapEntry } from './recost.js';
 import { adjustStock } from './stockLosses.js';
 import { reopenExchange } from './supplierReturns.js';
 
@@ -54,7 +55,14 @@ export function cancelKirim(data, entries, { reason, note, by, force = false }) 
   }
   if (reason === 'yaroqsiz') {
     const done = [];
+    // Aralash to'langan mahsulot ikki satrda turadi (1,43 + 3,57 dona): bitta qilib hisoblanadi.
+    const whole = [];
     for (const e of goods) {
+      const same = whole.find((x) => Number(x.product_id) === Number(e.product_id) && Math.abs(num(x.unit_cost) - num(e.unit_cost)) < 0.005);
+      if (same) same.quantity = roundQty(num(same.quantity) + num(e.quantity));
+      else whole.push({ ...e });
+    }
+    for (const e of whole) {
       const p = liveProduct(data, e.product_id);
       const loc = kirimLocationId(data, e);
       const have = p ? Math.max(0, getStock(p, loc)) : 0;
@@ -90,10 +98,11 @@ export function cancelKirim(data, entries, { reason, note, by, force = false }) 
       for (const l of arr(p.cost_layers)) if (Number(l.ref) === Number(e.id)) delete l.ref;
       continue;
     }
-    removeStockAndLog(data, p, kirimLocationId(data, e), num(e.quantity), {
+    const out = removeStockAndLog(data, p, kirimLocationId(data, e), num(e.quantity), {
       product_name: p.name, type: 'kirim_bekor', unit_cost: e.unit_cost, payment_type: e.payment_type, supplier_name: e.supplier_name,
       source_type: 'kirim_document', source_id: doc?.id ?? e.id, performed_by: by, note: `Kirim bekor qilindi: ${CANCEL_REASONS[reason]}${text ? ` (${text})` : ''}`,
     }, { ref: e.id, cost: e.unit_cost, newest: true });
+    if (out.pieces) swapEntry(data, p, e.id, out.pieces);
     costFromNewest(p);
   }
   const cashIds = new Set(entries.map((e) => e.cash_movement_id).filter(Boolean));

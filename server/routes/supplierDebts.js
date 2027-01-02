@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { readData, writeData, nextId, isMultiBranch, branchName } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement, removeStockAndLog } from '../lib/stockMovements.js';
-import { resolveLocationId, addStock, kirimLocationId, cleanWarranty, roundQty, locationName } from '../lib/locations.js';
+import { resolveLocationId, addStock, kirimLocationId, cleanWarranty, roundQty, locationName, wrongDona } from '../lib/locations.js';
 import { resolveCost } from '../lib/currency.js';
 // (3/c-fix3) Yangi mahsulot shu yerning o'zida yaratilganda ham
 // Mahsulotlar sahifasidagi bilan BIR XIL o'lchov birligi/ikki xil rejim
@@ -17,6 +17,7 @@ import { cleanOemCodes } from '../lib/oem.js';
 import { duplicateError, enrichExisting, prepareNew, sameNewIndex } from '../lib/kirimGuard.js';
 import { findAdvance, findTrip, linkKirim, useAdvance } from '../lib/goodsMoney.js';
 import { costFromNewest, putLayers, setCost } from '../lib/costLayers.js';
+import { recostEntry, swapEntry } from '../lib/recost.js';
 import { returnable, createReturn, cancelReturn, arriveExchange, settleExchange, waitingExchanges } from '../lib/supplierReturns.js';
 import { capFirst } from '../lib/textCase.js';
 import { cancelKirim, cancelNotice, openings, saysOpening } from '../lib/kirimCancel.js';
@@ -246,11 +247,19 @@ router.get('/kirim-document/:id', authRequired, anyPerm([...SUPPLIERS, 'kassa_ha
 // masalan 3 ta satrdan 2-chisi xato bo'lsa, 1-chisi allaqachon qo'llanib
 // bo'lgan (lekin saqlanmagan) holatda qolib, keyingi so'rovlarda
 // hisobni chalkashtirib yuborishi mumkin edi.
+// Bitta mahsulot ikki xil to'langan bo'lsa (naqd + nasiya), yozuvi ham ikkita: o'shalar yoki null.
+function splitKirim(data, entry) {
+  if (!entry.product_id || !entry.kirim_document_id) return null;
+  const rows = (data.supplier_debts || []).filter((d) => d.kirim_document_id === entry.kirim_document_id && Number(d.product_id) === Number(entry.product_id) && Math.abs(Number(d.unit_cost) - Number(entry.unit_cost)) < 0.005);
+  return rows.length > 1 && rows.some((d) => Math.abs(Number(d.quantity) - Math.round(Number(d.quantity))) > 1e-6) ? rows : null;
+}
+
 function validateKirimItem(item, data) {
   const { product_id, new_product_name, quantity, unit_cost } = item;
   const qty = Number(quantity) || 0;
   const cost = Number(unit_cost) || 0;
   if (qty <= 0) return "Miqdorni to'g'ri kiriting";
+  if (wrongDona(product_id ? data.products.find((p) => p.id == product_id)?.unit : item.new_product_unit, qty)) return "Dona butun son bo'lishi kerak";
   if (cost <= 0) return "Tan narxni to'g'ri kiriting";
   // (2026-09-23) To'lov turi endi har bir qatorda emas, BUTUN hujjat
   // darajasida (pastdagi validatePaymentSplit orqali) tekshiriladi.
@@ -648,6 +657,22 @@ router.put('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res) =>
 
   const { quantity, unit_cost, payment_type, note } = req.body;
 
+  // (2027-01-02) Hammasi OLDIN tekshiriladi: xato bo'lsa hech narsa o'zgarmaydi.
+  if (payment_type !== undefined && !['naqd', 'karta', 'nasiya'].includes(payment_type)) return res.status(400).json({ error: "To'lov turi noto'g'ri" });
+  if (entry.product_id) {
+    const p = liveProduct(data, entry.product_id);
+    const q = quantity !== undefined ? Number(quantity) : Number(entry.quantity);
+    const c = unit_cost !== undefined ? Number(unit_cost) : Number(entry.unit_cost);
+    const sameQty = Math.abs(q - Number(entry.quantity)) < 1e-6;
+    const changed = !sameQty || Math.abs(c - Number(entry.unit_cost)) >= 0.005 || (payment_type !== undefined && payment_type !== entry.payment_type);
+    if (changed && splitKirim(data, entry)) return res.status(400).json({ error: "Bu kirim ikki xil to'langan (aralash). Sonini, narxini yoki to'lovini o'zgartirish uchun kirimni bekor qilib, qaytadan kiriting." });
+    if (!sameQty && (!(q > 0) || wrongDona(p?.unit, q))) return res.status(400).json({ error: wrongDona(p?.unit, q) ? "Dona butun son bo'lishi kerak" : "Sonini to'g'ri kiriting. Kirim kerak bo'lmasa, uni bekor qiling." });
+    if (!(c > 0)) return res.status(400).json({ error: "Tan narxni to'g'ri kiriting" });
+    const have = p ? Object.values(p.stock || {}).reduce((s, x) => s + Math.max(0, Number(x) || 0), 0) : Infinity;
+    const less = Number(entry.quantity) - q;
+    if (less > have + 1e-6) return res.status(400).json({ error: `Bu mahsulotdan ${roundQty(have)} ${p.unit || 'dona'} qolgan, qolgani sotilgan. Kirimni ${roundQty(Number(entry.quantity) - have)} dan kam qilib bo'lmaydi.` });
+  }
+
   // Mahsulotga bog'liq yozuv bo'lsa — miqdor/narx farqini qoldiqqa qo'llaymiz.
   if (entry.product_id) {
     const product = liveProduct(data, entry.product_id); // qo'shilgan bo'lsa — asosiysi
@@ -663,6 +688,7 @@ router.put('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res) =>
       const layers = own.length ? own : same ? [same] : [];
       if (Math.abs(newCost - old) >= 0.005) {
         for (const l of layers) setCost(l, newCost);
+        recostEntry(data, entry.id, newCost); // shu kirimdan sotilganlari ham
         costFromNewest(product);
       }
       product.updated_at = new Date().toISOString();
@@ -682,13 +708,14 @@ router.put('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res) =>
         addStock(product, entryLocationId, delta, { cost: newCost, ref: entry.id, at: layers[0]?.at || entry.created_at });
         logStockMovement(data, { ...logFields, product_id: product.id, location_id: entryLocationId, quantity_delta: delta });
       } else if (delta < 0) {
-        removeStockAndLog(data, product, entryLocationId, -delta, logFields, { ref: entry.id, cost: newCost, newest: true });
+        const out = removeStockAndLog(data, product, entryLocationId, -delta, logFields, { ref: entry.id, cost: newCost, newest: true });
+        if (out.pieces) swapEntry(data, product, entry.id, out.pieces);
       }
       costFromNewest(product);
     }
     entry.quantity = newQty;
     entry.unit_cost = newCost;
-    entry.amount = newQty * newCost;
+    entry.amount = Math.round(newQty * newCost);
   }
 
   const newPaymentType = payment_type || entry.payment_type;
@@ -743,7 +770,9 @@ router.delete('/debt/:id', authRequired, permRequired('kirim_bekor'), (req, res)
   const entry = (data.supplier_debts || []).find((d) => Number(d.id) === id);
   if (!entry) return res.status(404).json({ error: 'Yozuv topilmadi' });
 
-  return sendCancel(req, res, data, [entry]);
+  // Aralash to'langan bitta mahsulotning yarmi alohida bekor bo'lmaydi (1,43 dona bo'lib qolardi).
+  const all = splitKirim(data, entry);
+  return sendCancel(req, res, data, all || [entry]);
 });
 
 // (14) Butun kirim hujjatini (barcha satrlari bilan) bir yo'la o'chirish —

@@ -3,7 +3,7 @@ import { readData, writeData, nextId } from '../db/store.js';
 import { authRequired, roleRequired, permRequired, ensurePerm, ensureDateAllowed } from '../middleware/auth.js';
 import { logStockMovement } from '../lib/stockMovements.js';
 import { avgCost } from '../lib/costLayers.js';
-import { activeLocations, findLocation, getStock, addStock, roundQty, saleLocationId } from '../lib/locations.js';
+import { activeLocations, findLocation, getStock, addStock, roundQty, saleLocationId, wrongDona } from '../lib/locations.js';
 
 // ---------------------------------------------------------------------
 // JOYLAR (DO'KON / OMBOR) VA ULAR ORASIDA KO'CHIRISH
@@ -112,6 +112,7 @@ router.post('/transfer', authRequired, permRequired('kochirish'), (req, res) => 
     if (!p) return res.status(400).json({ error: `Mahsulot topilmadi (ID: ${it.product_id})` });
     const q = roundQty(it.quantity);
     if (!(q > 0)) return res.status(400).json({ error: `"${p.name}" miqdori noto'g'ri` });
+    if (wrongDona(p.unit, q)) return res.status(400).json({ error: `"${p.name}": dona butun son bo'lishi kerak` });
     needed[p.id] = roundQty((needed[p.id] || 0) + q);
   }
   for (const [pid, q] of Object.entries(needed)) {
